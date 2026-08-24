@@ -1,0 +1,838 @@
+from datetime import date, datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+
+Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+ShardPrefix = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{1,4}$")]
+Identifier = Annotated[str, Field(min_length=1, max_length=128)]
+FileName = Annotated[str, Field(min_length=1, max_length=1024)]
+ObjectKey = Annotated[str, Field(min_length=1, max_length=1024)]
+
+
+Slug = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$", min_length=1, max_length=128
+    ),
+]
+DatasetStatus = Literal["draft", "published", "deprecated", "disabled"]
+Visibility = Literal["private", "internal", "public"]
+Gated = Literal["none", "auto", "manual"]
+# Bậc thang, không phải nhãn rời: mỗi mức là điều kiện của mức sau.
+Readiness = Literal["empty", "unlabeled", "partial_labels", "ready"]
+SizeBucket = Literal["<1K", "1K-100K", "100K-1M", ">1M"]
+Vocabulary = Annotated[list[Identifier], Field(max_length=64)]
+
+
+# ── Metadata mức bộ dữ liệu ────────────────────────────────────────────────────
+class DatasetCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    slug: Slug
+    pretty_name: Annotated[str, Field(min_length=1, max_length=256)]
+    # owner KHÔNG còn ở đây: server tự gán owner_id từ current_user đã xác
+    # thực (app.py::create_dataset), client không tự khai mình là ai.
+    status: DatasetStatus = "draft"
+    visibility: Visibility = "private"
+    gated: Gated = "none"
+    license: Identifier | None = None
+    task_categories: Vocabulary = []
+    languages: Vocabulary = []
+    tags: Vocabulary = []
+    annotations_creators: Vocabulary = []
+    description: Annotated[str, Field(max_length=4096)] = ""
+    card_markdown: Annotated[str, Field(max_length=1_000_000)] | None = None
+    metadata: dict[str, JsonValue] = {}
+
+
+class DatasetUpdateRequest(BaseModel):
+    """Chỉ field gửi lên mới bị đổi — `None` nghĩa là không đụng tới, nên không
+    có cách nào xoá `license` bằng PATCH. Đó là chủ ý: xoá là hành động khác."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pretty_name: Annotated[str, Field(min_length=1, max_length=256)] | None = None
+    # Chuyển quyền sở hữu: chỉ admin được phép set field này (app.py enforce),
+    # giá trị là display_name của user đích — resolve sang owner_id ở
+    # db/datasets.py::update_dataset trước khi UPDATE.
+    new_owner_display_name: Identifier | None = None
+    status: DatasetStatus | None = None
+    visibility: Visibility | None = None
+    gated: Gated | None = None
+    license: Identifier | None = None
+    task_categories: Vocabulary | None = None
+    languages: Vocabulary | None = None
+    tags: Vocabulary | None = None
+    annotations_creators: Vocabulary | None = None
+    description: Annotated[str, Field(max_length=4096)] | None = None
+    card_markdown: Annotated[str, Field(max_length=1_000_000)] | None = None
+    metadata: dict[str, JsonValue] | None = None
+
+
+class DatasetResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    dataset_id: UUID
+    slug: str
+    pretty_name: str
+    owner: str
+    status: DatasetStatus
+    visibility: Visibility
+    gated: Gated
+    license: str | None
+    task_categories: list[str]
+    languages: list[str]
+    tags: list[str]
+    annotations_creators: list[str]
+    description: str
+    card_markdown: str | None
+    metadata: dict[str, JsonValue]
+    created_at: datetime
+    updated_at: datetime
+
+    # Suy ra từ dữ liệu thật, không lưu — xem view dataset_readiness.
+    readiness: Readiness
+    modalities: list[str]
+    formats: list[str]
+    size_bucket: SizeBucket
+    n_assets: int
+    n_labeled_assets: int
+    n_unlabeled_assets: int
+    n_annotation_sets: int
+    n_frozen_versions: int
+
+
+class DatasetSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    query: Annotated[str, Field(min_length=1, max_length=256)] | None = None
+    status: DatasetStatus | None = None
+    visibility: Visibility | None = None
+    license: Identifier | None = None
+    # Lọc chính của hàng đợi công việc: 'ready' = đủ nhãn,
+    # ['unlabeled','partial_labels'] = thiếu nhãn.
+    readiness: Annotated[list[Readiness], Field(min_length=1, max_length=4)] | None = None
+    tags: Vocabulary | None = None
+    task_categories: Vocabulary | None = None
+    languages: Vocabulary | None = None
+    modalities: Vocabulary | None = None
+    formats: Vocabulary | None = None
+    size_buckets: Annotated[list[SizeBucket], Field(max_length=4)] | None = None
+    metadata_contains: dict[str, JsonValue] | None = None
+    limit: Annotated[int, Field(ge=1, le=500)] = 100
+    offset: Annotated[int, Field(ge=0, le=100_000)] = 0
+
+
+class DatasetSearchResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[DatasetResponse]
+    total: int
+
+
+class AnnotationFormatInfo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    annotation_format: str
+    label: str
+    media_type: str
+    # single_file = một file chung cho cả bộ (COCO). per_asset = một file mỗi ảnh (YOLO).
+    cardinality: Literal["single_file", "per_asset"]
+    file_extensions: list[str]
+
+
+class TaskInfo(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    task: str
+    label: str
+    category: str
+    modalities: list[str]
+    allowed_formats: list[str]
+    default_format: str
+    formats: list[AnnotationFormatInfo]
+
+
+# ── Danh tính gọi API ──────────────────────────────────────────────────────────
+class UserCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    display_name: Identifier
+    is_admin: bool = False
+
+
+class UserCreateResponse(BaseModel):
+    """api_key hiện ra ĐÚNG MỘT LẦN trong response này — DB chỉ giữ hash, nên
+    key mất là mất hẳn, không có đường lấy lại (chỉ tạo user mới)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    display_name: str
+    is_admin: bool
+    api_key: str
+
+
+# ── T0: xin chỗ đổ byte vào landing ────────────────────────────────────────────
+class PresignItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    original_name: FileName
+
+
+class PresignBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    source_system: Identifier
+    items: Annotated[list[PresignItem], Field(min_length=1, max_length=1000)]
+
+
+class LandingTarget(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    landing_key: str
+    original_name: str
+    url: str
+    headers: dict[str, str]
+
+
+class PresignBatchResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    bucket: str
+    expires_in_seconds: int
+    items: list[LandingTarget]
+
+
+# ── T2 + T3: hash, probe, copy sang CAS, ghi bảng ──────────────────────────────
+class CommitItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    landing_key: ObjectKey
+    original_name: FileName
+    original_path: Annotated[str, Field(max_length=2048)] | None = None
+    attrs: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class IngestCommitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    batch_id: Identifier
+    dataset_id: UUID
+    source_system: Identifier
+    items: Annotated[list[CommitItem], Field(min_length=1, max_length=1000)]
+
+
+class IngestItemResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    item_index: int
+    landing_key: str
+    original_name: str
+    original_path: str | None
+    status: Literal["new", "duplicate_in_batch", "duplicate_in_lake", "quarantined"]
+    content_sha256: Sha256Hex | None
+    alias_id: UUID | None
+    error: str | None
+    replaced_alias_id: UUID | None = None
+
+
+class IngestBatchReport(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    batch_id: str
+    status: str
+    n_scanned: int
+    n_new: int
+    n_dup_in_batch: int
+    n_dup_in_lake: int
+    n_corrupt: int
+    items: list[IngestItemResult]
+    replayed: bool = False
+
+
+# ── Query ──────────────────────────────────────────────────────────────────────
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    query: Annotated[str, Field(max_length=500)] = ""
+    source_system: Identifier | None = None
+    mime: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    shard_prefix: ShardPrefix | None = None
+    attrs_contains: dict[str, JsonValue] | None = None
+    limit: Annotated[int, Field(ge=1, le=500)] = 100
+    cursor: str | None = None
+
+
+class AliasItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    alias_id: UUID
+    dataset_id: UUID
+    content_sha256: Sha256Hex
+    source_system: str
+    original_name: str
+    original_path: str | None
+    s3_bucket: str
+    s3_key: str
+    mime: str
+    size_bytes: int
+    width: int
+    height: int
+    phash64: int
+    attrs: dict[str, JsonValue]
+    ingested_at: datetime
+    url: str
+
+
+class SearchResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[AliasItem]
+    next_cursor: str | None
+
+
+class ImageResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    seq: int
+    s3_bucket: str
+    s3_key: str
+    size_bytes: int
+    mime: str
+    width: int
+    height: int
+    channels: int
+    phash64: int
+    exif: dict[str, JsonValue]
+    capture_ts: datetime | None
+    first_seen_at: datetime
+    status: str
+    ingest_date: date
+    alias_count: int
+    url: str
+
+
+class StatsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    n_images: int
+    n_aliases: int
+    n_active: int
+    n_corrupt: int
+    dedup_pct: float
+    total_bytes: int
+
+
+# ── Immutable annotation artifacts ────────────────────────────────────────────
+class AnnotationCommitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    annotation_set_id: UUID
+    dataset_id: UUID
+    task: Identifier
+    annotation_format: Identifier
+    media_type: Annotated[str, Field(min_length=1, max_length=255)]
+    source_system: Identifier
+    original_name: FileName
+    original_path: Annotated[str, Field(max_length=2048)] | None = None
+    landing_key: ObjectKey
+    created_by: Identifier
+    assets: Annotated[list[Sha256Hex], Field(max_length=10000)]
+    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    supersedes: UUID | None = None
+
+
+class IngestSourceCreateRequest(BaseModel):
+    """Đăng ký một nguồn để NiFi kéo về. API chỉ liệt kê, NiFi tải byte."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["s3", "http", "huggingface", "huggingface-labels", "huggingface-parquet"]
+    uri: Annotated[str, Field(min_length=1, max_length=2048)]
+    source_system: Identifier
+    created_by: Identifier
+
+
+class IngestSourceResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source_id: UUID
+    dataset_id: UUID
+    kind: str
+    uri: str
+    source_system: str
+    status: str
+    n_items: int
+    n_fetched: int
+    n_quarantined: int
+    error_msg: str | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class SourceWorkItem(BaseModel):
+    """Một việc cho NiFi. Phẳng vì NiFi map thẳng sang flowfile attribute."""
+
+    model_config = ConfigDict(frozen=True)
+
+    source_id: UUID
+    item_index: int
+    kind: str
+    # s3: key trong bucket. http: URL đầy đủ.
+    locator: str
+    bucket: str | None
+    # URL để NiFi tải bằng InvokeHTTP GET. Với s3 đây là presigned URL do API
+    # sinh; với http là chính URL nguồn.
+    #
+    # Vì sao không dùng FetchS3Object: NiFi 2.10 không có tuỳ chọn path-style
+    # cho processor đó ("Use Path Style Access" là dynamic property, không phải
+    # property thật), nên nó dùng virtual-host style — mà
+    # `vtsai-datalake.os-north-1.viettelcloud.vn` không resolve DNS (đã kiểm
+    # chứng). Presigned URL vòng qua toàn bộ chuyện đó và không cần đặt
+    # credential vào NiFi.
+    fetch_url: str
+    dataset_id: UUID
+    source_system: str
+    created_by: str
+
+
+class PrelabelRunCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    created_by: Identifier
+
+
+class PrelabelRunResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    dataset_id: UUID
+    status: Literal["pending", "running", "merging", "done", "failed"]
+    n_total: int
+    n_done: int
+    n_failed: int
+    annotation_set_id: UUID | None
+    dataset_version: str | None
+    error_msg: str | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CurrentUserResponse(BaseModel):
+    """GET /v1/me — frontend gọi 1 lần sau khi dán API key để biết `is_admin`,
+    dùng ẩn/hiện trang cấu hình provider prelabel (chỉ admin sửa được, xem
+    routers/admin.py). Không phải cơ chế phân quyền: quyền thật luôn kiểm ở
+    backend (require_owner/is_admin trong deps.py), model này chỉ để UI
+    không hiện link dẫn tới trang mà chính user đó sẽ bị 403 khi bấm vào."""
+
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    display_name: str
+    is_admin: bool
+
+
+class PrelabelConfigResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    base_url: str
+    concurrency: int
+    poll_interval_seconds: float
+    submit_timeout_seconds: float
+    session_timeout_seconds: float
+    response_page_path: str
+    response_chunks_field: str
+    response_tables_field: str
+    response_objects_field: str
+    response_id_field: str
+    response_label_field: str
+    response_bbox_field: str
+    response_content_field: str
+    response_content_html_field: str
+    response_reading_order_field: str
+    response_score_field: str
+    updated_by: str
+    updated_at: datetime
+
+
+class PrelabelConfigUpdateRequest(BaseModel):
+    """PUT toàn bộ, không PATCH từng phần — 17 field cùng mô tả 1 provider,
+    sửa nửa chừng (vd đổi response_bbox_field nhưng quên response_page_path)
+    dễ tạo ra tổ hợp không khớp provider nào. UI luôn gửi lại đủ form."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_url: str = Field(min_length=1)
+    concurrency: int = Field(gt=0, le=16)
+    poll_interval_seconds: float = Field(gt=0)
+    submit_timeout_seconds: float = Field(gt=0)
+    session_timeout_seconds: float = Field(gt=0)
+    response_page_path: str = Field(min_length=0)
+    response_chunks_field: str = Field(min_length=1)
+    response_tables_field: str = Field(min_length=0)
+    response_objects_field: str = Field(min_length=0)
+    response_id_field: str = Field(min_length=1)
+    response_label_field: str = Field(min_length=1)
+    response_bbox_field: str = Field(min_length=1)
+    response_content_field: str = Field(min_length=1)
+    response_content_html_field: str = Field(min_length=0)
+    response_reading_order_field: str = Field(min_length=0)
+    response_score_field: str = Field(min_length=0)
+
+
+class AutoLabelCommitRequest(BaseModel):
+    """Nhãn tới từ nguồn xa (huggingface-labels) — task/annotation_format
+    KHÔNG được client khai, server tự đoán từ original_name. Xem
+    storage_api.sources.detect_annotation_format và
+    storage_api.annotation_auto.commit_auto_label."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    source_system: Identifier
+    original_name: FileName
+    landing_key: ObjectKey
+    created_by: Identifier
+
+
+class AutoLabelCommitResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: Literal["committed", "quarantined"]
+    task: str | None = None
+    annotation_format: str | None = None
+    annotation_set_id: UUID | None = None
+    reason: str | None = None
+
+
+class ParquetSplitRequest(BaseModel):
+    """File .parquet đã land — server tự mở, tách ảnh+nhãn theo hàng. Xem
+    storage_api/parquet_split.py."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    source_system: Identifier
+    landing_key: ObjectKey
+    created_by: Identifier
+    # Tên file .parquet GỐC (vd "train-00002-of-00010.parquet") — KHÁC
+    # landing_key (key S3 sinh ngẫu nhiên lúc land). Dùng để đoán split
+    # gốc (train/val/test) từ quy ước đặt tên HuggingFace, xem
+    # storage_api/parquet_split.py::_detect_split_from_filename. Optional
+    # để không phá request cũ nếu NiFi chưa kịp gửi field này.
+    original_name: FileName | None = None
+
+
+class ParquetSplitResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    n_rows: int
+    n_images_committed: int
+    n_images_quarantined: int
+    annotation_set_id: UUID | None = None
+    label_skip_reason: str | None = None
+
+
+class PdfSplitRequest(BaseModel):
+    """File .pdf đã land — server tự mở, render từng trang thành ảnh. Xem
+    storage_api/pdf_split.py."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    source_system: Identifier
+    landing_key: ObjectKey
+    created_by: Identifier
+    # Tên file .pdf GỐC — KHÁC landing_key (key S3 sinh ngẫu nhiên lúc land).
+    # Gắn vào attrs["source_pdf"] của mỗi trang để biết trang nào thuộc PDF
+    # nào (annotation_set_assets không có khái niệm "file gốc").
+    original_name: FileName | None = None
+
+
+class PdfSplitResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    n_pages: int
+    n_images_committed: int
+    n_images_quarantined: int
+
+
+class AnnotationValidateRequest(BaseModel):
+    """Kiểm file nhãn ĐÃ nằm ở landing trước khi commit. Không ghi gì."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    task: Identifier
+    annotation_format: Identifier
+    landing_key: ObjectKey
+    original_name: FileName
+
+
+class AnnotationMatchReport(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    # supported=False nghĩa là KHÔNG kiểm được, khác hẳn "kiểm rồi, khớp 0".
+    supported: bool
+    reason: str
+    fits: bool
+    referenced_count: int
+    matched_count: int
+    unmatched_count: int
+    unmatched_references: list[str]
+    # Reference khớp ≥2 ảnh khác nhau trong bộ (vd trùng tên qua 2 thư mục) —
+    # KHÔNG được tự chọn đại 1 cái, phải báo rõ cho người nộp biết dùng full
+    # path để phân biệt.
+    ambiguous_count: int
+    ambiguous_references: list[str]
+    matched_hashes: list[Sha256Hex]
+    dataset_asset_count: int
+    coverage_pct: float
+
+
+class AnnotationSetResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    annotation_set_id: UUID
+    dataset_id: UUID
+    content_sha256: Sha256Hex
+    task: str
+    annotation_format: str
+    media_type: str
+    source_system: str
+    original_name: str
+    original_path: str | None
+    landing_key: str
+    created_by: str
+    metadata: dict[str, JsonValue]
+    supersedes: UUID | None
+    asset_reference_count: int
+    assets: list[Sha256Hex]
+    created_at: datetime
+    s3_bucket: str
+    s3_key: str
+    size_bytes: int
+    url: str
+    replayed: bool = False
+
+
+class AnnotationSetSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    task: Identifier | None = None
+    annotation_format: Identifier | None = None
+    source_system: Identifier | None = None
+    asset_sha256: Sha256Hex | None = None
+    metadata_contains: dict[str, JsonValue] | None = None
+    # True: chỉ set chưa bị ai supersede — ẩn lịch sử relabel, chỉ hiện bản
+    # đang thật sự gắn với ảnh. False (mặc định): hiện cả set cũ, không đổi
+    # hành vi cho caller hiện có.
+    active_only: bool = False
+    limit: Annotated[int, Field(ge=1, le=500)] = 100
+    cursor: str | None = None
+
+
+class AnnotationSetSearchResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[AnnotationSetResponse]
+    next_cursor: str | None
+
+
+class AnnotationRowsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    task: Identifier
+    annotation_format: Identifier
+    limit: Annotated[int, Field(ge=1, le=200)]
+
+
+class VersionAnnotationRowsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task: Identifier
+    annotation_format: Identifier
+    split: Literal["train", "val", "test"] | None
+    limit: Annotated[int, Field(ge=1, le=200)]
+
+
+class AnnotationRow(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    annotation_set_id: UUID
+    original_name: str
+    asset_reference: str | None
+    content_sha256: Sha256Hex | None
+    label: JsonValue
+
+
+class AnnotationRowsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    task: str
+    annotation_format: str
+    annotation_set_count: int
+    total_rows: int
+    rows: list[AnnotationRow]
+    truncated: bool
+
+
+# ── Đóng gói version ───────────────────────────────────────────────────────────
+class VersionSelector(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_id: UUID
+    source_system: Identifier | None = None
+    mime: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    min_width: Annotated[int, Field(gt=0)] | None = None
+    min_height: Annotated[int, Field(gt=0)] | None = None
+
+
+class SplitRatio(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    train: Annotated[int, Field(ge=0, le=100)] = 80
+    val: Annotated[int, Field(ge=0, le=100)] = 10
+    test: Annotated[int, Field(ge=0, le=100)] = 10
+
+    @model_validator(mode="after")
+    def check_total(self) -> "SplitRatio":
+        total = self.train + self.val + self.test
+        if total != 100:
+            raise ValueError(f"split ratios must sum to 100: total={total}")
+        return self
+
+
+class FreezeVersionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_name: Identifier
+    dataset_version: Identifier
+    dataset_id: UUID
+    created_by: Identifier
+    selector: VersionSelector
+    split: SplitRatio = Field(default_factory=SplitRatio)
+
+
+class RestoreVersionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_version: Identifier
+    created_by: Identifier
+
+
+class VersionResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    dataset_name: str
+    dataset_version: str
+    manifest_uri: str
+    members_uri: str
+    manifest_sha256: Sha256Hex
+    content_digest: Sha256Hex
+    member_count: int
+    seq_watermark: int
+    split_counts: dict[str, int]
+    selector: dict[str, JsonValue]
+    frozen: bool
+    created_by: str
+    created_at: datetime
+    dataset_id: UUID
+    # A version spans multiple Iceberg data files, so it has no single signed URL.
+    members_url: str | None = None
+    # Iceberg IDs are signed 64-bit values and often exceed JavaScript's safe
+    # integer range. Serialize them as decimal strings at the API boundary.
+    members_snapshot_id: str
+    snapshot_tag: str
+
+
+class VersionMemberItem(BaseModel):
+    """A frozen member with its self-contained display and object metadata."""
+
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    split: str
+    annotation_set_ids: list[str]
+    alias_id: UUID
+    dataset_id: UUID
+    source_system: str
+    original_name: str
+    original_path: str | None
+    s3_bucket: str
+    s3_key: str
+    mime: str
+    size_bytes: int
+    width: int
+    height: int
+    phash64: int
+    attrs: dict[str, JsonValue]
+    ingested_at: datetime
+    url: str
+
+
+class VersionMembersResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[VersionMemberItem]
+    next_cursor: int | None
+    member_count: int
+
+
+class VersionStatsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    member_count: int
+    labeled_member_count: int
+    unlabeled_member_count: int
+    annotation_set_count: int
+
+
+class ActivityItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    kind: Literal["image_batch", "annotation_submitted", "version_frozen"]
+    actor: str | None
+    at: datetime
+    detail: dict[str, JsonValue]
+
+
+class ActivitySearchResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[ActivityItem]
+    total: int
+
+
+class VersionCompareResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    dataset_name: str
+    version_a: str
+    version_b: str
+    added_count: int
+    removed_count: int
+    common_count: int
+    added_sample: list[Sha256Hex]
+    removed_sample: list[Sha256Hex]
+    annotation_sets_added: list[str]
+    annotation_sets_removed: list[str]
+    split_counts_a: dict[str, int]
+    split_counts_b: dict[str, int]
+
+
+class HealthResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    status: str

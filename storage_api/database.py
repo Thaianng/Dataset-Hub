@@ -1,0 +1,563 @@
+"""Facade mỏng compose các module data-access theo domain trong storage_api/db/.
+
+Giữ nguyên là 1 object `DatabaseConnector` duy nhất cho caller bên ngoài
+(app.py, ingest.py, annotation.py, coco_merge.py, versioning.py) — mỗi
+method chỉ gọi thẳng hàm module tương ứng, không giữ logic nghiệp vụ ở đây.
+`self._pool` là state instance duy nhất, truyền xuống mọi hàm module con.
+"""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from psycopg_pool import ConnectionPool
+from pydantic import JsonValue
+
+from storage_api.db import (
+    upload_slots as db_upload_slots,
+)
+from storage_api.db.annotations import AnnotationSetPage, AnnotationSetRow
+from storage_api.db import annotations as db_annotations
+from storage_api.db.assets import BlobRow
+from storage_api.db import assets as db_assets
+from storage_api.db import auth as db_auth
+from storage_api.db.core import require_dataset as _require_dataset
+from storage_api.db import datasets as db_datasets
+from storage_api.db import db_versioning
+from storage_api.db import garbage as db_garbage
+from storage_api.db.ingest_batches import (
+    AliasRow,
+    BatchCounters,
+    BatchState,
+    ImageRow,
+    IngestBatchItemRow,
+    QuarantineRow,
+)
+from storage_api.db import ingest_batches as db_ingest_batches
+from storage_api.db import ingest_sources as db_ingest_sources
+from storage_api.db import prelabel as db_prelabel
+from storage_api.db import prelabel_config as db_prelabel_config
+from storage_api.db.search import SearchPage, SearchRow
+from storage_api.db import search as db_search
+from storage_api.db import tasks as db_tasks
+from storage_api.models import (
+    AnnotationCommitRequest,
+    AnnotationSetSearchRequest,
+    DatasetCreateRequest,
+    DatasetSearchRequest,
+    DatasetUpdateRequest,
+    SearchRequest,
+    StatsResponse,
+    VersionSelector,
+)
+from storage_api.prelabel_coco import PrelabelResponseSchema
+from storage_api.settings import Settings
+
+# Re-export cho caller ngoài (app.py, ingest.py, annotation.py, coco_merge.py,
+# versioning.py) — giữ đúng `from storage_api.database import X` như trước
+# khi tách, không caller nào phải đổi import.
+__all__ = [
+    "AliasRow",
+    "AnnotationSetPage",
+    "AnnotationSetRow",
+    "BatchCounters",
+    "BatchState",
+    "BlobRow",
+    "DatabaseConnector",
+    "ImageRow",
+    "IngestBatchItemRow",
+    "QuarantineRow",
+    "SearchPage",
+    "SearchRow",
+]
+
+SCHEMA_ADVISORY_LOCK = 731942817
+
+
+class DatabaseConnector:
+    def __init__(self, database_url: str, min_size: int, max_size: int) -> None:
+        self._pool = ConnectionPool(
+            conninfo=database_url,
+            min_size=min_size,
+            max_size=max_size,
+            open=False,
+        )
+
+    def open(self) -> None:
+        self._pool.open(wait=True, timeout=30.0)
+        schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+        with self._pool.connection() as connection:
+            connection.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_ADVISORY_LOCK,))
+            connection.execute(schema)
+            self._bootstrap_admin(connection)
+
+    def _bootstrap_admin(self, connection: Any) -> None:
+        """Admin đầu tiên: chicken-and-egg (chưa có ai gọi API tạo user được),
+        nên bootstrap qua biến môi trường thay vì endpoint HTTP không xác thực
+        (một endpoint "/bootstrap" mở là lỗ hổng còn tệ hơn). Bỏ qua im lặng
+        nếu 2 biến chưa set — cho phép mọi môi trường (test, dev cũ) khởi động
+        bình thường mà không bắt buộc phải có admin ngay. Cùng advisory lock
+        với schema.sql, idempotent qua ON CONFLICT nên chạy lại mỗi lần khởi
+        động không sinh thêm dòng."""
+        display_name = os.environ.get("BOOTSTRAP_ADMIN_DISPLAY_NAME")
+        key_hash_hex = os.environ.get("BOOTSTRAP_ADMIN_API_KEY_HASH_HEX")
+        if not display_name or not key_hash_hex:
+            return
+        connection.execute(
+            """
+            INSERT INTO users (user_id, display_name, api_key_hash, is_admin)
+            VALUES (gen_random_uuid(), %s, decode(%s, 'hex'), TRUE)
+            ON CONFLICT (display_name) DO NOTHING
+            """,
+            (display_name, key_hash_hex),
+        )
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def check(self) -> None:
+        with self._pool.connection() as connection:
+            row = connection.execute("SELECT 1").fetchone()
+        if row != (1,):
+            raise RuntimeError(f"PostgreSQL health query returned unexpected row: row={row!r}")
+
+    def require_dataset(self, dataset_id: UUID) -> None:
+        return _require_dataset(self._pool, dataset_id)
+
+    # ── Danh tính gọi API ────────────────────────────────────────────────────
+    def resolve_api_key(self, key_hash: bytes) -> dict[str, Any] | None:
+        return db_auth.resolve_api_key(self._pool, key_hash)
+
+    def create_user(
+        self, user_id: UUID, display_name: str, api_key_hash: bytes, is_admin: bool
+    ) -> None:
+        return db_auth.create_user(self._pool, user_id, display_name, api_key_hash, is_admin)
+
+    def user_can_read_blob(self, content_sha256: bytes, user_id: UUID) -> bool:
+        return db_auth.user_can_read_blob(self._pool, content_sha256, user_id)
+
+    # ── Hàng đợi upload ──────────────────────────────────────────────────────
+    def acquire_upload_slot(self, slot_id: UUID, max_concurrent: int) -> None:
+        return db_upload_slots.acquire_upload_slot(self._pool, slot_id, max_concurrent)
+
+    def release_upload_slot(self, slot_id: UUID) -> None:
+        return db_upload_slots.release_upload_slot(self._pool, slot_id)
+
+    # ── Metadata mức bộ dữ liệu ────────────────────────────────────────────────
+    def create_dataset(self, request: DatasetCreateRequest, owner_id: UUID) -> None:
+        return db_datasets.create_dataset(self._pool, request, owner_id)
+
+    def update_dataset(self, dataset_id: UUID, request: DatasetUpdateRequest) -> None:
+        return db_datasets.update_dataset(self._pool, dataset_id, request)
+
+    def delete_dataset(self, dataset_id: UUID) -> None:
+        return db_datasets.delete_dataset(self._pool, dataset_id)
+
+    def dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
+        return db_datasets.dataset(self._pool, dataset_id)
+
+    def search_datasets(
+        self, request: DatasetSearchRequest, requester_id: UUID | None
+    ) -> tuple[list[dict[str, Any]], int]:
+        return db_datasets.search_datasets(self._pool, request, requester_id)
+
+    def dataset_activity(
+        self, dataset_id: UUID, limit: int, offset: int
+    ) -> tuple[list[dict[str, Any]], int]:
+        return db_datasets.dataset_activity(self._pool, dataset_id, limit, offset)
+
+    # ── Từ vựng nhãn ───────────────────────────────────────────────────────────
+    def task_catalog(self) -> list[dict[str, Any]]:
+        return db_tasks.task_catalog(self._pool)
+
+    def assert_task_accepts_format(self, task: str, annotation_format: str) -> None:
+        return db_tasks.assert_task_accepts_format(self._pool, task, annotation_format)
+
+    def resolve_asset_references(
+        self, dataset_id: UUID, references: set[str]
+    ) -> tuple[dict[str, str], list[str], int]:
+        return db_assets.resolve_asset_references(self._pool, dataset_id, references)
+
+    # ── Nguồn ingest xa (NiFi kéo) ─────────────────────────────────────────────
+    def create_source(
+        self,
+        source_id: UUID,
+        dataset_id: UUID,
+        kind: str,
+        uri: str,
+        source_system: str,
+        created_by: str,
+        items: list[tuple[str, int | None]],
+    ) -> None:
+        return db_ingest_sources.create_source(
+            self._pool, source_id, dataset_id, kind, uri, source_system, created_by, items
+        )
+
+    def claim_source_items(self, limit: int) -> list[dict[str, Any]]:
+        return db_ingest_sources.claim_source_items(self._pool, limit)
+
+    def abandon_exhausted_source_items(self) -> list[UUID]:
+        return db_ingest_sources.abandon_exhausted_source_items(self._pool)
+
+    def mark_source_item_landed(self, source_id: UUID, item_index: int) -> dict[str, Any] | None:
+        return db_ingest_sources.mark_source_item_landed(self._pool, source_id, item_index)
+
+    def mark_source_item_quarantined(
+        self, source_id: UUID, item_index: int, reason: str
+    ) -> dict[str, Any] | None:
+        return db_ingest_sources.mark_source_item_quarantined(
+            self._pool, source_id, item_index, reason
+        )
+
+    def sources(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_ingest_sources.sources(self._pool, dataset_id)
+
+    # ── Thu gom rác CAS (scripts/collect_garbage.py) ──────────────────────────
+    def pinned_snapshot_ids(self) -> set[int]:
+        return db_garbage.pinned_snapshot_ids(self._pool)
+
+    def live_dataset_ids(self) -> set[str]:
+        return db_garbage.live_dataset_ids(self._pool)
+
+    def unreferenced_blobs(self, grace_hours: int) -> list[dict[str, Any]]:
+        return db_garbage.unreferenced_blobs(self._pool, grace_hours)
+
+    def delete_unreferenced_blobs(self, hashes: list[bytes]) -> list[str]:
+        return db_garbage.delete_unreferenced_blobs(self._pool, hashes)
+
+    def known_blob_keys(self) -> set[str]:
+        return db_garbage.known_blob_keys(self._pool)
+
+    def count_dangling_quarantine_keys(
+        self, existing_keys: set[str], min_age_hours: int
+    ) -> int:
+        return db_garbage.count_dangling_quarantine_keys(
+            self._pool, existing_keys, min_age_hours
+        )
+
+    def clear_dangling_quarantine_keys(
+        self, existing_keys: set[str], min_age_hours: int
+    ) -> int:
+        return db_garbage.clear_dangling_quarantine_keys(
+            self._pool, existing_keys, min_age_hours
+        )
+
+    def blob_kind(self, content_sha256: bytes) -> str | None:
+        return db_assets.blob_kind(self._pool, content_sha256)
+
+    def blob(self, content_sha256: bytes) -> BlobRow | None:
+        return db_assets.blob(self._pool, content_sha256)
+
+    def active_dataset_image_hashes(
+        self,
+        dataset_id: UUID,
+        content_hashes: list[bytes],
+    ) -> set[bytes]:
+        return db_assets.active_dataset_image_hashes(self._pool, dataset_id, content_hashes)
+
+    def asset_reference_names(
+        self,
+        dataset_id: UUID,
+        content_hashes: list[bytes],
+    ) -> set[str]:
+        return db_assets.asset_reference_names(self._pool, dataset_id, content_hashes)
+
+    def active_alias_ids_by_name(
+        self, dataset_id: UUID, names: set[str]
+    ) -> dict[str, list[UUID]]:
+        return db_assets.active_alias_ids_by_name(self._pool, dataset_id, names)
+
+    def active_sibling_annotation_set(
+        self, dataset_id: UUID, task: str, original_name: str
+    ) -> UUID | None:
+        return db_annotations.active_sibling_annotation_set(
+            self._pool, dataset_id, task, original_name
+        )
+
+    def annotation_set(self, annotation_set_id: UUID) -> AnnotationSetRow | None:
+        return db_annotations.annotation_set(self._pool, annotation_set_id)
+
+    def annotation_sets_snapshot(
+        self, annotation_set_ids: list[UUID]
+    ) -> dict[str, dict[str, JsonValue]]:
+        return db_annotations.annotation_sets_snapshot(self._pool, annotation_set_ids)
+
+    def search_annotation_sets(
+        self,
+        request: AnnotationSetSearchRequest,
+    ) -> AnnotationSetPage:
+        return db_annotations.search_annotation_sets(self._pool, request)
+
+    def active_annotation_asset_count(
+        self,
+        dataset_id: UUID,
+        task: str,
+        annotation_format: str,
+    ) -> int:
+        return db_annotations.active_annotation_asset_count(
+            self._pool, dataset_id, task, annotation_format
+        )
+
+    def commit_annotation_set(
+        self,
+        request: AnnotationCommitRequest,
+        content_sha256: bytes,
+        s3_bucket: str,
+        s3_key: str,
+        size_bytes: int,
+        assets: list[bytes],
+    ) -> None:
+        return db_annotations.commit_annotation_set(
+            self._pool, request, content_sha256, s3_bucket, s3_key, size_bytes, assets
+        )
+
+    # ── Sổ lô ingest ───────────────────────────────────────────────────────────
+    def acquire_batch_lock(self, batch_id: str):
+        """Context manager giữ một connection khoá theo batch_id xuyên suốt
+        một request commit — xem db/ingest_batches.py::acquire_batch_lock
+        để biết lý do (race condition đã xác nhận bằng test tái tạo thật).
+        Dùng cùng với batch_state_on_connection/begin_batch_on_connection/
+        commit_batch_on_connection/fail_batch_on_connection bên dưới."""
+        return db_ingest_batches.acquire_batch_lock(self._pool, batch_id)
+
+    def batch_state_on_connection(self, connection, batch_id: str) -> BatchState | None:
+        return db_ingest_batches.batch_state_on_connection(connection, batch_id)
+
+    def begin_batch_on_connection(
+        self, connection, batch_id: str, dataset_id: UUID, source_system: str
+    ) -> None:
+        return db_ingest_batches.begin_batch_on_connection(
+            connection, batch_id, dataset_id, source_system
+        )
+
+    def fail_batch_on_connection(self, connection, batch_id: str, message: str) -> None:
+        return db_ingest_batches.fail_batch_on_connection(connection, batch_id, message)
+
+    def commit_batch_on_connection(
+        self,
+        connection,
+        batch_id: str,
+        images: list[ImageRow],
+        aliases: list[AliasRow],
+        quarantined: list[QuarantineRow],
+        batch_items: list[IngestBatchItemRow],
+        counters: BatchCounters,
+        supersede_pairs: list[tuple[UUID, UUID]] | None = None,
+    ) -> None:
+        return db_ingest_batches.commit_batch_on_connection(
+            connection,
+            batch_id,
+            images,
+            aliases,
+            quarantined,
+            batch_items,
+            counters,
+            supersede_pairs,
+        )
+
+    def batch_state(self, batch_id: str) -> BatchState | None:
+        return db_ingest_batches.batch_state(self._pool, batch_id)
+
+    def batch_items(self, batch_id: str) -> list[IngestBatchItemRow]:
+        return db_ingest_batches.batch_items(self._pool, batch_id)
+
+    def begin_batch(self, batch_id: str, dataset_id: UUID, source_system: str) -> None:
+        return db_ingest_batches.begin_batch(self._pool, batch_id, dataset_id, source_system)
+
+    def fail_batch(self, batch_id: str, message: str) -> None:
+        return db_ingest_batches.fail_batch(self._pool, batch_id, message)
+
+    def blob_kinds(self, hashes: list[bytes]) -> dict[bytes, str]:
+        return db_assets.blob_kinds(self._pool, hashes)
+
+    def commit_batch(
+        self,
+        batch_id: str,
+        images: list[ImageRow],
+        aliases: list[AliasRow],
+        quarantined: list[QuarantineRow],
+        batch_items: list[IngestBatchItemRow],
+        counters: BatchCounters,
+        supersede_pairs: list[tuple[UUID, UUID]] | None = None,
+    ) -> None:
+        return db_ingest_batches.commit_batch(
+            self._pool,
+            batch_id,
+            images,
+            aliases,
+            quarantined,
+            batch_items,
+            counters,
+            supersede_pairs,
+        )
+
+    # ── Query ──────────────────────────────────────────────────────────────────
+    def search(self, request: SearchRequest) -> SearchPage:
+        return db_search.search(self._pool, request)
+
+    def aliases_by_content(
+        self, dataset_id: UUID, content_hashes: list[bytes]
+    ) -> list[SearchRow]:
+        return db_search.aliases_by_content(self._pool, dataset_id, content_hashes)
+
+    def image(self, content_hash: bytes) -> dict[str, Any] | None:
+        return db_search.image(self._pool, content_hash)
+
+    def stats(self) -> StatsResponse:
+        return db_search.stats(self._pool)
+
+    # ── Đóng gói version ───────────────────────────────────────────────────────
+    def sequence_watermark(self) -> int:
+        return db_versioning.sequence_watermark(self._pool)
+
+    def stream_members(
+        self, selector: VersionSelector, watermark: int, chunk_size: int
+    ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
+        return db_versioning.stream_members(self._pool, selector, watermark, chunk_size)
+
+    def insert_version(
+        self,
+        dataset_name: str,
+        dataset_version: str,
+        manifest_uri: str,
+        members_uri: str,
+        manifest_sha256: bytes,
+        content_digest: bytes,
+        member_count: int,
+        seq_watermark: int,
+        split_counts: dict[str, int],
+        selector: dict[str, Any],
+        created_by: str,
+        dataset_id: UUID,
+        members_snapshot_id: int,
+        snapshot_tag: str,
+    ) -> None:
+        return db_versioning.insert_version(
+            self._pool,
+            dataset_name,
+            dataset_version,
+            manifest_uri,
+            members_uri,
+            manifest_sha256,
+            content_digest,
+            member_count,
+            seq_watermark,
+            split_counts,
+            selector,
+            created_by,
+            dataset_id,
+            members_snapshot_id,
+            snapshot_tag,
+        )
+
+    def version(self, dataset_name: str, dataset_version: str) -> dict[str, Any] | None:
+        return db_versioning.version(self._pool, dataset_name, dataset_version)
+
+    def version_by_dataset(
+        self, dataset_id: UUID, dataset_version: str
+    ) -> dict[str, Any] | None:
+        return db_versioning.version_by_dataset(self._pool, dataset_id, dataset_version)
+
+    def versions_by_dataset(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_versioning.versions_by_dataset(self._pool, dataset_id)
+
+    def versions(self, dataset_name: str) -> list[dict[str, Any]]:
+        return db_versioning.versions(self._pool, dataset_name)
+
+    # ── Prelabel runs (IDP-Prelabel-Pipeline) ───────────────────────────────────
+    def try_acquire_prelabel_worker_lock(self) -> Any | None:
+        return db_prelabel.try_acquire_worker_lock(self._pool)
+
+    def release_prelabel_worker_lock(self, connection: Any) -> None:
+        return db_prelabel.release_worker_lock(self._pool, connection)
+
+    def create_prelabel_run(
+        self,
+        run_id: UUID,
+        dataset_id: UUID,
+        created_by: str,
+        images: list[tuple[str, str, int, int]],
+    ) -> None:
+        return db_prelabel.create_prelabel_run(self._pool, run_id, dataset_id, created_by, images)
+
+    def active_prelabel_run_for_dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
+        return db_prelabel.active_prelabel_run_for_dataset(self._pool, dataset_id)
+
+    def prelabel_run(self, run_id: UUID) -> dict[str, Any] | None:
+        return db_prelabel.prelabel_run(self._pool, run_id)
+
+    def prelabel_runs(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_prelabel.prelabel_runs(self._pool, dataset_id)
+
+    def claim_next_running_prelabel_run(self) -> dict[str, Any] | None:
+        return db_prelabel.claim_next_running_prelabel_run(self._pool)
+
+    def claim_prelabel_items(
+        self, run_id: UUID, limit: int, claim_timeout_seconds: float
+    ) -> list[dict[str, Any]]:
+        return db_prelabel.claim_prelabel_items(self._pool, run_id, limit, claim_timeout_seconds)
+
+    def mark_prelabel_item_done(
+        self, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
+    ) -> None:
+        return db_prelabel.mark_prelabel_item_done(
+            self._pool, run_id, content_sha256, session_id, result_landing_key
+        )
+
+    def mark_prelabel_item_failed(self, run_id: UUID, content_sha256: str, error: str) -> None:
+        return db_prelabel.mark_prelabel_item_failed(self._pool, run_id, content_sha256, error)
+
+    def prelabel_run_fully_resolved(self, run_id: UUID) -> bool:
+        return db_prelabel.prelabel_run_fully_resolved(self._pool, run_id)
+
+    def done_prelabel_items(self, run_id: UUID) -> list[dict[str, Any]]:
+        return db_prelabel.done_prelabel_items(self._pool, run_id)
+
+    def mark_prelabel_run_merging(self, run_id: UUID) -> None:
+        return db_prelabel.mark_prelabel_run_merging(self._pool, run_id)
+
+    def finish_prelabel_run(
+        self,
+        run_id: UUID,
+        status: str,
+        annotation_set_id: UUID | None,
+        dataset_version: str | None,
+        error_msg: str | None,
+    ) -> None:
+        return db_prelabel.finish_prelabel_run(
+            self._pool, run_id, status, annotation_set_id, dataset_version, error_msg
+        )
+
+    # ── Provider prelabel — cấu hình sửa qua UI admin (db/prelabel_config.py) ──
+    def prelabel_config(self) -> dict[str, Any] | None:
+        return db_prelabel_config.prelabel_config(self._pool)
+
+    def prelabel_response_schema(self, fallback: PrelabelResponseSchema) -> PrelabelResponseSchema:
+        return db_prelabel_config.prelabel_response_schema(self._pool, fallback)
+
+    def seed_prelabel_config_from_settings(self, settings: Settings, updated_by: str) -> None:
+        return db_prelabel_config.seed_prelabel_config_from_settings(self._pool, settings, updated_by)
+
+    def update_prelabel_config(
+        self,
+        *,
+        base_url: str,
+        concurrency: int,
+        poll_interval_seconds: float,
+        submit_timeout_seconds: float,
+        session_timeout_seconds: float,
+        schema: PrelabelResponseSchema,
+        updated_by: str,
+    ) -> dict[str, Any]:
+        return db_prelabel_config.update_prelabel_config(
+            self._pool,
+            base_url=base_url,
+            concurrency=concurrency,
+            poll_interval_seconds=poll_interval_seconds,
+            submit_timeout_seconds=submit_timeout_seconds,
+            session_timeout_seconds=session_timeout_seconds,
+            schema=schema,
+            updated_by=updated_by,
+        )

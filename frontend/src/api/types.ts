@@ -1,0 +1,495 @@
+// Khớp 1-1 với storage_api/models.py — không thêm field không tồn tại ở backend.
+
+// ── Từ vựng nhãn (GET /v1/tasks) ─────────────────────────────────────────────
+// single_file = một file chung cho cả bộ (COCO). per_asset = một file mỗi ảnh (YOLO).
+export type Cardinality = "single_file" | "per_asset";
+
+export interface AnnotationFormatInfo {
+  annotation_format: string;
+  label: string;
+  media_type: string;
+  cardinality: Cardinality;
+  file_extensions: string[];
+}
+
+export interface TaskInfo {
+  task: string;
+  label: string;
+  category: string;
+  modalities: string[];
+  allowed_formats: string[];
+  default_format: string;
+  formats: AnnotationFormatInfo[];
+}
+
+// ── Metadata bộ dữ liệu ───────────────────────────────────────────────────────
+export type DatasetStatus = "draft" | "published" | "deprecated" | "disabled";
+export type Visibility = "private" | "internal" | "public";
+export type Gated = "none" | "auto" | "manual";
+export type SizeBucket = "<1K" | "1K-100K" | "100K-1M" | ">1M";
+/** Bậc thang: mỗi mức là điều kiện của mức sau. Backend suy ra, không lưu. */
+export type Readiness = "empty" | "unlabeled" | "partial_labels" | "ready";
+
+export interface DatasetResponse {
+  dataset_id: string;
+  slug: string;
+  pretty_name: string;
+  owner: string;
+  status: DatasetStatus;
+  visibility: Visibility;
+  gated: Gated;
+  license: string | null;
+  task_categories: string[];
+  languages: string[];
+  tags: string[];
+  annotations_creators: string[];
+  description: string;
+  card_markdown: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  // Suy ra từ dữ liệu thật — không gửi lên khi tạo/sửa.
+  readiness: Readiness;
+  modalities: string[];
+  formats: string[];
+  size_bucket: SizeBucket;
+  n_assets: number;
+  n_labeled_assets: number;
+  n_unlabeled_assets: number;
+  n_annotation_sets: number;
+  n_frozen_versions: number;
+}
+
+export interface DatasetSearchRequest {
+  query?: string | null;
+  status?: DatasetStatus | null;
+  visibility?: Visibility | null;
+  license?: string | null;
+  readiness?: Readiness[] | null;
+  tags?: string[] | null;
+  task_categories?: string[] | null;
+  modalities?: string[] | null;
+  formats?: string[] | null;
+  size_buckets?: SizeBucket[] | null;
+  metadata_contains?: Record<string, unknown> | null;
+  limit?: number;
+  offset?: number;
+}
+
+export interface DatasetSearchResponse {
+  items: DatasetResponse[];
+  total: number;
+}
+
+export interface DatasetCreateRequest {
+  dataset_id: string;
+  slug: string;
+  pretty_name: string;
+  // owner KHÔNG có ở đây: server tự gán chủ sở hữu từ API key đã xác thực.
+  status?: DatasetStatus;
+  visibility?: Visibility;
+  gated?: Gated;
+  license?: string | null;
+  task_categories?: string[];
+  languages?: string[];
+  tags?: string[];
+  annotations_creators?: string[];
+  description?: string;
+  card_markdown?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+// slug KHÔNG sửa được qua PATCH — nó là định danh trong URL, đổi sẽ phá link
+// cũ. Backend dùng extra="forbid" nên gửi slug lên PATCH sẽ bị 422.
+// Field không có trong object = không đụng tới (khác gửi null, sẽ xoá giá trị
+// — chỉ metadata/license/card_markdown chấp nhận null để xoá).
+export interface DatasetUpdateRequest {
+  pretty_name?: string;
+  // Chuyển quyền sở hữu — chỉ admin được phép set (server enforce), giá trị
+  // là display_name của user đích, không phải owner cũ (đã bỏ, xem
+  // storage_api/models.py::DatasetUpdateRequest).
+  new_owner_display_name?: string;
+  status?: DatasetStatus;
+  visibility?: Visibility;
+  gated?: Gated;
+  license?: string | null;
+  task_categories?: string[];
+  languages?: string[];
+  tags?: string[];
+  annotations_creators?: string[];
+  description?: string;
+  card_markdown?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface PresignBatchResponse {
+  bucket: string;
+  expires_in_seconds: number;
+  items: { landing_key: string; original_name: string; url: string; headers: Record<string, string> }[];
+}
+
+export interface IngestItemResult {
+  item_index: number;
+  landing_key: string;
+  original_name: string;
+  original_path: string | null;
+  status: "new" | "duplicate_in_batch" | "duplicate_in_lake" | "quarantined";
+  content_sha256: string | null;
+  alias_id: string | null;
+  error: string | null;
+  replaced_alias_id: string | null;
+}
+
+export interface IngestBatchReport {
+  batch_id: string;
+  status: string;
+  n_scanned: number;
+  n_new: number;
+  n_dup_in_batch: number;
+  n_dup_in_lake: number;
+  n_corrupt: number;
+  items: IngestItemResult[];
+  replayed: boolean;
+}
+
+// Nguồn xa để NiFi kéo về (byte không đi qua storage-api). Xem storage_api/sources.py.
+export interface IngestSourceCreateRequest {
+  kind: "s3" | "http" | "huggingface";
+  uri: string;
+  source_system: string;
+  created_by: string;
+}
+
+export interface IngestSourceResponse {
+  source_id: string;
+  dataset_id: string;
+  kind: string;
+  uri: string;
+  source_system: string;
+  status: "pending" | "listing" | "ready" | "failed" | "done";
+  n_items: number;
+  n_fetched: number;
+  error_msg: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PrelabelRunResponse {
+  run_id: string;
+  dataset_id: string;
+  status: "pending" | "running" | "merging" | "done" | "failed";
+  n_total: number;
+  n_done: number;
+  n_failed: number;
+  annotation_set_id: string | null;
+  dataset_version: string | null;
+  error_msg: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CurrentUserResponse {
+  user_id: string;
+  display_name: string;
+  is_admin: boolean;
+}
+
+// Khớp storage_api/models.py::PrelabelConfigResponse — hình dạng JSON của
+// provider prelabel, sửa qua trang /admin/prelabel, có hiệu lực từ lần
+// prelabel tiếp theo (không cần restart storage-api).
+export interface PrelabelConfigResponse {
+  base_url: string;
+  concurrency: number;
+  poll_interval_seconds: number;
+  submit_timeout_seconds: number;
+  session_timeout_seconds: number;
+  response_page_path: string;
+  response_chunks_field: string;
+  response_tables_field: string;
+  response_objects_field: string;
+  response_id_field: string;
+  response_label_field: string;
+  response_bbox_field: string;
+  response_content_field: string;
+  response_content_html_field: string;
+  response_reading_order_field: string;
+  response_score_field: string;
+  updated_by: string;
+  updated_at: string;
+}
+
+export type PrelabelConfigUpdateRequest = Omit<PrelabelConfigResponse, "updated_by" | "updated_at">;
+
+export interface AliasItem {
+  alias_id: string;
+  dataset_id: string;
+  content_sha256: string;
+  source_system: string;
+  original_name: string;
+  original_path: string | null;
+  s3_bucket: string;
+  s3_key: string;
+  mime: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  phash64: number;
+  attrs: Record<string, unknown>;
+  ingested_at: string;
+  url: string;
+}
+
+export interface SearchResponse {
+  items: AliasItem[];
+  next_cursor: string | null;
+}
+
+export interface SearchRequest {
+  dataset_id: string;
+  query?: string;
+  source_system?: string | null;
+  mime?: string | null;
+  shard_prefix?: string | null;
+  attrs_contains?: Record<string, unknown> | null;
+  limit?: number;
+  cursor?: string | null;
+}
+
+export interface AnnotationSetResponse {
+  annotation_set_id: string;
+  dataset_id: string;
+  content_sha256: string;
+  task: string;
+  annotation_format: string;
+  media_type: string;
+  source_system: string;
+  original_name: string;
+  original_path: string | null;
+  landing_key: string;
+  created_by: string;
+  metadata: Record<string, unknown>;
+  supersedes: string | null;
+  asset_reference_count: number;
+  assets: string[];
+  created_at: string;
+  s3_bucket: string;
+  s3_key: string;
+  size_bytes: number;
+  url: string;
+  replayed: boolean;
+}
+
+export interface AnnotationSetSearchResponse {
+  items: AnnotationSetResponse[];
+  next_cursor: string | null;
+}
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export interface AnnotationRow {
+  annotation_set_id: string;
+  original_name: string;
+  asset_reference: string | null;
+  content_sha256: string | null;
+  label: JsonValue;
+}
+
+export interface AnnotationRowsResponse {
+  task: string;
+  annotation_format: string;
+  annotation_set_count: number;
+  total_rows: number;
+  rows: AnnotationRow[];
+  truncated: boolean;
+}
+
+export interface AnnotationSetSearchRequest {
+  dataset_id: string;
+  task?: string | null;
+  annotation_format?: string | null;
+  source_system?: string | null;
+  asset_sha256?: string | null;
+  metadata_contains?: Record<string, unknown> | null;
+  // true: chỉ set chưa bị ai supersede — ẩn lịch sử relabel.
+  active_only?: boolean;
+  limit?: number;
+  cursor?: string | null;
+}
+
+export interface FreezeVersionRequest {
+  dataset_name: string;
+  dataset_version: string;
+  dataset_id: string;
+  created_by: string;
+  selector: { dataset_id: string; source_system?: string; mime?: string; min_width?: number; min_height?: number };
+  split?: { train: number; val: number; test: number };
+}
+
+export interface VersionResponse {
+  dataset_name: string;
+  dataset_version: string;
+  manifest_uri: string;
+  // Points to the dataset_state partition. The exact version is pinned by snapshot ID.
+  members_uri: string;
+  manifest_sha256: string;
+  content_digest: string;
+  member_count: number;
+  seq_watermark: number;
+  split_counts: Record<string, number>;
+  selector: Record<string, unknown>;
+  frozen: boolean;
+  created_by: string;
+  created_at: string;
+  dataset_id: string;
+  // Luôn null kể từ khi member nằm trong Iceberg: một version trải trên nhiều
+  // data file nên không ký được một presigned URL duy nhất. Đọc member qua
+  // getVersionMembers().
+  members_url: string | null;
+  members_snapshot_id: string;
+  snapshot_tag: string;
+}
+
+// A frozen member includes immutable alias and object metadata.
+export interface VersionMemberItem {
+  content_sha256: string;
+  split: string;
+  annotation_set_ids: string[];
+  alias_id: string;
+  dataset_id: string;
+  source_system: string;
+  original_name: string;
+  original_path: string | null;
+  s3_bucket: string;
+  s3_key: string;
+  mime: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  phash64: number;
+  attrs: Record<string, unknown>;
+  ingested_at: string;
+  url: string;
+}
+
+export interface VersionMembersResponse {
+  items: VersionMemberItem[];
+  next_cursor: number | null;
+  member_count: number;
+}
+
+export interface VersionStatsResponse {
+  member_count: number;
+  labeled_member_count: number;
+  unlabeled_member_count: number;
+  annotation_set_count: number;
+}
+
+// annotation_sets_snapshot[annotation_set_id] in manifest.json.
+export interface AnnotationSetSnapshotEntry {
+  dataset_id?: string;
+  content_sha256?: string;
+  task: string;
+  annotation_format: string;
+  media_type?: string;
+  source_system?: string;
+  created_by?: string;
+  created_at?: string;
+  asset_reference_count?: number;
+  original_name?: string;
+  original_path?: string | null;
+  landing_key?: string;
+  metadata?: Record<string, unknown>;
+  supersedes?: string | null;
+  assets?: string[];
+  s3_bucket?: string;
+  s3_key?: string;
+  size_bytes?: number;
+}
+
+export interface VersionManifest {
+  format: string;
+  dataset_name: string;
+  dataset_version: string;
+  created_by: string;
+  created_at: string;
+  selector: Record<string, unknown>;
+  split: Record<string, number>;
+  seq_watermark: number;
+  member_count: number;
+  split_counts: Record<string, number>;
+  members_uri: string;
+  members_columns: string[];
+  annotation_sets_snapshot: Record<string, AnnotationSetSnapshotEntry>;
+  manifest_sha256: string;
+  manifest_sha256_algorithm: string;
+  content_digest: string;
+  content_digest_algorithm: string;
+}
+
+export interface VersionCompareResponse {
+  dataset_name: string;
+  version_a: string;
+  version_b: string;
+  added_count: number;
+  removed_count: number;
+  common_count: number;
+  added_sample: string[];
+  removed_sample: string[];
+  annotation_sets_added: string[];
+  annotation_sets_removed: string[];
+  split_counts_a: Record<string, number>;
+  split_counts_b: Record<string, number>;
+}
+
+export type ActivityKind =
+  | "image_batch"
+  | "annotation_submitted"
+  | "version_frozen";
+
+export interface ActivityItem {
+  kind: ActivityKind;
+  actor: string | null;
+  at: string;
+  detail: Record<string, unknown>;
+}
+
+export interface ActivitySearchResponse {
+  items: ActivityItem[];
+  total: number;
+}
+
+export interface StatsResponse {
+  n_images: number;
+  n_aliases: number;
+  n_active: number;
+  n_corrupt: number;
+  dedup_pct: number;
+  total_bytes: number;
+}
+
+/** Kết quả đối chiếu nhãn với ảnh thật trong bộ (POST /v1/annotations/validate). */
+export interface AnnotationMatchReport {
+  /** false = KHÔNG kiểm được, khác hẳn "kiểm rồi và khớp 0". */
+  supported: boolean;
+  reason: string;
+  fits: boolean;
+  referenced_count: number;
+  matched_count: number;
+  unmatched_count: number;
+  unmatched_references: string[];
+  // Reference khớp ≥2 ảnh khác nhau (vd trùng tên qua 2 thư mục) — không tự
+  // chọn đại, phải dùng full path (original_path lúc upload) để phân biệt.
+  ambiguous_count: number;
+  ambiguous_references: string[];
+  matched_hashes: string[];
+  dataset_asset_count: number;
+  coverage_pct: number;
+}

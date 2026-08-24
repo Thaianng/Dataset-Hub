@@ -1,0 +1,315 @@
+"""Dataset CRUD + activity timeline.
+
+`delete_dataset` và `dataset_activity` chạm bảng của nhiều domain khác
+(annotation_sets, image_aliases, ingest_*, dataset_versions) bằng raw SQL
+ngay trong module này thay vì gọi hàm ở db/annotations.py, db/ingest_batches.py
+v.v. — có chủ đích, không phải sơ suất khi tách:
+- `delete_dataset` cần TOÀN BỘ xoá nằm trong 1 transaction, đúng thứ tự FK
+  (ingest_batch_items.alias_id không cascade, phải xoá trước image_aliases) —
+  gọi nhiều hàm domain riêng (mỗi hàm tự mở connection) sẽ mất tính atomic.
+- `dataset_activity` là 1 câu UNION ALL duy nhất qua 4 nguồn để ORDER BY/LIMIT/
+  OFFSET đúng trên tập đã gộp — tách thành nhiều query rồi tự sort ở Python
+  sẽ tốn hơn và dễ sai khi phân trang.
+"""
+
+from typing import Any, cast
+from uuid import UUID
+
+from psycopg.errors import UniqueViolation
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from storage_api.errors import ConflictError, NotFoundError
+from storage_api.models import DatasetCreateRequest, DatasetSearchRequest, DatasetUpdateRequest
+
+# Mọi truy vấn đọc đều đi qua `dataset_readiness`, không đọc thẳng `datasets`:
+# readiness là thứ người dùng lọc, và nó chỉ đúng khi được tính lại mỗi lần.
+# owner_id không thuộc DatasetResponse (client chỉ thấy display_name qua
+# "owner") nhưng vẫn SELECT ra — app.py::require_owner() cần nó để so sánh
+# quyền, và DatasetResponse(**row) tự bỏ field lạ (model không set extra=
+# "forbid") nên thêm cột ở đây không phá response contract.
+_DATASET_COLUMNS = """
+    d.dataset_id, d.slug, d.pretty_name, u.display_name AS owner, d.owner_id,
+    d.status, d.visibility, d.gated, d.license, d.task_categories,
+    d.languages, d.tags, d.annotations_creators, d.description,
+    d.card_markdown, d.metadata, d.created_at, d.updated_at,
+    r.readiness, r.modalities, r.formats, r.size_bucket,
+    r.n_assets, r.n_labeled_assets, r.n_unlabeled_assets,
+    r.n_annotation_sets, r.n_frozen_versions
+"""
+
+
+def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id: UUID) -> None:
+    # owner_id đến từ current_user đã xác thực (app.py), KHÔNG phải client tự
+    # khai — DatasetCreateRequest không còn field owner kể từ khi có auth.
+    try:
+        with pool.connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO datasets (
+                    dataset_id, slug, pretty_name, owner_id, status, visibility,
+                    gated, license, task_categories, languages, tags,
+                    annotations_creators, description, card_markdown, metadata
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    request.dataset_id,
+                    request.slug,
+                    request.pretty_name,
+                    owner_id,
+                    request.status,
+                    request.visibility,
+                    request.gated,
+                    request.license,
+                    list(request.task_categories),
+                    list(request.languages),
+                    list(request.tags),
+                    list(request.annotations_creators),
+                    request.description,
+                    request.card_markdown,
+                    Jsonb(request.metadata),
+                ),
+            )
+    except UniqueViolation as error:
+        raise ConflictError(
+            "dataset already exists: "
+            f"dataset_id={str(request.dataset_id)!r}, slug={request.slug!r}, "
+            f"constraint={error.diag.constraint_name!r}"
+        ) from error
+
+
+def update_dataset(pool: ConnectionPool, dataset_id: UUID, request: DatasetUpdateRequest) -> None:
+    # exclude_unset: phân biệt "không gửi field" với "gửi null". Nếu dùng
+    # exclude_none thì không bao giờ đặt lại được license về NULL sau này.
+    changes = request.model_dump(exclude_unset=True)
+    if not changes:
+        return
+    # new_owner_display_name không map 1:1 vào cột owner_id — resolve qua
+    # subquery thay vì gán thẳng tên field như các field còn lại (vòng lặp
+    # generic bên dưới giả định tên field == tên cột, field này là ngoại lệ
+    # duy nhất vì client biết dataset chuyển cho ai bằng TÊN, không phải UUID).
+    new_owner_display_name = changes.pop("new_owner_display_name", None)
+    assignments: list[str] = []
+    parameters: list[object] = []
+    if new_owner_display_name is not None:
+        with pool.connection() as connection:
+            target = connection.execute(
+                "SELECT user_id FROM users WHERE display_name = %s", (new_owner_display_name,)
+            ).fetchone()
+        if target is None:
+            raise NotFoundError(f"user does not exist: display_name={new_owner_display_name!r}")
+        assignments.append("owner_id = %s")
+        parameters.append(target[0])
+    for field, value in changes.items():
+        assignments.append(f"{field} = %s")
+        parameters.append(Jsonb(value) if field == "metadata" else value)
+    if not assignments:
+        return
+    parameters.append(dataset_id)
+    try:
+        with pool.connection() as connection:
+            row = connection.execute(
+                f"UPDATE datasets SET {', '.join(assignments)}, "
+                "updated_at = clock_timestamp() WHERE dataset_id = %s "
+                "RETURNING dataset_id",
+                parameters,
+            ).fetchone()
+    except UniqueViolation as error:
+        raise ConflictError(
+            f"dataset update collides with an existing row: "
+            f"dataset_id={str(dataset_id)!r}, constraint={error.diag.constraint_name!r}"
+        ) from error
+    if row is None:
+        raise NotFoundError(f"dataset does not exist: dataset_id={str(dataset_id)!r}")
+
+
+def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> None:
+    # Chỉ xoá dòng REGISTRY của dataset này (annotation_sets, image_aliases,
+    # ingest_*, dataset_versions) — KHÔNG đụng blobs/images: chúng content-
+    # addressed và có thể đang được dataset khác tham chiếu qua alias khác.
+    # Một transaction: hoặc xoá sạch, hoặc không đổi gì nếu lỗi giữa chừng.
+    with pool.connection() as connection:
+        connection.execute(
+            "DELETE FROM annotation_sets WHERE dataset_id = %s", (dataset_id,)
+        )
+        # ingest_batch_items.alias_id trỏ vào image_aliases KHÔNG cascade
+        # (chỉ batch_id mới cascade từ ingest_batches) — phải xoá tay trước
+        # khi xoá image_aliases, nếu không FK sẽ chặn.
+        connection.execute(
+            "DELETE FROM ingest_batch_items WHERE alias_id IN "
+            "(SELECT alias_id FROM image_aliases WHERE dataset_id = %s)",
+            (dataset_id,),
+        )
+        connection.execute(
+            "DELETE FROM image_aliases WHERE dataset_id = %s", (dataset_id,)
+        )
+        connection.execute(
+            "DELETE FROM ingest_sources WHERE dataset_id = %s", (dataset_id,)
+        )
+        # prelabel_run_items xoá theo (ON DELETE CASCADE từ prelabel_runs).
+        connection.execute(
+            "DELETE FROM prelabel_runs WHERE dataset_id = %s", (dataset_id,)
+        )
+        # Phần còn lại của ingest_batch_items xoá theo (ON DELETE CASCADE từ
+        # ingest_batches).
+        connection.execute(
+            "DELETE FROM ingest_batches WHERE dataset_id = %s", (dataset_id,)
+        )
+        connection.execute(
+            "DELETE FROM dataset_versions WHERE dataset_id = %s", (dataset_id,)
+        )
+        row = connection.execute(
+            "DELETE FROM datasets WHERE dataset_id = %s RETURNING dataset_id",
+            (dataset_id,),
+        ).fetchone()
+    if row is None:
+        raise NotFoundError(f"dataset does not exist: dataset_id={str(dataset_id)!r}")
+
+
+def dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                f"""
+                SELECT {_DATASET_COLUMNS}
+                FROM datasets d
+                JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
+                JOIN users u ON u.user_id = d.owner_id
+                WHERE d.dataset_id = %s
+                """,
+                (dataset_id,),
+            ).fetchone()
+
+
+def search_datasets(
+    pool: ConnectionPool, request: DatasetSearchRequest, requester_id: UUID | None
+) -> tuple[list[dict[str, Any]], int]:
+    """requester_id=None nghĩa là admin (thấy mọi dataset) — app.py chỉ truyền
+    None sau khi đã tự kiểm current_user.is_admin, hàm này không tự quyết định
+    ai là admin. Không phải None thì LUÔN lọc cứng theo owner_id = requester_id
+    ngay trong SQL — đây là tầng cách ly dữ liệu thật, không phải kiểm tra
+    "cho vui" ở route rồi vẫn trả hết mọi dataset về."""
+    conditions: list[str] = []
+    parameters: list[object] = []
+    if requester_id is not None:
+        conditions.append("d.owner_id = %s")
+        parameters.append(requester_id)
+    if request.query:
+        conditions.append(
+            "(d.pretty_name ILIKE '%%' || %s || '%%' "
+            "OR d.slug ILIKE '%%' || %s || '%%' "
+            "OR u.display_name ILIKE '%%' || %s || '%%')"
+        )
+        parameters.extend([request.query, request.query, request.query])
+    for field, value in (
+        ("status", request.status),
+        ("visibility", request.visibility),
+        ("license", request.license),
+    ):
+        if value is not None:
+            conditions.append(f"d.{field} = %s")
+            parameters.append(value)
+    if request.readiness is not None:
+        conditions.append("r.readiness = ANY(%s)")
+        parameters.append(list(request.readiness))
+    for field, values in (
+        ("tags", request.tags),
+        ("task_categories", request.task_categories),
+        ("languages", request.languages),
+    ):
+        if values:
+            # @> chứ không &&: "có đủ mọi tag đang lọc", không phải "có ít nhất một".
+            conditions.append(f"d.{field} @> %s")
+            parameters.append(list(values))
+    if request.metadata_contains is not None:
+        conditions.append("d.metadata @> %s")
+        parameters.append(Jsonb(request.metadata_contains))
+    # Suy ra từ dữ liệu nên nằm ở `r`, và dùng && ("giao khác rỗng") chứ
+    # không @>: chọn Image + Text nghĩa là "có ảnh HOẶC có text", giống
+    # cách facet của HuggingFace hoạt động.
+    if request.modalities:
+        conditions.append("r.modalities && %s")
+        parameters.append(list(request.modalities))
+    if request.formats:
+        conditions.append("r.formats && %s")
+        parameters.append(list(request.formats))
+    if request.size_buckets:
+        conditions.append("r.size_bucket = ANY(%s)")
+        parameters.append(list(request.size_buckets))
+
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            total_row = cursor.execute(
+                f"""
+                SELECT count(*) AS total FROM datasets d
+                JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
+                JOIN users u ON u.user_id = d.owner_id
+                {where}
+                """,
+                parameters,
+            ).fetchone()
+            rows = cursor.execute(
+                f"""
+                SELECT {_DATASET_COLUMNS}
+                FROM datasets d
+                JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
+                JOIN users u ON u.user_id = d.owner_id
+                {where}
+                ORDER BY d.updated_at DESC, d.dataset_id DESC
+                LIMIT %s OFFSET %s
+                """,
+                [*parameters, request.limit, request.offset],
+            ).fetchall()
+    total = 0 if total_row is None else int(cast(int, total_row["total"]))
+    return rows, total
+
+
+def dataset_activity(
+    pool: ConnectionPool, dataset_id: UUID, limit: int, offset: int
+) -> tuple[list[dict[str, Any]], int]:
+    """Timeline hợp nhất từ 4 nguồn có sẵn — không có bảng activity_log
+    riêng. Upload ảnh dùng ingest_batches (đã đếm sẵn n_new/n_dup/n_corrupt
+    theo batch, chính xác hơn group theo thời gian trên image_aliases) và
+    KHÔNG có actor thật (không đâu trong hệ thống có current-user) — hiện
+    source_system thay actor cho dòng này, is đủ để trả lời "khi nào, bao
+    nhiêu", không phải "ai" cho riêng phần upload ảnh."""
+    union_query = """
+        SELECT 'image_batch' AS kind, dataset_id, NULL::text AS actor,
+               started_at AS at,
+               jsonb_build_object(
+                   'source_system', source_system, 'n_new', n_new,
+                   'n_dup_in_lake', n_dup_in_lake, 'n_corrupt', n_corrupt
+               ) AS detail
+        FROM ingest_batches WHERE dataset_id = %s AND status = 'success'
+        UNION ALL
+        SELECT 'annotation_submitted', dataset_id, created_by, created_at,
+               jsonb_build_object(
+                   'task', task, 'annotation_format', annotation_format,
+                   'annotation_set_id', annotation_set_id
+               )
+        FROM annotation_sets WHERE dataset_id = %s
+        UNION ALL
+        SELECT 'version_frozen', dataset_id, created_by, created_at,
+               jsonb_build_object(
+                   'dataset_version', dataset_version, 'member_count', member_count
+               )
+        FROM dataset_versions WHERE dataset_id = %s
+    """
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            total_row = cursor.execute(
+                f"SELECT count(*) AS total FROM ({union_query}) events",
+                (dataset_id, dataset_id, dataset_id),
+            ).fetchone()
+            rows = cursor.execute(
+                f"""
+                {union_query}
+                ORDER BY at DESC
+                LIMIT %s OFFSET %s
+                """,
+                (dataset_id, dataset_id, dataset_id, limit, offset),
+            ).fetchall()
+    total = int(total_row["total"]) if total_row is not None else 0
+    return rows, total

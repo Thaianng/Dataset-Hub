@@ -1,0 +1,179 @@
+import hmac
+import logging
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from storage_api.auth import CurrentUser, hash_api_key
+from storage_api.database import DatabaseConnector
+from storage_api.deps import StorageContext, context
+from storage_api.errors import MembersTooLargeError
+from storage_api.iceberg import IcebergConnector, sql_catalog
+from storage_api.prelabel_worker import start_worker_thread as start_prelabel_worker
+from storage_api.routers import versions
+from storage_api.routers import admin
+from storage_api.routers import annotations
+from storage_api.routers import assets
+from storage_api.routers import datasets
+from storage_api.routers import ingest
+from storage_api.routers import prelabel
+from storage_api.routers import uploads
+from storage_api.s3 import S3Connector
+from storage_api.settings import load_settings
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = load_settings()
+    database = DatabaseConnector(
+        settings.database_url,
+        settings.database_pool_min_size,
+        settings.database_pool_max_size,
+    )
+    database.open()
+    # .env (IDP_PRELABEL_URL/PRELABEL_*) là giá trị khởi tạo LẦN ĐẦU — từ đây
+    # trở đi prelabel_worker đọc lại từ bảng, sửa qua UI admin có hiệu lực
+    # ngay không cần restart. WHERE NOT EXISTS bên trong: gọi lại mỗi lần
+    # khởi động không ghi đè config admin đã sửa. Xem
+    # db/prelabel_config.py::seed_prelabel_config_from_settings.
+    database.seed_prelabel_config_from_settings(settings, updated_by="system:startup-seed")
+    s3 = S3Connector(
+        internal_endpoint=settings.s3_internal_endpoint,
+        public_endpoint=settings.s3_public_endpoint,
+        access_key_id=settings.s3_access_key_id,
+        secret_access_key=settings.s3_secret_access_key,
+        region=settings.s3_region,
+        addressing_style=settings.s3_addressing_style,
+        bucket=settings.s3_bucket,
+        key_prefix=settings.s3_key_prefix,
+        presigned_url_ttl_seconds=settings.presigned_url_ttl_seconds,
+        max_pool_connections=settings.ingest_workers * 2,
+    )
+    s3.ensure_buckets(attempts=30, delay_seconds=1.0)
+    # Catalog Iceberg đặt trên chính PostgreSQL đang có — không thêm service
+    # nào để vận hành. Warehouse nằm dưới cùng prefix curated/ với manifest.
+    iceberg = IcebergConnector(
+        sql_catalog(
+            database_url=settings.database_url,
+            warehouse=f"s3://{settings.s3_bucket}/{s3.curated_root}iceberg",
+            s3_endpoint=settings.s3_internal_endpoint,
+            access_key_id=settings.s3_access_key_id,
+            secret_access_key=settings.s3_secret_access_key,
+            region=settings.s3_region,
+            addressing_style=settings.s3_addressing_style,
+        )
+    )
+    iceberg.ensure_table()
+    app.state.storage = StorageContext(
+        settings=settings, database=database, s3=s3, iceberg=iceberg
+    )
+    start_prelabel_worker(database, s3, iceberg, settings)
+    try:
+        yield
+    finally:
+        database.close()
+
+
+app = FastAPI(
+    title="Dataset Hub Storage API",
+    version="0.4.0",
+    summary="Landing -> CAS -> images, annotations and immutable dataset versions",
+    lifespan=lifespan,
+)
+
+_cors_origins = [
+    origin for origin in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",") if origin
+]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+# Public infrastructure routes do not expose user data.
+PUBLIC_PATH_PREFIXES = ("/health", "/viewer", "/docs", "/openapi.json")
+
+# Internal callers represent a trusted process rather than a user, so these
+# routes use the shared X-Service-Key credential.
+SERVICE_PATH_PREFIXES = (
+    "/v1/ingest/sources/claim",
+    "/v1/ingest/sources/",
+    "/v1/ingest/commit",
+    "/v1/annotations/presign",
+    "/v1/uploads/presign",
+)
+
+
+def path_matches_scope(path: str, prefixes: tuple[str, ...]) -> bool:
+    """Match an exact path or a descendant without accepting lookalike prefixes."""
+    return any(
+        path == prefix.rstrip("/") or path.startswith(f"{prefix.rstrip('/')}/")
+        for prefix in prefixes
+    )
+
+
+@app.middleware("http")
+async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-def]
+    """Xác thực (request này là ai) — KHÔNG phải uỷ quyền (được đụng gì).
+    Uỷ quyền là quyết định riêng ở từng route/query, xem require_owner() trong
+    deps.py và db/datasets.py::search_datasets(). Middleware chứ không
+    Depends(): 45 route hiện có đều tự gọi context(request), không route nào
+    dùng Depends() — thêm Depends() riêng cho auth nghĩa là sửa tay 45 chữ ký
+    hàm."""
+    path = request.url.path
+    if path_matches_scope(path, PUBLIC_PATH_PREFIXES):
+        return await call_next(request)
+    storage = context(request)
+    if path_matches_scope(path, SERVICE_PATH_PREFIXES):
+        service_key = request.headers.get("X-Service-Key", "")
+        if not hmac.compare_digest(service_key, storage.settings.internal_service_key):
+            return JSONResponse(status_code=401, content={"detail": "invalid service credential"})
+        request.state.current_user = None
+        return await call_next(request)
+    raw_key = request.headers.get("X-API-Key")
+    user_row = storage.database.resolve_api_key(hash_api_key(raw_key)) if raw_key else None
+    if user_row is None:
+        return JSONResponse(
+            status_code=401, content={"detail": "missing or invalid X-API-Key header"}
+        )
+    request.state.current_user = CurrentUser(**user_row)
+    return await call_next(request)
+
+
+@app.exception_handler(MembersTooLargeError)
+async def members_too_large_handler(
+    request: Request, error: Exception
+) -> JSONResponse:
+    """413 chứ không 500: version quá lớn để nạp cả partition vào RAM là giới
+    hạn ĐÃ BIẾT của thiết kế hiện tại (xem iceberg.py::MAX_MEMBERS_IN_MEMORY),
+    không phải sự cố.
+
+    Bắt ở cấp app vì lỗi này nổi lên từ nhiều đường khác nhau — freeze,
+    /members, /compare, /annotation-rows, và cả auto-freeze trong
+    /ingest/commit — bắt từng endpoint sẽ là sáu bản sao của cùng một khối.
+    """
+    logger.warning("members too large", extra={"path": request.url.path, "error": str(error)})
+    return JSONResponse(
+        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        content={"detail": str(error)},
+    )
+
+
+app.include_router(uploads.router)
+app.include_router(ingest.router)
+app.include_router(assets.router)
+app.include_router(prelabel.router)
+app.include_router(annotations.router)
+app.include_router(admin.router)
+app.include_router(datasets.router)
+app.include_router(versions.router)

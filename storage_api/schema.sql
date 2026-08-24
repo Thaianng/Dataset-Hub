@@ -1,0 +1,895 @@
+-- Tầng lưu trữ theo VERSIONING.md: T0 landing -> T3 ghi bảng -> đóng gói version.
+--
+-- Hai nguyên tắc cần nhớ khi đọc file này:
+--
+--   `blobs` mô tả BYTE, `images` mô tả THUỘC TÍNH ẢNH của byte đó, và
+--   `image_aliases` mô tả LẦN NỘP. Nộp lại cùng một tấm ảnh thêm một dòng alias
+--   và không thêm byte nào trên object store.
+--
+-- Vì sao tách `blobs` khỏi `images`: nhãn (JSONL/Parquet), video, tài liệu cũng
+-- đi qua đúng đường ống đó — chỉ khác bước probe. Gộp chung vào `images` thì
+-- width/height/phash64 phải cho nullable, tức mất luôn lưới an toàn đang bắt lỗi
+-- probe. Mỗi loại dữ liệu mới là một bảng mở rộng, không phải vài cột rỗng.
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- ═══════════════ 0. DATASETS — metadata mức bộ dữ liệu ═══════════════════════
+-- Phỏng theo dataset card của HuggingFace, nhưng chỉ giữ những field mà CON
+-- NGƯỜI quyết định. Mọi thứ suy ra được từ dữ liệu (đã đủ nhãn chưa, sẵn sàng
+-- train chưa) nằm ở view `dataset_readiness` cuối file —
+-- lưu cứng thì sai ngay khoảnh khắc ai đó thêm một ảnh mà quên cập nhật.
+--
+-- Từ vựng nhiều giá trị dùng TEXT[] + GIN chứ không JSONB: `tags @> ARRAY['x']`
+-- vừa có index vừa có kiểu, nhét list chuỗi vào JSONB không được gì thêm.
+CREATE TABLE IF NOT EXISTS datasets (
+    dataset_id   UUID PRIMARY KEY,
+    slug         TEXT NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$'),
+    pretty_name  TEXT NOT NULL,
+    owner        TEXT NOT NULL,
+
+    -- Chủ ý của người, không phải trạng thái tính ra được.
+    status     TEXT NOT NULL DEFAULT 'draft'
+               CHECK (status IN ('draft', 'published', 'deprecated', 'disabled')),
+    visibility TEXT NOT NULL DEFAULT 'private'
+               CHECK (visibility IN ('private', 'internal', 'public')),
+    gated      TEXT NOT NULL DEFAULT 'none'
+               CHECK (gated IN ('none', 'auto', 'manual')),
+
+    license              TEXT,
+    task_categories      TEXT[] NOT NULL DEFAULT '{}',
+    languages            TEXT[] NOT NULL DEFAULT '{}',
+    tags                 TEXT[] NOT NULL DEFAULT '{}',
+    annotations_creators TEXT[] NOT NULL DEFAULT '{}',
+
+    description   TEXT NOT NULL DEFAULT '',
+    card_markdown TEXT,
+    metadata      JSONB NOT NULL DEFAULT '{}'::jsonb,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS datasets_status_idx ON datasets (status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS datasets_tags_idx ON datasets USING GIN (tags);
+CREATE INDEX IF NOT EXISTS datasets_tasks_idx ON datasets USING GIN (task_categories);
+CREATE INDEX IF NOT EXISTS datasets_metadata_idx ON datasets USING GIN (metadata jsonb_path_ops);
+CREATE INDEX IF NOT EXISTS datasets_name_trgm_idx
+    ON datasets USING GIN (pretty_name gin_trgm_ops);
+
+-- ═══════════════ 0c. USERS — danh tính gọi API ═══════════════════════════════
+-- API key là bí mật DUY NHẤT hiện ra lúc tạo user (xem storage_api/auth.py) —
+-- bảng này chỉ giữ hash, không giữ được key gốc dù DB có bị đọc trộm. is_admin
+-- thấy toàn bộ dataset của mọi user, KHÔNG phải role-based ACL theo từng
+-- dataset (chưa cần, xem DECISIONS.md — sẽ làm khi có nhu cầu chia sẻ thật).
+CREATE TABLE IF NOT EXISTS users (
+    user_id      UUID PRIMARY KEY,
+    display_name TEXT NOT NULL UNIQUE,
+    -- NULL = user chưa có key dùng được (vd backfill từ owner cũ trước khi
+    -- admin cấp lại key thật). Một key thật không bao giờ khớp NULL qua so
+    -- sánh bằng, nên không cần giá trị giả để né UNIQUE.
+    api_key_hash BYTEA UNIQUE CHECK (api_key_hash IS NULL OR octet_length(api_key_hash) = 32),
+    is_admin     BOOLEAN NOT NULL DEFAULT FALSE,
+    -- nullable timestamp thay vì boolean is_disabled — cùng quy ước với
+    -- superseded_by/claimed_at/quarantined_at đã dùng trong file này.
+    disabled_at  TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS users_api_key_hash_idx ON users (api_key_hash)
+    WHERE disabled_at IS NULL AND api_key_hash IS NOT NULL;
+
+-- ═══════════════ 0d. datasets.owner: TEXT tự do -> FK user thật ══════════════
+-- Dữ liệu owner hiện có toàn là datatest ("tester", "nifi", ...) — đổi THẲNG
+-- một lần, không giữ 2 cột song song qua nhiều bước (khác cách làm với
+-- superseded_by/dataset_id vốn phải giữ tương thích ngược cho dữ liệu thật).
+--
+-- Backfill: mỗi giá trị owner DISTINCT hiện có -> đúng 1 user, chưa có API key
+-- dùng được — admin thật cấp lại key sau nếu cần dùng tài khoản đó tiếp.
+-- Idempotent qua ON CONFLICT, an toàn khi schema.sql chạy lại mỗi lần khởi
+-- động (xem database.py::open()).
+DO $$
+BEGIN
+    LOCK TABLE datasets IN ACCESS EXCLUSIVE MODE;
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'datasets' AND column_name = 'owner'
+    ) THEN
+        INSERT INTO users (user_id, display_name, is_admin)
+        SELECT gen_random_uuid(), owner, FALSE
+        FROM (SELECT DISTINCT owner FROM datasets) AS distinct_owners
+        ON CONFLICT (display_name) DO NOTHING;
+
+        ALTER TABLE datasets ADD COLUMN IF NOT EXISTS owner_id UUID;
+        UPDATE datasets d SET owner_id = u.user_id
+        FROM users u WHERE u.display_name = d.owner AND d.owner_id IS NULL;
+
+        ALTER TABLE datasets ALTER COLUMN owner_id SET NOT NULL;
+        ALTER TABLE datasets DROP COLUMN owner;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'datasets_owner_id_fkey' AND conrelid = 'datasets'::regclass
+    ) THEN
+        ALTER TABLE datasets
+            ADD CONSTRAINT datasets_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users (user_id);
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS datasets_owner_id_idx ON datasets (owner_id);
+
+-- ═══════════════ 0b. Từ vựng nhãn — task quyết định format nào hợp lệ ════════
+-- Đây là thứ biến "chọn detection" thành "bắt buộc nộp một file COCO chung".
+-- Tách làm hai bảng vì cardinality thuộc về ĐỊNH DẠNG chứ không thuộc về task:
+-- COCO là một file chung cho cả bộ, YOLO là một .txt cho mỗi ảnh. Cùng task
+-- object-detection nhưng hai cách nộp hoàn toàn khác nhau.
+CREATE TABLE IF NOT EXISTS annotation_formats (
+    annotation_format TEXT PRIMARY KEY,
+    label             TEXT NOT NULL,
+    media_type        TEXT NOT NULL,
+    cardinality       TEXT NOT NULL CHECK (cardinality IN ('single_file', 'per_asset')),
+    file_extensions   TEXT[] NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS task_definitions (
+    task            TEXT PRIMARY KEY,
+    label           TEXT NOT NULL,
+    category        TEXT NOT NULL,
+    modalities      TEXT[] NOT NULL DEFAULT '{}',
+    allowed_formats TEXT[] NOT NULL CHECK (cardinality(allowed_formats) > 0),
+    default_format  TEXT NOT NULL,
+    sort_order      INTEGER NOT NULL DEFAULT 100
+);
+
+INSERT INTO annotation_formats (annotation_format, label, media_type, cardinality, file_extensions)
+VALUES
+    ('coco',    'COCO JSON',       'application/json',      'single_file', '{.json}'),
+    ('yolo',    'YOLO TXT',        'text/plain',            'per_asset',   '{.txt}'),
+    ('voc-xml', 'Pascal VOC XML',  'application/xml',       'per_asset',   '{.xml}'),
+    ('mask-png','Mask PNG',        'image/png',             'per_asset',   '{.png}'),
+    ('jsonl',   'JSON Lines',      'application/x-ndjson',  'single_file', '{.jsonl,.ndjson}'),
+    ('csv',     'CSV',             'text/csv',              'single_file', '{.csv}'),
+    ('parquet', 'Parquet',         'application/vnd.apache.parquet', 'single_file', '{.parquet}')
+ON CONFLICT (annotation_format) DO UPDATE
+SET label = EXCLUDED.label,
+    media_type = EXCLUDED.media_type,
+    cardinality = EXCLUDED.cardinality,
+    file_extensions = EXCLUDED.file_extensions
+-- WHERE là bắt buộc: không có nó thì mỗi lần API khởi động là ghi lại cả bảng.
+WHERE (annotation_formats.label, annotation_formats.media_type,
+       annotation_formats.cardinality, annotation_formats.file_extensions)
+   IS DISTINCT FROM
+      (EXCLUDED.label, EXCLUDED.media_type,
+       EXCLUDED.cardinality, EXCLUDED.file_extensions);
+
+INSERT INTO task_definitions (task, label, category, modalities, allowed_formats, default_format, sort_order)
+VALUES
+    -- Multimodal
+    ('image-text-to-text',        'Image-Text-to-Text',        'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   10),
+    ('visual-question-answering', 'Visual Question Answering', 'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   11),
+    ('visual-document-retrieval', 'Visual Document Retrieval', 'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   12),
+    -- Computer Vision
+    ('object-detection',          'Object Detection',          'Computer Vision', '{image}', '{coco,yolo,voc-xml}',    'coco',    20),
+    ('image-classification',      'Image Classification',      'Computer Vision', '{image}', '{coco,jsonl,csv}',       'jsonl',   21),
+    ('image-segmentation',        'Image Segmentation',        'Computer Vision', '{image}', '{coco,mask-png}',        'coco',    22),
+    ('depth-estimation',          'Depth Estimation',          'Computer Vision', '{image}', '{mask-png,parquet}',     'mask-png',23),
+    ('image-to-image',            'Image-to-Image',            'Computer Vision', '{image}', '{jsonl,parquet}',        'jsonl',   24),
+    ('video-classification',      'Video Classification',      'Computer Vision', '{video}', '{jsonl,csv}',            'jsonl',   25),
+    ('zero-shot-image-classification','Zero-Shot Image Classification','Computer Vision','{image}','{jsonl,csv}',      'jsonl',   26),
+    ('zero-shot-object-detection','Zero-Shot Object Detection', 'Computer Vision', '{image}', '{coco,jsonl}',          'coco',    27),
+    ('image-feature-extraction',  'Image Feature Extraction',  'Computer Vision', '{image}', '{parquet}',              'parquet', 28),
+    -- NLP
+    ('text-classification',       'Text Classification',       'Natural Language Processing', '{text}', '{jsonl,csv,parquet}', 'jsonl', 40),
+    ('token-classification',      'Token Classification',      'Natural Language Processing', '{text}', '{jsonl,parquet}',     'jsonl', 41),
+    ('table-question-answering',  'Table Question Answering',  'Natural Language Processing', '{text,tabular}', '{jsonl,parquet}', 'jsonl', 42),
+    ('question-answering',        'Question Answering',        'Natural Language Processing', '{text}', '{jsonl,parquet}',     'jsonl', 43),
+    ('zero-shot-classification',  'Zero-Shot Classification',  'Natural Language Processing', '{text}', '{jsonl,csv}',         'jsonl', 44),
+    ('translation',               'Translation',               'Natural Language Processing', '{text}', '{jsonl,csv,parquet}', 'jsonl', 45),
+    ('summarization',             'Summarization',             'Natural Language Processing', '{text}', '{jsonl,parquet}',     'jsonl', 46),
+    ('text-generation',           'Text Generation',           'Natural Language Processing', '{text}', '{jsonl,parquet}',     'jsonl', 47),
+    ('text-to-text',              'Text-to-Text',              'Natural Language Processing', '{text}', '{jsonl,csv,parquet}', 'jsonl', 48),
+    ('fill-mask',                 'Fill-Mask',                 'Natural Language Processing', '{text}', '{jsonl,parquet}',     'jsonl', 49)
+ON CONFLICT (task) DO UPDATE
+SET label = EXCLUDED.label,
+    category = EXCLUDED.category,
+    modalities = EXCLUDED.modalities,
+    allowed_formats = EXCLUDED.allowed_formats,
+    default_format = EXCLUDED.default_format,
+    sort_order = EXCLUDED.sort_order
+WHERE (task_definitions.label, task_definitions.category, task_definitions.modalities,
+       task_definitions.allowed_formats, task_definitions.default_format,
+       task_definitions.sort_order)
+   IS DISTINCT FROM
+      (EXCLUDED.label, EXCLUDED.category, EXCLUDED.modalities,
+       EXCLUDED.allowed_formats, EXCLUDED.default_format, EXCLUDED.sort_order);
+
+-- ═══════════════ 1. BLOBS — một dòng cho mỗi nội dung duy nhất ═══════════════
+-- content_sha256 là bytea 32B chứ không phải hex 64 ký tự: index nhỏ đi một nửa
+-- ở 10M dòng, và đây là khoá bị probe mỗi lần ingest nên nó phải nhỏ.
+CREATE TABLE IF NOT EXISTS blobs (
+    content_sha256 BYTEA PRIMARY KEY CHECK (octet_length(content_sha256) = 32),
+    seq            BIGSERIAL NOT NULL UNIQUE,
+    -- `kind` quyết định probe nào chạy và blob nằm dưới segment CAS nào
+    -- (image -> img/, annotation -> ann/). s3_key mới là nguồn chân lý về vị
+    -- trí thật; không chỗ nào được tính lại key từ hash.
+    kind           TEXT NOT NULL CHECK (kind IN ('image', 'annotation')),
+    s3_bucket      TEXT NOT NULL,
+    s3_key         TEXT NOT NULL,
+    size_bytes     BIGINT NOT NULL CHECK (size_bytes >= 0),
+    mime           TEXT NOT NULL,
+    status         TEXT NOT NULL CHECK (status IN ('active', 'corrupt', 'pii_blocked', 'deleted')),
+    first_seen_at  TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    ingest_date    DATE NOT NULL
+);
+
+-- `seq` là định danh đơn điệu dùng cho manifest: sắp xếp được và delta-encode
+-- được, nên members.parquet nhỏ hơn một bậc so với việc lưu sha256 thô.
+CREATE INDEX IF NOT EXISTS blobs_kind_seq_idx
+    ON blobs (kind, seq) WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS blobs_ingest_date_idx
+    ON blobs (ingest_date);
+
+ALTER TABLE blobs DROP CONSTRAINT IF EXISTS blobs_size_bytes_check;
+ALTER TABLE blobs ADD CONSTRAINT blobs_size_bytes_check CHECK (size_bytes >= 0);
+
+-- ═══════════════ 1b. Migration tại chỗ: images cũ -> blobs + images ═══════════
+-- Chạy được trên DB đã có dữ liệu và trên DB trống. Nhận diện shape cũ bằng sự
+-- tồn tại của cột images.s3_key. Giữ nguyên PK nên FK của image_aliases không
+-- phải đụng tới, và giữ nguyên giá trị `seq` vì manifest cũ tham chiếu nó.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'images' AND column_name = 's3_key'
+    ) THEN
+        INSERT INTO blobs (
+            content_sha256, seq, kind, s3_bucket, s3_key,
+            size_bytes, mime, status, first_seen_at, ingest_date
+        )
+        SELECT content_sha256, seq, 'image', s3_bucket, s3_key,
+               size_bytes, mime, status, first_seen_at, ingest_date
+        FROM images
+        ON CONFLICT (content_sha256) DO NOTHING;
+
+        PERFORM setval(
+            pg_get_serial_sequence('blobs', 'seq'),
+            GREATEST((SELECT coalesce(max(seq), 1) FROM blobs), 1)
+        );
+
+        -- DROP COLUMN kéo theo mọi index phụ thuộc (images_active_seq_idx,
+        -- images_ingest_date_idx, images_phash_idx cũ) — không phải drop tay.
+        ALTER TABLE images
+            DROP COLUMN seq,
+            DROP COLUMN s3_bucket,
+            DROP COLUMN s3_key,
+            DROP COLUMN size_bytes,
+            DROP COLUMN mime,
+            DROP COLUMN status,
+            DROP COLUMN first_seen_at,
+            DROP COLUMN ingest_date;
+
+        ALTER TABLE images
+            ADD CONSTRAINT images_content_sha256_fkey
+            FOREIGN KEY (content_sha256) REFERENCES blobs (content_sha256);
+    END IF;
+END $$;
+
+-- ═══════════════ 2. IMAGES — phần chỉ ảnh mới có ═══════════════
+CREATE TABLE IF NOT EXISTS images (
+    content_sha256 BYTEA PRIMARY KEY REFERENCES blobs (content_sha256),
+    width          INTEGER NOT NULL CHECK (width > 0),
+    height         INTEGER NOT NULL CHECK (height > 0),
+    channels       INTEGER NOT NULL CHECK (channels > 0),
+    phash64        BIGINT NOT NULL,
+    exif           JSONB NOT NULL DEFAULT '{}'::jsonb,
+    capture_ts     TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS images_phash_idx ON images (phash64);
+
+-- ═══════════════ 3. IMAGE_ALIASES — một dòng cho mỗi lần nộp ═══════════════
+CREATE TABLE IF NOT EXISTS image_aliases (
+    alias_id       UUID PRIMARY KEY,
+    content_sha256 BYTEA NOT NULL REFERENCES images (content_sha256),
+    dataset_id     UUID NOT NULL,
+    source_system  TEXT NOT NULL,
+    original_name  TEXT NOT NULL,
+    original_path  TEXT,
+    landing_key    TEXT NOT NULL,
+    batch_id       TEXT NOT NULL,
+    attrs          JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ingested_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    ingest_date    DATE NOT NULL,
+    -- Một object landing chỉ được commit một lần cho một dataset. Đây là thứ
+    -- khiến việc phát lại nguyên một batch không sinh alias trùng.
+    UNIQUE (dataset_id, landing_key)
+);
+
+-- NULL = alias đang active (thành viên sống của dataset). Không NULL = một
+-- alias KHÁC, cùng dataset_id + original_name nhưng khác content_sha256, đã
+-- nộp sau và thay thế nó — dòng cũ vẫn giữ nguyên (audit trail), chỉ ngừng
+-- được tính là thành viên. Thêm bằng ALTER TABLE (không khai lúc CREATE TABLE)
+-- vì FK trỏ về chính bảng chỉ hợp lệ sau khi bảng đã tồn tại.
+--
+-- Cố ý KHÁC cách `annotation_sets` biểu diễn "active" (suy luận qua
+-- `NOT EXISTS (... newer.supersedes = s.annotation_set_id)`, không cột riêng
+-- — xem dataset_readiness/_member_statement): image_aliases bị tra "active"
+-- ở nhiều hot path tần suất cao hơn hẳn (search, resolve_asset_references,
+-- ingest mỗi batch), nên denormalize thành cột + partial index tra thẳng,
+-- thay vì subquery NOT EXISTS lặp lại trong những câu đã compose nhiều JOIN.
+-- Không phải 2 quy ước ngẫu nhiên lệch nhau — là 2 lựa chọn khác nhau cho 2
+-- tải truy vấn khác nhau.
+ALTER TABLE image_aliases
+    ADD COLUMN IF NOT EXISTS superseded_by UUID REFERENCES image_aliases (alias_id);
+
+-- Backfill một lần: trước khi có cột này, nộp lại cùng original_name (kể cả
+-- cùng content_sha256 — batch benchmark chạy lại nhiều lần là ví dụ thật) để
+-- lại NHIỀU alias active cho cùng (dataset_id, original_name), vi phạm bất
+-- biến "tối đa 1 active" mà code Python giờ giả định luôn đúng. Giữ active
+-- đúng 1 dòng — mới nhất theo ingested_at, hoà thì theo alias_id — còn lại
+-- trỏ superseded_by về nó. Idempotent: dòng đã có superseded_by bị loại khỏi
+-- CTE nguồn nên chạy lại không đổi gì thêm. first_value() cho mỗi dòng biết
+-- luôn winner của chính nó, không cần CTE thứ hai + JOIN lại theo tên.
+WITH ranked AS (
+    SELECT alias_id,
+           row_number() OVER w AS rank,
+           first_value(alias_id) OVER w AS winner_id
+    FROM image_aliases
+    WHERE superseded_by IS NULL
+    WINDOW w AS (
+        PARTITION BY dataset_id, original_name
+        ORDER BY ingested_at DESC, alias_id DESC
+    )
+)
+UPDATE image_aliases a
+SET superseded_by = r.winner_id
+FROM ranked r
+WHERE a.alias_id = r.alias_id AND r.rank > 1;
+
+CREATE INDEX IF NOT EXISTS image_aliases_active_name_idx
+    ON image_aliases (dataset_id, original_name) WHERE superseded_by IS NULL;
+
+CREATE INDEX IF NOT EXISTS image_aliases_cursor_idx
+    ON image_aliases (dataset_id, ingested_at DESC, alias_id DESC);
+
+CREATE INDEX IF NOT EXISTS image_aliases_name_trgm_idx
+    ON image_aliases USING GIN (original_name gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS image_aliases_attrs_idx
+    ON image_aliases USING GIN (attrs jsonb_path_ops);
+
+CREATE INDEX IF NOT EXISTS image_aliases_content_idx
+    ON image_aliases (content_sha256);
+
+-- (content_sha256, dataset_id) WHERE active: hỗ trợ tra "split gốc của ảnh
+-- này TRONG dataset đang freeze" — mỗi member khi freeze_version() chạy
+-- (db/db_versioning.py::_member_statement, cột original_split) tra đúng
+-- pattern này, có thể hàng triệu lần cho một version lớn.
+CREATE INDEX IF NOT EXISTS image_aliases_content_dataset_active_idx
+    ON image_aliases (content_sha256, dataset_id) WHERE superseded_by IS NULL;
+
+CREATE INDEX IF NOT EXISTS image_aliases_batch_idx
+    ON image_aliases (batch_id);
+
+-- ═══════════════ 4. ANNOTATION_SETS — one original-format artifact ════════════
+CREATE TABLE IF NOT EXISTS annotation_sets (
+    annotation_set_id    UUID PRIMARY KEY,
+    dataset_id           UUID NOT NULL,
+    content_sha256       BYTEA NOT NULL REFERENCES blobs (content_sha256),
+    task                 TEXT NOT NULL,
+    schema_version       TEXT,
+    annotation_format    TEXT NOT NULL,
+    media_type           TEXT NOT NULL,
+    source_system        TEXT NOT NULL,
+    original_name        TEXT NOT NULL,
+    original_path        TEXT,
+    landing_key          TEXT NOT NULL,
+    created_by           TEXT NOT NULL,
+    metadata             JSONB NOT NULL DEFAULT '{}'::jsonb,
+    supersedes           UUID REFERENCES annotation_sets (annotation_set_id),
+    record_count         BIGINT NOT NULL DEFAULT 0 CHECK (record_count >= 0),
+    asset_reference_count BIGINT NOT NULL CHECK (asset_reference_count >= 0),
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    CHECK (supersedes IS NULL OR supersedes <> annotation_set_id),
+    UNIQUE (dataset_id, landing_key)
+);
+
+-- Existing JSONL sets remain readable, while new sets keep the uploaded format
+-- and no longer depend on a canonical payload schema.
+ALTER TABLE annotation_sets
+    ADD COLUMN IF NOT EXISTS annotation_format TEXT,
+    ADD COLUMN IF NOT EXISTS media_type TEXT;
+-- WHERE là bắt buộc, không phải tối ưu: schema.sql chạy lại mỗi lần API khởi
+-- động, và UPDATE không điều kiện sẽ ghi lại MỌI dòng mỗi lần (Postgres luôn
+-- tạo tuple version mới kể cả khi giá trị không đổi). Đã đo: một lần restart
+-- làm xmin của toàn bộ bảng nhảy và dead tuple vượt số dòng sống.
+UPDATE annotation_sets
+SET annotation_format = coalesce(annotation_format, 'canonical-jsonl'),
+    media_type = coalesce(media_type, 'application/x-ndjson')
+WHERE annotation_format IS NULL OR media_type IS NULL;
+ALTER TABLE annotation_sets
+    ALTER COLUMN annotation_format SET NOT NULL,
+    ALTER COLUMN media_type SET NOT NULL,
+    ALTER COLUMN schema_version DROP NOT NULL,
+    ALTER COLUMN record_count SET DEFAULT 0;
+ALTER TABLE annotation_sets
+    DROP CONSTRAINT IF EXISTS annotation_sets_task_schema_version_fkey,
+    DROP CONSTRAINT IF EXISTS annotation_sets_record_count_check;
+ALTER TABLE annotation_sets
+    ADD CONSTRAINT annotation_sets_record_count_check CHECK (record_count >= 0);
+
+-- Index chết: `schema_version` giờ luôn NULL sau khi bỏ mô hình canonical.
+DROP INDEX IF EXISTS annotation_sets_task_idx;
+DROP INDEX IF EXISTS annotation_sets_qa_status_idx;
+
+CREATE INDEX IF NOT EXISTS annotation_sets_metadata_idx
+    ON annotation_sets USING GIN (metadata jsonb_path_ops);
+
+CREATE INDEX IF NOT EXISTS annotation_sets_dataset_idx
+    ON annotation_sets (dataset_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS annotation_sets_task_format_idx
+    ON annotation_sets (task, annotation_format, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS annotation_sets_content_idx
+    ON annotation_sets (content_sha256);
+
+DROP INDEX IF EXISTS annotation_sets_reviewed_at_idx;
+
+CREATE INDEX IF NOT EXISTS annotation_sets_supersedes_idx
+    ON annotation_sets (supersedes) WHERE supersedes IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS annotation_set_assets (
+    annotation_set_id UUID NOT NULL REFERENCES annotation_sets (annotation_set_id)
+        ON DELETE CASCADE,
+    asset_index       INTEGER NOT NULL CHECK (asset_index >= 0),
+    content_sha256    BYTEA NOT NULL REFERENCES images (content_sha256),
+    PRIMARY KEY (annotation_set_id, asset_index)
+);
+
+CREATE INDEX IF NOT EXISTS annotation_set_assets_content_idx
+    ON annotation_set_assets (content_sha256, annotation_set_id);
+
+-- Mô hình canonical-JSONL (`labels`, `label_assets`, `label_schemas`) đã bị
+-- thay bằng annotation set giữ nguyên định dạng gốc. Không code nào còn ghi vào
+-- ba bảng đó nên bỏ hẳn thay vì để chúng nằm lại gây hiểu nhầm là còn dùng.
+DROP TABLE IF EXISTS label_assets;
+DROP TABLE IF EXISTS labels;
+DROP TABLE IF EXISTS label_schemas;
+
+-- ═══════════════ 5. INGEST_BATCHES — sổ vận hành ═══════════════
+CREATE TABLE IF NOT EXISTS ingest_batches (
+    batch_id       TEXT PRIMARY KEY,
+    dataset_id     UUID NOT NULL,
+    source_system  TEXT NOT NULL,
+    status         TEXT NOT NULL CHECK (status IN ('running', 'success', 'failed')),
+    n_scanned      BIGINT NOT NULL DEFAULT 0,
+    n_new          BIGINT NOT NULL DEFAULT 0,
+    n_dup_in_batch BIGINT NOT NULL DEFAULT 0,
+    n_dup_in_lake  BIGINT NOT NULL DEFAULT 0,
+    n_corrupt      BIGINT NOT NULL DEFAULT 0,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    ended_at       TIMESTAMPTZ,
+    error_msg      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS ingest_batches_status_idx
+    ON ingest_batches (status, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS ingest_batch_items (
+    batch_id       TEXT NOT NULL REFERENCES ingest_batches (batch_id) ON DELETE CASCADE,
+    item_index     INTEGER NOT NULL CHECK (item_index >= 0),
+    landing_key    TEXT NOT NULL,
+    original_name  TEXT NOT NULL,
+    original_path  TEXT,
+    result_status  TEXT NOT NULL CHECK (
+        result_status IN ('new', 'duplicate_in_batch', 'duplicate_in_lake', 'quarantined')
+    ),
+    content_sha256 BYTEA REFERENCES blobs (content_sha256),
+    alias_id       UUID REFERENCES image_aliases (alias_id),
+    error          TEXT,
+    PRIMARY KEY (batch_id, item_index),
+    UNIQUE (batch_id, landing_key)
+);
+
+-- alias_id của ảnh CŨ mà item này thay thế (trùng original_name, khác
+-- content_sha256) — NULL nếu item không thay thế alias nào. Lưu bền vững để
+-- phát lại batch (replay) trả đúng lại thông tin này, không chỉ tính 1 lần.
+ALTER TABLE ingest_batch_items
+    ADD COLUMN IF NOT EXISTS replaced_alias_id UUID REFERENCES image_aliases (alias_id);
+
+-- ═══════════════ 7. INGEST_QUARANTINE — file không vào được lake ═══════════════
+-- Không có bảng này thì n_corrupt là một con số không tra cứu được.
+CREATE TABLE IF NOT EXISTS ingest_quarantine (
+    batch_id       TEXT NOT NULL,
+    landing_key    TEXT NOT NULL,
+    original_name  TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    quarantine_key TEXT,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (batch_id, landing_key)
+);
+
+-- ═══════════════ 8. DATASET_VERSIONS — header của version ═══════════════
+-- Membership nằm trong snapshot của bảng Iceberg dataset_state; bảng này chỉ
+-- giữ metadata, snapshot pointer và hai digest.
+CREATE TABLE IF NOT EXISTS dataset_versions (
+    dataset_name    TEXT NOT NULL,
+    dataset_version TEXT NOT NULL,
+    manifest_uri    TEXT NOT NULL,
+    -- Partition dataset_state. Snapshot chính xác nằm ở members_snapshot_id.
+    members_uri     TEXT NOT NULL,
+    -- toàn vẹn dữ liệu: hash chuỗi member theo thứ tự seq (KHÔNG phải hash
+    -- một file — một version trải trên nhiều data file Iceberg và chúng được
+    -- phép compact lại). Xem storage_api/manifest.py.
+    manifest_sha256 BYTEA NOT NULL CHECK (octet_length(manifest_sha256) = 32),
+    -- danh tính ngữ nghĩa: độc lập thứ tự row, đây là thứ log vào MLflow
+    content_digest  BYTEA NOT NULL CHECK (octet_length(content_digest) = 32),
+    member_count    BIGINT NOT NULL CHECK (member_count > 0),
+    seq_watermark   BIGINT NOT NULL,
+    split_counts    JSONB NOT NULL,
+    selector        JSONB NOT NULL,
+    frozen          BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by      TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (dataset_name, dataset_version)
+);
+
+CREATE INDEX IF NOT EXISTS dataset_versions_digest_idx
+    ON dataset_versions (dataset_name, content_digest);
+
+-- `dataset_versions` khoá bằng dataset_name TEXT, còn asset dùng dataset_id
+-- UUID — hai không gian định danh rời nhau, không đi từ bộ dữ liệu sang version
+-- của nó được. Cột này nối chúng lại.
+ALTER TABLE dataset_versions
+    ADD COLUMN IF NOT EXISTS dataset_id UUID REFERENCES datasets (dataset_id);
+
+CREATE INDEX IF NOT EXISTS dataset_versions_dataset_idx
+    ON dataset_versions (dataset_id, created_at DESC) WHERE dataset_id IS NOT NULL;
+
+-- Snapshot Iceberg chứa partition của version này tại thời điểm freeze. KHÔNG
+-- phải danh tính version (compact bảng là snapshot_id đổi dù dữ liệu y hệt —
+-- `content_digest` mới là danh tính ngữ nghĩa). Lưu để truy vết và để
+-- time-travel đúng trạng thái lúc freeze khi cần.
+ALTER TABLE dataset_versions
+    ADD COLUMN IF NOT EXISTS members_snapshot_id BIGINT;
+
+ALTER TABLE dataset_versions
+    ADD COLUMN IF NOT EXISTS snapshot_tag TEXT;
+
+ALTER TABLE dataset_versions
+    ALTER COLUMN dataset_id SET NOT NULL,
+    ALTER COLUMN members_snapshot_id SET NOT NULL,
+    ALTER COLUMN snapshot_tag SET NOT NULL;
+
+ALTER TABLE dataset_versions
+    DROP CONSTRAINT IF EXISTS dataset_versions_state_uri_check;
+ALTER TABLE dataset_versions
+    ADD CONSTRAINT dataset_versions_state_uri_check
+    CHECK (members_uri LIKE 'iceberg://dataset_hub.dataset_state?dataset_id=%');
+
+-- ═══════════════ 8b. INGEST_SOURCES — hàng đợi cho NiFi kéo về ══════════════
+-- NiFi chỉ với tới nguồn PHÍA SERVER (S3, HTTP), không với tới file trên máy
+-- người dùng — đó là lý do đường upload qua trình duyệt vẫn phải tồn tại song
+-- song, không thay thế được cho nhau.
+--
+-- Vì sao là bảng chứ không sửa thẳng property của processor: `ListS3` là source
+-- processor, `Bucket` của nó không nhận Expression Language theo từng flowfile,
+-- nên "kéo từ nguồn X" không thể là một tham số động. Thay vào đó API liệt kê
+-- nguồn thành từng object rồi NiFi fetch từng cái bằng `FetchS3Object` — chỗ
+-- này thì `${s3.bucket}`/`${filename}` chạy được.
+CREATE TABLE IF NOT EXISTS ingest_sources (
+    source_id     UUID PRIMARY KEY,
+    dataset_id    UUID NOT NULL REFERENCES datasets (dataset_id),
+    kind          TEXT NOT NULL CHECK (kind IN ('s3', 'http', 'huggingface', 'huggingface-labels', 'huggingface-parquet')),
+    -- s3://bucket/prefix hoặc https://host/path
+    uri           TEXT NOT NULL,
+    source_system TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'listing', 'ready', 'failed', 'done')),
+    n_items       BIGINT NOT NULL DEFAULT 0,
+    n_fetched     BIGINT NOT NULL DEFAULT 0,
+    -- Item bị quarantine (link chết, không phải ảnh, dataset đã xoá...) NiFi
+    -- vẫn coi là "đã xử lý xong", chỉ khác là không có gì để land — không
+    -- đếm dòng này thì n_fetched (thành công) không bao giờ chạm n_items nếu
+    -- CÓ item lỗi, và status mắc kẹt ở 'ready' vĩnh viễn dù NiFi đã xong việc.
+    n_quarantined BIGINT NOT NULL DEFAULT 0,
+    error_msg     TEXT,
+    created_by    TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS ingest_sources_dataset_idx
+    ON ingest_sources (dataset_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ingest_source_items (
+    source_id  UUID NOT NULL REFERENCES ingest_sources (source_id) ON DELETE CASCADE,
+    item_index INTEGER NOT NULL CHECK (item_index >= 0),
+    -- Với s3: key trong bucket nguồn. Với http: URL đầy đủ.
+    locator    TEXT NOT NULL,
+    size_bytes BIGINT,
+    -- `claimed_at` là thứ chặn hai node NiFi cùng kéo một object: lấy việc bằng
+    -- UPDATE ... WHERE claimed_at IS NULL nên chỉ một bên thắng.
+    claimed_at     TIMESTAMPTZ,
+    landed_at      TIMESTAMPTZ,
+    -- NULL = chưa xử lý xong. Không NULL = NiFi đã quyết định số phận cuối
+    -- cùng của item này mà KHÔNG land được (link chết, không phải ảnh hợp
+    -- lệ, dataset bị xoá giữa chừng...). Cùng ý nghĩa "resolved" như
+    -- landed_at, chỉ khác kết quả.
+    quarantined_at TIMESTAMPTZ,
+    quarantine_reason TEXT,
+    PRIMARY KEY (source_id, item_index)
+);
+
+-- Số lần item này đã được giao cho NiFi. `claimed_at` một mình KHÔNG đủ:
+-- nó bị ghi đè mỗi lần claim lại nên không đếm được, mà claim lại là cơ
+-- chế bắt buộc (flowfile có thể mất thật khi NiFi/storage-api restart giữa
+-- chừng — xem claim_source_items). Không có trần đếm, một item mà NiFi
+-- KHÔNG BAO GIỜ báo kết quả sẽ được giao lại mỗi 5 phút vĩnh viễn và
+-- ingest_sources.status kẹt ở 'ready' mãi mãi. Đây là lưới an toàn CHUNG
+-- cho mọi nguyên nhân drop im lặng, không riêng nguyên nhân nào — kể cả
+-- những nguyên nhân chưa biết. Thêm bằng ALTER TABLE để chạy được trên
+-- database đã có dữ liệu (README "Chưa có migration").
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS claim_count INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS ingest_source_items_pending_idx
+    ON ingest_source_items (source_id) WHERE claimed_at IS NULL;
+
+-- ═══ 8b. UPLOAD_SLOTS — chặn quá tải khi nhiều upload chạy song song ═══
+-- API chạy nhiều uvicorn worker (process riêng), nên đếm "đang có bao nhiêu
+-- /v1/uploads/direct chạy" phải nằm ở Postgres — semaphore trong process
+-- không chia sẻ được giữa các worker. Một dòng = một request đang giữ slot;
+-- INSERT lúc bắt đầu, DELETE lúc kết thúc (kể cả lỗi, qua try/finally).
+-- `started_at` dùng để tự dọn dòng "mồ côi" nếu process bị kill giữa chừng
+-- (mất điện, OOM) mà không kịp DELETE — không có cơ chế nào khác nhả được nó.
+CREATE TABLE IF NOT EXISTS upload_slots (
+    slot_id    UUID PRIMARY KEY,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS upload_slots_started_idx ON upload_slots (started_at);
+
+-- ═══ 8c. PRELABEL_RUNS — chạy IDP-Prelabel-Pipeline trên toàn bộ ảnh dataset ═══
+-- Bấm "Chạy full prelabel" trên trang Annotation gọi hàng loạt IDP-Prelabel-Pipeline
+-- (service OCR+layout riêng, HTTP) cho từng ảnh active của dataset, gộp kết quả
+-- thành 1 annotation set COCO rồi freeze 1 version mới. Theo đúng khuôn
+-- ingest_sources/ingest_source_items: mỗi ảnh là 1 dòng có thể claim/retry độc
+-- lập, 1 ảnh lỗi không chặn ảnh khác hay cả run.
+CREATE TABLE IF NOT EXISTS prelabel_runs (
+    run_id     UUID PRIMARY KEY,
+    dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),
+    status     TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed')),
+    n_total    BIGINT NOT NULL DEFAULT 0,
+    n_done     BIGINT NOT NULL DEFAULT 0,
+    n_failed   BIGINT NOT NULL DEFAULT 0,
+    -- Điền khi merge COCO / freeze version thành công.
+    annotation_set_id UUID,
+    dataset_version   TEXT,
+    error_msg  TEXT,
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS prelabel_runs_dataset_idx
+    ON prelabel_runs (dataset_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS prelabel_run_items (
+    run_id         UUID NOT NULL REFERENCES prelabel_runs (run_id) ON DELETE CASCADE,
+    content_sha256 TEXT NOT NULL,
+    original_name  TEXT NOT NULL,
+    width          INTEGER,
+    height         INTEGER,
+    status         TEXT NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'claimed', 'done', 'failed')),
+    -- session_id phía IDP-Prelabel-Pipeline, giữ lại để debug.
+    session_id     TEXT,
+    claimed_at     TIMESTAMPTZ,
+    completed_at   TIMESTAMPTZ,
+    failed_at      TIMESTAMPTZ,
+    retry_count    INTEGER NOT NULL DEFAULT 0,
+    error_msg      TEXT,
+    -- Key trong S3 landing nơi lưu result.json của riêng ảnh này. Tránh giữ
+    -- toàn bộ JSON của hàng nghìn ảnh trong RAM tới lúc merge COCO cuối run.
+    result_landing_key TEXT,
+    PRIMARY KEY (run_id, content_sha256)
+);
+
+CREATE INDEX IF NOT EXISTS prelabel_run_items_pending_idx
+    ON prelabel_run_items (run_id) WHERE status IN ('pending', 'claimed');
+
+-- ═══ 8d. PRELABEL_CONFIG — provider prelabel, sửa qua UI admin không cần restart ═══
+-- Singleton (đúng 1 dòng, id luôn TRUE — CHECK ép không insert được dòng thứ 2).
+-- Trước đây IDP_PRELABEL_URL/PRELABEL_* chỉ đọc từ .env lúc storage_api khởi
+-- động (settings.py, frozen suốt vòng đời process) — đổi provider phải sửa
+-- .env rồi restart container. Bảng này thay .env làm nguồn sự thật khi đã có
+-- dòng: prelabel_worker.py đọc lại đầu MỖI run thay vì đọc Settings 1 lần.
+-- .env vẫn cần cho LẦN CHẠY ĐẦU (chưa có dòng nào) — xem
+-- storage_api/db/prelabel_config.py::load_or_seed.
+CREATE TABLE IF NOT EXISTS prelabel_config (
+    id                     BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+    base_url               TEXT NOT NULL,
+    concurrency            INTEGER NOT NULL CHECK (concurrency > 0 AND concurrency <= 16),
+    poll_interval_seconds  DOUBLE PRECISION NOT NULL CHECK (poll_interval_seconds > 0),
+    submit_timeout_seconds DOUBLE PRECISION NOT NULL CHECK (submit_timeout_seconds > 0),
+    session_timeout_seconds DOUBLE PRECISION NOT NULL CHECK (session_timeout_seconds > 0),
+    -- Hình dạng JSON của response — field-by-field, khớp
+    -- storage_api/prelabel_coco.py::PrelabelResponseSchema. Tên cột thêm
+    -- tiền tố response_ để không đụng base_url/concurrency ở trên.
+    response_page_path            TEXT NOT NULL,
+    response_chunks_field         TEXT NOT NULL,
+    response_tables_field         TEXT NOT NULL,
+    response_objects_field        TEXT NOT NULL,
+    response_id_field             TEXT NOT NULL,
+    response_label_field          TEXT NOT NULL,
+    response_bbox_field           TEXT NOT NULL,
+    response_content_field        TEXT NOT NULL,
+    response_content_html_field   TEXT NOT NULL,
+    response_reading_order_field  TEXT NOT NULL,
+    response_score_field          TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+-- ═══════════════ 9. Backfill datasets cho dữ liệu đã có ═════════════════════
+-- Mọi dataset_id đang được asset/nhãn tham chiếu phải có một dòng datasets, nếu
+-- không thì view readiness bỏ sót chúng. Chạy một lần, lần sau không khớp gì.
+INSERT INTO users (user_id, display_name, is_admin)
+VALUES (gen_random_uuid(), 'unknown', FALSE)
+ON CONFLICT (display_name) DO NOTHING;
+
+INSERT INTO datasets (dataset_id, slug, pretty_name, owner_id, status)
+SELECT source.dataset_id,
+       'backfill/' || replace(source.dataset_id::text, '-', ''),
+       'Backfilled ' || left(source.dataset_id::text, 8),
+       (SELECT user_id FROM users WHERE display_name = 'unknown'),
+       'draft'
+FROM (
+    SELECT DISTINCT dataset_id FROM image_aliases
+    UNION
+    SELECT DISTINCT dataset_id FROM annotation_sets
+    UNION
+    SELECT DISTINCT dataset_id FROM ingest_batches
+) AS source
+ON CONFLICT (dataset_id) DO NOTHING;
+
+-- Sau khi dữ liệu cũ đã được backfill, mọi đường ingest phải tham chiếu một
+-- registry row thật. API cũng kiểm sớm trước khi nhận byte; foreign key là lớp
+-- bảo vệ cuối cho worker hoặc client nào ghi trực tiếp vào database.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'image_aliases_dataset_id_fkey'
+          AND conrelid = 'image_aliases'::regclass
+    ) THEN
+        ALTER TABLE image_aliases
+            ADD CONSTRAINT image_aliases_dataset_id_fkey
+            FOREIGN KEY (dataset_id) REFERENCES datasets (dataset_id);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'annotation_sets_dataset_id_fkey'
+          AND conrelid = 'annotation_sets'::regclass
+    ) THEN
+        ALTER TABLE annotation_sets
+            ADD CONSTRAINT annotation_sets_dataset_id_fkey
+            FOREIGN KEY (dataset_id) REFERENCES datasets (dataset_id);
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ingest_batches_dataset_id_fkey'
+          AND conrelid = 'ingest_batches'::regclass
+    ) THEN
+        ALTER TABLE ingest_batches
+            ADD CONSTRAINT ingest_batches_dataset_id_fkey
+            FOREIGN KEY (dataset_id) REFERENCES datasets (dataset_id);
+    END IF;
+END $$;
+
+-- ═══════════════ 10. DATASET_READINESS — suy ra, không lưu ══════════════════
+-- Trả lời trực tiếp hai câu hỏi lọc: bộ nào sẵn sàng train và bộ nào thiếu nhãn.
+-- Là view chứ không phải cột vì cột lưu cứng sẽ sai
+-- ngay khi ai đó thêm một ảnh; view thì không nói dối được.
+--
+-- "Active" = chưa bị set nào khác supersede. Relabel tạo set mới trỏ về set cũ,
+-- nên phải loại bản cũ ra khỏi mọi phép đếm coverage.
+-- DROP rồi CREATE chứ không CREATE OR REPLACE: REPLACE chỉ cho phép THÊM cột ở
+-- cuối, đổi thứ tự hay đổi tên cột là lỗi. schema.sql chạy trong một transaction
+-- nên view không bao giờ biến mất giữa chừng với ai đang đọc.
+DROP VIEW IF EXISTS dataset_readiness;
+CREATE VIEW dataset_readiness AS
+WITH active_sets AS (
+    SELECT s.annotation_set_id, s.dataset_id
+    FROM annotation_sets s
+    WHERE NOT EXISTS (
+        SELECT 1 FROM annotation_sets newer
+        WHERE newer.supersedes = s.annotation_set_id
+    )
+),
+dataset_assets AS (
+    SELECT DISTINCT a.dataset_id, a.content_sha256
+    FROM image_aliases a
+    JOIN blobs b ON b.content_sha256 = a.content_sha256
+    WHERE b.status = 'active' AND a.superseded_by IS NULL
+),
+-- JOIN với dataset_assets là bắt buộc, không thừa: nó chặn việc đếm một ảnh
+-- không còn thuộc bộ này, và bảo đảm n_labeled không bao giờ vượt n_assets —
+-- điều kiện để nhánh 'partial_labels' bên dưới còn đúng.
+covered AS (
+    SELECT act.dataset_id, sa.content_sha256
+    FROM active_sets act
+    JOIN annotation_set_assets sa ON sa.annotation_set_id = act.annotation_set_id
+    JOIN dataset_assets da
+      ON da.dataset_id = act.dataset_id AND da.content_sha256 = sa.content_sha256
+)
+SELECT
+    d.dataset_id,
+    d.slug,
+    d.status,
+    -- Modality/format/size là SỰ THẬT VỀ DỮ LIỆU, không phải khai báo. Suy ra
+    -- từ blob đang có nên không thể lệch với thực tế. HuggingFace bắt người
+    -- dùng tự gõ `size_categories` và họ gõ sai — đừng lặp lại.
+    coalesce(modality.modalities, '{}')                     AS modalities,
+    coalesce(fmt.formats, '{}')                             AS formats,
+    CASE
+        WHEN coalesce(assets.n_assets, 0) < 1000    THEN '<1K'
+        WHEN coalesce(assets.n_assets, 0) < 100000  THEN '1K-100K'
+        WHEN coalesce(assets.n_assets, 0) < 1000000 THEN '100K-1M'
+        ELSE '>1M'
+    END AS size_bucket,
+    coalesce(assets.n_assets, 0)                            AS n_assets,
+    coalesce(labeled.n_labeled, 0)                          AS n_labeled_assets,
+    coalesce(assets.n_assets, 0) - coalesce(labeled.n_labeled, 0) AS n_unlabeled_assets,
+    coalesce(sets.n_sets, 0)                                AS n_annotation_sets,
+    coalesce(versions.n_versions, 0)                        AS n_frozen_versions,
+    CASE
+        WHEN coalesce(assets.n_assets, 0) = 0            THEN 'empty'
+        WHEN coalesce(labeled.n_labeled, 0) = 0          THEN 'unlabeled'
+        WHEN labeled.n_labeled < assets.n_assets         THEN 'partial_labels'
+        ELSE 'ready'
+    END AS readiness
+FROM datasets d
+LEFT JOIN (
+    SELECT dataset_id, count(*) AS n_assets FROM dataset_assets GROUP BY dataset_id
+) assets ON assets.dataset_id = d.dataset_id
+LEFT JOIN (
+    SELECT dataset_id, count(DISTINCT content_sha256) AS n_labeled
+    FROM covered GROUP BY dataset_id
+) labeled ON labeled.dataset_id = d.dataset_id
+LEFT JOIN (
+    SELECT dataset_id, count(*) AS n_sets
+    FROM active_sets GROUP BY dataset_id
+) sets ON sets.dataset_id = d.dataset_id
+LEFT JOIN (
+    SELECT dataset_id, count(*) AS n_versions FROM dataset_versions
+    WHERE dataset_id IS NOT NULL GROUP BY dataset_id
+) versions ON versions.dataset_id = d.dataset_id
+-- Modality suy từ mime của blob thật, cộng thêm modality mà task khai báo (một
+-- bộ image-text-to-text có ảnh trên object store nhưng phần text nằm trong file
+-- nhãn, nên nếu chỉ nhìn blob sẽ thiếu mất 'text').
+LEFT JOIN (
+    SELECT dataset_id, array_agg(DISTINCT modality) AS modalities FROM (
+        SELECT a.dataset_id, split_part(b.mime, '/', 1) AS modality
+        FROM image_aliases a
+        JOIN blobs b ON b.content_sha256 = a.content_sha256
+        WHERE b.status = 'active' AND b.kind = 'image' AND a.superseded_by IS NULL
+        UNION
+        SELECT s.dataset_id, unnest(t.modalities)
+        FROM annotation_sets s
+        JOIN task_definitions t ON t.task = s.task
+    ) AS sources GROUP BY dataset_id
+) modality ON modality.dataset_id = d.dataset_id
+LEFT JOIN (
+    SELECT dataset_id, array_agg(DISTINCT annotation_format) AS formats
+    FROM annotation_sets GROUP BY dataset_id
+) fmt ON fmt.dataset_id = d.dataset_id;

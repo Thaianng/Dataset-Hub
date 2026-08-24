@@ -132,14 +132,27 @@
 | **Handoff to ML / GenAI applications** | Dataset được sử dụng cho training, RAG, fine-tuning, evaluation hoặc agent applications.z§ |
 
 
-| L1 mới | Thứ tự chức năng | Chức năng chính | Tech stack chính | OSS cover | Mức phải tự code |
-| --- | --- | --- | --- | --- | --- |
-| **1\. Data Ingestion, Engineering & Orchestration** | **1 + 5 + 6** | Connector, upload, batch, streaming, CDC, ETL, transform, DAG, retry, job history | Apache Hop / NiFi + Kafka/Debezium | 🟢 **~80–90%** | **Thấp** |
-| **2\. Storage, Dataset Versioning & Release** | **2 + 4** | Object/storage, structured/unstructured data, snapshot, branch, diff, rollback, release | Ceph + lakeFS + Iceberg | 🟢 **~75–90%** | **Thấp–TB** |
-| **3\. Catalog, Governance, Documentation & Discovery** | **3 + phần lớn 13 + một phần 15** | Catalog, metadata, search, owner, lineage, policy, dataset card, documentation, discovery | OpenMetadata | 🟢 **~75–90%** | **Thấp–TB** |
-| **4\. Data Quality & Observability** | **7 + 14** | Profiling, validity, distribution, drift, quality history, monitoring, alert | OpenMetadata + Evidently | 🟡 **~60–75%** | **Trung bình** |
-| **5\. Annotation & AI-assisted Labeling** | **8 + 9** | Auto-label, pseudo-label, ontology, schema, annotation, review, QA | CVAT + luồng auto-label của Vinh | 🟢/🟡 **~70–85%** | **Trung bình** |
-| **6\. Data Curation & Sample Intelligence** | **10 + leakage detection của 11** | Duplicate, similarity, embedding search, outlier, mislabeled sample, curation | FiftyOne + vector DB/Cleanlab | 🟡 **~60–80%** | **Trung bình** |
-| **7\. Dataset Splits, Golden Sets & Evaluation** | **phần còn lại của 11 + một phần 16** | train/val/test, golden set, benchmark, evaluation protocol, model linkage | MLflow + FiftyOne | 🟡 **~40–60%** | **Khá cao** |
-| **8\. Synthetic Data & Dataset Preparation** | **12** | Synthetic data, augmentation, balancing, rare case, synthetic QC | Luồng gen data của team | 🔴 **~20–40%** | **Cao** |
-| **9\. Platform, Sharing & Consumption** | **phần còn lại 15 + 16** | API/SDK/CLI, sharing, SSO, secrets, compute, export, loader, training/RAG handoff | Keycloak + HF Datasets + OSS infra | 🟡 **~40–60%** | **Cao** |
+> **Cột "Tech stack" bên dưới đã được sửa ngày 2026-08-15 cho khớp
+> [DECISIONS.md](./DECISIONS.md).** Bản đầu ghi Ceph + lakeFS + Iceberg + Kafka;
+> cả bốn đều đã bị thay hoặc hoãn có chủ ý — xem cột ghi chú. Cột "Đã có" là
+> trạng thái code thật, không phải kế hoạch.
+
+| L1 mới | Thứ tự chức năng | Chức năng chính | Tech stack chính | Đã có | OSS cover | Mức phải tự code |
+| --- | --- | --- | --- | --- | --- | --- |
+| **1\. Data Ingestion, Engineering & Orchestration** | **1 + 5 + 6** | Connector, upload, batch, streaming, CDC, ETL, transform, DAG, retry, job history | **NiFi 2.10** điều phối source S3/HTTP vào bucket raw + FastAPI `/v1/ingest/commit`. **Kafka/Debezium hoãn** — chỉ thêm khi có nhu cầu streaming/CDC thật | 🔶 **~35%** | 🟢 **~80–90%** | **Thấp** |
+| **2\. Storage, Dataset Versioning & Release** | **2 + 4** | Object/storage, structured/unstructured data, snapshot, branch, diff, rollback, release | **Viettel Cloud S3 thật** (bucket dùng chung, tách bằng prefix — không Ceph, #14) + **CAS + manifest** (không lakeFS, #6) + pyarrow/DuckDB. **Iceberg hoãn** tới ngưỡng §11 | 🔶 **~70%** | 🟢 **~75–90%** | **Thấp–TB** |
+| **3\. Catalog, Governance, Documentation & Discovery** | **3 + phần lớn 13 + một phần 15** | Catalog, metadata, search, owner, lineage, policy, dataset card, documentation, discovery | OpenMetadata (structural read-only, #9) + PostgreSQL FTS | 🔴 **~10%** | 🟢 **~75–90%** | **Thấp–TB** |
+| **4\. Data Quality & Observability** | **7 + 14** | Profiling, validity, distribution, drift, quality history, monitoring, alert | **DuckDB** cho structural gate + OpenMetadata + Evidently | 🔴 **~15%** | 🟡 **~60–75%** | **Trung bình** |
+| **5\. Annotation & AI-assisted Labeling** | **8 + 9** | Auto-label, pseudo-label, ontology, schema, annotation, review, QA | CVAT + luồng auto-label của Vinh. Payload canonical nằm ở **CAS, không Iceberg** (#1, #2) | 🔴 **~5%** | 🟢/🟡 **~70–85%** | **Trung bình** |
+| **6\. Data Curation & Sample Intelligence** | **10 + leakage detection của 11** | Duplicate, similarity, embedding search, outlier, mislabeled sample, curation | FiftyOne + pgvector → Qdrant khi >50M vector (#11) + Cleanlab | 🔴 **~5%** | 🟡 **~60–80%** | **Trung bình** |
+| **7\. Dataset Splits, Golden Sets & Evaluation** | **phần còn lại của 11 + một phần 16** | train/val/test, golden set, benchmark, evaluation protocol, model linkage | MLflow + FiftyOne. Split đã vật chất hoá trong `members.parquet` | 🔶 **~20%** | 🟡 **~40–60%** | **Khá cao** |
+| **8\. Synthetic Data & Dataset Preparation** | **12** | Synthetic data, augmentation, balancing, rare case, synthetic QC | Luồng gen data của team | 🔴 **0%** | 🔴 **~20–40%** | **Cao** |
+| **9\. Platform, Sharing & Consumption** | **phần còn lại 15 + 16** | API/SDK/CLI, sharing, SSO, secrets, compute, export, loader, training/RAG handoff | Keycloak + HF Datasets + OSS infra | 🔴 **~10%** | 🟡 **~40–60%** | **Cao** |
+
+### Cột "Đã có" là bản tóm tắt, không phải nguồn
+
+Trạng thái ngày 2026-08-16, sau khi **Giai đoạn A đóng** — sprint 1–9, nghiệm thu
+100k, và toàn bộ checklist nền móng ở §11 đã `[x]`.
+**Nhà của trạng thái tính năng là [ARCHITECTURE.md §11](./ARCHITECTURE.md)** —
+ở đó có checklist từng hạng mục kèm ghi chú. Cột trên chỉ là lát cắt theo chức
+năng sản phẩm để đọc cùng bảng danh mục; khi hai chỗ lệch nhau thì §11 đúng.

@@ -1,0 +1,209 @@
+"""Snapshot-backed dataset state on a local Iceberg catalog."""
+
+import hashlib
+from pathlib import Path
+
+import pyarrow as pa
+import pytest
+from pyiceberg.catalog.sql import SqlCatalog
+
+from storage_api.errors import MembersTooLargeError
+from storage_api.iceberg import (
+    DATASET_STATE_ARROW_SCHEMA,
+    DATASET_STATE_TABLE,
+    TABLE_PROPERTIES,
+    IcebergConnector,
+    dataset_state_uri,
+    sqlalchemy_url,
+)
+from storage_api.manifest import build_manifest
+from storage_api.models import SplitRatio
+from storage_api.version_content import effective_annotation_set_ids, version_annotation_stats
+
+DATASET_ID = "00000000-0000-0000-0000-000000000001"
+OTHER_DATASET_ID = "00000000-0000-0000-0000-000000000002"
+
+
+def content_hash(index: int) -> bytes:
+    return hashlib.sha256(f"image-{index}".encode()).digest()
+
+
+def dataset_state(
+    dataset_id: str,
+    count: int,
+    annotation_set_id: str,
+    split: str,
+) -> pa.Table:
+    rows = [
+        {
+            "dataset_id": dataset_id,
+            "seq": index,
+            "content_sha256": content_hash(index),
+            "split": split,
+            "annotation_set_ids": [annotation_set_id],
+            "alias_id": f"00000000-0000-0000-0000-{index:012d}",
+            "source_system": "test",
+            "original_name": f"image-{index}.png",
+            "original_path": None,
+            "s3_bucket": "test-bucket",
+            "s3_key": f"images/{index}.png",
+            "mime": "image/png",
+            "size_bytes": index,
+            "width": 32,
+            "height": 32,
+            "phash64": index,
+            "attrs_json": "{}",
+            "ingested_at": "2026-08-21T00:00:00+00:00",
+        }
+        for index in range(1, count + 1)
+    ]
+    return pa.Table.from_pylist(rows, schema=DATASET_STATE_ARROW_SCHEMA)
+
+
+@pytest.fixture
+def connector(tmp_path: Path) -> IcebergConnector:
+    catalog = SqlCatalog(
+        "test",
+        uri=f"sqlite:///{tmp_path}/catalog.db",
+        warehouse=f"file://{tmp_path}/warehouse",
+    )
+    instance = IcebergConnector(catalog)
+    instance.ensure_table()
+    return instance
+
+
+def test_snapshot_time_travel_and_restore(connector: IcebergConnector) -> None:
+    first_annotation = "00000000-0000-0000-0000-000000000063"
+    second_annotation = "00000000-0000-0000-0000-000000000105"
+    first_snapshot = connector.write_dataset_state(
+        DATASET_ID, dataset_state(DATASET_ID, 63, first_annotation, "train")
+    )
+    connector.tag_dataset_snapshot(first_snapshot, "dataset-test-v1")
+    second_snapshot = connector.write_dataset_state(
+        DATASET_ID, dataset_state(DATASET_ID, 105, second_annotation, "train")
+    )
+
+    first = connector.read_dataset_state(DATASET_ID, first_snapshot, 1_000)
+    second = connector.read_dataset_state(DATASET_ID, second_snapshot, 1_000)
+    assert first.num_rows == 63
+    assert second.num_rows == 105
+    assert {tuple(value) for value in first["annotation_set_ids"].to_pylist()} == {
+        (first_annotation,)
+    }
+    assert {tuple(value) for value in second["annotation_set_ids"].to_pylist()} == {
+        (second_annotation,)
+    }
+
+    restored_snapshot = connector.write_dataset_state(DATASET_ID, first)
+    restored = connector.read_dataset_state(DATASET_ID, restored_snapshot, 1_000)
+    assert restored["content_sha256"].to_pylist() == first["content_sha256"].to_pylist()
+    assert connector.dataset_state_table().snapshot_by_name("dataset-test-v1") is not None
+
+
+def test_dataset_partitions_are_isolated(connector: IcebergConnector) -> None:
+    annotation = "00000000-0000-0000-0000-000000000001"
+    first_snapshot = connector.write_dataset_state(
+        DATASET_ID, dataset_state(DATASET_ID, 8, annotation, "train")
+    )
+    second_snapshot = connector.write_dataset_state(
+        OTHER_DATASET_ID, dataset_state(OTHER_DATASET_ID, 3, annotation, "test")
+    )
+    assert connector.read_dataset_state(DATASET_ID, first_snapshot, 100).num_rows == 8
+    assert connector.read_dataset_state(DATASET_ID, second_snapshot, 100).num_rows == 8
+    assert connector.read_dataset_state(OTHER_DATASET_ID, second_snapshot, 100).num_rows == 3
+
+
+def test_snapshot_pagination_and_split_filter(connector: IcebergConnector) -> None:
+    annotation = "00000000-0000-0000-0000-000000000001"
+    train = dataset_state(DATASET_ID, 6, annotation, "train")
+    test = dataset_state(DATASET_ID, 4, annotation, "test").set_column(
+        1,
+        DATASET_STATE_ARROW_SCHEMA.field("seq"),
+        pa.array([7, 8, 9, 10], pa.int64()),
+    )
+    snapshot = connector.write_dataset_state(DATASET_ID, pa.concat_tables([train, test]))
+
+    first_page = connector.read_dataset_state_page(DATASET_ID, snapshot, None, 3, "train")
+    second_page = connector.read_dataset_state_page(DATASET_ID, snapshot, 3, 3, "train")
+    test_page = connector.read_dataset_state_page(DATASET_ID, snapshot, None, 10, "test")
+    assert first_page["seq"].to_pylist() == [1, 2, 3, 4]
+    assert second_page["seq"].to_pylist() == [4, 5, 6]
+    assert test_page["seq"].to_pylist() == [7, 8, 9, 10]
+
+
+def test_full_read_enforces_memory_limit(connector: IcebergConnector) -> None:
+    annotation = "00000000-0000-0000-0000-000000000001"
+    snapshot = connector.write_dataset_state(
+        DATASET_ID, dataset_state(DATASET_ID, 5, annotation, "train")
+    )
+    with pytest.raises(MembersTooLargeError, match="members=5, limit=4"):
+        connector.read_dataset_state(DATASET_ID, snapshot, 4)
+
+
+def test_unknown_snapshot_fails_explicitly(connector: IcebergConnector) -> None:
+    with pytest.raises(ValueError, match="snapshot does not exist"):
+        connector.read_dataset_state(DATASET_ID, 123, 100)
+
+
+def test_table_bootstrap_is_idempotent(connector: IcebergConnector) -> None:
+    connector.ensure_table()
+    connector.check()
+    table = connector.dataset_state_table()
+    assert ".".join(table.name()) == DATASET_STATE_TABLE
+    for key, value in TABLE_PROPERTIES.items():
+        assert table.properties[key] == value
+
+
+def test_sqlalchemy_url_uses_psycopg3() -> None:
+    assert sqlalchemy_url("postgresql://user:pass@db/name") == (
+        "postgresql+psycopg://user:pass@db/name"
+    )
+
+
+def test_manifest_digests_remain_stable() -> None:
+    rows = [
+        (index, content_hash(index), [], None)
+        for index in range(1, 5)
+    ]
+    arguments = {
+        "dataset_name": "test",
+        "dataset_version": "v1",
+        "created_by": "test",
+        "selector": {"dataset_id": DATASET_ID},
+        "split": SplitRatio(),
+        "seq_watermark": 4,
+        "members_uri": dataset_state_uri(DATASET_ID),
+        "annotation_set_lookup": lambda ids: {},
+    }
+    first = build_manifest([rows], **arguments)
+    second = build_manifest([rows], **arguments)
+    assert first.content_digest == second.content_digest
+    assert first.manifest_sha256 == second.manifest_sha256
+    assert first.members_table.column_names == [
+        "seq",
+        "content_sha256",
+        "split",
+        "annotation_set_ids",
+    ]
+
+
+def test_effective_prelabel_uses_latest_set() -> None:
+    old_id = "00000000-0000-0000-0000-000000000001"
+    new_id = "00000000-0000-0000-0000-000000000002"
+    snapshot = {
+        old_id: {
+            "task": "object-detection",
+            "annotation_format": "coco",
+            "source_system": "idp-prelabel",
+            "created_at": "2026-08-21T01:00:00+00:00",
+        },
+        new_id: {
+            "task": "object-detection",
+            "annotation_format": "coco",
+            "source_system": "idp-prelabel",
+            "created_at": "2026-08-21T02:00:00+00:00",
+        },
+    }
+    assert effective_annotation_set_ids(snapshot) == {new_id}
+    table = dataset_state(DATASET_ID, 3, new_id, "train")
+    assert version_annotation_stats(table, {new_id}) == (3, 1)
