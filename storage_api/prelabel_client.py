@@ -12,13 +12,20 @@ sync (`def`, ThreadPoolExecutor cho song song hoá I/O), giữ nhất quán styl
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
 import requests
 
+logger = logging.getLogger(__name__)
+
 
 class PrelabelClientError(Exception):
+    pass
+
+
+class PrelabelCancelled(PrelabelClientError):
     pass
 
 
@@ -52,6 +59,8 @@ def poll_until_done(base_url: str, session_id: str, poll_interval: float, overal
             return
         if status == "failed":
             raise PrelabelClientError(f"session failed: session_id={session_id}")
+        if status == "cancelled":
+            raise PrelabelCancelled(f"session cancelled: session_id={session_id}")
         if time.monotonic() > deadline:
             raise PrelabelClientError(f"session timed out: session_id={session_id}, status={status}")
         time.sleep(poll_interval)
@@ -92,3 +101,32 @@ def process_one_image(
     poll_until_done(base_url, session_id, poll_interval, session_timeout)
     result = fetch_result(base_url, session_id, submit_timeout)
     return session_id, result
+
+
+def cancel_session(base_url: str, session_id: str, timeout: float) -> None:
+    last_error: Exception = PrelabelClientError(
+        f"cancel request did not run: session_id={session_id!r}"
+    )
+    for attempt in range(1, 4):
+        try:
+            response = requests.post(
+                f"{base_url}/sessions/{session_id}/cancel",
+                timeout=timeout,
+            )
+            if response.status_code == 409:
+                return
+            if response.status_code != 200:
+                raise PrelabelClientError(
+                    f"cancel failed: session_id={session_id!r}, status={response.status_code}, "
+                    f"body={response.text[:500]!r}"
+                )
+            return
+        except (requests.RequestException, PrelabelClientError) as error:
+            last_error = error
+            logger.warning(
+                "prelabel session cancel failed",
+                extra={"session_id": session_id, "attempt": attempt, "error": str(error)},
+            )
+            if attempt < 3:
+                time.sleep(0.5 * attempt)
+    raise last_error

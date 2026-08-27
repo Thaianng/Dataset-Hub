@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from storage_api.annotation_auto import commit_auto_label
-from storage_api.deps import context, require_owner
+from storage_api.deps import context, current_user, require_owner
 from storage_api.errors import (
     AnnotationValidationError,
     ConflictError,
@@ -35,8 +35,17 @@ router = APIRouter()
 # ── T2 + T3 ────────────────────────────────────────────────────────────────────
 @router.post("/v1/ingest/commit", response_model=IngestBatchReport)
 def commit_ingested_batch(body: IngestCommitRequest, request: Request) -> IngestBatchReport:
-    """Hash, probe, khử trùng, copy sang CAS, ghi bảng. Idempotent theo batch_id."""
+    """Hash, probe, khử trùng, copy sang CAS, ghi bảng. Idempotent theo batch_id.
+
+    2 caller hợp lệ (xem app.py::DUAL_AUTH_PATH_PREFIXES): NiFi qua
+    X-Service-Key (current_user(request) is None — service tin cậy tuyệt
+    đối, KHÔNG qua require_owner, giữ nguyên hành vi cũ) hoặc UI upload trực
+    tiếp qua X-API-Key của user thật (NewDatasetPage.tsx) — trường hợp này
+    PHẢI qua require_owner để một user không ghi được vào dataset người khác,
+    vì middleware chỉ xác thực (request này là ai), không tự uỷ quyền."""
     storage = context(request)
+    if current_user(request) is not None:
+        require_owner(storage, request, body.dataset_id)
     try:
         return run_batch(
             storage.s3,
@@ -105,8 +114,29 @@ def register_source(
 @router.get("/v1/datasets/{dataset_id}/sources", response_model=list[IngestSourceResponse])
 def list_sources(dataset_id: UUID, request: Request) -> list[IngestSourceResponse]:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     return [IngestSourceResponse(**row) for row in storage.database.sources(dataset_id)]
+
+
+@router.post(
+    "/v1/datasets/{dataset_id}/sources/{source_id}/cancel",
+    response_model=IngestSourceResponse,
+)
+def cancel_source(dataset_id: UUID, source_id: UUID, request: Request) -> IngestSourceResponse:
+    """Dừng một nguồn đang kéo dở (vd đăng ký nhầm nguồn quá nặng) — xoá mọi
+    item CHƯA resolved nên NiFi hết việc để claim từ lần poll tiếp theo (tối
+    đa ~30s). Không dừng được flowfile NiFi đang bay dở ngay lúc gọi, xem
+    db/ingest_sources.py::cancel_source. Dùng trước khi xoá dataset để tránh
+    race giữa DELETE dataset và ingest vẫn đang chèn image_aliases mới."""
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    row = storage.database.cancel_source(source_id)
+    if row is None or row["dataset_id"] != dataset_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"source does not exist for this dataset: source_id={source_id!r}",
+        )
+    return next(r for r in storage.database.sources(dataset_id) if r["source_id"] == source_id)
 
 
 @router.post("/v1/ingest/sources/claim", response_model=list[SourceWorkItem])

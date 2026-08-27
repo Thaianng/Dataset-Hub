@@ -60,6 +60,47 @@ class Settings(BaseModel):
     # .env, không sửa code. Xem prelabel_coco.py::PrelabelResponseSchema.
     prelabel_schema: PrelabelResponseSchema = DEFAULT_PRELABEL_SCHEMA
 
+    # PII scan (SEC-07): vision LLM OpenAI-chat-completions-compatible, quét
+    # từng ảnh phát hiện PII (mặt người, giấy tờ, biển số...). Không có bảng
+    # config riêng trong DB như prelabel_config — phạm vi tính năng này chỉ
+    # cần chạy được, không cần đổi provider qua UI không restart; token là
+    # secret nên luôn từ env, không rớt vào DB dù có bảng config hay không.
+    pii_scan_model_url: str
+    pii_scan_model_token: str = Field(min_length=1)
+    pii_scan_model_name: str = "/models"
+    pii_scan_concurrency: int = Field(default=6, gt=0, le=16)
+    pii_scan_timeout_seconds: float = Field(default=60.0, gt=0)
+    # Siết theo hướng giảm false positive: has_pii=true CHỈ khi thông tin đọc
+    # được/nhận diện được RÕ RÀNG thật, không suy diễn từ ảnh mờ/nhỏ/che khuất
+    # hay dữ liệu mock/demo — người review phải tin được has_pii=true là PII
+    # thật mà không cần tự mở lại từng ảnh để xác minh.
+    pii_scan_prompt: str = (
+        "Bạn là hệ thống kiểm duyệt dữ liệu, nhiệm vụ DUY NHẤT là xác định ảnh này có "
+        "chứa PII (thông tin định danh cá nhân) THẬT SỰ RÕ RÀNG hay không.\n\n"
+        "CHỈ đánh giá has_pii=true khi ảnh chứa ít nhất một trong các mục sau, VÀ "
+        "mục đó ĐỌC ĐƯỢC RÕ RÀNG bằng mắt thường (không suy đoán, không phỏng "
+        "đoán từ chi tiết mờ/nhỏ/bị che/bị cắt):\n"
+        "- face: khuôn mặt người thật rõ nét, đủ để nhận diện danh tính (không tính "
+        "hình vẽ, avatar hoạt hình, mannequin, hoặc mặt quá nhỏ/mờ/bị che/quay lưng)\n"
+        "- id_document: CMND/CCCD/hộ chiếu/bằng lái — nhìn rõ đây là giấy tờ tuỳ thân\n"
+        "- signature: chữ ký tay thật (không tính chữ in/font chữ)\n"
+        "- license_plate: biển số xe đọc rõ được đầy đủ ký tự\n"
+        "- contact_info: số điện thoại, email, hoặc địa chỉ nhà CỤ THỂ đọc được rõ "
+        "ràng, gắn với MỘT người/hộ gia đình cụ thể (không tính địa chỉ công ty/"
+        "cơ quan chung chung, hotline tổng đài, email dạng info@/support@)\n"
+        "- financial_document: số thẻ ngân hàng, số tài khoản, hồ sơ bệnh án có tên "
+        "bệnh nhân đọc được\n\n"
+        "KHÔNG đánh giá has_pii=true chỉ vì: có VĂN BẢN/CHỮ nói chung mà không rõ nội "
+        "dung; ảnh là biểu mẫu/template RỖNG không có dữ liệu điền vào; watermark; "
+        "logo công ty; địa danh/toà nhà; hoặc bạn CHỈ NGHI NGỜ có thể có PII nhưng "
+        "không đọc/thấy rõ được. Khi không chắc chắn, LUÔN chọn has_pii=false.\n\n"
+        "Trả lời DUY NHẤT một JSON object theo đúng format sau, không thêm giải "
+        "thích ngoài JSON:\n"
+        '{"has_pii": true/false, "categories": ["face","id_document","signature",'
+        '"license_plate","contact_info","financial_document"], '
+        '"reason": "mô tả ngắn gọn bằng tiếng Việt, nêu rõ cái gì đọc được và ở đâu trong ảnh"}'
+    )
+
     # Secret DÙNG CHUNG cho caller nội bộ (NiFi, script vận hành) — không phải
     # per-user: các route này (claim work, commit ingest, presign) đại diện
     # một tiến trình tin cậy trong mạng nội bộ, không đại diện một người dùng
@@ -155,6 +196,8 @@ def load_settings() -> Settings:
         prelabel_submit_timeout_seconds=parse_positive_float("PRELABEL_SUBMIT_TIMEOUT_SECONDS"),
         prelabel_session_timeout_seconds=parse_positive_float("PRELABEL_SESSION_TIMEOUT_SECONDS"),
         prelabel_schema=load_prelabel_schema(),
+        pii_scan_model_url=require_environment("PII_SCAN_MODEL_URL"),
+        pii_scan_model_token=require_environment("PII_SCAN_MODEL_TOKEN"),
         internal_service_key=require_environment("INTERNAL_SERVICE_KEY"),
     )
     if settings.database_pool_min_size > settings.database_pool_max_size:

@@ -157,6 +157,20 @@ const PATHS: Record<string, JSX.Element> = {
       <path d="m7 9 3 3-3 3M13 15h4" />
     </>
   ),
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3.5 19.5c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5" />
+      <path d="M16 5.5c1.4.4 2.4 1.6 2.4 3.1 0 1.5-1 2.7-2.4 3.1" />
+      <path d="M20.5 19.5c0-2.7-1.7-4.6-4-5.2" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

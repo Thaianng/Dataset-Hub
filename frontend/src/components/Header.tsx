@@ -12,6 +12,7 @@ export default function Header() {
       <div className="spacer" />
       <Link className="toplink active" to="/datasets">Kho dữ liệu</Link>
       {user?.is_admin && <Link className="toplink" to="/admin/prelabel">Prelabel</Link>}
+      {user?.is_admin && <Link className="toplink" to="/admin/users">Users</Link>}
       <Link className="btn primary detail-create" to="/datasets/new">+ Tạo dataset</Link>
       <div className="avatar">DH</div>
     </header>

@@ -2,7 +2,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
 
-from storage_api.deps import StorageContext, context, require_owner
+from storage_api import prelabel_client
+from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.models import PrelabelRunCreateRequest, PrelabelRunResponse, SearchRequest
 
 router = APIRouter()
@@ -70,7 +71,7 @@ def start_prelabel_run(
 @router.get("/v1/datasets/{dataset_id}/prelabel/runs", response_model=list[PrelabelRunResponse])
 def list_prelabel_runs(dataset_id: UUID, request: Request) -> list[PrelabelRunResponse]:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     return [PrelabelRunResponse(**row) for row in storage.database.prelabel_runs(dataset_id)]
 
 
@@ -84,5 +85,48 @@ def get_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"prelabel run does not exist: run_id={str(run_id)!r}",
         )
-    require_owner(storage, request, row["dataset_id"])
+    require_owner(storage, request, row["dataset_id"], min_role="viewer")
     return PrelabelRunResponse(**row)
+
+
+@router.post("/v1/prelabel/runs/{run_id}/cancel", response_model=PrelabelRunResponse)
+def cancel_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
+    """Stop new claims and cancel every provider session already queued or running."""
+    storage = context(request)
+    row = storage.database.prelabel_run(run_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"prelabel run does not exist: run_id={str(run_id)!r}",
+        )
+    require_owner(storage, request, row["dataset_id"])
+    user = current_user(request)
+    cancelled_by = user.display_name if user is not None else "internal-service"
+    try:
+        session_ids = storage.database.cancel_prelabel_run(run_id, cancelled_by)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    assert session_ids is not None
+
+    config = storage.database.prelabel_config()
+    base_url = str(config["base_url"]) if config is not None else storage.settings.idp_prelabel_url
+    timeout = (
+        float(config["submit_timeout_seconds"])
+        if config is not None
+        else storage.settings.prelabel_submit_timeout_seconds
+    )
+    for session_id in session_ids:
+        try:
+            prelabel_client.cancel_session(base_url, session_id, timeout)
+        except Exception as error:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    f"run was marked cancelled but provider session could not be stopped: "
+                    f"run_id={run_id!s}, session_id={session_id!r}, error={error}"
+                ),
+            ) from error
+
+    updated = storage.database.prelabel_run(run_id)
+    assert updated is not None
+    return PrelabelRunResponse(**updated)

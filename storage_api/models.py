@@ -18,8 +18,13 @@ Slug = Annotated[
     ),
 ]
 DatasetStatus = Literal["draft", "published", "deprecated", "disabled"]
-Visibility = Literal["private", "internal", "public"]
+# 'restricted'/'confidential' = mức nhạy cảm cao hơn 'private', hiển thị cảnh
+# báo trên UI — chưa gắn logic enforce access riêng theo mức này.
+Visibility = Literal["private", "internal", "public", "restricted", "confidential"]
 Gated = Literal["none", "auto", "manual"]
+# editor = mọi thao tác như owner trừ xoá dataset và quản lý dataset_members
+# (xem deps.py::require_owner, routers/datasets.py). viewer = chỉ đọc.
+DatasetRole = Literal["viewer", "editor"]
 # Bậc thang, không phải nhãn rời: mỗi mức là điều kiện của mức sau.
 Readiness = Literal["empty", "unlabeled", "partial_labels", "ready"]
 SizeBucket = Literal["<1K", "1K-100K", "100K-1M", ">1M"]
@@ -38,6 +43,7 @@ class DatasetCreateRequest(BaseModel):
     status: DatasetStatus = "draft"
     visibility: Visibility = "private"
     gated: Gated = "none"
+    is_synthetic: bool = False
     license: Identifier | None = None
     task_categories: Vocabulary = []
     languages: Vocabulary = []
@@ -62,6 +68,7 @@ class DatasetUpdateRequest(BaseModel):
     status: DatasetStatus | None = None
     visibility: Visibility | None = None
     gated: Gated | None = None
+    is_synthetic: bool | None = None
     license: Identifier | None = None
     task_categories: Vocabulary | None = None
     languages: Vocabulary | None = None
@@ -82,6 +89,7 @@ class DatasetResponse(BaseModel):
     status: DatasetStatus
     visibility: Visibility
     gated: Gated
+    is_synthetic: bool
     license: str | None
     task_categories: list[str]
     languages: list[str]
@@ -92,6 +100,10 @@ class DatasetResponse(BaseModel):
     metadata: dict[str, JsonValue]
     created_at: datetime
     updated_at: datetime
+
+    # Không NULL = đang ở Trash — xem schema.sql phần "Trash".
+    deleted_at: datetime | None = None
+    delete_at: datetime | None = None
 
     # Suy ra từ dữ liệu thật, không lưu — xem view dataset_readiness.
     readiness: Readiness
@@ -111,6 +123,7 @@ class DatasetSearchRequest(BaseModel):
     query: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     status: DatasetStatus | None = None
     visibility: Visibility | None = None
+    is_synthetic: bool | None = None
     license: Identifier | None = None
     # Lọc chính của hàng đợi công việc: 'ready' = đủ nhãn,
     # ['unlabeled','partial_labels'] = thiếu nhãn.
@@ -122,6 +135,11 @@ class DatasetSearchRequest(BaseModel):
     formats: Vocabulary | None = None
     size_buckets: Annotated[list[SizeBucket], Field(max_length=4)] | None = None
     metadata_contains: dict[str, JsonValue] | None = None
+    # False (mặc định) = chỉ dataset đang sống, WHERE deleted_at IS NULL —
+    # khớp mọi UI hiện có không biết gì về Trash. True = CHỈ trả dataset đang
+    # ở Trash — hai chế độ loại trừ nhau, Trash là một view khác hẳn, không
+    # phải một facet cộng thêm vào danh sách sống.
+    include_trashed: bool = False
     limit: Annotated[int, Field(ge=1, le=500)] = 100
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
@@ -131,6 +149,82 @@ class DatasetSearchResponse(BaseModel):
 
     items: list[DatasetResponse]
     total: int
+
+
+class PurgeResult(BaseModel):
+    """Trả về sau khi purge — số blob CAS thật sự dọn theo cùng shape mà
+    garbage.py::collect_orphan_blobs_among() đã trả, thay vì chỉ 204 im lặng."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deleted_blobs: int
+    bytes_freed: int
+
+
+class DatasetMemberUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # Client biết TÊN người muốn chia sẻ, không biết user_id — cùng quy ước
+    # với DatasetUpdateRequest.new_owner_display_name, resolve ở db/datasets.py.
+    display_name: Identifier
+    role: DatasetRole
+
+
+class DatasetMemberResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    display_name: str
+    role: DatasetRole
+    added_by: str
+    created_at: datetime
+
+
+class AuditLogEntry(BaseModel):
+    """SEC-09/AUD-02: xem ghi chú phạm vi ở schema.sql::audit_log và
+    db/audit.py — chỉ hành động quản trị/thay đổi quyền, không phải access
+    log đầy đủ."""
+
+    model_config = ConfigDict(frozen=True)
+
+    audit_id: int
+    at: datetime
+    actor: str | None
+    action: str
+    dataset_id: UUID | None
+    detail: dict[str, JsonValue]
+
+
+class AuditLogResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    items: list[AuditLogEntry]
+    total: int
+
+
+PublishRequestStatus = Literal["pending", "approved", "rejected"]
+
+
+class PublishRequestResponse(BaseModel):
+    """GOV-10, xem ghi chú phạm vi ở schema.sql::publish_requests — chỉ
+    draft -> published qua PATCH bị chặn, không phải toàn bộ vòng đời."""
+
+    model_config = ConfigDict(frozen=True)
+
+    request_id: UUID
+    dataset_id: UUID
+    requested_by: str
+    requested_at: datetime
+    status: PublishRequestStatus
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    note: str
+
+
+class PublishReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    note: Annotated[str, Field(max_length=1024)] = ""
 
 
 class AnnotationFormatInfo(BaseModel):
@@ -174,6 +268,40 @@ class UserCreateResponse(BaseModel):
     display_name: str
     is_admin: bool
     api_key: str
+
+
+class UserUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    display_name: Identifier | None = None
+    is_admin: bool | None = None
+
+    @model_validator(mode="after")
+    def require_change(self) -> "UserUpdateRequest":
+        if self.display_name is None and self.is_admin is None:
+            raise ValueError("at least one of display_name or is_admin is required")
+        return self
+
+
+class UserDatasetAccessResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    dataset_id: UUID
+    slug: str
+    pretty_name: str
+    access_role: Literal["owner", "editor", "viewer"]
+
+
+class AdminUserResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID
+    display_name: str
+    is_admin: bool
+    is_active: bool
+    has_api_key: bool
+    created_at: datetime
+    datasets: list[UserDatasetAccessResponse]
 
 
 # ── T0: xin chỗ đổ byte vào landing ────────────────────────────────────────────
@@ -415,7 +543,7 @@ class PrelabelRunResponse(BaseModel):
 
     run_id: UUID
     dataset_id: UUID
-    status: Literal["pending", "running", "merging", "done", "failed"]
+    status: Literal["pending", "running", "merging", "done", "failed", "cancelled"]
     n_total: int
     n_done: int
     n_failed: int
@@ -425,6 +553,37 @@ class PrelabelRunResponse(BaseModel):
     created_by: str
     created_at: datetime
     updated_at: datetime
+
+
+class PiiScanRunResponse(BaseModel):
+    """SEC-07: quét toàn bộ ảnh của 1 dataset qua vision LLM tìm PII. Không có
+    annotation_set_id/dataset_version như PrelabelRunResponse — kết quả PII
+    là để người xem quyết định, không phải nhãn để train."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: UUID
+    dataset_id: UUID
+    status: Literal["pending", "running", "done", "failed", "cancelled"]
+    n_total: int
+    n_done: int
+    n_failed: int
+    n_flagged: int
+    error_msg: str | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class PiiScanItemResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    original_name: str
+    status: Literal["pending", "done", "failed", "cancelled"]
+    has_pii: bool | None
+    detail: dict[str, JsonValue] | None
+    error_msg: str | None
 
 
 class CurrentUserResponse(BaseModel):

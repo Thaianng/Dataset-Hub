@@ -1,11 +1,15 @@
 import type {
   ActivitySearchResponse,
+  AdminUserResponse,
   AnnotationMatchReport,
   AnnotationSetSearchRequest,
   AnnotationSetSearchResponse,
   AnnotationRowsResponse,
+  AuditLogResponse,
   CurrentUserResponse,
   DatasetCreateRequest,
+  DatasetMemberResponse,
+  DatasetMemberUpsertRequest,
   DatasetResponse,
   DatasetSearchRequest,
   DatasetSearchResponse,
@@ -13,14 +17,21 @@ import type {
   IngestBatchReport,
   IngestSourceCreateRequest,
   IngestSourceResponse,
+  PiiScanItemResponse,
+  PiiScanRunResponse,
   PrelabelConfigResponse,
   PrelabelConfigUpdateRequest,
   PrelabelRunResponse,
   PresignBatchResponse,
+  PublishRequestResponse,
+  PurgeResult,
   SearchRequest,
   SearchResponse,
   StatsResponse,
   TaskInfo,
+  UserCreateRequest,
+  UserCreateResponse,
+  UserUpdateRequest,
   VersionCompareResponse,
   VersionManifest,
   VersionMembersResponse,
@@ -41,6 +52,8 @@ class ApiError extends Error {
 // gắn vào mọi request qua header X-API-Key. Đọc lại mỗi request (không cache
 // vào biến module) để LoginGate cập nhật key mà không cần reload trang.
 const API_KEY_STORAGE_KEY = "dataset-hub-api-key";
+const GET_RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
+const RETRYABLE_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 
 export function getStoredApiKey(): string | null {
   try {
@@ -58,16 +71,47 @@ export function clearStoredApiKey(): void {
   localStorage.removeItem(API_KEY_STORAGE_KEY);
 }
 
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Response> {
+  let lastError: Error = new TypeError(`GET request was not attempted: path=${path}`);
+  for (let attempt = 0; attempt <= GET_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      const response = await fetch(path, init);
+      if (!RETRYABLE_HTTP_STATUSES.has(response.status) || attempt === GET_RETRY_DELAYS_MS.length) {
+        return response;
+      }
+      lastError = new ApiError(response.status, await response.text());
+    } catch (error) {
+      if (!(error instanceof TypeError) || attempt === GET_RETRY_DELAYS_MS.length) throw error;
+      lastError = error;
+    }
+    console.warn("Retrying transient GET request", {
+      path,
+      attempt: attempt + 1,
+      error: lastError.message,
+    });
+    await wait(GET_RETRY_DELAYS_MS[attempt]);
+  }
+  throw lastError;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const apiKey = getStoredApiKey();
-  const response = await fetch(path, {
+  const requestInit: RequestInit = {
     ...init,
     headers: {
       "Content-Type": "application/json",
       ...(apiKey ? { "X-API-Key": apiKey } : {}),
       ...init?.headers,
     },
-  });
+  };
+  const method = (init?.method ?? "GET").toUpperCase();
+  const response = method === "GET"
+    ? await fetchGetWithRetry(path, requestInit)
+    : await fetch(path, requestInit);
   if (!response.ok) {
     const detail = await response.text();
     throw new ApiError(response.status, detail || response.statusText);
@@ -113,6 +157,115 @@ export function listTasks(): Promise<TaskInfo[]> {
 // ── Danh tính người dùng hiện tại ────────────────────────────────────────────
 export function getCurrentUser(): Promise<CurrentUserResponse> {
   return request<CurrentUserResponse>("/v1/me");
+}
+
+// ── Quản trị user (admin) ────────────────────────────────────────────────────
+// api_key trong response chỉ hiện ĐÚNG MỘT LẦN — backend chỉ lưu hash, key mất
+// là mất hẳn (xem storage_api/models.py::UserCreateResponse).
+export function createUser(body: UserCreateRequest): Promise<UserCreateResponse> {
+  return request<UserCreateResponse>("/v1/admin/users", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function listUsers(): Promise<AdminUserResponse[]> {
+  return request<AdminUserResponse[]>("/v1/admin/users");
+}
+
+export function updateUser(
+  userId: string,
+  body: UserUpdateRequest,
+): Promise<AdminUserResponse> {
+  return request<AdminUserResponse>(`/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteUser(userId: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await fetch(`/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, (await response.text()) || response.statusText);
+  }
+}
+
+// ── Chia sẻ dataset theo user (viewer/editor) ────────────────────────────────
+// Chỉ owner của dataset hoặc admin mới gọi PUT/DELETE thành công — editor bị
+// 403 dù editor đi qua mọi route sửa dataset khác (xem
+// storage_api/routers/datasets.py::_require_owner_or_admin).
+export function listDatasetMembers(datasetId: string): Promise<DatasetMemberResponse[]> {
+  return request<DatasetMemberResponse[]>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/members`,
+  );
+}
+
+export function upsertDatasetMember(
+  datasetId: string,
+  body: DatasetMemberUpsertRequest,
+): Promise<DatasetMemberResponse> {
+  return request<DatasetMemberResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/members`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+// Không dùng request<T>() vì response là 204 No Content — cùng lý do
+// deleteDataset() tự gắn X-API-Key thủ công (xem comment ở đó).
+export async function removeDatasetMember(datasetId: string, userId: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await fetch(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/members/${encodeURIComponent(userId)}`,
+    { method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {} },
+  );
+  if (!response.ok) {
+    throw new ApiError(response.status, (await response.text()) || response.statusText);
+  }
+}
+
+// SEC-09/AUD-02, phạm vi tối thiểu — chỉ owner/admin xem được, cùng quyền với
+// quản lý member (log này lộ ai có quyền gì trên dataset).
+export function getDatasetAuditLog(
+  datasetId: string,
+  limit = 50,
+  offset = 0,
+): Promise<AuditLogResponse> {
+  return request<AuditLogResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/audit-log?limit=${limit}&offset=${offset}`,
+  );
+}
+
+// ── Quy trình phê duyệt publish (GOV-10), phạm vi tối thiểu ──────────────────
+// PATCH status="published" trực tiếp bị backend chặn 403 — approve là con
+// đường duy nhất, xem storage_api/routers/datasets.py::update_dataset.
+export function createPublishRequest(datasetId: string): Promise<PublishRequestResponse> {
+  return request<PublishRequestResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/publish-requests`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function listPublishRequests(datasetId: string): Promise<PublishRequestResponse[]> {
+  return request<PublishRequestResponse[]>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/publish-requests`,
+  );
+}
+
+export function reviewPublishRequest(
+  datasetId: string,
+  requestId: string,
+  approve: boolean,
+  note: string,
+): Promise<PublishRequestResponse> {
+  const action = approve ? "approve" : "reject";
+  return request<PublishRequestResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/publish-requests/${encodeURIComponent(requestId)}/${action}`,
+    { method: "POST", body: JSON.stringify({ note }) },
+  );
 }
 
 // ── Cấu hình provider prelabel (admin) ───────────────────────────────────────
@@ -173,6 +326,27 @@ export function updateDataset(
   return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}`, {
     method: "PATCH",
     body: JSON.stringify(body),
+  });
+}
+
+// Soft delete: ẩn khỏi searchDatasets() mặc định, khôi phục được trong 7 ngày.
+export function trashDataset(datasetId: string): Promise<DatasetResponse> {
+  return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}/trash`, {
+    method: "POST",
+  });
+}
+
+export function restoreDataset(datasetId: string): Promise<DatasetResponse> {
+  return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}/restore`, {
+    method: "POST",
+  });
+}
+
+// Hoàn tất một dataset đã ở Trash: xoá thật + dọn blob mồ côi. Server tự kiểm
+// delete_at đã qua chưa (409 nếu chưa) — không tin frontend disable nút là đủ.
+export function purgeDataset(datasetId: string): Promise<PurgeResult> {
+  return request<PurgeResult>(`/v1/datasets/${encodeURIComponent(datasetId)}/purge`, {
+    method: "POST",
   });
 }
 
@@ -272,6 +446,42 @@ export function listPrelabelRuns(datasetId: string): Promise<PrelabelRunResponse
 
 export function getPrelabelRun(runId: string): Promise<PrelabelRunResponse> {
   return request<PrelabelRunResponse>(`/v1/prelabel/runs/${encodeURIComponent(runId)}`);
+}
+
+export function cancelPrelabelRun(runId: string): Promise<PrelabelRunResponse> {
+  return request<PrelabelRunResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/cancel`,
+    { method: "POST" },
+  );
+}
+
+// ── PII scan: quét toàn bộ ảnh dataset qua vision LLM tìm PII (SEC-07) ────────
+export function startPiiScanRun(datasetId: string): Promise<PiiScanRunResponse> {
+  return request<PiiScanRunResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/pii-scan/run`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function listPiiScanRuns(datasetId: string): Promise<PiiScanRunResponse[]> {
+  return request<PiiScanRunResponse[]>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/pii-scan/runs`,
+  );
+}
+
+export function getPiiScanRun(runId: string): Promise<PiiScanRunResponse> {
+  return request<PiiScanRunResponse>(`/v1/pii-scan/runs/${encodeURIComponent(runId)}`);
+}
+
+export function listPiiScanItems(runId: string): Promise<PiiScanItemResponse[]> {
+  return request<PiiScanItemResponse[]>(`/v1/pii-scan/runs/${encodeURIComponent(runId)}/items`);
+}
+
+export function cancelPiiScanRun(runId: string): Promise<PiiScanRunResponse> {
+  return request<PiiScanRunResponse>(
+    `/v1/pii-scan/runs/${encodeURIComponent(runId)}/cancel`,
+    { method: "POST" },
+  );
 }
 
 export function commitIngest(body: {

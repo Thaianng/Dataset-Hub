@@ -12,6 +12,7 @@ v.v. — có chủ đích, không phải sơ suất khi tách:
   sẽ tốn hơn và dễ sai khi phân trang.
 """
 
+from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -31,13 +32,19 @@ from storage_api.models import DatasetCreateRequest, DatasetSearchRequest, Datas
 # "forbid") nên thêm cột ở đây không phá response contract.
 _DATASET_COLUMNS = """
     d.dataset_id, d.slug, d.pretty_name, u.display_name AS owner, d.owner_id,
-    d.status, d.visibility, d.gated, d.license, d.task_categories,
+    d.status, d.visibility, d.gated, d.is_synthetic, d.license, d.task_categories,
     d.languages, d.tags, d.annotations_creators, d.description,
     d.card_markdown, d.metadata, d.created_at, d.updated_at,
+    d.deleted_at, d.delete_at,
     r.readiness, r.modalities, r.formats, r.size_bucket,
     r.n_assets, r.n_labeled_assets, r.n_unlabeled_assets,
     r.n_annotation_sets, r.n_frozen_versions
 """
+
+# Thời gian ân hạn trước khi một dataset đã trash được PHÉP purge — không
+# phải hẹn giờ tự xoá, chỉ là điều kiện routers/datasets.py::purge_dataset
+# kiểm ở server trước khi cho xoá hẳn.
+TRASH_GRACE = timedelta(days=7)
 
 
 def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id: UUID) -> None:
@@ -49,9 +56,9 @@ def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id
                 """
                 INSERT INTO datasets (
                     dataset_id, slug, pretty_name, owner_id, status, visibility,
-                    gated, license, task_categories, languages, tags,
+                    gated, is_synthetic, license, task_categories, languages, tags,
                     annotations_creators, description, card_markdown, metadata
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     request.dataset_id,
@@ -61,6 +68,7 @@ def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id
                     request.status,
                     request.visibility,
                     request.gated,
+                    request.is_synthetic,
                     request.license,
                     list(request.task_categories),
                     list(request.languages),
@@ -124,11 +132,58 @@ def update_dataset(pool: ConnectionPool, dataset_id: UUID, request: DatasetUpdat
         raise NotFoundError(f"dataset does not exist: dataset_id={str(dataset_id)!r}")
 
 
-def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> None:
+def trash_dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any]:
+    """Soft delete: đặt deleted_at=now, delete_at=now+7 ngày. Không xoá gì —
+    dataset vẫn còn nguyên, chỉ ẩn khỏi search_datasets() mặc định."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE datasets
+            SET deleted_at = clock_timestamp(),
+                delete_at = clock_timestamp() + %s,
+                updated_at = clock_timestamp()
+            WHERE dataset_id = %s AND deleted_at IS NULL
+            RETURNING dataset_id, slug, delete_at
+            """,
+            (TRASH_GRACE, dataset_id),
+        ).fetchone()
+    if row is None:
+        # Caller (router) đã gọi require_owner()/dataset() trước nên đã biết
+        # dataset tồn tại — None ở đây luôn nghĩa là "đã ở Trash rồi".
+        raise ConflictError(f"dataset already in trash: dataset_id={str(dataset_id)!r}")
+    return {"dataset_id": row[0], "slug": row[1], "delete_at": row[2]}
+
+
+def restore_dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any]:
+    """Đưa dataset ra khỏi Trash — đặt deleted_at/delete_at về NULL."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE datasets
+            SET deleted_at = NULL,
+                delete_at = NULL,
+                updated_at = clock_timestamp()
+            WHERE dataset_id = %s AND deleted_at IS NOT NULL
+            RETURNING dataset_id, slug
+            """,
+            (dataset_id,),
+        ).fetchone()
+    if row is None:
+        raise ConflictError(f"dataset is not in trash: dataset_id={str(dataset_id)!r}")
+    return {"dataset_id": row[0], "slug": row[1]}
+
+
+def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> list[bytes]:
     # Chỉ xoá dòng REGISTRY của dataset này (annotation_sets, image_aliases,
     # ingest_*, dataset_versions) — KHÔNG đụng blobs/images: chúng content-
     # addressed và có thể đang được dataset khác tham chiếu qua alias khác.
     # Một transaction: hoặc xoá sạch, hoặc không đổi gì nếu lỗi giữa chừng.
+    #
+    # Trả về content_sha256 vừa mất alias vì lần xoá NÀY — caller (routers/
+    # datasets.py) dùng tập này để chỉ quét GC trong PHẠM VI của chính lần
+    # xoá này, không quét toàn bảng `blobs`. Phải lấy trong CÙNG transaction,
+    # trước khi DELETE image_aliases: sau khi xoá thì không còn cách nào biết
+    # dataset vừa mất đã từng chứa content_sha256 nào nữa.
     with pool.connection() as connection:
         connection.execute(
             "DELETE FROM annotation_sets WHERE dataset_id = %s", (dataset_id,)
@@ -141,8 +196,15 @@ def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> None:
             "(SELECT alias_id FROM image_aliases WHERE dataset_id = %s)",
             (dataset_id,),
         )
-        connection.execute(
-            "DELETE FROM image_aliases WHERE dataset_id = %s", (dataset_id,)
+        removed_hashes = list(
+            {
+                bytes(row[0])
+                for row in connection.execute(
+                    "DELETE FROM image_aliases WHERE dataset_id = %s "
+                    "RETURNING content_sha256",
+                    (dataset_id,),
+                ).fetchall()
+            }
         )
         connection.execute(
             "DELETE FROM ingest_sources WHERE dataset_id = %s", (dataset_id,)
@@ -150,6 +212,10 @@ def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> None:
         # prelabel_run_items xoá theo (ON DELETE CASCADE từ prelabel_runs).
         connection.execute(
             "DELETE FROM prelabel_runs WHERE dataset_id = %s", (dataset_id,)
+        )
+        # pii_scan_run_items xoá theo (ON DELETE CASCADE từ pii_scan_runs).
+        connection.execute(
+            "DELETE FROM pii_scan_runs WHERE dataset_id = %s", (dataset_id,)
         )
         # Phần còn lại của ingest_batch_items xoá theo (ON DELETE CASCADE từ
         # ingest_batches).
@@ -165,6 +231,7 @@ def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> None:
         ).fetchone()
     if row is None:
         raise NotFoundError(f"dataset does not exist: dataset_id={str(dataset_id)!r}")
+    return removed_hashes
 
 
 def dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
@@ -182,6 +249,80 @@ def dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
             ).fetchone()
 
 
+def resolve_user_id(pool: ConnectionPool, display_name: str) -> UUID:
+    """Client biết TÊN người muốn chia sẻ dataset, không biết user_id — cùng
+    quy ước resolve display_name -> user_id đã dùng ở update_dataset() cho
+    new_owner_display_name, tách thành hàm riêng vì upsert_dataset_member()
+    ở routers/datasets.py cũng cần đúng logic này."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            "SELECT user_id FROM users WHERE display_name = %s", (display_name,)
+        ).fetchone()
+    if row is None:
+        raise NotFoundError(f"user does not exist: display_name={display_name!r}")
+    return cast(UUID, row[0])
+
+
+def dataset_member_role(pool: ConnectionPool, dataset_id: UUID, user_id: UUID) -> str | None:
+    """None nghĩa là user này không phải member (không có dòng, KHÔNG phải
+    "role rỗng") — deps.py::require_owner phân biệt None (403) với một role
+    cụ thể (đủ/không đủ min_role)."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            "SELECT role FROM dataset_members WHERE dataset_id = %s AND user_id = %s",
+            (dataset_id, user_id),
+        ).fetchone()
+    return row[0] if row is not None else None
+
+
+def list_dataset_members(pool: ConnectionPool, dataset_id: UUID) -> list[dict[str, Any]]:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """
+                SELECT m.user_id, u.display_name, m.role, m.created_at,
+                       added.display_name AS added_by
+                FROM dataset_members m
+                JOIN users u ON u.user_id = m.user_id
+                JOIN users added ON added.user_id = m.added_by
+                WHERE m.dataset_id = %s
+                ORDER BY m.created_at
+                """,
+                (dataset_id,),
+            ).fetchall()
+
+
+def upsert_dataset_member(
+    pool: ConnectionPool, dataset_id: UUID, user_id: UUID, role: str, added_by: UUID
+) -> None:
+    # ON CONFLICT thay vì UPDATE riêng: đổi role của member đã có và thêm
+    # member mới đi qua đúng một câu lệnh, khớp PK composite (dataset_id,
+    # user_id) — mỗi user tối đa 1 role trên 1 dataset (xem schema.sql mục 0e).
+    with pool.connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO dataset_members (dataset_id, user_id, role, added_by)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (dataset_id, user_id) DO UPDATE SET role = EXCLUDED.role
+            """,
+            (dataset_id, user_id, role, added_by),
+        )
+
+
+def remove_dataset_member(pool: ConnectionPool, dataset_id: UUID, user_id: UUID) -> None:
+    with pool.connection() as connection:
+        row = connection.execute(
+            "DELETE FROM dataset_members WHERE dataset_id = %s AND user_id = %s "
+            "RETURNING user_id",
+            (dataset_id, user_id),
+        ).fetchone()
+    if row is None:
+        raise NotFoundError(
+            f"user is not a member of this dataset: dataset_id={str(dataset_id)!r}, "
+            f"user_id={str(user_id)!r}"
+        )
+
+
 def search_datasets(
     pool: ConnectionPool, request: DatasetSearchRequest, requester_id: UUID | None
 ) -> tuple[list[dict[str, Any]], int]:
@@ -193,8 +334,14 @@ def search_datasets(
     conditions: list[str] = []
     parameters: list[object] = []
     if requester_id is not None:
-        conditions.append("d.owner_id = %s")
-        parameters.append(requester_id)
+        conditions.append(
+            "(d.owner_id = %s OR d.dataset_id IN "
+            "(SELECT dataset_id FROM dataset_members WHERE user_id = %s))"
+        )
+        parameters.extend([requester_id, requester_id])
+    # Hai chế độ loại trừ nhau: Trash là một view khác hẳn danh sách sống,
+    # không phải một facet cộng thêm — xem models.py::DatasetSearchRequest.
+    conditions.append("d.deleted_at IS NOT NULL" if request.include_trashed else "d.deleted_at IS NULL")
     if request.query:
         conditions.append(
             "(d.pretty_name ILIKE '%%' || %s || '%%' "
@@ -205,6 +352,7 @@ def search_datasets(
     for field, value in (
         ("status", request.status),
         ("visibility", request.visibility),
+        ("is_synthetic", request.is_synthetic),
         ("license", request.license),
     ):
         if value is not None:
@@ -239,6 +387,13 @@ def search_datasets(
         parameters.append(list(request.size_buckets))
 
     where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    # Trash là view triage "cái nào sắp/đã quá hạn trước" — sort theo
+    # delete_at ASC. Danh sách sống vẫn sort theo hoạt động gần nhất như cũ.
+    order_by = (
+        "d.delete_at ASC NULLS LAST, d.dataset_id DESC"
+        if request.include_trashed
+        else "d.updated_at DESC, d.dataset_id DESC"
+    )
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             total_row = cursor.execute(
@@ -257,7 +412,7 @@ def search_datasets(
                 JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
                 JOIN users u ON u.user_id = d.owner_id
                 {where}
-                ORDER BY d.updated_at DESC, d.dataset_id DESC
+                ORDER BY {order_by}
                 LIMIT %s OFFSET %s
                 """,
                 [*parameters, request.limit, request.offset],

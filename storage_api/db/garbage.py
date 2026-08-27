@@ -97,6 +97,36 @@ def unreferenced_blobs(pool: ConnectionPool, grace_hours: int) -> list[dict[str,
     ]
 
 
+def unreferenced_blobs_among(pool: ConnectionPool, hashes: list[bytes]) -> list[dict[str, Any]]:
+    """Như `unreferenced_blobs()` nhưng giới hạn trong một tập hash cho trước,
+    KHÔNG quét toàn bảng `blobs` và KHÔNG áp grace period theo tuổi.
+
+    Dùng cho routers/datasets.py::delete_dataset: caller đã biết chính xác
+    content_sha256 nào vừa mất alias vì lần xoá dataset này, nên chỉ cần hỏi
+    "trong đúng tập này, cái nào giờ hết mọi tham chiếu khác" — không có rủi
+    ro "byte vừa land nhưng chưa kịp commit alias" mà grace theo tuổi
+    (`unreferenced_blobs`) vốn để phòng, vì tập hash truyền vào đây đã CHẮC
+    CHẮN từng có alias (mới bị chính request này xoá), không phải blob vừa
+    land chưa ai kịp alias tới.
+    """
+    if not hashes:
+        return []
+    with pool.connection() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT b.content_sha256, b.s3_key, b.size_bytes
+            FROM blobs b
+            WHERE b.content_sha256 = ANY(%s) AND {_UNREFERENCED}
+            ORDER BY b.content_sha256
+            """,
+            (hashes,),
+        ).fetchall()
+    return [
+        {"content_sha256": bytes(row[0]), "s3_key": str(row[1]), "size_bytes": int(row[2])}
+        for row in rows
+    ]
+
+
 def delete_unreferenced_blobs(pool: ConnectionPool, hashes: list[bytes]) -> list[str]:
     """Xoá dòng `images` + `blobs` của những hash CÒN mồ côi, trả về s3_key đã xoá.
 

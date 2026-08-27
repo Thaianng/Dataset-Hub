@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, getDatasetActivity } from "../../api/client";
 import type { ActivityItem } from "../../api/types";
+import { Icon, type IconName } from "../../components/hf/icons";
 
 const PAGE_SIZE = 50;
 
@@ -20,10 +21,10 @@ function describe(item: ActivityItem): string {
   }
 }
 
-const KIND_ICON: Record<ActivityItem["kind"], string> = {
-  image_batch: "▦",
-  annotation_submitted: "📄",
-  version_frozen: "❄",
+const KIND_CONFIG: Record<ActivityItem["kind"], { icon: IconName; label: string; tone: string }> = {
+  image_batch: { icon: "image", label: "Dữ liệu ảnh", tone: "blue" },
+  annotation_submitted: { icon: "bbox", label: "Annotation", tone: "violet" },
+  version_frozen: { icon: "stack", label: "Version", tone: "green" },
 };
 
 export default function ActivityTab({ datasetId }: { datasetId: string }) {
@@ -51,33 +52,52 @@ export default function ActivityTab({ datasetId }: { datasetId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datasetId]);
 
-  if (loading && items.length === 0) return <div className="empty-state">Đang tải lịch sử…</div>;
-  if (error) return <div className="error-banner">Lỗi gọi /v1/datasets/{datasetId}/activity: {error}</div>;
-  if (items.length === 0) return <div className="empty-state">Chưa có hoạt động nào được ghi nhận.</div>;
-
   return (
-    <div className="activity-timeline">
-      <p className="info-note">
-        Ghi nhận từ dữ liệu đã có (upload, nộp nhãn, đóng băng version) — không có bảng
-        audit riêng. Lần upload ảnh không có định danh người thực hiện (chỉ có nguồn), vì hệ
-        thống hiện chưa có khái niệm người dùng đăng nhập.
-      </p>
-      <ul>
-        {items.map((item, index) => (
-          <li key={index} className="activity-item">
-            <span className="activity-icon">{KIND_ICON[item.kind]}</span>
-            <div>
-              <p>{describe(item)}</p>
-              <time dateTime={item.at}>{new Date(item.at).toLocaleString()}</time>
+    <div className="activity-panel">
+      <header className="activity-header">
+        <span className="activity-header-icon"><Icon name="clock" /></span>
+        <div>
+          <span>Dataset activity</span>
+          <h2>Lịch sử hoạt động</h2>
+          <p>Theo dõi các lần thêm ảnh, nộp nhãn và đóng băng version.</p>
+        </div>
+        <div className="activity-total"><strong>{total.toLocaleString()}</strong><span>Sự kiện</span></div>
+      </header>
+
+      {error && <div className="activity-error" role="alert">{error}</div>}
+
+      {loading && items.length === 0 && (
+        <div className="activity-empty"><span className="activity-loading-dot" /><strong>Đang tải lịch sử</strong><p>Hệ thống đang lấy các sự kiện mới nhất.</p></div>
+      )}
+
+      {!loading && !error && items.length === 0 && (
+        <div className="activity-empty"><span><Icon name="clock" /></span><strong>Chưa có hoạt động</strong><p>Các thay đổi của dataset sẽ xuất hiện tại đây.</p></div>
+      )}
+
+      {items.length > 0 && (
+        <div className="activity-timeline">
+          <ul>
+            {items.map((item, index) => {
+              const config = KIND_CONFIG[item.kind];
+              return (
+                <li key={`${item.kind}-${item.at}-${index}`} className="activity-item">
+                  <span className={`activity-icon ${config.tone}`}><Icon name={config.icon} /></span>
+                  <div className="activity-event-copy">
+                    <div><span>{config.label}</span><time dateTime={item.at}>{new Date(item.at).toLocaleString("vi-VN")}</time></div>
+                    <p>{describe(item)}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {items.length < total && (
+            <div className="activity-load-more">
+              <span>Đang hiển thị {items.length} / {total.toLocaleString()} sự kiện</span>
+              <button className="btn" onClick={() => load(items.length, true)} disabled={loading}>
+                {loading ? "Đang tải…" : "Xem thêm"}
+              </button>
             </div>
-          </li>
-        ))}
-      </ul>
-      {items.length < total && (
-        <div className="load-more-row">
-          <button className="btn" onClick={() => load(items.length, true)} disabled={loading}>
-            {loading ? "Đang tải..." : "Xem thêm"}
-          </button>
+          )}
         </div>
       )}
     </div>

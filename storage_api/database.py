@@ -23,8 +23,10 @@ from storage_api.db import annotations as db_annotations
 from storage_api.db.assets import BlobRow
 from storage_api.db import assets as db_assets
 from storage_api.db import auth as db_auth
+from storage_api.db import audit as db_audit
 from storage_api.db.core import require_dataset as _require_dataset
 from storage_api.db import datasets as db_datasets
+from storage_api.db import publish as db_publish
 from storage_api.db import db_versioning
 from storage_api.db import garbage as db_garbage
 from storage_api.db.ingest_batches import (
@@ -37,6 +39,7 @@ from storage_api.db.ingest_batches import (
 )
 from storage_api.db import ingest_batches as db_ingest_batches
 from storage_api.db import ingest_sources as db_ingest_sources
+from storage_api.db import pii_scan as db_pii_scan
 from storage_api.db import prelabel as db_prelabel
 from storage_api.db import prelabel_config as db_prelabel_config
 from storage_api.db.search import SearchPage, SearchRow
@@ -135,6 +138,17 @@ class DatabaseConnector:
     ) -> None:
         return db_auth.create_user(self._pool, user_id, display_name, api_key_hash, is_admin)
 
+    def list_users(self) -> list[db_auth.AdminUserRow]:
+        return db_auth.list_users(self._pool)
+
+    def update_user(
+        self, user_id: UUID, display_name: str | None, is_admin: bool | None
+    ) -> None:
+        return db_auth.update_user(self._pool, user_id, display_name, is_admin)
+
+    def disable_user(self, user_id: UUID) -> None:
+        return db_auth.disable_user(self._pool, user_id)
+
     def user_can_read_blob(self, content_sha256: bytes, user_id: UUID) -> bool:
         return db_auth.user_can_read_blob(self._pool, content_sha256, user_id)
 
@@ -152,7 +166,13 @@ class DatabaseConnector:
     def update_dataset(self, dataset_id: UUID, request: DatasetUpdateRequest) -> None:
         return db_datasets.update_dataset(self._pool, dataset_id, request)
 
-    def delete_dataset(self, dataset_id: UUID) -> None:
+    def trash_dataset(self, dataset_id: UUID) -> dict[str, Any]:
+        return db_datasets.trash_dataset(self._pool, dataset_id)
+
+    def restore_dataset(self, dataset_id: UUID) -> dict[str, Any]:
+        return db_datasets.restore_dataset(self._pool, dataset_id)
+
+    def delete_dataset(self, dataset_id: UUID) -> list[bytes]:
         return db_datasets.delete_dataset(self._pool, dataset_id)
 
     def dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
@@ -167,6 +187,57 @@ class DatabaseConnector:
         self, dataset_id: UUID, limit: int, offset: int
     ) -> tuple[list[dict[str, Any]], int]:
         return db_datasets.dataset_activity(self._pool, dataset_id, limit, offset)
+
+    def resolve_user_id(self, display_name: str) -> UUID:
+        return db_datasets.resolve_user_id(self._pool, display_name)
+
+    def dataset_member_role(self, dataset_id: UUID, user_id: UUID) -> str | None:
+        return db_datasets.dataset_member_role(self._pool, dataset_id, user_id)
+
+    def list_dataset_members(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_datasets.list_dataset_members(self._pool, dataset_id)
+
+    def upsert_dataset_member(
+        self, dataset_id: UUID, user_id: UUID, role: str, added_by: UUID
+    ) -> None:
+        return db_datasets.upsert_dataset_member(self._pool, dataset_id, user_id, role, added_by)
+
+    def remove_dataset_member(self, dataset_id: UUID, user_id: UUID) -> None:
+        return db_datasets.remove_dataset_member(self._pool, dataset_id, user_id)
+
+    # ── Audit log (SEC-09/AUD-02) ────────────────────────────────────────────
+    def record_audit(
+        self,
+        actor_id: UUID | None,
+        action: str,
+        dataset_id: UUID | None = None,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        return db_audit.record(self._pool, actor_id, action, dataset_id, detail)
+
+    def dataset_audit_log(
+        self, dataset_id: UUID, limit: int, offset: int
+    ) -> tuple[list[dict[str, Any]], int]:
+        return db_audit.list_for_dataset(self._pool, dataset_id, limit, offset)
+
+    # ── Quy trình phê duyệt publish (GOV-10) ─────────────────────────────────
+    def create_publish_request(self, dataset_id: UUID, requested_by: UUID) -> UUID:
+        return db_publish.create_request(self._pool, dataset_id, requested_by)
+
+    def list_publish_requests(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_publish.list_for_dataset(self._pool, dataset_id)
+
+    def review_publish_request(
+        self,
+        dataset_id: UUID,
+        request_id: UUID,
+        reviewed_by: UUID,
+        approve: bool,
+        note: str,
+    ) -> dict[str, Any]:
+        return db_publish.review_request(
+            self._pool, dataset_id, request_id, reviewed_by, approve, note
+        )
 
     # ── Từ vựng nhãn ───────────────────────────────────────────────────────────
     def task_catalog(self) -> list[dict[str, Any]]:
@@ -214,6 +285,9 @@ class DatabaseConnector:
     def sources(self, dataset_id: UUID) -> list[dict[str, Any]]:
         return db_ingest_sources.sources(self._pool, dataset_id)
 
+    def cancel_source(self, source_id: UUID) -> dict[str, Any] | None:
+        return db_ingest_sources.cancel_source(self._pool, source_id)
+
     # ── Thu gom rác CAS (scripts/collect_garbage.py) ──────────────────────────
     def pinned_snapshot_ids(self) -> set[int]:
         return db_garbage.pinned_snapshot_ids(self._pool)
@@ -223,6 +297,9 @@ class DatabaseConnector:
 
     def unreferenced_blobs(self, grace_hours: int) -> list[dict[str, Any]]:
         return db_garbage.unreferenced_blobs(self._pool, grace_hours)
+
+    def unreferenced_blobs_among(self, hashes: list[bytes]) -> list[dict[str, Any]]:
+        return db_garbage.unreferenced_blobs_among(self._pool, hashes)
 
     def delete_unreferenced_blobs(self, hashes: list[bytes]) -> list[str]:
         return db_garbage.delete_unreferenced_blobs(self._pool, hashes)
@@ -499,6 +576,16 @@ class DatabaseConnector:
     ) -> list[dict[str, Any]]:
         return db_prelabel.claim_prelabel_items(self._pool, run_id, limit, claim_timeout_seconds)
 
+    def attach_prelabel_session(
+        self, run_id: UUID, content_sha256: str, session_id: str
+    ) -> bool:
+        return db_prelabel.attach_prelabel_session(
+            self._pool, run_id, content_sha256, session_id
+        )
+
+    def cancel_prelabel_run(self, run_id: UUID, cancelled_by: str) -> list[str] | None:
+        return db_prelabel.cancel_prelabel_run(self._pool, run_id, cancelled_by)
+
     def mark_prelabel_item_done(
         self, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
     ) -> None:
@@ -515,7 +602,7 @@ class DatabaseConnector:
     def done_prelabel_items(self, run_id: UUID) -> list[dict[str, Any]]:
         return db_prelabel.done_prelabel_items(self._pool, run_id)
 
-    def mark_prelabel_run_merging(self, run_id: UUID) -> None:
+    def mark_prelabel_run_merging(self, run_id: UUID) -> bool:
         return db_prelabel.mark_prelabel_run_merging(self._pool, run_id)
 
     def finish_prelabel_run(
@@ -561,3 +648,53 @@ class DatabaseConnector:
             schema=schema,
             updated_by=updated_by,
         )
+
+    # ── PII scan (SEC-07) ────────────────────────────────────────────────────
+    def try_acquire_pii_scan_worker_lock(self) -> Any | None:
+        return db_pii_scan.try_acquire_worker_lock(self._pool)
+
+    def release_pii_scan_worker_lock(self, connection: Any) -> None:
+        return db_pii_scan.release_worker_lock(self._pool, connection)
+
+    def create_pii_scan_run(
+        self, run_id: UUID, dataset_id: UUID, created_by: UUID, images: list[tuple[str, str]]
+    ) -> None:
+        return db_pii_scan.create_scan_run(self._pool, run_id, dataset_id, created_by, images)
+
+    def active_pii_scan_run_for_dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
+        return db_pii_scan.active_scan_run_for_dataset(self._pool, dataset_id)
+
+    def pii_scan_run(self, run_id: UUID) -> dict[str, Any] | None:
+        return db_pii_scan.scan_run(self._pool, run_id)
+
+    def pii_scan_runs(self, dataset_id: UUID) -> list[dict[str, Any]]:
+        return db_pii_scan.scan_runs(self._pool, dataset_id)
+
+    def latest_pii_scan_result(self, dataset_id: UUID) -> dict[str, Any] | None:
+        return db_pii_scan.latest_scan_result(self._pool, dataset_id)
+
+    def claim_next_running_pii_scan_run(self) -> dict[str, Any] | None:
+        return db_pii_scan.claim_next_running_scan_run(self._pool)
+
+    def claim_pii_scan_items(self, run_id: UUID, limit: int) -> list[dict[str, Any]]:
+        return db_pii_scan.claim_scan_items(self._pool, run_id, limit)
+
+    def cancel_pii_scan_run(self, run_id: UUID, cancelled_by: str) -> None:
+        return db_pii_scan.cancel_scan_run(self._pool, run_id, cancelled_by)
+
+    def mark_pii_scan_item_done(
+        self, run_id: UUID, content_sha256: str, has_pii: bool, detail: dict[str, Any]
+    ) -> None:
+        return db_pii_scan.mark_scan_item_done(self._pool, run_id, content_sha256, has_pii, detail)
+
+    def mark_pii_scan_item_failed(self, run_id: UUID, content_sha256: str, error: str) -> None:
+        return db_pii_scan.mark_scan_item_failed(self._pool, run_id, content_sha256, error)
+
+    def pii_scan_run_fully_resolved(self, run_id: UUID) -> bool:
+        return db_pii_scan.scan_run_fully_resolved(self._pool, run_id)
+
+    def finish_pii_scan_run(self, run_id: UUID, status: str, error_msg: str | None) -> None:
+        return db_pii_scan.finish_scan_run(self._pool, run_id, status, error_msg)
+
+    def pii_scan_run_items(self, run_id: UUID) -> list[dict[str, Any]]:
+        return db_pii_scan.scan_run_items(self._pool, run_id)

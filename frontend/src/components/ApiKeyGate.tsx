@@ -1,5 +1,26 @@
-import { useState, type ReactNode } from "react";
-import { clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../api/client";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  clearStoredApiKey,
+  getCurrentUser,
+  getStoredApiKey,
+  setStoredApiKey,
+} from "../api/client";
+import type { CurrentUserResponse } from "../api/types";
+
+async function loadCurrentUserWithRetry(): Promise<CurrentUserResponse> {
+  let lastError: unknown = new Error("Current user request did not run");
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      return await getCurrentUser();
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        console.warn("Retrying active API session identity request", { attempt, error });
+      }
+    }
+  }
+  throw lastError;
+}
 
 /**
  * Không phải login thật (không có session/token hết hạn ở backend) — chỉ là
@@ -11,28 +32,62 @@ import { clearStoredApiKey, getStoredApiKey, setStoredApiKey } from "../api/clie
 export default function ApiKeyGate({ children }: { children: ReactNode }) {
   const [key, setKey] = useState(getStoredApiKey());
   const [input, setInput] = useState("");
+  const [sessionUser, setSessionUser] = useState<CurrentUserResponse | null>(null);
+  const [sessionFailed, setSessionFailed] = useState(false);
+
+  useEffect(() => {
+    if (!key) {
+      setSessionUser(null);
+      setSessionFailed(false);
+      return;
+    }
+    let active = true;
+    setSessionFailed(false);
+    loadCurrentUserWithRetry()
+      .then((user) => {
+        if (active) setSessionUser(user);
+      })
+      .catch((error: unknown) => {
+        if (active) setSessionFailed(true);
+        console.error("Could not load the active API session identity", { error });
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
 
   if (key) {
     return (
       <>
         {children}
-        <button
-          className="api-key-logout"
-          type="button"
-          onClick={() => {
-            clearStoredApiKey();
-            setKey(null);
-          }}
-          style={{
-            position: "fixed",
-            bottom: 12,
-            right: 12,
-            zIndex: 1000,
-            opacity: 0.6,
-          }}
-        >
-          Đăng xuất
-        </button>
+        <aside className="api-session-control" aria-label="Phiên API đang đăng nhập">
+          <span className="api-session-avatar" aria-hidden="true">
+            {sessionUser?.display_name.slice(0, 1).toUpperCase() ?? "A"}
+          </span>
+          <span className="api-session-copy">
+            <small>Phiên API đang dùng</small>
+            <strong>
+              {sessionUser?.display_name ?? (sessionFailed ? "Không xác định" : "Đang xác thực…")}
+            </strong>
+          </span>
+          {sessionUser?.is_admin && <span className="api-session-role">Admin</span>}
+          <button
+            className="api-key-logout"
+            type="button"
+            onClick={() => {
+              clearStoredApiKey();
+              setSessionUser(null);
+              setSessionFailed(false);
+              setKey(null);
+            }}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M10 5H5v14h5" />
+              <path d="M14 8l4 4-4 4M8 12h10" />
+            </svg>
+            Đăng xuất
+          </button>
+        </aside>
       </>
     );
   }

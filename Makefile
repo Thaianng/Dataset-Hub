@@ -51,7 +51,7 @@ bootstrap-nifi:
 		--max-attempts 5
 
 smoke:
-	STORAGE_API_KEY=$(ADMIN_API_KEY) python3 scripts/smoke_and_benchmark.py
+	STORAGE_API_KEY=$(ADMIN_API_KEY) INTERNAL_SERVICE_KEY=$(INTERNAL_SERVICE_KEY) python3 scripts/smoke_and_benchmark.py
 
 upload:
 	python3 -m scripts.upload_images $(UPLOAD_ARGS)

@@ -2,17 +2,18 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, getDataset, getDatasetVersionStats } from "../api/client";
 import type { DatasetResponse, VersionStatsResponse } from "../api/types";
-import { READINESS_BY_KEY, labelCoverage } from "../vocab";
+import { READINESS_BY_KEY, SENSITIVE_VISIBILITY_BY_KEY, SYNTHETIC_BADGE, labelCoverage } from "../vocab";
 import { Icon, type IconName } from "../components/hf/icons";
 import ViewerTab from "./tabs/ViewerTab";
 import AnnotationsTab from "./tabs/AnnotationsTab";
 import VersionsTab from "./tabs/VersionsTab";
 import InfoTab from "./tabs/InfoTab";
 import ActivityTab from "./tabs/ActivityTab";
+import MembersTab from "./tabs/MembersTab";
 import DownloadDatasetDialog from "./tabs/DownloadDatasetDialog";
 import type { VersionContext } from "./versionContext";
 
-type TabKey = "viewer" | "annotations" | "versions" | "activity" | "info";
+type TabKey = "viewer" | "annotations" | "versions" | "activity" | "members" | "info";
 
 interface LoadedVersionStats {
   datasetId: string;
@@ -25,6 +26,7 @@ const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "annotations", label: "Annotations", icon: "bbox" },
   { key: "versions", label: "Files and versions", icon: "stack" },
   { key: "activity", label: "Activity", icon: "clock" },
+  { key: "members", label: "Sharing", icon: "users" },
   { key: "info", label: "Metadata", icon: "table" },
 ];
 
@@ -181,6 +183,7 @@ export default function DatasetDetailPage() {
   }
 
   const readiness = READINESS_BY_KEY.get(dataset.readiness);
+  const sensitivity = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
   const isSnapshot = versionContext.kind === "frozen";
   const matchingVersionStats = isSnapshot
     && loadedVersionStats?.datasetId === dataset.dataset_id
@@ -273,6 +276,26 @@ export default function DatasetDetailPage() {
               )}
               <span className="detail-facet">{dataset.status}</span>
               <span className="detail-facet">{dataset.visibility}</span>
+              {sensitivity && (
+                <span
+                  className="detail-facet"
+                  title={sensitivity.hint}
+                  style={{ color: sensitivity.color }}
+                >
+                  <Icon name={sensitivity.icon} color={sensitivity.color} />
+                  {sensitivity.label}
+                </span>
+              )}
+              {dataset.is_synthetic && (
+                <span
+                  className="detail-facet"
+                  title={SYNTHETIC_BADGE.hint}
+                  style={{ color: SYNTHETIC_BADGE.color }}
+                >
+                  <Icon name={SYNTHETIC_BADGE.icon} color={SYNTHETIC_BADGE.color} />
+                  {SYNTHETIC_BADGE.label}
+                </span>
+              )}
             </div>
           </div>
 
@@ -319,6 +342,7 @@ export default function DatasetDetailPage() {
             />
           )}
           {tab === "activity" && <ActivityTab datasetId={dataset.dataset_id} />}
+          {tab === "members" && <MembersTab datasetId={dataset.dataset_id} />}
           {tab === "info" && <InfoTab dataset={dataset} onUpdated={setDataset} />}
         </main>
 

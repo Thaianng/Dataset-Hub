@@ -73,6 +73,7 @@ export default function NewDatasetPage() {
   const [license, setLicense] = useState<string>("internal");
   const [status, setStatus] = useState<DatasetStatus>("draft");
   const [visibility, setVisibility] = useState<Visibility>("internal");
+  const [isSynthetic, setIsSynthetic] = useState(false);
   const [languages, setLanguages] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
 
@@ -190,6 +191,7 @@ export default function NewDatasetPage() {
         license,
         status,
         visibility,
+        is_synthetic: isSynthetic,
         languages,
         tags,
         task_categories: selectedTasks,
@@ -515,7 +517,20 @@ export default function NewDatasetPage() {
                   <option value="private">private</option>
                   <option value="internal">internal</option>
                   <option value="public">public</option>
+                  <option value="restricted">restricted (hạn chế)</option>
+                  <option value="confidential">confidential (mật)</option>
                 </select>
+              </label>
+              <label className="span-2">
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={isSynthetic}
+                    onChange={(event) => setIsSynthetic(event.target.checked)}
+                    style={{ marginRight: 8 }}
+                  />
+                  Dữ liệu tổng hợp (synthetic) — toàn bộ hoặc một phần do model sinh ra
+                </span>
               </label>
               <label className="span-2">
                 <span>Mô tả</span>

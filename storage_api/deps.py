@@ -5,7 +5,7 @@ app.py (nơi khởi tạo FastAPI() và include các router này).
 """
 
 from dataclasses import dataclass
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import HTTPException, Path, Request, status
@@ -19,6 +19,8 @@ from storage_api.s3 import S3Connector
 from storage_api.settings import Settings
 
 Sha256Path = Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
+
+DatasetRole = Literal["viewer", "editor"]
 
 
 @dataclass(frozen=True)
@@ -48,14 +50,26 @@ def require_dataset(storage: StorageContext, dataset_id: UUID) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
 
 
-def require_owner(storage: StorageContext, request: Request, dataset_id: UUID) -> dict:
-    """404 nếu dataset không tồn tại, 403 nếu tồn tại nhưng caller không phải
-    chủ sở hữu/admin. Trả về row đã đọc để caller không phải query lại lần
-    hai — mọi route gọi hàm này đều cần đọc dataset ngay sau khi kiểm quyền.
+def require_owner(
+    storage: StorageContext,
+    request: Request,
+    dataset_id: UUID,
+    min_role: DatasetRole = "editor",
+) -> dict:
+    """404 nếu dataset không tồn tại, 403 nếu tồn tại nhưng caller không đủ
+    quyền. Trả về row đã đọc để caller không phải query lại lần hai — mọi
+    route gọi hàm này đều cần đọc dataset ngay sau khi kiểm quyền.
 
     user is None (caller nội bộ, X-Service-Key): coi như được phép, giữ đúng
     hành vi require_dataset() cũ không phân biệt ai gọi — service credential
-    đã được middleware xác thực riêng, không cần kiểm ownership thêm."""
+    đã được middleware xác thực riêng, không cần kiểm ownership thêm.
+
+    min_role phân biệt route CHỈ ĐỌC (viewer đủ quyền) khỏi route SỬA state
+    (cần editor trở lên) — mặc định "editor" giữ nguyên hành vi trước khi có
+    bảng dataset_members: owner/admin luôn qua; member không có dòng ở
+    dataset_members bị 403 y hệt trước đây. Việc XOÁ dataset và quản lý
+    dataset_members không gọi hàm này — hai việc đó luôn đòi owner/admin
+    tường minh, editor không đủ (xem routers/datasets.py)."""
     row = storage.database.dataset(dataset_id)
     if row is None:
         raise HTTPException(
@@ -63,7 +77,10 @@ def require_owner(storage: StorageContext, request: Request, dataset_id: UUID) -
             detail=f"dataset does not exist: dataset_id={dataset_id!r}",
         )
     user = current_user(request)
-    if user is not None and not user.is_admin and row["owner_id"] != user.user_id:
+    if user is None or user.is_admin or row["owner_id"] == user.user_id:
+        return row
+    member_role = storage.database.dataset_member_role(dataset_id, user.user_id)
+    if member_role is None or (min_role == "editor" and member_role != "editor"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="not permitted to access this dataset",
@@ -72,11 +89,7 @@ def require_owner(storage: StorageContext, request: Request, dataset_id: UUID) -
 
 
 def require_blob_access(storage: StorageContext, request: Request, content_sha256: bytes) -> None:
-    """Tầng CAS (blobs/images) cố ý KHÔNG gắn với 1 owner — cùng nội dung ảnh
-    có thể được nhiều dataset của nhiều user khác nhau alias tới, đó là chủ
-    đích của dedup content-addressed. Quyền đọc vì vậy không so với owner của
-    MỘT dataset, mà kiểm "user hiện tại sở hữu ÍT NHẤT MỘT dataset đang alias
-    content_sha256 này" — xem db/auth.py::user_can_read_blob."""
+    """Authorize CAS content through an owned or shared active dataset alias."""
     user = current_user(request)
     if user is None or user.is_admin:
         return

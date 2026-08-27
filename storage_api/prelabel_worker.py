@@ -175,14 +175,32 @@ def _process_item(
     image_bytes = s3.read_object(
         str(image["s3_bucket"]), str(image["s3_key"]), settings.max_image_bytes, "MAX_IMAGE_BYTES"
     )
-    session_id, result = prelabel_client.process_one_image(
+    session_id = prelabel_client.submit_image(
         runtime.base_url,
         image_bytes,
         item["original_name"],
-        runtime.poll_interval_seconds,
         runtime.submit_timeout_seconds,
+    )
+    attached = database.attach_prelabel_session(
+        run_id, item["content_sha256"], session_id
+    )
+    if not attached:
+        prelabel_client.cancel_session(runtime.base_url, session_id, runtime.submit_timeout_seconds)
+        raise prelabel_client.PrelabelCancelled(
+            f"run was cancelled before provider session attach: run_id={run_id!s}, session_id={session_id!r}"
+        )
+    prelabel_client.poll_until_done(
+        runtime.base_url,
+        session_id,
+        runtime.poll_interval_seconds,
         runtime.session_timeout_seconds,
     )
+    result = prelabel_client.fetch_result(
+        runtime.base_url, session_id, runtime.submit_timeout_seconds
+    )
+    current_run = database.prelabel_run(run_id)
+    if current_run is None or current_run["status"] == "cancelled":
+        return
     moment = datetime.now(UTC)
     key = landing_key(s3.raw_root, "idp-prelabel", f"{item['content_sha256']}.json", moment, uuid4().hex)
     s3.put_landing(key, json.dumps(result).encode("utf-8"), "application/json")
@@ -197,7 +215,8 @@ def _finalize_run(
     schema: PrelabelResponseSchema,
     run_id: Any,
 ) -> None:
-    database.mark_prelabel_run_merging(run_id)
+    if not database.mark_prelabel_run_merging(run_id):
+        return
     run = database.prelabel_run(run_id)
     if run is None:
         return
@@ -250,6 +269,11 @@ def _finalize_run(
         # phần này — và ConflictError ở đây làm cả run bị đánh dấu "failed"
         # dù annotation set đã commit xong (xem except bên dưới).
         dataset_version = f"prelabel-{moment.strftime('%y%m%d-%H%M')}-{run_id.hex[:4]}"
+        # apply_random_fallback=False: prelabel tự freeze thay người dùng,
+        # người dùng chưa từng xác nhận muốn chia train/val/test theo tỷ lệ
+        # nào — cùng lý do maybe_auto_freeze() trong ingest.py dùng False.
+        # Mặc định True (không truyền) sẽ random-hash 80/10/10 cho MỌI ảnh
+        # chưa có split gốc, xảy ra ở mọi run trước đây dù không ai yêu cầu.
         freeze_version(
             s3,
             database,
@@ -261,6 +285,7 @@ def _finalize_run(
                 created_by=run["created_by"],
                 selector=VersionSelector(dataset_id=run["dataset_id"]),
             ),
+            apply_random_fallback=False,
         )
 
         error_msg = None

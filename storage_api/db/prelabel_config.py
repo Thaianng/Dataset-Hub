@@ -31,9 +31,15 @@ def _row_to_schema(row: dict) -> PrelabelResponseSchema:
 def prelabel_config(pool: ConnectionPool) -> dict | None:
     """None nếu chưa có dòng nào (chưa từng seed/sửa qua UI) — caller (worker,
     endpoint GET) tự quyết dùng .env làm phương án dự phòng."""
+    # cursor(row_factory=...), KHÔNG connection.row_factory = ...: connection
+    # tới từ pool.connection() có thể được TÁI SỬ DỤNG cho request khác sau
+    # khi trả lại pool — set trên connection rò rỉ dict_row sang code khác
+    # kỳ vọng tuple mặc định (xác nhận bằng lỗi thật: db/assets.py::
+    # active_alias_ids_by_name nhận dict thay vì tuple, KeyError: 0, vì một
+    # request trước đó gọi hàm này và để lại row_factory trên connection).
     with pool.connection() as connection:
-        connection.row_factory = dict_row
-        row = connection.execute("SELECT * FROM prelabel_config WHERE id").fetchone()
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute("SELECT * FROM prelabel_config WHERE id").fetchone()
     return dict(row) if row is not None else None
 
 
@@ -103,60 +109,63 @@ def update_prelabel_config(
     """UPSERT trên singleton — id=TRUE luôn tồn tại sau seed lúc khởi động,
     nhưng UPSERT thay vì UPDATE thuần để endpoint vẫn hoạt động đúng nếu vì
     lý do nào đó bảng đang trống (vd DB mới, seed chưa kịp chạy)."""
+    # cursor(row_factory=...), không connection.row_factory — xem comment
+    # tương tự ở prelabel_config() phía trên (rò rỉ dict_row sang connection
+    # khác lấy lại từ pool, gây KeyError ở code khác kỳ vọng tuple).
     with pool.connection() as connection:
-        connection.row_factory = dict_row
-        row = connection.execute(
-            """
-            INSERT INTO prelabel_config (
-                id, base_url, concurrency, poll_interval_seconds,
-                submit_timeout_seconds, session_timeout_seconds,
-                response_page_path, response_chunks_field, response_tables_field,
-                response_objects_field, response_id_field, response_label_field,
-                response_bbox_field, response_content_field, response_content_html_field,
-                response_reading_order_field, response_score_field, updated_by
-            )
-            VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (id) DO UPDATE SET
-                base_url = EXCLUDED.base_url,
-                concurrency = EXCLUDED.concurrency,
-                poll_interval_seconds = EXCLUDED.poll_interval_seconds,
-                submit_timeout_seconds = EXCLUDED.submit_timeout_seconds,
-                session_timeout_seconds = EXCLUDED.session_timeout_seconds,
-                response_page_path = EXCLUDED.response_page_path,
-                response_chunks_field = EXCLUDED.response_chunks_field,
-                response_tables_field = EXCLUDED.response_tables_field,
-                response_objects_field = EXCLUDED.response_objects_field,
-                response_id_field = EXCLUDED.response_id_field,
-                response_label_field = EXCLUDED.response_label_field,
-                response_bbox_field = EXCLUDED.response_bbox_field,
-                response_content_field = EXCLUDED.response_content_field,
-                response_content_html_field = EXCLUDED.response_content_html_field,
-                response_reading_order_field = EXCLUDED.response_reading_order_field,
-                response_score_field = EXCLUDED.response_score_field,
-                updated_by = EXCLUDED.updated_by,
-                updated_at = clock_timestamp()
-            RETURNING *
-            """,
-            (
-                base_url,
-                concurrency,
-                poll_interval_seconds,
-                submit_timeout_seconds,
-                session_timeout_seconds,
-                schema.page_path,
-                schema.chunks_field,
-                schema.tables_field,
-                schema.objects_field,
-                schema.id_field,
-                schema.label_field,
-                schema.bbox_field,
-                schema.content_field,
-                schema.content_html_field,
-                schema.reading_order_field,
-                schema.score_field,
-                updated_by,
-            ),
-        ).fetchone()
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                """
+                INSERT INTO prelabel_config (
+                    id, base_url, concurrency, poll_interval_seconds,
+                    submit_timeout_seconds, session_timeout_seconds,
+                    response_page_path, response_chunks_field, response_tables_field,
+                    response_objects_field, response_id_field, response_label_field,
+                    response_bbox_field, response_content_field, response_content_html_field,
+                    response_reading_order_field, response_score_field, updated_by
+                )
+                VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (id) DO UPDATE SET
+                    base_url = EXCLUDED.base_url,
+                    concurrency = EXCLUDED.concurrency,
+                    poll_interval_seconds = EXCLUDED.poll_interval_seconds,
+                    submit_timeout_seconds = EXCLUDED.submit_timeout_seconds,
+                    session_timeout_seconds = EXCLUDED.session_timeout_seconds,
+                    response_page_path = EXCLUDED.response_page_path,
+                    response_chunks_field = EXCLUDED.response_chunks_field,
+                    response_tables_field = EXCLUDED.response_tables_field,
+                    response_objects_field = EXCLUDED.response_objects_field,
+                    response_id_field = EXCLUDED.response_id_field,
+                    response_label_field = EXCLUDED.response_label_field,
+                    response_bbox_field = EXCLUDED.response_bbox_field,
+                    response_content_field = EXCLUDED.response_content_field,
+                    response_content_html_field = EXCLUDED.response_content_html_field,
+                    response_reading_order_field = EXCLUDED.response_reading_order_field,
+                    response_score_field = EXCLUDED.response_score_field,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = clock_timestamp()
+                RETURNING *
+                """,
+                (
+                    base_url,
+                    concurrency,
+                    poll_interval_seconds,
+                    submit_timeout_seconds,
+                    session_timeout_seconds,
+                    schema.page_path,
+                    schema.chunks_field,
+                    schema.tables_field,
+                    schema.objects_field,
+                    schema.id_field,
+                    schema.label_field,
+                    schema.bbox_field,
+                    schema.content_field,
+                    schema.content_html_field,
+                    schema.reading_order_field,
+                    schema.score_field,
+                    updated_by,
+                ),
+            ).fetchone()
         connection.commit()
     assert row is not None
     return dict(row)

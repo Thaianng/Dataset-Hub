@@ -30,10 +30,16 @@ CREATE TABLE IF NOT EXISTS datasets (
     -- Chủ ý của người, không phải trạng thái tính ra được.
     status     TEXT NOT NULL DEFAULT 'draft'
                CHECK (status IN ('draft', 'published', 'deprecated', 'disabled')),
+    -- 'restricted'/'confidential' = mức nhạy cảm cao hơn 'private' (khớp yêu cầu
+    -- phân loại Công khai/Nội bộ/Hạn chế/Mật của checklist governance SRC-06),
+    -- hiện chỉ dùng để hiển thị/cảnh báo — chưa gắn logic enforce access riêng.
     visibility TEXT NOT NULL DEFAULT 'private'
-               CHECK (visibility IN ('private', 'internal', 'public')),
+               CHECK (visibility IN ('private', 'internal', 'public', 'restricted', 'confidential')),
     gated      TEXT NOT NULL DEFAULT 'none'
                CHECK (gated IN ('none', 'auto', 'manual')),
+    -- SYN-01: dataset toàn bộ/một phần do model sinh ra (không phải thu thập
+    -- thật) phải tự khai báo — không có cách tự động phát hiện.
+    is_synthetic BOOLEAN NOT NULL DEFAULT FALSE,
 
     license              TEXT,
     task_categories      TEXT[] NOT NULL DEFAULT '{}',
@@ -50,6 +56,7 @@ CREATE TABLE IF NOT EXISTS datasets (
 );
 
 ALTER TABLE datasets ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS is_synthetic BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS datasets_status_idx ON datasets (status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS datasets_tags_idx ON datasets USING GIN (tags);
@@ -58,11 +65,33 @@ CREATE INDEX IF NOT EXISTS datasets_metadata_idx ON datasets USING GIN (metadata
 CREATE INDEX IF NOT EXISTS datasets_name_trgm_idx
     ON datasets USING GIN (pretty_name gin_trgm_ops);
 
+-- ═══════════════ 0b. Trash — soft delete với hạn 7 ngày ══════════════════════
+-- deleted_at NOT NULL = đang ở Trash (đóng vai trò boolean, không cần cột
+-- riêng). delete_at = deleted_at + 7 ngày, mốc PURGE ĐƯỢC PHÉP xảy ra — không
+-- có job nào tự xoá khi qua mốc này, chỉ là điều kiện route POST .../purge
+-- kiểm tra ở server (routers/datasets.py). Không dùng cột `status` hiện có:
+-- status là lựa chọn VÒNG ĐỜI con người chọn qua PATCH (draft/published/
+-- deprecated/disabled) — một trục khác, và form edit hiện có cho phép PATCH
+-- status tự do qua dropdown; nếu trash mượn status thì "un-delete" vô tình
+-- xảy ra bằng cách đổi dropdown, bỏ qua flow restore/audit riêng.
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS delete_at TIMESTAMPTZ;
+
+ALTER TABLE datasets DROP CONSTRAINT IF EXISTS datasets_trash_consistency_check;
+ALTER TABLE datasets ADD CONSTRAINT datasets_trash_consistency_check
+    CHECK ((deleted_at IS NULL) = (delete_at IS NULL));
+
+-- Trash listing lọc WHERE deleted_at IS NOT NULL, sort theo delete_at (dataset
+-- quá hạn sớm nhất lên trước) — partial index vì phần lớn dataset KHÔNG ở
+-- Trash, index đầy đủ trên toàn bảng phí chỗ vô ích.
+CREATE INDEX IF NOT EXISTS datasets_trash_idx
+    ON datasets (delete_at) WHERE deleted_at IS NOT NULL;
+
 -- ═══════════════ 0c. USERS — danh tính gọi API ═══════════════════════════════
 -- API key là bí mật DUY NHẤT hiện ra lúc tạo user (xem storage_api/auth.py) —
 -- bảng này chỉ giữ hash, không giữ được key gốc dù DB có bị đọc trộm. is_admin
--- thấy toàn bộ dataset của mọi user, KHÔNG phải role-based ACL theo từng
--- dataset (chưa cần, xem DECISIONS.md — sẽ làm khi có nhu cầu chia sẻ thật).
+-- thấy toàn bộ dataset của mọi user; quyền theo TỪNG dataset cho user khác chủ
+-- sở hữu nằm ở bảng dataset_members (mục 0e bên dưới), không ở đây.
 CREATE TABLE IF NOT EXISTS users (
     user_id      UUID PRIMARY KEY,
     display_name TEXT NOT NULL UNIQUE,
@@ -122,6 +151,72 @@ BEGIN
 END $$;
 
 CREATE INDEX IF NOT EXISTS datasets_owner_id_idx ON datasets (owner_id);
+
+-- ═══════════════ 0e. DATASET_MEMBERS — chia sẻ dataset theo user ═════════════
+-- owner_id (ở bảng datasets) là NGƯỜI DUY NHẤT có toàn quyền — bảng này chỉ
+-- thêm quyền cho user KHÁC owner, nên owner không có dòng ở đây (tra role của
+-- owner phải luôn qua datasets.owner_id trước, xem deps.py::require_owner).
+-- PK composite (dataset_id, user_id): mỗi user tối đa 1 role trên 1 dataset —
+-- đổi quyền là UPDATE tại chỗ, không phải thêm dòng rồi phải dọn dòng cũ.
+-- editor CHỈ KHÔNG được xoá dataset và không được sửa bảng này (không tự thêm
+-- người khác) — hai việc đó luôn kiểm owner_id/is_admin trực tiếp, không đi
+-- qua role đọc từ bảng này (xem routers/datasets.py: list/upsert/remove_member).
+CREATE TABLE IF NOT EXISTS dataset_members (
+    dataset_id UUID NOT NULL REFERENCES datasets (dataset_id) ON DELETE CASCADE,
+    user_id    UUID NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('viewer', 'editor')),
+    added_by   UUID NOT NULL REFERENCES users (user_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (dataset_id, user_id)
+);
+
+-- Chiều tra cứu ngược với PK: "user này là member của những dataset nào" —
+-- search_datasets() cần chiều này để gộp vào kết quả ngoài owner_id.
+CREATE INDEX IF NOT EXISTS dataset_members_user_id_idx ON dataset_members (user_id);
+
+-- ═══════════════ 0e. Audit log (SEC-09/AUD-02) ═════════════════════════════
+-- Chỉ ghi các hành động QUẢN TRỊ/THAY ĐỔI QUYỀN thật sự nhạy cảm (tạo/xoá
+-- dataset, thêm/xoá/đổi role member, tạo user) — KHÔNG log mọi request GET,
+-- không phải access log đầy đủ kiểu web server. actor_id có thể NULL vì
+-- service key (NiFi) không gắn với user thật nào. Không có UPDATE/DELETE nào
+-- trong code cho bảng này — append-only là chủ đích (không dễ sửa, đúng tinh
+-- thần AUD-01), thực thi bằng quy ước ở tầng ứng dụng, KHÔNG có REVOKE
+-- UPDATE/DELETE ở DB (chưa tách role DB riêng cho việc này).
+CREATE TABLE IF NOT EXISTS audit_log (
+    audit_id    BIGSERIAL PRIMARY KEY,
+    at          TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    actor_id    UUID REFERENCES users (user_id),
+    action      TEXT NOT NULL,
+    dataset_id  UUID REFERENCES datasets (dataset_id) ON DELETE SET NULL,
+    detail      JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS audit_log_dataset_id_idx ON audit_log (dataset_id, at DESC);
+CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+
+-- ═══════════════ 0f. Quy trình phê duyệt publish (GOV-10) ═══════════════════
+-- Phạm vi CHỈ chặn status: draft -> published qua PATCH. Các chuyển trạng thái
+-- khác (published -> deprecated/disabled, hoặc lùi về draft) KHÔNG qua cổng
+-- này — checklist GOV-10 chỉ nói "publish", không nói toàn bộ vòng đời.
+CREATE TABLE IF NOT EXISTS publish_requests (
+    request_id   UUID PRIMARY KEY,
+    dataset_id   UUID NOT NULL REFERENCES datasets (dataset_id) ON DELETE CASCADE,
+    requested_by UUID NOT NULL REFERENCES users (user_id),
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    status       TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'approved', 'rejected')),
+    reviewed_by  UUID REFERENCES users (user_id),
+    reviewed_at  TIMESTAMPTZ,
+    note         TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS publish_requests_dataset_id_idx
+    ON publish_requests (dataset_id, requested_at DESC);
+
+-- Một dataset chỉ có tối đa 1 request đang chờ duyệt tại một thời điểm —
+-- tránh owner spam nhiều request pending song song.
+CREATE UNIQUE INDEX IF NOT EXISTS publish_requests_one_pending_idx
+    ON publish_requests (dataset_id) WHERE status = 'pending';
 
 -- ═══════════════ 0b. Từ vựng nhãn — task quyết định format nào hợp lệ ════════
 -- Đây là thứ biến "chọn detection" thành "bắt buộc nộp một file COCO chung".
@@ -237,6 +332,12 @@ CREATE INDEX IF NOT EXISTS blobs_ingest_date_idx
 
 ALTER TABLE blobs DROP CONSTRAINT IF EXISTS blobs_size_bytes_check;
 ALTER TABLE blobs ADD CONSTRAINT blobs_size_bytes_check CHECK (size_bytes >= 0);
+
+-- Mở rộng visibility cho DB đã tồn tại từ trước (CREATE TABLE IF NOT EXISTS ở
+-- trên không áp lại CHECK constraint mới cho bảng đã có).
+ALTER TABLE datasets DROP CONSTRAINT IF EXISTS datasets_visibility_check;
+ALTER TABLE datasets ADD CONSTRAINT datasets_visibility_check
+    CHECK (visibility IN ('private', 'internal', 'public', 'restricted', 'confidential'));
 
 -- ═══════════════ 1b. Migration tại chỗ: images cũ -> blobs + images ═══════════
 -- Chạy được trên DB đã có dữ liệu và trên DB trống. Nhận diện shape cũ bằng sự
@@ -667,7 +768,7 @@ CREATE TABLE IF NOT EXISTS prelabel_runs (
     run_id     UUID PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),
     status     TEXT NOT NULL DEFAULT 'pending'
-               CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed')),
+               CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed', 'cancelled')),
     n_total    BIGINT NOT NULL DEFAULT 0,
     n_done     BIGINT NOT NULL DEFAULT 0,
     n_failed   BIGINT NOT NULL DEFAULT 0,
@@ -690,7 +791,7 @@ CREATE TABLE IF NOT EXISTS prelabel_run_items (
     width          INTEGER,
     height         INTEGER,
     status         TEXT NOT NULL DEFAULT 'pending'
-                   CHECK (status IN ('pending', 'claimed', 'done', 'failed')),
+                   CHECK (status IN ('pending', 'claimed', 'done', 'failed', 'cancelled')),
     -- session_id phía IDP-Prelabel-Pipeline, giữ lại để debug.
     session_id     TEXT,
     claimed_at     TIMESTAMPTZ,
@@ -706,6 +807,14 @@ CREATE TABLE IF NOT EXISTS prelabel_run_items (
 
 CREATE INDEX IF NOT EXISTS prelabel_run_items_pending_idx
     ON prelabel_run_items (run_id) WHERE status IN ('pending', 'claimed');
+
+-- Existing installations need their original CHECK constraints widened too.
+ALTER TABLE prelabel_runs DROP CONSTRAINT IF EXISTS prelabel_runs_status_check;
+ALTER TABLE prelabel_runs ADD CONSTRAINT prelabel_runs_status_check
+    CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed', 'cancelled'));
+ALTER TABLE prelabel_run_items DROP CONSTRAINT IF EXISTS prelabel_run_items_status_check;
+ALTER TABLE prelabel_run_items ADD CONSTRAINT prelabel_run_items_status_check
+    CHECK (status IN ('pending', 'claimed', 'done', 'failed', 'cancelled'));
 
 -- ═══ 8d. PRELABEL_CONFIG — provider prelabel, sửa qua UI admin không cần restart ═══
 -- Singleton (đúng 1 dòng, id luôn TRUE — CHECK ép không insert được dòng thứ 2).
@@ -739,6 +848,52 @@ CREATE TABLE IF NOT EXISTS prelabel_config (
     updated_by TEXT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+
+-- ═══ 8e. PII_SCAN — quét PII/thông tin nhạy cảm bằng vision LLM (SEC-07) ═════
+-- Cùng khuôn prelabel_runs/prelabel_run_items nhưng ĐƠN GIẢN HƠN: model OpenAI-
+-- chat-completions-compatible trả kết quả ngay trong 1 HTTP call, không có
+-- khái niệm session/poll phía provider như IDP-Prelabel-Pipeline — nên không
+-- cần cột session_id/claimed_at kiểu "giữ chỗ đang xử lý". Kết quả PII rất
+-- nhỏ (vài trăm byte JSON/ảnh, không phải OCR full-page) nên lưu THẲNG JSONB
+-- trong bảng, không trỏ S3 landing như prelabel_run_items.result_landing_key.
+CREATE TABLE IF NOT EXISTS pii_scan_runs (
+    run_id     UUID PRIMARY KEY,
+    dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),
+    status     TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'running', 'done', 'failed', 'cancelled')),
+    n_total    BIGINT NOT NULL DEFAULT 0,
+    n_done     BIGINT NOT NULL DEFAULT 0,
+    n_failed   BIGINT NOT NULL DEFAULT 0,
+    n_flagged  BIGINT NOT NULL DEFAULT 0,
+    error_msg  TEXT,
+    created_by UUID NOT NULL REFERENCES users (user_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS pii_scan_runs_dataset_idx
+    ON pii_scan_runs (dataset_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS pii_scan_run_items (
+    run_id         UUID NOT NULL REFERENCES pii_scan_runs (run_id) ON DELETE CASCADE,
+    content_sha256 TEXT NOT NULL,
+    original_name  TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'done', 'failed', 'cancelled')),
+    -- true/false CHỈ có nghĩa khi status='done'. Model trả JSON tự do trong
+    -- `detail` (loại PII, mô tả) — không ép schema cứng vì đây là output LLM,
+    -- validate được has_pii là đủ để tính n_flagged/lọc UI, phần còn lại hiển
+    -- thị nguyên văn cho người review tự đọc.
+    has_pii        BOOLEAN,
+    detail         JSONB,
+    retry_count    INTEGER NOT NULL DEFAULT 0,
+    error_msg      TEXT,
+    completed_at   TIMESTAMPTZ,
+    PRIMARY KEY (run_id, content_sha256)
+);
+
+CREATE INDEX IF NOT EXISTS pii_scan_run_items_pending_idx
+    ON pii_scan_run_items (run_id) WHERE status = 'pending';
 
 -- ═══════════════ 9. Backfill datasets cho dữ liệu đã có ═════════════════════
 -- Mọi dataset_id đang được asset/nhãn tham chiếu phải có một dòng datasets, nếu

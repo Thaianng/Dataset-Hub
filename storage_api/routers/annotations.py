@@ -133,7 +133,7 @@ def get_annotation_set(annotation_set_id: UUID, request: Request) -> AnnotationS
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"annotation set does not exist: annotation_set_id={str(annotation_set_id)!r}",
         )
-    require_owner(storage, request, row.dataset_id)
+    require_owner(storage, request, row.dataset_id, min_role="viewer")
     return describe_annotation_set(storage, row, False)
 
 
@@ -144,7 +144,7 @@ def search_annotation_sets(
 ) -> AnnotationSetSearchResponse:
     storage = context(request)
     # AnnotationSetSearchRequest.dataset_id là bắt buộc — luôn đúng 1 dataset.
-    require_owner(storage, request, body.dataset_id)
+    require_owner(storage, request, body.dataset_id, min_role="viewer")
     try:
         page = storage.database.search_annotation_sets(body)
     except CursorValidationError as error:
@@ -269,7 +269,7 @@ def build_annotation_rows_response(
 @router.post("/v1/annotation-rows/search", response_model=AnnotationRowsResponse)
 def search_annotation_rows(body: AnnotationRowsRequest, request: Request) -> AnnotationRowsResponse:
     storage = context(request)
-    require_owner(storage, request, body.dataset_id)
+    require_owner(storage, request, body.dataset_id, min_role="viewer")
     page = storage.database.search_annotation_sets(
         AnnotationSetSearchRequest(
             dataset_id=body.dataset_id,

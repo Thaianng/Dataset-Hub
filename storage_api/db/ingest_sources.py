@@ -196,6 +196,43 @@ def _recompute_source_progress(cursor, source_id: UUID) -> dict[str, Any] | None
     ).fetchone()
 
 
+def cancel_source(pool: ConnectionPool, source_id: UUID) -> dict[str, Any] | None:
+    """Dừng một nguồn đang kéo dở — vd đăng ký nhầm nguồn quá nặng.
+
+    Xoá THẲNG mọi item chưa resolved (chưa landed, chưa quarantined) thay vì
+    chỉ đổi status: claim_source_items() chỉ lấy việc theo dòng còn tồn tại
+    trong ingest_source_items, nên xoá dòng là cách duy nhất chặn CHẮC CHẮN
+    NiFi nhận thêm việc — chỉ đổi status='failed' không đủ, vì
+    _recompute_source_progress() có thể ghi status khác đè lên ngay lần
+    landed/quarantined tiếp theo của một item đang bay dở trên NiFi.
+
+    Item NiFi đang giữ (đã claim, chưa báo kết quả) không bị huỷ theo nghĩa
+    dừng network call giữa chừng — flowfile đó vẫn bay tiếp và ảnh vẫn có
+    thể lên S3, nhưng khi NiFi gọi /landed hay /quarantined cho item_index đã
+    bị xoá, UPDATE ... WHERE source_id = %s AND item_index = %s không khớp
+    dòng nào, là no-op im lặng (xem mark_source_item_landed/_quarantined).
+    Ảnh đã tải về coi như phí công, nhưng không gây lỗi hay dữ liệu rác vì
+    ảnh đó không có alias nào trỏ tới (mark_source_item_landed đã là no-op).
+    """
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(
+                "DELETE FROM ingest_source_items "
+                "WHERE source_id = %s AND landed_at IS NULL AND quarantined_at IS NULL",
+                (source_id,),
+            )
+            return cursor.execute(
+                """
+                UPDATE ingest_sources
+                SET status = 'failed', error_msg = 'cancelled by user',
+                    updated_at = clock_timestamp()
+                WHERE source_id = %s
+                RETURNING source_id, dataset_id, kind, uri, source_system, status, created_by
+                """,
+                (source_id,),
+            ).fetchone()
+
+
 def abandon_exhausted_source_items(pool: ConnectionPool) -> list[UUID]:
     """Quarantine item đã được giao đủ MAX_CLAIMS_PER_ITEM lần mà chưa lần
     nào báo kết quả, rồi tính lại tiến độ nguồn. Trả về dataset_id của các

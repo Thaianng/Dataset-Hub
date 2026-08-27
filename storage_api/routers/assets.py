@@ -15,7 +15,7 @@ def search_assets(body: SearchRequest, request: Request) -> SearchResponse:
     storage = context(request)
     # SearchRequest.dataset_id là bắt buộc (không None) — luôn thao tác trên
     # đúng 1 dataset, nên kiểm quyền y hệt route có dataset_id trong path.
-    require_owner(storage, request, body.dataset_id)
+    require_owner(storage, request, body.dataset_id, min_role="viewer")
     try:
         page = storage.database.search(body)
     except CursorValidationError as error:

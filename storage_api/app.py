@@ -13,6 +13,7 @@ from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext, context
 from storage_api.errors import MembersTooLargeError
 from storage_api.iceberg import IcebergConnector, sql_catalog
+from storage_api.pii_scan_worker import start_worker_thread as start_pii_scan_worker
 from storage_api.prelabel_worker import start_worker_thread as start_prelabel_worker
 from storage_api.routers import versions
 from storage_api.routers import admin
@@ -20,6 +21,7 @@ from storage_api.routers import annotations
 from storage_api.routers import assets
 from storage_api.routers import datasets
 from storage_api.routers import ingest
+from storage_api.routers import pii_scan
 from storage_api.routers import prelabel
 from storage_api.routers import uploads
 from storage_api.s3 import S3Connector
@@ -75,6 +77,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings=settings, database=database, s3=s3, iceberg=iceberg
     )
     start_prelabel_worker(database, s3, iceberg, settings)
+    start_pii_scan_worker(database, s3, settings)
     try:
         yield
     finally:
@@ -108,10 +111,19 @@ PUBLIC_PATH_PREFIXES = ("/health", "/viewer", "/docs", "/openapi.json")
 SERVICE_PATH_PREFIXES = (
     "/v1/ingest/sources/claim",
     "/v1/ingest/sources/",
-    "/v1/ingest/commit",
     "/v1/annotations/presign",
     "/v1/uploads/presign",
 )
+
+# /v1/ingest/commit có HAI caller hợp lệ: NiFi (X-Service-Key, không kiểm
+# quyền theo dataset — service tin cậy) VÀ UI upload trực tiếp
+# (NewDatasetPage.tsx dùng X-API-Key của user thật). Route CŨ chỉ nhận
+# X-Service-Key khiến UI luôn 401 — xác nhận bằng lỗi thật khi upload ảnh từ
+# UI. Không gộp vào SERVICE_PATH_PREFIXES: 2 header khác cơ chế xác thực
+# (hmac.compare_digest so 1 secret cố định vs. resolve_api_key tra DB), và
+# quyền hạn khác nhau (service tin cậy tuyệt đối vs. user phải qua
+# require_owner ở route, xem routers/ingest.py::commit_ingested_batch).
+DUAL_AUTH_PATH_PREFIXES = ("/v1/ingest/commit",)
 
 
 def path_matches_scope(path: str, prefixes: tuple[str, ...]) -> bool:
@@ -140,6 +152,16 @@ async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-
             return JSONResponse(status_code=401, content={"detail": "invalid service credential"})
         request.state.current_user = None
         return await call_next(request)
+    # X-Service-Key CHỈ khi caller thực sự gửi header đó — không ép buộc mọi
+    # request tới đây phải có nó, vì UI (X-API-Key) cũng gọi được route này.
+    # So sánh bằng hmac.compare_digest kể cả khi service_key rỗng (tránh
+    # timing side-channel), nhưng KHÔNG 401 nếu sai — rơi tiếp xuống nhánh
+    # X-API-Key thay vì chặn cứng như SERVICE_PATH_PREFIXES ở trên.
+    if path_matches_scope(path, DUAL_AUTH_PATH_PREFIXES):
+        service_key = request.headers.get("X-Service-Key", "")
+        if service_key and hmac.compare_digest(service_key, storage.settings.internal_service_key):
+            request.state.current_user = None
+            return await call_next(request)
     raw_key = request.headers.get("X-API-Key")
     user_row = storage.database.resolve_api_key(hash_api_key(raw_key)) if raw_key else None
     if user_row is None:
@@ -173,6 +195,7 @@ app.include_router(uploads.router)
 app.include_router(ingest.router)
 app.include_router(assets.router)
 app.include_router(prelabel.router)
+app.include_router(pii_scan.router)
 app.include_router(annotations.router)
 app.include_router(admin.router)
 app.include_router(datasets.router)

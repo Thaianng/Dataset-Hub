@@ -65,7 +65,7 @@ def _require_version_owner(
                 f"dataset_version={version.get('dataset_version')!r}"
             ),
         )
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
 
 
 def _require_version(
@@ -188,7 +188,7 @@ def compare_dataset_versions(
     dataset_id: UUID, a: str, b: str, request: Request
 ) -> VersionCompareResponse:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     row_a = _require_version_by_dataset(storage, dataset_id, a)
     row_b = _require_version_by_dataset(storage, dataset_id, b)
     return _compare_versions(storage, str(row_a["dataset_name"]), row_a, row_b, a, b)
@@ -208,7 +208,7 @@ def get_dataset_version(
     dataset_id: UUID, dataset_version: str, request: Request
 ) -> VersionResponse:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     return describe_version(_require_version_by_dataset(storage, dataset_id, dataset_version))
 
 
@@ -344,7 +344,7 @@ def get_dataset_version_members(
     split: Literal["train", "val", "test"] | None = None,
 ) -> VersionMembersResponse:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     row = _require_version_by_dataset(storage, dataset_id, dataset_version)
     return _version_members(storage, row, response, cursor, limit, split)
 
@@ -360,7 +360,7 @@ def get_dataset_version_stats(
     response: Response,
 ) -> VersionStatsResponse:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     version = _require_version_by_dataset(storage, dataset_id, dataset_version)
     table = _read_version_table(storage, version)
     manifest = read_manifest(storage.s3, str(version["manifest_uri"]))
@@ -544,7 +544,7 @@ def search_dataset_version_annotation_rows(
     request: Request,
 ) -> AnnotationRowsResponse:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     version = _require_version_by_dataset(storage, dataset_id, dataset_version)
     return _version_annotation_rows(storage, version, body)
 
@@ -566,6 +566,6 @@ def get_dataset_version_manifest(
     dataset_id: UUID, dataset_version: str, request: Request
 ) -> dict:
     storage = context(request)
-    require_owner(storage, request, dataset_id)
+    require_owner(storage, request, dataset_id, min_role="viewer")
     row = _require_version_by_dataset(storage, dataset_id, dataset_version)
     return read_manifest(storage.s3, str(row["manifest_uri"]))

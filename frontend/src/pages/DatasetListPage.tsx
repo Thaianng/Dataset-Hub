@@ -11,6 +11,7 @@ import type {
   Readiness,
   SizeBucket,
   TaskInfo,
+  Visibility,
 } from "../api/types";
 import {
   DATASET_STATUS,
@@ -19,7 +20,10 @@ import {
   MODALITIES,
   READINESS,
   READINESS_BY_KEY,
+  SENSITIVE_VISIBILITY_BY_KEY,
   SIZE_BUCKETS,
+  SYNTHETIC_BADGE,
+  VISIBILITY,
   labelCoverage,
   toggle,
 } from "../vocab";
@@ -69,6 +73,8 @@ interface Filters {
   readiness: Readiness[];
   status: DatasetStatus | null;
   license: string | null;
+  visibility: Visibility | null;
+  syntheticOnly: boolean;
 }
 
 const EMPTY_FILTERS: Filters = {
@@ -80,6 +86,8 @@ const EMPTY_FILTERS: Filters = {
   readiness: [],
   status: null,
   license: null,
+  visibility: null,
+  syntheticOnly: false,
 };
 
 function toRequest(filters: Filters, query: string): DatasetSearchRequest {
@@ -95,6 +103,8 @@ function toRequest(filters: Filters, query: string): DatasetSearchRequest {
     readiness: filters.readiness.length ? filters.readiness : null,
     status: filters.status,
     license: filters.license,
+    visibility: filters.visibility,
+    is_synthetic: filters.syntheticOnly ? true : null,
     limit: 200,
   } as DatasetSearchRequest;
 }
@@ -108,6 +118,36 @@ function ReadinessBadge({ dataset }: { dataset: DatasetResponse }) {
       <Icon name={info.icon} color={info.color} />
       {info.label}
       {dataset.n_assets > 0 && dataset.readiness !== "ready" ? ` · ${coverage}%` : ""}
+    </span>
+  );
+}
+
+function SensitivityBadge({ dataset }: { dataset: DatasetResponse }) {
+  const info = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
+  if (!info) return null;
+  return (
+    <span
+      className="tiny-pill"
+      title={info.hint}
+      style={{ borderColor: info.color, color: info.color }}
+    >
+      <Icon name={info.icon} color={info.color} />
+      {info.label}
+    </span>
+  );
+}
+
+function SyntheticBadge({ dataset }: { dataset: DatasetResponse }) {
+  if (!dataset.is_synthetic) return null;
+  const info = SYNTHETIC_BADGE;
+  return (
+    <span
+      className="tiny-pill"
+      title={info.hint}
+      style={{ borderColor: info.color, color: info.color }}
+    >
+      <Icon name={info.icon} color={info.color} />
+      {info.label}
     </span>
   );
 }
@@ -180,7 +220,9 @@ export default function DatasetListPage() {
     filters.languages.length +
     filters.readiness.length +
     (filters.status ? 1 : 0) +
-    (filters.license ? 1 : 0);
+    (filters.license ? 1 : 0) +
+    (filters.visibility ? 1 : 0) +
+    (filters.syntheticOnly ? 1 : 0);
 
   return (
     <div className="hf-scope catalog-page">
@@ -191,8 +233,12 @@ export default function DatasetListPage() {
         </Link>
         <div className="spacer" />
         <span className="toplink active">Kho dữ liệu</span>
+        <Link className="toplink" to="/datasets/trash">Trash</Link>
         {user?.is_admin && (
           <Link className="toplink" to="/admin/prelabel">Prelabel</Link>
+        )}
+        {user?.is_admin && (
+          <Link className="toplink" to="/admin/users">Users</Link>
         )}
         <Link className="btn primary catalog-create" to="/datasets/new">
           <span aria-hidden="true">+</span> Tạo dataset
@@ -331,6 +377,36 @@ export default function DatasetListPage() {
                       {option.label}
                     </button>
                   ))}
+                </div>
+              </section>
+
+              <section className="section">
+                <h3>Phân loại nhạy cảm</h3>
+                <div className="task-grid">
+                  {VISIBILITY.map((option) => (
+                    <button
+                      type="button"
+                      key={option.key}
+                      className={`pill ${filters.visibility === option.key ? "selected" : ""}`}
+                      onClick={() =>
+                        setFilters({
+                          ...filters,
+                          visibility: filters.visibility === option.key ? null : option.key,
+                        })
+                      }
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`pill ${filters.syntheticOnly ? "selected" : ""}`}
+                    onClick={() =>
+                      setFilters({ ...filters, syntheticOnly: !filters.syntheticOnly })
+                    }
+                  >
+                    Chỉ synthetic
+                  </button>
                 </div>
               </section>
             </div>
@@ -496,6 +572,8 @@ export default function DatasetListPage() {
                 <div className="desc">{dataset.description || "Chưa có mô tả."}</div>
                 <div className="tags">
                   <ReadinessBadge dataset={dataset} />
+                  <SensitivityBadge dataset={dataset} />
+                  <SyntheticBadge dataset={dataset} />
                   {dataset.task_categories.map((task) => (
                     <span className="tag" key={task}>
                       {task}

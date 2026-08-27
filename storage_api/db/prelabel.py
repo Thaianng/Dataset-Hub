@@ -155,6 +155,11 @@ def claim_prelabel_items(
                     SELECT content_sha256
                     FROM prelabel_run_items
                     WHERE run_id = %s
+                      AND EXISTS (
+                          SELECT 1 FROM prelabel_runs run
+                          WHERE run.run_id = prelabel_run_items.run_id
+                            AND run.status IN ('pending', 'running')
+                      )
                       AND (
                           status = 'pending'
                           OR (status = 'claimed' AND claimed_at < clock_timestamp() - (%s * interval '1 second'))
@@ -174,19 +179,87 @@ def claim_prelabel_items(
             ).fetchall()
 
 
+def attach_prelabel_session(
+    pool: ConnectionPool, run_id: UUID, content_sha256: str, session_id: str
+) -> bool:
+    """Attach the provider session only while the item and run are active."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE prelabel_run_items item
+            SET session_id = %s
+            WHERE item.run_id = %s AND item.content_sha256 = %s
+              AND item.status = 'claimed'
+              AND EXISTS (
+                  SELECT 1 FROM prelabel_runs run
+                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running')
+              )
+            RETURNING item.content_sha256
+            """,
+            (session_id, run_id, content_sha256),
+        ).fetchone()
+        return row is not None
+
+
+def cancel_prelabel_run(pool: ConnectionPool, run_id: UUID, cancelled_by: str) -> list[str] | None:
+    """Atomically stop claims and return provider sessions that must be cancelled."""
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            run = cursor.execute(
+                "SELECT status FROM prelabel_runs WHERE run_id = %s FOR UPDATE", (run_id,)
+            ).fetchone()
+            if run is None:
+                return None
+            if run["status"] in {"done", "failed", "merging"}:
+                raise ValueError(f"prelabel run is already terminal: run_id={run_id!s}, status={run['status']!r}")
+            if run["status"] != "cancelled":
+                cursor.execute(
+                    """
+                    UPDATE prelabel_runs
+                    SET status = 'cancelled', error_msg = %s, updated_at = clock_timestamp()
+                    WHERE run_id = %s
+                    """,
+                    (f"cancelled by {cancelled_by}", run_id),
+                )
+                cursor.execute(
+                    """
+                    UPDATE prelabel_run_items
+                    SET status = 'cancelled', failed_at = clock_timestamp(),
+                        error_msg = 'cancelled by user'
+                    WHERE run_id = %s AND status IN ('pending', 'claimed')
+                    """,
+                    (run_id,),
+                )
+            rows = cursor.execute(
+                """
+                SELECT session_id FROM prelabel_run_items
+                WHERE run_id = %s AND status = 'cancelled' AND session_id IS NOT NULL
+                """,
+                (run_id,),
+            ).fetchall()
+            return [str(row["session_id"]) for row in rows]
+
+
 def mark_prelabel_item_done(
     pool: ConnectionPool, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
 ) -> None:
     with pool.connection() as connection:
-        connection.execute(
+        completed = connection.execute(
             """
-            UPDATE prelabel_run_items
+            UPDATE prelabel_run_items item
             SET status = 'done', completed_at = clock_timestamp(),
                 session_id = %s, result_landing_key = %s
-            WHERE run_id = %s AND content_sha256 = %s
+            WHERE item.run_id = %s AND item.content_sha256 = %s AND item.status = 'claimed'
+              AND EXISTS (
+                  SELECT 1 FROM prelabel_runs run
+                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running')
+              )
+            RETURNING item.content_sha256
             """,
             (session_id, result_landing_key, run_id, content_sha256),
-        )
+        ).fetchone()
+        if completed is None:
+            return
         connection.execute(
             """
             UPDATE prelabel_runs
@@ -206,11 +279,18 @@ def mark_prelabel_item_failed(pool: ConnectionPool, run_id: UUID, content_sha256
                 """
                 UPDATE prelabel_run_items
                 SET retry_count = retry_count + 1, error_msg = %s
-                WHERE run_id = %s AND content_sha256 = %s
+                WHERE run_id = %s AND content_sha256 = %s AND status = 'claimed'
+                  AND EXISTS (
+                      SELECT 1 FROM prelabel_runs run
+                      WHERE run.run_id = prelabel_run_items.run_id
+                        AND run.status IN ('pending', 'running')
+                  )
                 RETURNING retry_count
                 """,
                 (error[:2000], run_id, content_sha256),
             ).fetchone()
+            if row is None:
+                return
             retryable = row is not None and row["retry_count"] < MAX_ITEM_RETRIES
             if retryable:
                 cursor.execute(
@@ -286,12 +366,14 @@ def finish_prelabel_run(
         )
 
 
-def mark_prelabel_run_merging(pool: ConnectionPool, run_id: UUID) -> None:
+def mark_prelabel_run_merging(pool: ConnectionPool, run_id: UUID) -> bool:
     with pool.connection() as connection:
-        connection.execute(
+        row = connection.execute(
             """
             UPDATE prelabel_runs SET status = 'merging', updated_at = clock_timestamp()
-            WHERE run_id = %s
+            WHERE run_id = %s AND status = 'running'
+            RETURNING run_id
             """,
             (run_id,),
-        )
+        ).fetchone()
+        return row is not None

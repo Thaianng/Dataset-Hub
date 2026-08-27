@@ -89,6 +89,12 @@ services:
       # PRELABEL_RESPONSE_CONTENT_HTML_FIELD: "content_html"
       # PRELABEL_RESPONSE_READING_ORDER_FIELD: "reading_order"
       # PRELABEL_RESPONSE_SCORE_FIELD: "score"
+      # PII scan (SEC-07): vision LLM riêng, quét ảnh phát hiện thông tin cá
+      # nhân/nhạy cảm — xem storage_api/settings.py::pii_scan_model_url.
+      # Token là secret thật, KHÔNG commit giá trị thật lên remote công khai —
+      # đổi qua biến môi trường PII_SCAN_MODEL_TOKEN khi deploy.
+      PII_SCAN_MODEL_URL: "${PII_SCAN_MODEL_URL:-http://171.232.252.135:31585/v1/chat/completions}"
+      PII_SCAN_MODEL_TOKEN: "${PII_SCAN_MODEL_TOKEN:?set PII_SCAN_MODEL_TOKEN in your shell or .env}"
       # Secret dùng chung cho caller nội bộ (NiFi, script vận hành) — không
       # phải per-user, xem storage_api/settings.py::internal_service_key.
       INTERNAL_SERVICE_KEY: "bhJ4WAoab-IzfbzD6KOAvz7YQmLSKqwuNrIhCKnfU9k"
@@ -144,7 +150,11 @@ services:
       - nifi-provenance:/opt/nifi/nifi-current/provenance_repository
       - nifi-database:/opt/nifi/nifi-current/database_repository
       - nifi-state:/opt/nifi/nifi-current/state
-
+networks:
+  default:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: "1420"
 volumes:
   nifi-conf:
   nifi-content:

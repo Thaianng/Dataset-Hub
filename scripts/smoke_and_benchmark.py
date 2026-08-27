@@ -24,10 +24,24 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 API_URL = "http://127.0.0.1:8001"
-# Script chạy như một end-user thật (không phải NiFi/service nội bộ) nên dùng
-# X-API-Key, không phải X-Service-Key — phải trỏ tới key của user đã có quyền
-# tạo dataset (xem app.py::authenticate, require_owner()).
+# Script đóng cả hai vai: tạo dataset / đọc ảnh / commit annotation như một
+# end-user thật (X-API-Key), NHƯNG presign + ingest-commit là route
+# SERVICE-scoped (xem app.py::SERVICE_PATH_PREFIXES) nên phải dùng
+# X-Service-Key — khớp với NiFi/CLI thật, không phải quy ước riêng của test.
 API_KEY = os.environ["STORAGE_API_KEY"]
+SERVICE_KEY = os.environ["INTERNAL_SERVICE_KEY"]
+SERVICE_PATH_PREFIXES = (
+    "/v1/ingest/commit",
+    "/v1/annotations/presign",
+    "/v1/uploads/presign",
+)
+
+
+def _auth_header(url: str) -> dict[str, str]:
+    path = urllib.parse.urlsplit(url).path
+    if any(path == p or path.startswith(f"{p}/") for p in SERVICE_PATH_PREFIXES):
+        return {"X-Service-Key": SERVICE_KEY}
+    return {"X-API-Key": API_KEY}
 # Phải khớp S3_KEY_PREFIX của storage-api — xem compose.yaml.
 _RAW_KEY_PREFIX = os.environ.get("S3_KEY_PREFIX", "dataset-hub")
 BLOBS_ROOT = f"{_RAW_KEY_PREFIX.strip('/') + '/' if _RAW_KEY_PREFIX else ''}blobs/"
@@ -88,7 +102,7 @@ def request_json(url: str, method: str, payload: object | None) -> dict[str, obj
         url=url,
         data=body,
         method=method,
-        headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
+        headers={"Content-Type": "application/json", **_auth_header(url)},
     )
     try:
         with urllib.request.urlopen(request, timeout=600) as response:
@@ -592,6 +606,7 @@ def main() -> None:
         {
             "dataset_name": version_name,
             "dataset_version": "v1.0.0",
+            "dataset_id": dataset_id,
             "created_by": "smoke",
             "selector": {"dataset_id": dataset_id},
         },

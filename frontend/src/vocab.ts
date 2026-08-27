@@ -1,7 +1,7 @@
 // Nhãn hiển thị cho các enum của backend. Giữ ở một chỗ để list page, form đăng
 // ký và trang chi tiết không mô tả cùng một trạng thái bằng ba cách khác nhau.
 import type { IconName } from "./components/hf/icons";
-import type { DatasetStatus, Readiness, SizeBucket } from "./api/types";
+import type { DatasetStatus, Readiness, SizeBucket, Visibility } from "./api/types";
 
 /** Bậc thang readiness — backend suy ra từ dữ liệu thật, người dùng không đặt được. */
 export const READINESS: {
@@ -42,6 +42,52 @@ export const READINESS: {
 ];
 
 export const READINESS_BY_KEY = new Map(READINESS.map((item) => [item.key, item]));
+
+export const VISIBILITY: { key: Visibility; label: string }[] = [
+  { key: "public", label: "public" },
+  { key: "internal", label: "internal" },
+  { key: "private", label: "private" },
+  { key: "restricted", label: "restricted (hạn chế)" },
+  { key: "confidential", label: "confidential (mật)" },
+];
+
+/** Chỉ 2 mức nhạy cảm cao (restricted/confidential) mới cần cảnh báo nổi bật
+ * trên UI — private/internal/public hiển thị thẳng bằng tên, không cần badge. */
+export const SENSITIVE_VISIBILITY: {
+  key: Visibility;
+  label: string;
+  hint: string;
+  color: string;
+  icon: IconName;
+}[] = [
+  {
+    key: "confidential",
+    label: "Mật",
+    hint: "Dữ liệu mật — hạn chế tối đa người truy cập",
+    color: "#ef4444",
+    icon: "lock",
+  },
+  {
+    key: "restricted",
+    label: "Hạn chế",
+    hint: "Dữ liệu hạn chế — chỉ chia sẻ khi cần thiết",
+    color: "#fb923c",
+    icon: "lock",
+  },
+];
+
+export const SENSITIVE_VISIBILITY_BY_KEY = new Map(
+  SENSITIVE_VISIBILITY.map((item) => [item.key, item])
+);
+
+/** SYN-01: dataset toàn bộ/một phần do model sinh ra phải tự khai báo — badge
+ * cảnh báo để người dùng không nhầm với dữ liệu thu thập thật. */
+export const SYNTHETIC_BADGE = {
+  label: "Synthetic",
+  hint: "Dữ liệu tổng hợp — toàn bộ hoặc một phần do model sinh ra, không phải thu thập thật",
+  color: "#a855f7",
+  icon: "spark" as IconName,
+};
 
 /** Vòng đời do người đặt — khác readiness, cái này là chủ ý chứ không suy ra. */
 export const DATASET_STATUS: { key: DatasetStatus; label: string }[] = [

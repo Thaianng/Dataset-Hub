@@ -24,7 +24,7 @@ export interface TaskInfo {
 
 // ── Metadata bộ dữ liệu ───────────────────────────────────────────────────────
 export type DatasetStatus = "draft" | "published" | "deprecated" | "disabled";
-export type Visibility = "private" | "internal" | "public";
+export type Visibility = "private" | "internal" | "public" | "restricted" | "confidential";
 export type Gated = "none" | "auto" | "manual";
 export type SizeBucket = "<1K" | "1K-100K" | "100K-1M" | ">1M";
 /** Bậc thang: mỗi mức là điều kiện của mức sau. Backend suy ra, không lưu. */
@@ -38,6 +38,7 @@ export interface DatasetResponse {
   status: DatasetStatus;
   visibility: Visibility;
   gated: Gated;
+  is_synthetic: boolean;
   license: string | null;
   task_categories: string[];
   languages: string[];
@@ -48,6 +49,9 @@ export interface DatasetResponse {
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+  // Không null = đang ở Trash.
+  deleted_at: string | null;
+  delete_at: string | null;
   // Suy ra từ dữ liệu thật — không gửi lên khi tạo/sửa.
   readiness: Readiness;
   modalities: string[];
@@ -64,6 +68,7 @@ export interface DatasetSearchRequest {
   query?: string | null;
   status?: DatasetStatus | null;
   visibility?: Visibility | null;
+  is_synthetic?: boolean | null;
   license?: string | null;
   readiness?: Readiness[] | null;
   tags?: string[] | null;
@@ -72,6 +77,9 @@ export interface DatasetSearchRequest {
   formats?: string[] | null;
   size_buckets?: SizeBucket[] | null;
   metadata_contains?: Record<string, unknown> | null;
+  // false (mặc định) = chỉ dataset đang sống. true = CHỈ dataset đang ở Trash
+  // — hai chế độ loại trừ nhau, dùng cho trang Trash riêng.
+  include_trashed?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -79,6 +87,11 @@ export interface DatasetSearchRequest {
 export interface DatasetSearchResponse {
   items: DatasetResponse[];
   total: number;
+}
+
+export interface PurgeResult {
+  deleted_blobs: number;
+  bytes_freed: number;
 }
 
 export interface DatasetCreateRequest {
@@ -89,6 +102,7 @@ export interface DatasetCreateRequest {
   status?: DatasetStatus;
   visibility?: Visibility;
   gated?: Gated;
+  is_synthetic?: boolean;
   license?: string | null;
   task_categories?: string[];
   languages?: string[];
@@ -112,6 +126,7 @@ export interface DatasetUpdateRequest {
   status?: DatasetStatus;
   visibility?: Visibility;
   gated?: Gated;
+  is_synthetic?: boolean;
   license?: string | null;
   task_categories?: string[];
   languages?: string[];
@@ -178,7 +193,7 @@ export interface IngestSourceResponse {
 export interface PrelabelRunResponse {
   run_id: string;
   dataset_id: string;
-  status: "pending" | "running" | "merging" | "done" | "failed";
+  status: "pending" | "running" | "merging" | "done" | "failed" | "cancelled";
   n_total: number;
   n_done: number;
   n_failed: number;
@@ -190,10 +205,124 @@ export interface PrelabelRunResponse {
   updated_at: string;
 }
 
+// SEC-07: quét PII qua vision LLM. Không có annotation_set_id/dataset_version
+// như PrelabelRunResponse — kết quả là để người xem quyết định, không phải
+// nhãn để train.
+export interface PiiScanRunResponse {
+  run_id: string;
+  dataset_id: string;
+  status: "pending" | "running" | "done" | "failed" | "cancelled";
+  n_total: number;
+  n_done: number;
+  n_failed: number;
+  n_flagged: number;
+  error_msg: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PiiScanItemResponse {
+  content_sha256: string;
+  original_name: string;
+  status: "pending" | "done" | "failed" | "cancelled";
+  has_pii: boolean | null;
+  detail: { has_pii?: boolean; categories?: string[]; reason?: string } | null;
+  error_msg: string | null;
+}
+
 export interface CurrentUserResponse {
   user_id: string;
   display_name: string;
   is_admin: boolean;
+}
+
+// ── Quản trị user (admin) ────────────────────────────────────────────────────
+export interface UserCreateRequest {
+  display_name: string;
+  is_admin?: boolean;
+}
+
+// api_key hiện ra ĐÚNG MỘT LẦN trong response này — không lưu lại được, backend
+// chỉ giữ hash (xem storage_api/models.py::UserCreateResponse).
+export interface UserCreateResponse {
+  user_id: string;
+  display_name: string;
+  is_admin: boolean;
+  api_key: string;
+}
+
+export type UserDatasetAccessRole = "owner" | "editor" | "viewer";
+
+export interface UserDatasetAccessResponse {
+  dataset_id: string;
+  slug: string;
+  pretty_name: string;
+  access_role: UserDatasetAccessRole;
+}
+
+export interface AdminUserResponse {
+  user_id: string;
+  display_name: string;
+  is_admin: boolean;
+  is_active: boolean;
+  has_api_key: boolean;
+  created_at: string;
+  datasets: UserDatasetAccessResponse[];
+}
+
+export interface UserUpdateRequest {
+  display_name?: string;
+  is_admin?: boolean;
+}
+
+// ── Chia sẻ dataset theo user (viewer/editor) ────────────────────────────────
+// editor = mọi thao tác như owner trừ xoá dataset và quản lý dataset_members.
+// viewer = chỉ đọc. Xem storage_api/models.py::DatasetRole.
+export type DatasetRole = "viewer" | "editor";
+
+export interface DatasetMemberUpsertRequest {
+  display_name: string;
+  role: DatasetRole;
+}
+
+export interface DatasetMemberResponse {
+  user_id: string;
+  display_name: string;
+  role: DatasetRole;
+  added_by: string;
+  created_at: string;
+}
+
+// SEC-09/AUD-02, phạm vi tối thiểu — chỉ hành động quản trị/thay đổi quyền,
+// không phải access log đầy đủ. Xem storage_api/models.py::AuditLogEntry.
+export interface AuditLogEntry {
+  audit_id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  dataset_id: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface AuditLogResponse {
+  items: AuditLogEntry[];
+  total: number;
+}
+
+// GOV-10, phạm vi tối thiểu — chỉ chặn draft -> published qua PATCH. Xem
+// storage_api/models.py::PublishRequestResponse.
+export type PublishRequestStatus = "pending" | "approved" | "rejected";
+
+export interface PublishRequestResponse {
+  request_id: string;
+  dataset_id: string;
+  requested_by: string;
+  requested_at: string;
+  status: PublishRequestStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  note: string;
 }
 
 // Khớp storage_api/models.py::PrelabelConfigResponse — hình dạng JSON của
