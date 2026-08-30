@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ApiError, freezeVersion } from "../../api/client";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import { Icon } from "../../components/hf/icons";
 
 export default function FreezeVersionDialog({
@@ -14,7 +15,13 @@ export default function FreezeVersionDialog({
   onFrozen: () => void;
 }) {
   const [datasetVersion, setDatasetVersion] = useState("");
-  const [createdBy, setCreatedBy] = useState("");
+  // Người tạo KHÔNG gõ tay: lấy từ chính API key đang dùng, cùng cách với
+  // NewDatasetPage. Ô text tự do cũ cho phép hai người cùng bộ ghi hai cái tên
+  // khác nhau vào cùng một chuỗi version, và không cái nào buộc phải khớp user
+  // thật — server giờ ghi đè bằng danh tính đã xác thực
+  // (deps.py::stamp_creator), ô này chỉ còn là hiển thị.
+  // Rỗng = chưa tải xong /v1/me, chặn submit cho tới lúc đó.
+  const createdBy = useCurrentUser()?.display_name ?? "";
   const [train, setTrain] = useState(80);
   const [val, setVal] = useState(10);
   const [test, setTest] = useState(10);
@@ -57,7 +64,7 @@ export default function FreezeVersionDialog({
           <span><Icon name="stack" /></span>
           <div>
             <small>Immutable snapshot</small>
-            <h2 id="freeze-version-title">Đóng băng version mới</h2>
+            <h2 id="freeze-version-title">Đóng băng phiên bản mới</h2>
           </div>
           <button
             type="button"
@@ -71,14 +78,15 @@ export default function FreezeVersionDialog({
         </header>
         <div className="freeze-dialog-body">
           <p className="freeze-dialog-description">
-            Chụp lại đúng ảnh + nhãn hiện có ngay bây giờ thành một snapshot bất biến. Không thể
-            sửa/xoá sau khi tạo — dùng để tái tạo chính xác dữ liệu đã dùng train.
+            Hub sẽ đồng bộ một lần mọi project Label Studio có thay đổi chưa chốt, sau đó chụp
+            ảnh + split + annotation revisions thành một snapshot bất biến dùng cho training.
+            Prelabel đang chạy phải hoàn tất hoặc được dừng trước khi tạo.
           </p>
 
           {error && <div className="note error">{error}</div>}
 
           <label>
-            <span>Tên version *</span>
+            <span>Tên phiên bản *</span>
             <input
               autoFocus
               value={datasetVersion}
@@ -89,13 +97,8 @@ export default function FreezeVersionDialog({
           </label>
 
           <label>
-            <span>Người tạo *</span>
-            <input
-              value={createdBy}
-              onChange={(event) => setCreatedBy(event.target.value)}
-              placeholder="tên hoặc email"
-              disabled={busy}
-            />
+            <span>Người tạo</span>
+            <input value={createdBy || "đang tải…"} readOnly disabled />
           </label>
 
           <div className="freeze-split-heading">
@@ -157,7 +160,7 @@ export default function FreezeVersionDialog({
             onClick={handleSubmit}
             disabled={busy || !valid}
           >
-            {busy ? "Đang đóng băng…" : "Đóng băng"}
+            {busy ? "Đang đồng bộ và đóng băng…" : "Đồng bộ và đóng băng"}
           </button>
         </footer>
       </div>

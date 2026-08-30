@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -7,6 +8,11 @@ from fastapi import APIRouter, HTTPException, Request, status
 from storage_api.deps import StorageContext, context, current_user, describe_dataset, require_owner
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.garbage import collect_orphan_blobs_among
+from storage_api.labelstudio_client import (
+    LabelStudioClientError,
+    delete_project as delete_labelstudio_project,
+)
+from storage_api.labelstudio_sync import labelstudio_config
 from storage_api.models import (
     ActivitySearchResponse,
     AuditLogResponse,
@@ -23,6 +29,8 @@ from storage_api.models import (
     VersionResponse,
 )
 from storage_api.versioning import describe_version
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -112,12 +120,34 @@ def update_dataset(
     return describe_dataset(storage, dataset_id)
 
 
+def _delete_labelstudio_projects(storage: StorageContext, dataset_id: UUID) -> None:
+    for row in storage.database.list_labelstudio_projects(dataset_id):
+        project_id = int(row["project_id"])
+        try:
+            delete_labelstudio_project(labelstudio_config(storage.settings), project_id)
+        except LabelStudioClientError as error:
+            logger.warning(
+                "không xoá được project Label Studio khi xoá dataset",
+                extra={
+                    "dataset_id": str(dataset_id),
+                    "labelstudio_project_id": project_id,
+                    "error": str(error),
+                },
+            )
+
+
 def _hard_delete_and_gc(storage: StorageContext, dataset_id: UUID) -> dict[str, Any]:
     """Xoá registry + dọn blob mồ côi ngay lập tức — dùng chung cho xoá trực
     tiếp (DELETE /v1/datasets/{id}) và hoàn tất một dataset đã ở Trash
     (POST .../purge). Caller (route) chịu ghi audit_log TRƯỚC khi gọi hàm này
     — action name khác nhau giữa hai đường ("dataset.deleted" vs
     "dataset.purged") nên việc ghi log không gộp vào đây."""
+    # Dọn project Label Studio TRƯỚC khi xoá dòng ánh xạ: sau khi dataset biến
+    # mất thì không còn cách nào biết project nào thuộc về nó, và những project
+    # đó ở lại bên kia với task trỏ vào ảnh không còn tồn tại — annotator mở ra
+    # chỉ thấy ảnh hỏng. Best-effort: Label Studio đang tắt không được phép chặn
+    # việc xoá dataset trong Hub (nguồn sự thật là ở đây), chỉ ghi log.
+    _delete_labelstudio_projects(storage, dataset_id)
     try:
         removed_hashes = storage.database.delete_dataset(dataset_id)
     except NotFoundError as error:

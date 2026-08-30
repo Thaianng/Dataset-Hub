@@ -108,6 +108,34 @@ class Settings(BaseModel):
     # Xem storage_api/app.py::authenticate (middleware).
     internal_service_key: str = Field(min_length=16)
 
+    # Label Studio (module gán nhãn tự deploy, xem compose.yaml service
+    # `labelstudio`). refresh_token là JWT của 1 tài khoản service, tạo 1 lần
+    # lúc bootstrap (scripts/bootstrap_keycloak.py) — gần như vô hạn (đã xác
+    # nhận bằng test thật: exp ~ năm 2226), storage-api tự đổi lấy access
+    # token mới trước MỖI lần gọi (xem labelstudio_client.get_access_token).
+    labelstudio_url: str
+    labelstudio_refresh_token: str = Field(min_length=1)
+    # URL mà container `labelstudio` dùng để gọi NGƯỢC lại storage-api (media
+    # proxy) — KHÁC labelstudio_url (chiều storage-api -> labelstudio) và
+    # KHÁC request.base_url (chiều UI -> storage-api, thường là
+    # 127.0.0.1:8001, không resolve được từ trong container khác). Xem
+    # routers/labelstudio_bridge.py::push_tasks.
+    storage_api_internal_url: str
+    # Shared-secret header cho webhook Label Studio -> storage-api (không
+    # phải INTERNAL_SERVICE_KEY: webhook không đi qua middleware
+    # authenticate() thông thường, xem routers/labelstudio_bridge.py).
+    labelstudio_webhook_secret: str = Field(min_length=16)
+    # URL TRÌNH DUYỆT của Label Studio — khác labelstudio_url (tên service nội
+    # bộ, chỉ resolve được giữa các container). UI Dataset Hub dựng link "mở
+    # phần này để gán nhãn" bằng giá trị này.
+    labelstudio_public_url: str
+    # Số ảnh tối đa mỗi project. Dataset lớn bị cắt thành nhiều phần: Label
+    # Studio mở một project vài chục nghìn task thì grid/filter chậm thấy rõ,
+    # và chia nhỏ cho nhiều annotator làm song song không giẫm chân nhau. Mỗi
+    # phần có chuỗi version nhãn RIÊNG trong build_hub (original_name khác
+    # nhau) — xem routers/labelstudio_bridge.py.
+    labelstudio_max_tasks_per_project: int = Field(gt=0)
+
 
 def require_environment(name: str) -> str:
     value = os.environ.get(name)
@@ -119,6 +147,15 @@ def require_environment(name: str) -> str:
 def optional_environment(name: str) -> str | None:
     value = os.environ.get(name, "")
     return value or None
+
+
+def parse_positive_integer_or(name: str, default: int) -> int:
+    """Biến TUỲ CHỌN có mặc định — khác parse_positive_integer() (bắt buộc).
+    Dùng cho tham số vận hành thêm sau: deployment cũ không khai vẫn khởi động
+    được thay vì chết lúc load_settings()."""
+    if not os.environ.get(name, ""):
+        return default
+    return parse_positive_integer(name)
 
 
 def parse_positive_integer(name: str) -> int:
@@ -199,6 +236,19 @@ def load_settings() -> Settings:
         pii_scan_model_url=require_environment("PII_SCAN_MODEL_URL"),
         pii_scan_model_token=require_environment("PII_SCAN_MODEL_TOKEN"),
         internal_service_key=require_environment("INTERNAL_SERVICE_KEY"),
+        labelstudio_url=require_environment("LABELSTUDIO_URL"),
+        labelstudio_refresh_token=require_environment("LABELSTUDIO_REFRESH_TOKEN"),
+        labelstudio_webhook_secret=require_environment("LABELSTUDIO_WEBHOOK_SECRET"),
+        storage_api_internal_url=require_environment("STORAGE_API_INTERNAL_URL"),
+        # Mặc định = URL nội bộ: sai cho trình duyệt nhưng không làm hỏng gì
+        # ngoài cái link, tốt hơn là bắt mọi deployment phải khai thêm 1 biến.
+        labelstudio_public_url=(
+            optional_environment("LABELSTUDIO_PUBLIC_URL")
+            or require_environment("LABELSTUDIO_URL")
+        ),
+        labelstudio_max_tasks_per_project=parse_positive_integer_or(
+            "LABELSTUDIO_MAX_TASKS_PER_PROJECT", 500
+        ),
     )
     if settings.database_pool_min_size > settings.database_pool_max_size:
         raise RuntimeError(

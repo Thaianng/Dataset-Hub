@@ -32,7 +32,6 @@ import pypdfium2 as pdfium
 
 from storage_api.database import DatabaseConnector
 from storage_api.errors import ObjectMissingError
-from storage_api.iceberg import IcebergConnector
 from storage_api.ingest import run_batch
 from storage_api.models import CommitItem, IngestCommitRequest
 from storage_api.s3 import S3Connector, landing_key
@@ -83,7 +82,6 @@ def _render_page(document: pdfium.PdfDocument, page_index: int) -> bytes:
 def split_pdf_source(
     s3: S3Connector,
     database: DatabaseConnector,
-    iceberg: IcebergConnector,
     dataset_id: UUID,
     source_system: str,
     landing_key_value: str,
@@ -158,7 +156,6 @@ def split_pdf_source(
             report = run_batch(
                 s3,
                 database,
-                iceberg,
                 IngestCommitRequest(
                     batch_id=f"pdf-{landing_key_value}-{start}",
                     dataset_id=dataset_id,

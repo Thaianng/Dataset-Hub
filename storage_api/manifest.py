@@ -92,7 +92,8 @@ def resolve_split(
     để công cụ downstream (split_counts, so sánh version) không phải xử lý
     giá trị tuỳ ý.
 
-    apply_random_fallback=False (auto-freeze, xem ingest.py::maybe_auto_freeze):
+    apply_random_fallback=False (không còn caller nào, xem
+    versioning.py::freeze_version):
     ảnh KHÔNG có original_split hợp lệ thì trả None — "đừng mặc định phải
     chia đủ 3 bộ" khi hệ thống tự động freeze mà không hỏi ý người dùng.
 

@@ -15,15 +15,18 @@ from storage_api.errors import MembersTooLargeError
 from storage_api.iceberg import IcebergConnector, sql_catalog
 from storage_api.pii_scan_worker import start_worker_thread as start_pii_scan_worker
 from storage_api.prelabel_worker import start_worker_thread as start_prelabel_worker
-from storage_api.routers import versions
-from storage_api.routers import admin
-from storage_api.routers import annotations
-from storage_api.routers import assets
-from storage_api.routers import datasets
-from storage_api.routers import ingest
-from storage_api.routers import pii_scan
-from storage_api.routers import prelabel
-from storage_api.routers import uploads
+from storage_api.routers import (
+    admin,
+    annotations,
+    assets,
+    datasets,
+    ingest,
+    labelstudio_bridge,
+    pii_scan,
+    prelabel,
+    uploads,
+    versions,
+)
 from storage_api.s3 import S3Connector
 from storage_api.settings import load_settings
 
@@ -76,7 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.storage = StorageContext(
         settings=settings, database=database, s3=s3, iceberg=iceberg
     )
-    start_prelabel_worker(database, s3, iceberg, settings)
+    start_prelabel_worker(database, s3, settings)
     start_pii_scan_worker(database, s3, settings)
     try:
         yield
@@ -104,26 +107,54 @@ if _cors_origins:
     )
 
 # Public infrastructure routes do not expose user data.
-PUBLIC_PATH_PREFIXES = ("/health", "/viewer", "/docs", "/openapi.json")
+#
+# /v1/labelstudio/webhook: Label Studio (server-to-server) không biết gửi
+# X-API-Key/X-Service-Key — tự verify bằng shared-secret riêng
+# (LABELSTUDIO_WEBHOOK_SECRET) bên trong route handler, xem
+# routers/labelstudio_bridge.py.
+# /v1/labelstudio/media: caller thật là Label Studio tải ảnh để hiển thị
+# trong Editor, không phải trình duyệt của 1 user — an toàn vì content_sha256
+# trong path không đoán/liệt kê được, và route chỉ redirect sang presigned
+# GET (không sửa/xoá gì), xem docstring route.
+PUBLIC_PATH_PREFIXES = (
+    "/health",
+    "/viewer",
+    "/docs",
+    "/openapi.json",
+    "/v1/labelstudio/webhook",
+    "/v1/labelstudio/media",
+)
 
 # Internal callers represent a trusted process rather than a user, so these
-# routes use the shared X-Service-Key credential.
+# routes use the shared X-Service-Key credential. Chỉ NiFi đi qua đây: nó nhận
+# việc từ sổ ingest_sources, không đại diện cho user nào.
 SERVICE_PATH_PREFIXES = (
     "/v1/ingest/sources/claim",
     "/v1/ingest/sources/",
+)
+
+# HAI caller hợp lệ, hai cơ chế xác thực khác nhau — không gộp vào
+# SERVICE_PATH_PREFIXES được vì service key so bằng hmac.compare_digest với 1
+# secret cố định, còn API key phải tra DB, và quyền hạn cũng khác (service tin
+# cậy tuyệt đối; user phải qua require_owner ở route).
+#
+# /v1/ingest/commit: NiFi (X-Service-Key) và UI upload trực tiếp
+# (NewDatasetPage.tsx, X-API-Key của user thật). Route CŨ chỉ nhận
+# X-Service-Key khiến UI luôn 401 — xác nhận bằng lỗi thật khi upload ảnh từ UI.
+#
+# /v1/{uploads,annotations}/presign: CLI nạp hàng loạt
+# (storage_client/uploader.py, annotation_uploader.py, pdf_uploader.py) dùng
+# X-API-Key của người chạy; smoke test dùng X-Service-Key. Hai route này TỪNG
+# nằm trong SERVICE_PATH_PREFIXES, nên `make upload` với --api-key luôn 401 ở
+# bước xin chỗ đổ byte trong khi bước /v1/ingest/commit ngay sau đó lại qua
+# được — CLI hỏng giữa chừng chứ không phải hỏng rõ ràng. Cho service key đi
+# tiếp (smoke, và NiFi nếu sau này cần) nhưng user key mới là đường chính, và
+# nó bị require_owner chặn đúng bộ (routers/uploads.py::presign_batch).
+DUAL_AUTH_PATH_PREFIXES = (
+    "/v1/ingest/commit",
     "/v1/annotations/presign",
     "/v1/uploads/presign",
 )
-
-# /v1/ingest/commit có HAI caller hợp lệ: NiFi (X-Service-Key, không kiểm
-# quyền theo dataset — service tin cậy) VÀ UI upload trực tiếp
-# (NewDatasetPage.tsx dùng X-API-Key của user thật). Route CŨ chỉ nhận
-# X-Service-Key khiến UI luôn 401 — xác nhận bằng lỗi thật khi upload ảnh từ
-# UI. Không gộp vào SERVICE_PATH_PREFIXES: 2 header khác cơ chế xác thực
-# (hmac.compare_digest so 1 secret cố định vs. resolve_api_key tra DB), và
-# quyền hạn khác nhau (service tin cậy tuyệt đối vs. user phải qua
-# require_owner ở route, xem routers/ingest.py::commit_ingested_batch).
-DUAL_AUTH_PATH_PREFIXES = ("/v1/ingest/commit",)
 
 
 def path_matches_scope(path: str, prefixes: tuple[str, ...]) -> bool:
@@ -181,8 +212,8 @@ async def members_too_large_handler(
     không phải sự cố.
 
     Bắt ở cấp app vì lỗi này nổi lên từ nhiều đường khác nhau — freeze,
-    /members, /compare, /annotation-rows, và cả auto-freeze trong
-    /ingest/commit — bắt từng endpoint sẽ là sáu bản sao của cùng một khối.
+    /members, /compare, /annotation-rows — bắt từng endpoint sẽ là nhiều bản
+    sao của cùng một khối.
     """
     logger.warning("members too large", extra={"path": request.url.path, "error": str(error)})
     return JSONResponse(
@@ -191,6 +222,7 @@ async def members_too_large_handler(
     )
 
 
+app.include_router(labelstudio_bridge.router)
 app.include_router(uploads.router)
 app.include_router(ingest.router)
 app.include_router(assets.router)

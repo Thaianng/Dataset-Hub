@@ -7,7 +7,7 @@ from pydantic import JsonValue
 from storage_api.annotation import commit_annotation, validate_against_dataset
 from storage_api.annotation_preview import parse_annotation_preview
 from storage_api.database import AnnotationSetRow
-from storage_api.deps import StorageContext, context, require_owner
+from storage_api.deps import StorageContext, context, require_owner, stamp_creator
 from storage_api.errors import (
     AnnotationPreviewError,
     AnnotationValidationError,
@@ -97,6 +97,7 @@ def commit_annotation_set(
 ) -> AnnotationSetResponse:
     storage = context(request)
     require_owner(storage, request, body.dataset_id)
+    body = stamp_creator(request, body)
     try:
         result = commit_annotation(
             storage.s3,

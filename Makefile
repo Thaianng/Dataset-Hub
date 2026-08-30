@@ -1,4 +1,4 @@
-.PHONY: up down logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
+.PHONY: up down logs smoke status register-local-dataset bootstrap-nifi bootstrap-keycloak bootstrap-labelstudio upload purge-landing apply-lifecycle
 
 # Hardcode theo yêu cầu — secret THẬT, có quyền ghi vào bucket dùng chung với
 # hệ khác (Gitea backup, Loki...). Đừng commit file này lên remote công khai.
@@ -15,6 +15,14 @@ S3_REGION      := us-east-1
 # chỗ kia sẽ làm NiFi/register-local-dataset bị 401.
 INTERNAL_SERVICE_KEY := bhJ4WAoab-IzfbzD6KOAvz7YQmLSKqwuNrIhCKnfU9k
 ADMIN_API_KEY         := dh_admin_DyYAdc8H_hl8-m7dCId4CLPfddzrnZtMzYzTwxnvM1I
+
+# Keycloak (IdP cho Label Studio, xem compose.yaml service `keycloak`). Đổi
+# KEYCLOAK_CLIENT_SECRET và KEYCLOAK_SERVICE_PASSWORD trước khi dùng ngoài
+# dev — export cùng KEYCLOAK_CLIENT_SECRET trong shell trước `docker compose
+# up` để labelstudio service (compose.yaml) nhận đúng giá trị này.
+KEYCLOAK_ADMIN_PASSWORD  := dev-password
+KEYCLOAK_CLIENT_SECRET   := dev-labelstudio-client-secret
+KEYCLOAK_SERVICE_PASSWORD := dev-service-password
 
 up:
 	docker compose up -d --build --wait
@@ -49,6 +57,24 @@ bootstrap-nifi:
 		--internal-service-key $(INTERNAL_SERVICE_KEY) \
 		--api-key $(ADMIN_API_KEY) \
 		--max-attempts 5
+
+# Tạo user service mà AUTO_LOGIN_ENABLED dùng (idempotent). Bắt buộc chạy 1
+# lần sau khi dựng Label Studio lần đầu — không có user này thì mọi request
+# vào UI đều không có ai đăng nhập. Chạy trong container vì cần Django ORM.
+bootstrap-labelstudio:
+	docker compose exec -T labelstudio \
+		python3 /label-studio/label_studio/manage.py bootstrap_service_user
+
+# Chỉ cần khi bật lại SSO (AUTO_LOGIN_ENABLED=false trong compose.yaml).
+bootstrap-keycloak:
+	python3 -m scripts.bootstrap_keycloak \
+		--keycloak-url http://127.0.0.1:8080 \
+		--admin-username admin \
+		--admin-password $(KEYCLOAK_ADMIN_PASSWORD) \
+		--client-secret $(KEYCLOAK_CLIENT_SECRET) \
+		--labelstudio-url http://127.0.0.1:8085 \
+		--service-password $(KEYCLOAK_SERVICE_PASSWORD) \
+		--max-attempts 30
 
 smoke:
 	STORAGE_API_KEY=$(ADMIN_API_KEY) INTERNAL_SERVICE_KEY=$(INTERNAL_SERVICE_KEY) python3 scripts/smoke_and_benchmark.py

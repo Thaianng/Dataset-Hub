@@ -29,6 +29,26 @@ DatasetRole = Literal["viewer", "editor"]
 Readiness = Literal["empty", "unlabeled", "partial_labels", "ready"]
 SizeBucket = Literal["<1K", "1K-100K", "100K-1M", ">1M"]
 Vocabulary = Annotated[list[Identifier], Field(max_length=64)]
+# Người thực hiện một hành động để lại vết trong dữ liệu (nộp nhãn, đóng băng
+# version, đăng ký nguồn...). Mọi route HTTP user-facing GHI ĐÈ field này bằng
+# display_name của API key đã xác thực (deps.py::stamp_creator) — client không
+# tự khai mình là ai, cùng nguyên tắc đã áp cho `owner` của DatasetCreateRequest
+# (bỏ hẳn) và cho pii-scan run (không có field). Field vẫn nằm trong request
+# model vì các worker nội bộ (prelabel_worker, labelstudio_sync, parquet_split,
+# annotation_auto) dựng thẳng object Python KHÔNG qua HTTP và tự khai người
+# thực hiện của chúng; và vì `extra="forbid"` sẽ 422 nếu client cũ gửi lên một
+# field không còn tồn tại.
+CreatorName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=128,
+        description=(
+            "Bị server ghi đè bằng danh tính của X-API-Key trên mọi route HTTP — "
+            "giá trị client gửi lên chỉ được giữ cho caller nội bộ (X-Service-Key)."
+        ),
+    ),
+]
 
 
 # ── Metadata mức bộ dữ liệu ────────────────────────────────────────────────────
@@ -471,7 +491,7 @@ class AnnotationCommitRequest(BaseModel):
     original_name: FileName
     original_path: Annotated[str, Field(max_length=2048)] | None = None
     landing_key: ObjectKey
-    created_by: Identifier
+    created_by: CreatorName
     assets: Annotated[list[Sha256Hex], Field(max_length=10000)]
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
     supersedes: UUID | None = None
@@ -485,7 +505,7 @@ class IngestSourceCreateRequest(BaseModel):
     kind: Literal["s3", "http", "huggingface", "huggingface-labels", "huggingface-parquet"]
     uri: Annotated[str, Field(min_length=1, max_length=2048)]
     source_system: Identifier
-    created_by: Identifier
+    created_by: CreatorName
 
 
 class IngestSourceResponse(BaseModel):
@@ -535,7 +555,7 @@ class SourceWorkItem(BaseModel):
 class PrelabelRunCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    created_by: Identifier
+    created_by: CreatorName
 
 
 class PrelabelRunResponse(BaseModel):
@@ -673,6 +693,83 @@ class AutoLabelCommitResult(BaseModel):
     reason: str | None = None
 
 
+class LabelStudioProvisionRequest(BaseModel):
+    """Mở (hoặc mở rộng) không gian gán nhãn cho một bộ dữ liệu.
+
+    Không có `created_by`: người tạo lấy từ danh tính đã xác thực của request
+    (X-API-Key), không phải chuỗi client tự khai — cùng nguyên tắc với
+    DatasetCreateRequest, nơi `owner` đã bị bỏ khỏi body vì lý do đó.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task: Identifier
+    # Tự sinh từ task + nhãn nếu bỏ trống, xem storage_api/labelstudio_labelconfig.py.
+    label_config: Annotated[str, Field(min_length=1, max_length=65536)] | None = None
+    # Danh sách lớp nhãn để sinh label_config. Bỏ trống thì lấy `categories`
+    # của file COCO đang active trong bộ (nếu có) — bộ đã prelabel hoặc đã
+    # upload nhãn thì không phải gõ lại.
+    labels: Annotated[list[Identifier], Field(max_length=500)] | None = None
+    # Ghi đè LABELSTUDIO_MAX_TASKS_PER_PROJECT cho riêng lần này.
+    max_tasks_per_project: Annotated[int, Field(gt=0, le=100_000)] | None = None
+
+
+class LabelStudioProjectSummary(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    dataset_id: UUID
+    task: str
+    # Số thứ tự phần trong cùng (dataset, task) — 0-based trong DB, UI hiển
+    # thị "Phần {shard_index + 1}".
+    shard_index: int
+    title: str
+    url: str
+    asset_count: int
+    created_by: str
+    created_at: datetime
+    last_synced_at: datetime | None = None
+    # Đang chờ worker chốt version (có annotation đổi từ lần sync gần nhất).
+    sync_pending: bool = False
+    last_annotation_set_id: UUID | None = None
+    # Số thứ tự version nhãn CỦA RIÊNG PHẦN NÀY (v1 = lần chốt đầu tiên).
+    # None nghĩa là chưa chốt lần nào.
+    annotation_version: int | None = None
+    last_error: str | None = None
+
+
+class LabelStudioProvisionResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    dataset_id: UUID
+    task: str
+    projects: list[LabelStudioProjectSummary]
+    created_project_count: int
+    pushed_asset_count: int
+    # Còn ảnh chưa được giao cho project nào: một lượt provision chỉ mở tối đa
+    # LabelStudioProvision.MAX_SHARDS_PER_CALL phần để không giữ request HTTP
+    # hàng phút với bộ hàng trăm nghìn ảnh. Gọi lại để mở tiếp.
+    has_more_unassigned: bool = False
+
+
+class LabelStudioProjectListResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    projects: list[LabelStudioProjectSummary]
+
+
+class LabelStudioProjectStatusResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    task_number: int
+    finished_task_number: int
+    in_review_task_number: int | None = None
+    approved_task_number: int | None = None
+    rejected_task_number: int | None = None
+    is_complete: bool
+
+
 class ParquetSplitRequest(BaseModel):
     """File .parquet đã land — server tự mở, tách ảnh+nhãn theo hàng. Xem
     storage_api/parquet_split.py."""
@@ -710,7 +807,7 @@ class PdfSplitRequest(BaseModel):
     dataset_id: UUID
     source_system: Identifier
     landing_key: ObjectKey
-    created_by: Identifier
+    created_by: CreatorName
     # Tên file .pdf GỐC — KHÁC landing_key (key S3 sinh ngẫu nhiên lúc land).
     # Gắn vào attrs["source_pdf"] của mỗi trang để biết trang nào thuộc PDF
     # nào (annotation_set_assets không có khái niệm "file gốc").
@@ -879,7 +976,7 @@ class FreezeVersionRequest(BaseModel):
     dataset_name: Identifier
     dataset_version: Identifier
     dataset_id: UUID
-    created_by: Identifier
+    created_by: CreatorName
     selector: VersionSelector
     split: SplitRatio = Field(default_factory=SplitRatio)
 
@@ -888,7 +985,7 @@ class RestoreVersionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     dataset_version: Identifier
-    created_by: Identifier
+    created_by: CreatorName
 
 
 class VersionResponse(BaseModel):

@@ -114,6 +114,32 @@ def active_sibling_annotation_set(
     return None if row is None else cast(UUID, row[0])
 
 
+def latest_coco_annotation_set_location(
+    pool: ConnectionPool, dataset_id: UUID, task: str
+) -> tuple[str, str] | None:
+    """(bucket, key) của file COCO active mới nhất cho (dataset, task), nếu có.
+
+    Dùng để GỢI Ý danh sách lớp nhãn khi tạo project Label Studio: bộ đã có
+    nhãn (upload tay hoặc prelabel sinh ra) thì lấy luôn `categories` của nó
+    thay vì bắt người dùng gõ lại. Trả về vị trí object chứ không trả nội dung
+    — module db/ không đọc S3.
+    """
+    with pool.connection() as connection:
+        row = connection.execute(
+            f"""
+            SELECT b.s3_bucket, b.s3_key
+            FROM annotation_sets s
+            JOIN blobs b ON b.content_sha256 = s.content_sha256
+            WHERE s.dataset_id = %s AND s.task = %s AND s.annotation_format = 'coco'
+              AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            ORDER BY s.created_at DESC
+            LIMIT 1
+            """,
+            (dataset_id, task),
+        ).fetchone()
+    return None if row is None else (str(row[0]), str(row[1]))
+
+
 def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationSetRow | None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:

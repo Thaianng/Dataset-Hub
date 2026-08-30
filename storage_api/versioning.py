@@ -104,11 +104,14 @@ def freeze_version(
 ) -> VersionResponse:
     """apply_random_fallback=False: ảnh không mang split gốc (xem
     manifest.py::resolve_split) thì để split=NULL thay vì random-hash theo
-    request.split — dùng cho auto-freeze (ingest.py::maybe_auto_freeze),
-    nơi hệ thống tự freeze mà người dùng chưa từng xác nhận muốn chia tỷ lệ
-    nào. Freeze qua API công khai (endpoint /v1/versions) luôn giữ mặc định
-    True — người gọi API đã tự khai `split` trong request, tôn trọng ý định
-    chủ động đó như hành vi gốc."""
+    request.split.
+
+    HIỆN KHÔNG CÒN AI TRUYỀN False. Cờ này sinh ra cho auto-freeze — đường tự
+    động tạo `v1` khi mọi nguồn NiFi resolve xong — vì lúc đó hệ thống freeze
+    mà người dùng chưa từng xác nhận muốn chia tỷ lệ nào. Đường đó đã bỏ hẳn
+    (mọi version giờ phải đi qua POST /v1/versions, nơi người gọi tự khai
+    `split`), nên tham số giữ lại chỉ để không phải sửa manifest.py — bỏ được
+    nếu sau này dọn tiếp."""
     if request.selector.dataset_id != request.dataset_id:
         raise ValueError(
             "version selector must target the same dataset as the version: "

@@ -622,3 +622,54 @@ export interface AnnotationMatchReport {
   dataset_asset_count: number;
   coverage_pct: number;
 }
+
+// ── Label Studio: không gian gán nhãn của một bộ ─────────────────────────────
+// Một bộ lớn được cắt thành nhiều "phần" (project bên Label Studio); MỖI PHẦN
+// có chuỗi version nhãn riêng trong Dataset Hub, nên `annotation_version` là
+// số thứ tự version của riêng phần đó, không phải của cả bộ.
+export interface LabelStudioProjectSummary {
+  project_id: number;
+  dataset_id: string;
+  task: string;
+  shard_index: number;
+  title: string;
+  url: string;
+  asset_count: number;
+  created_by: string;
+  created_at: string;
+  last_synced_at: string | null;
+  sync_pending: boolean;
+  last_annotation_set_id: string | null;
+  annotation_version: number | null;
+  last_error: string | null;
+}
+
+export interface LabelStudioProvisionRequest {
+  task: string;
+  label_config?: string;
+  labels?: string[];
+  max_tasks_per_project?: number;
+}
+
+export interface LabelStudioProvisionResponse {
+  dataset_id: string;
+  task: string;
+  projects: LabelStudioProjectSummary[];
+  created_project_count: number;
+  pushed_asset_count: number;
+  has_more_unassigned: boolean;
+}
+
+export interface LabelStudioProjectListResponse {
+  projects: LabelStudioProjectSummary[];
+}
+
+export interface LabelStudioProjectStatusResponse {
+  project_id: number;
+  task_number: number;
+  finished_task_number: number;
+  in_review_task_number: number | null;
+  approved_task_number: number | null;
+  rejected_task_number: number | null;
+  is_complete: boolean;
+}

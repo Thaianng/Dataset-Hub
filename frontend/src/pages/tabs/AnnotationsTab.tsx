@@ -1,22 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
-  cancelPrelabelRun,
-  getPrelabelRun,
   getVersionManifest,
   listDatasetVersions,
-  listPrelabelRuns,
   searchAnnotationRows,
   searchAnnotationSets,
   searchVersionAnnotationRows,
-  startPrelabelRun,
 } from "../../api/client";
 import type {
   AnnotationRowsResponse,
   AnnotationSetResponse,
   AnnotationSetSnapshotEntry,
   JsonValue,
-  PrelabelRunResponse,
   VersionResponse,
 } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
@@ -53,15 +48,6 @@ const VERSION_SPLITS: Array<{ key: SplitName; label: string }> = [
   { key: "val", label: "Val" },
   { key: "test", label: "Test" },
 ];
-
-const PRELABEL_STATUS_LABEL: Record<PrelabelRunResponse["status"], string> = {
-  pending: "Đang chờ xử lý",
-  running: "Đang nhận diện nhãn",
-  merging: "Đang tạo version",
-  done: "Hoàn tất",
-  failed: "Thất bại",
-  cancelled: "Đã dừng",
-};
 
 function defaultVersionSplit(version: VersionResponse | undefined): SplitName | null {
   if (!version) return null;
@@ -265,10 +251,6 @@ export default function AnnotationsTab({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [frozenSplit, setFrozenSplit] = useState<SplitName | null>(null);
-  const [prelabelRun, setPrelabelRun] = useState<PrelabelRunResponse | null>(null);
-  const [prelabelStarting, setPrelabelStarting] = useState(false);
-  const [prelabelCancelling, setPrelabelCancelling] = useState(false);
-  const [prelabelError, setPrelabelError] = useState<string | null>(null);
   const [versions, setVersions] = useState<VersionResponse[] | null>(null);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const loadRequestId = useRef(0);
@@ -386,11 +368,8 @@ export default function AnnotationsTab({
     let cancelled = false;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      Promise.all([
-        searchAnnotationSets({ dataset_id: datasetId, limit: 500, active_only: true }),
-        listPrelabelRuns(datasetId),
-      ])
-        .then(([annotationResponse, runs]) => {
+      searchAnnotationSets({ dataset_id: datasetId, limit: 500, active_only: true })
+        .then((annotationResponse) => {
           if (cancelled) return;
           setViewData((current) => {
             if (current?.context.kind !== "live") return current;
@@ -399,10 +378,6 @@ export default function AnnotationsTab({
             }
             return { ...current, items: annotationResponse.items };
           });
-          const active = runs.find(
-            (run) => run.status === "pending" || run.status === "running" || run.status === "merging",
-          );
-          setPrelabelRun(active ?? runs[0] ?? null);
         })
         .catch((err) => {
           if (!cancelled) {
@@ -418,65 +393,6 @@ export default function AnnotationsTab({
       window.removeEventListener("focus", refresh);
     };
   }, [datasetId, isLive, versions]);
-
-  // Hiện lại run đang chạy dở nếu người dùng rời trang rồi quay lại — chỉ
-  // quan tâm live view, snapshot version không có action ghi.
-  useEffect(() => {
-    if (!isLive) return;
-    listPrelabelRuns(datasetId)
-      .then((runs) => {
-        const active = runs.find(
-          (run) => run.status === "pending" || run.status === "running" || run.status === "merging",
-        );
-        setPrelabelRun(active ?? runs[0] ?? null);
-      })
-      .catch(() => {
-        // Không có run nào hoặc lỗi mạng thoáng qua — không chặn UI chính.
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId, isLive]);
-
-  // Poll trạng thái prelabel run mỗi 3s tới khi done/failed, đúng pattern
-  // NewDatasetPage.tsx dùng cho tiến độ NiFi.
-  useEffect(() => {
-    if (!isLive || !prelabelRun || prelabelRun.status === "done" || prelabelRun.status === "failed" || prelabelRun.status === "cancelled") return;
-    const timer = window.setInterval(() => {
-      getPrelabelRun(prelabelRun.run_id)
-        .then((run) => {
-          setPrelabelRun(run);
-          if (run.status === "done") {
-            load();
-            listDatasetVersions(datasetId)
-              .then(setVersions)
-              .catch((err) => setVersionsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)));
-          }
-        })
-        .catch(() => {
-          // Lỗi mạng thoáng qua không nên làm gãy polling — thử lại ở tick sau.
-        });
-    }, 3000);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId, isLive, prelabelRun]);
-
-  function handleStartPrelabel() {
-    setPrelabelStarting(true);
-    setPrelabelError(null);
-    startPrelabelRun(datasetId, "ui-user")
-      .then(setPrelabelRun)
-      .catch((err) => setPrelabelError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)))
-      .finally(() => setPrelabelStarting(false));
-  }
-
-  function handleCancelPrelabel() {
-    if (!prelabelRun || !prelabelActive) return;
-    setPrelabelCancelling(true);
-    setPrelabelError(null);
-    cancelPrelabelRun(prelabelRun.run_id)
-      .then(setPrelabelRun)
-      .catch((err) => setPrelabelError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)))
-      .finally(() => setPrelabelCancelling(false));
-  }
 
   useEffect(() => {
     const groups = displayedIsLive ? typeGroups : snapshotGroups;
@@ -609,14 +525,6 @@ export default function AnnotationsTab({
     );
   }
 
-  const prelabelActive =
-    prelabelRun !== null &&
-    (prelabelRun.status === "pending" || prelabelRun.status === "running" || prelabelRun.status === "merging");
-  const prelabelPct =
-    prelabelRun && prelabelRun.n_total > 0
-      ? Math.round(((prelabelRun.n_done + prelabelRun.n_failed) / prelabelRun.n_total) * 100)
-      : 0;
-
   return (
     <section className={`annotations-panel${loading ? " syncing" : ""}`} aria-busy={loading}>
       <header className="annotations-header">
@@ -641,90 +549,10 @@ export default function AnnotationsTab({
               ))}
             </select>
           </label>
-          <button type="button" className={`btn primary annotation-prelabel-start${prelabelActive ? " active" : ""}`} onClick={handleStartPrelabel} disabled={prelabelStarting || prelabelActive}>
-            <Icon name="spark" />
-            {prelabelStarting ? "Đang khởi tạo…" : prelabelActive ? "Prelabel đang chạy" : "Chạy Prelabel"}
-          </button>
         </div>
       </header>
 
       {loading && <div className="annotation-sync-status">Đang chuyển dữ liệu annotation…</div>}
-
-      {prelabelError && <div className="annotation-prelabel-error" role="alert"><Icon name="spark" /><div><strong>Không thể cập nhật Prelabel</strong><span>{prelabelError}</span></div></div>}
-
-      {prelabelRun && (
-        <div className="annotation-prelabel-status">
-          {prelabelActive && (
-            <div className="annotation-prelabel-card running">
-              <div className="annotation-prelabel-card-header">
-                <span className="annotation-prelabel-icon"><Icon name="spark" /></span>
-                <div className="annotation-prelabel-copy">
-                  <span>Prelabel pipeline</span>
-                  <strong>{PRELABEL_STATUS_LABEL[prelabelRun.status]}</strong>
-                  <small>Run {prelabelRun.run_id.slice(0, 8)} · bắt đầu {new Date(prelabelRun.created_at).toLocaleString("vi-VN")}</small>
-                </div>
-                <div className="annotation-prelabel-header-actions">
-                  <span className="annotation-prelabel-state"><i />Đang chạy</span>
-                  {prelabelRun.status !== "merging" && (
-                    <button type="button" className="annotation-prelabel-stop" onClick={handleCancelPrelabel} disabled={prelabelCancelling}>
-                      {prelabelCancelling ? "Đang dừng…" : "Dừng tiến trình"}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="annotation-prelabel-metrics">
-                <div><span>Tổng số ảnh</span><strong>{prelabelRun.n_total.toLocaleString()}</strong></div>
-                <div><span>Đã xử lý</span><strong>{prelabelRun.n_done.toLocaleString()}</strong></div>
-                <div className={prelabelRun.n_failed > 0 ? "has-error" : ""}><span>Ảnh lỗi</span><strong>{prelabelRun.n_failed.toLocaleString()}</strong></div>
-                <div><span>Tiến độ</span><strong>{prelabelPct}%</strong></div>
-              </div>
-              <div className="annotation-prelabel-progress-block">
-                <div><span>{prelabelRun.status === "merging" ? "Đang hợp nhất kết quả và đóng băng version" : "Đang gửi ảnh qua model nhận diện"}</span><strong>{prelabelRun.n_done + prelabelRun.n_failed}/{prelabelRun.n_total}</strong></div>
-                <div className="annotation-prelabel-progress"><i style={{ width: `${Math.max(prelabelPct, 3)}%` }} /></div>
-                <small>Bạn có thể chuyển tab; tiến trình vẫn tiếp tục chạy trên server.</small>
-              </div>
-            </div>
-          )}
-          {prelabelRun.status === "done" && (
-            <div className="annotation-prelabel-card done">
-              <div className="annotation-prelabel-card-header">
-                <span className="annotation-prelabel-icon"><Icon name="check" /></span>
-                <div className="annotation-prelabel-copy">
-                  <span>Prelabel pipeline</span>
-                  <strong>Prelabel hoàn tất</strong>
-                  <small>Hoàn thành lúc {new Date(prelabelRun.updated_at).toLocaleString("vi-VN")}</small>
-                </div>
-                <span className="annotation-prelabel-state"><Icon name="check" />Hoàn tất</span>
-              </div>
-              <div className="annotation-prelabel-complete-body">
-                <div><span>Version đã tạo</span><strong>{prelabelRun.dataset_version ?? "Version mới"}</strong><small>{prelabelRun.n_done.toLocaleString()} ảnh thành công{prelabelRun.n_failed > 0 && ` · ${prelabelRun.n_failed} ảnh lỗi`}</small></div>
-                {prelabelRun.dataset_version && <button type="button" onClick={() => onVersionContextChange({ kind: "frozen", dataset_version: prelabelRun.dataset_version! })}>Xem annotation version <Icon name="arrow" /></button>}
-              </div>
-              {prelabelRun.error_msg && <div className="annotation-prelabel-warning">{prelabelRun.error_msg}</div>}
-            </div>
-          )}
-          {prelabelRun.status === "failed" && (
-            <div className="annotation-prelabel-card failed">
-              <div className="annotation-prelabel-card-header">
-                <span className="annotation-prelabel-icon">!</span>
-                <div className="annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Không thể hoàn tất Prelabel</strong><small>Run {prelabelRun.run_id.slice(0, 8)} · {new Date(prelabelRun.updated_at).toLocaleString("vi-VN")}</small></div>
-                <span className="annotation-prelabel-state">Thất bại</span>
-              </div>
-              <div className="annotation-prelabel-failure"><strong>Nguyên nhân</strong><p>{prelabelRun.error_msg || "Server không trả về nguyên nhân cụ thể."}</p><button type="button" className="btn" onClick={handleStartPrelabel} disabled={prelabelStarting}>{prelabelStarting ? "Đang thử lại…" : "Chạy lại Prelabel"}</button></div>
-            </div>
-          )}
-          {prelabelRun.status === "cancelled" && (
-            <div className="annotation-prelabel-card cancelled">
-              <div className="annotation-prelabel-card-header">
-                <span className="annotation-prelabel-icon">■</span>
-                <div className="annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Tiến trình đã dừng</strong><small>Run {prelabelRun.run_id.slice(0, 8)} · dừng lúc {new Date(prelabelRun.updated_at).toLocaleString("vi-VN")}</small></div>
-                <span className="annotation-prelabel-state">Đã dừng</span>
-              </div>
-              <div className="annotation-prelabel-failure"><strong>Kết quả</strong><p>{prelabelRun.n_done.toLocaleString()} ảnh đã hoàn tất trước khi dừng. Không tạo version từ run này.</p><button type="button" className="btn" onClick={handleStartPrelabel} disabled={prelabelStarting}>{prelabelStarting ? "Đang khởi tạo…" : "Chạy Prelabel mới"}</button></div>
-            </div>
-          )}
-        </div>
-      )}
 
       {typeGroups.length === 0 ? <div className="empty-state">Dataset này chưa có annotation.</div> : (
         <div className="annotation-explorer">

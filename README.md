@@ -205,6 +205,15 @@ không phải config tĩnh, còn byte tải bằng presigned URL do Storage API 
 NiFi không giữ credential của nguồn. Đăng ký nguồn bằng
 `POST /v1/datasets/{id}/sources` (hoặc dán link ở wizard `/datasets/new`) là đủ.
 
+**Kéo xong KHÔNG tự tạo version.** Trước đây, khi mọi nguồn của một bộ resolve
+xong thì hệ thống tự đóng băng `v1` để người dán link rồi rời trang không phải
+quay lại bấm. Đường đó đã bỏ: nó gọi thẳng `freeze_version` nên không giữ
+dataset-version lock, không chốt draft Label Studio và không chờ prelabel dừng —
+tức là bỏ qua đúng ba hàng rào mà `POST /v1/versions` dựng lên. Giờ mọi version
+đều do người bấm **"Đồng bộ và đóng băng"** (tab Phiên bản) hoặc gọi
+`POST /v1/versions`, và luôn đi qua checkpoint đầy đủ. Bộ vừa ingest xong sẽ ở
+trạng thái chưa có snapshot nào cho tới lúc đó — đúng như tab Phiên bản hiển thị.
+
 Dataset development dùng cho ví dụ CLI bên dưới có ID
 `00000000-0000-4000-8000-000000000001`, tạo bằng `make register-local-dataset`.
 
@@ -324,6 +333,124 @@ Uploader dừng trước pha nhãn nếu có ảnh bị quarantine. Chạy lại
 checkpoint và kiểm annotation set đã tồn tại; byte hoặc metadata khác cùng một
 `annotation_set_id` sẽ bị từ chối rõ ràng.
 
+## Gán nhãn trên Label Studio
+
+Label Studio chạy như một service trong `compose.yaml` (không phải instance
+ngoài) và **không giữ bản sao ảnh nào**: mỗi task trỏ tới
+đường dẫn cùng origin `/dh-media/<content_sha256>`; Label Studio gọi route
+`GET /v1/labelstudio/media/<content_sha256>` của storage-api và chuyển tiếp
+redirect 302 sang presigned URL S3 CAS sinh mới mỗi lần tải. Nhãn cũng không
+nhân đôi — Label Studio là nơi làm việc, Dataset Hub là nguồn sự thật về version.
+
+### Mở không gian gán nhãn
+
+```bash
+curl -X POST http://127.0.0.1:8001/v1/datasets/<dataset_id>/labelstudio/provision \
+  -H "X-API-Key: $ADMIN_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"task": "object-detection", "labels": ["car", "person"]}'
+```
+
+Wizard tạo dataset trên UI tự gọi đúng endpoint này ở bước cuối, nên tạo bộ
+xong là mở Label Studio đã thấy bộ đó.
+
+Bộ được cắt thành nhiều **phần** (`LABELSTUDIO_MAX_TASKS_PER_PROJECT`, mặc định
+500 ảnh/phần), mỗi phần là một project riêng bên Label Studio. Lý do: một
+project vài chục nghìn task làm grid/filter chậm thấy rõ, và chia nhỏ cho phép
+nhiều annotator làm song song không giẫm chân nhau.
+
+Endpoint **idempotent theo ảnh**: chỉ ảnh chưa thuộc phần nào mới được đẩy đi
+(bảng `labelstudio_project_assets`). Thêm ảnh vào bộ rồi gọi lại sẽ đổ tiếp vào
+phần cuối còn chỗ trước khi mở phần mới, nên không sinh ra một dãy project 3 ảnh.
+
+`label_config` bỏ trống thì tự sinh: lớp nhãn lấy từ `labels` khai trong body,
+hoặc từ `categories` của file COCO đang active trong bộ (bộ đã qua prelabel thì
+không phải gõ lại), hoặc rơi về một nhãn mặc định.
+
+**Chỉ task xuất được COCO mới đi qua cầu nối này**: `object-detection`,
+`zero-shot-object-detection` (RectangleLabels) và `image-segmentation`
+(PolygonLabels). `image-classification` bị từ chối kèm lý do — bộ chuyển đổi
+COCO của Label Studio không đọc `<Choices>`, đã kiểm chứng bằng export thật:
+gán nhãn xong vẫn trả `images: []`, `annotations: []`.
+
+### Đồng bộ nhãn tại checkpoint phiên bản dataset
+
+```
+annotator bấm Submit
+  -> webhook ANNOTATION_* tới POST /v1/labelstudio/webhook (chỉ ĐÁNH DẤU, ~ms)
+người dùng bấm "Đồng bộ và đóng băng" ở tab Phiên bản
+  -> khoá checkpoint theo dataset
+  -> export COCO một lần cho từng project có thay đổi
+  -> commit annotation revision -> freeze snapshot ảnh + split + nhãn
+```
+
+Webhook handler cố tình chỉ ghi một cột rồi trả về: webhook của Label Studio
+chạy **đồng bộ ngay trong request lưu annotation** (không có Redis trong compose
+này), nên mọi việc nặng ở đó là thời gian annotator ngồi chờ nút Submit.
+
+Webhook không tự tạo annotation revision và không có nút đồng bộ riêng từng
+project. Vì vậy nhiều lần Submit trong một đợt gán nhãn chỉ làm project ở trạng
+thái **có thay đổi chưa chốt**; version chỉ tăng tại checkpoint do người dùng
+chủ động tạo.
+
+Mỗi phần dùng `original_name = labelstudio-project-<id>.json` cố định, nên
+`commit_annotation()` tự suy ra `supersedes` trỏ về lần chốt trước **của chính
+phần đó**. Bộ cắt thành 5 phần thì có 5 chuỗi `v1 → v2 → v3` chạy song song,
+không phải một dãy version chung. Trong một checkpoint, chỉ các phần có thay
+đổi mới tăng revision; dataset version mới ghim tổ hợp revision của tất cả các
+phần thành một snapshot duy nhất. Tập ảnh của các phần rời nhau nên chúng không
+tranh chấp.
+
+Prelabel chỉ tạo annotation revision ở Live và không tự freeze dataset. Nếu một
+prelabel run còn hoạt động, API tạo phiên bản trả 409 để tránh snapshot giữa
+chừng. Hai checkpoint đồng thời trên cùng dataset cũng bị chặn bằng advisory
+lock để không thể chốt trùng revision.
+
+### Chi tiết đã kiểm chứng, đáng biết trước
+
+- Export dùng `download_all_tasks=false` — chỉ task đã có người đụng vào. Với
+  `true`, ảnh chưa gán nhãn lọt vào `images` với `width`/`height` = `null`, và
+  annotation set khai cả nghìn ảnh "có nhãn" mà thực ra rỗng.
+- Xoá box vẫn lan về Hub: annotator xoá hết box rồi Submit để lại annotation
+  `result: []`, ảnh đó **vẫn** nằm trong export nên merge COCO thấy nó ở file
+  mới và bỏ nhãn cũ đi.
+- URL webhook phải có hostname **có dấu chấm** — trường `url` của Webhook là
+  Django URLField và URLValidator từ chối hostname không TLD. `compose.yaml` vì
+  vậy đặt network alias `storage-api.internal` cho service storage-api.
+- Tiêu đề project bị giới hạn 50 ký tự; slug dài bị cắt, phần " · phần N" luôn
+  được giữ.
+- **`Task.data.image` dùng đường dẫn cùng origin của Label Studio**:
+  `/dh-media/<content_sha256>`. Frontend gán giá trị đó thẳng vào `img.src`,
+  nên trình duyệt tự dùng đúng hostname/protocol hiện tại dù deployment đổi IP
+  hoặc reverse proxy. Chỉ cần **một** cổng mở ra mạng: route `/dh-media/...`
+  (`label_studio/core/dataset_hub.py`) gọi ngược vào storage-api qua tên service
+  nội bộ rồi chuyển tiếp redirect sang presigned S3 — byte ảnh đi thẳng từ S3 về
+  máy annotator, không chảy qua Django.
+
+### Cho annotator ngồi máy khác
+
+Cổng 8085 (Label Studio) đã bind `0.0.0.0` — đó là cổng **duy nhất** cần mở;
+cổng 8001 của storage-api giữ nguyên `127.0.0.1`. Đặt trong `.env`:
+
+```bash
+LABELSTUDIO_PUBLIC_URL=http://<ip-máy-chủ>:8085
+```
+
+Giá trị này chỉ dùng cho link "Mở gán nhãn" trong UI Dataset Hub. URL ảnh trong
+task là đường dẫn cùng origin, vì vậy đổi IP/proxy hoặc deploy lại **không cần
+xóa dataset, project hay task**.
+
+**Qua reverse proxy HTTPS** (deployment hiện tại đi qua
+`https://p8085-….apps.uavx.vts-ai.space`): điền URL HTTPS của proxy để nút mở
+Label Studio dẫn đúng nơi. Route `/dh-media/...` vẫn tự dùng origin HTTPS hiện
+tại và redirect sang presigned S3 (`https://`); S3 cũng trả
+`Access-Control-Allow-Origin` cho cả `Origin: null` (giá trị trình duyệt gửi
+sau redirect cross-origin), nên thumbnail trong Data Manager — vốn đặt
+`crossOrigin="anonymous"` — cũng tải được.
+
+**Cảnh báo**: `AUTO_LOGIN_ENABLED=true` nghĩa là không có màn hình đăng nhập —
+ai vào được cổng 8085 là có toàn quyền. Chỉ dùng trong mạng nội bộ tin cậy,
+không phơi ra Internet.
+
 ## Tải dataset về máy
 
 Kéo ảnh + nhãn gốc của một dataset xuống thư mục local. Bỏ `--dataset-version`
@@ -394,6 +521,75 @@ FROM dataset_hub.dataset_state
 WHERE dataset_id = '11111111-1111-1111-1111-111111111111'
 GROUP BY 1;
 ```
+
+## Người dùng và nguồn gốc dữ liệu
+
+Danh tính là bảng `users` + header `X-API-Key`; không có session, không có
+login thật. DB chỉ giữ `sha256(key)` — key gốc hiện ra đúng một lần lúc admin
+tạo user, mất là mất hẳn. Admin đầu tiên nạp qua biến môi trường
+(`BOOTSTRAP_ADMIN_DISPLAY_NAME` + `BOOTSTRAP_ADMIN_API_KEY_HASH_HEX`, xem
+`storage_api/database.py::_bootstrap_admin`) chứ không qua một endpoint
+`/bootstrap` mở — endpoint như thế là lỗ hổng lớn hơn thứ nó giải quyết.
+
+Ba credential khác nhau, đừng lẫn (xem `storage_api/app.py::authenticate`):
+
+| Header | Là ai | Dùng ở đâu |
+|---|---|---|
+| `X-API-Key` | một user thật trong `users` | UI, CLI, mọi route thường |
+| `X-Service-Key` | tiến trình nội bộ, KHÔNG đại diện ai | NiFi: `/v1/ingest/sources/*` |
+| cả hai đều được | dual-auth | `/v1/ingest/commit`, `/v1/{uploads,annotations}/presign` |
+| không có | route công khai | `/health`, `/viewer`, `/docs`, webhook Label Studio |
+
+Dual-auth là chỗ CLI và NiFi gặp nhau trên cùng một route: gửi service key thì
+đi đường tin cậy, gửi API key thì phải qua `require_owner` như mọi user khác.
+Hai route presign TỪNG là service-only nên `make upload --api-key ...` luôn 401
+ở bước xin chỗ đổ byte, trong khi `/v1/ingest/commit` ngay sau đó lại qua được —
+`tests/test_api_auth_paths.py` giờ quét mọi path mà `storage_client/` gọi và bắt
+đỏ nếu có cái nào rơi lại vào nhóm chỉ nhận service key.
+
+Quyền trên từng bộ: `datasets.owner_id` (toàn quyền) + `dataset_members`
+(`editor` sửa được, `viewer` chỉ đọc) + `users.is_admin` (thấy mọi bộ). Cách ly
+nằm trong SQL chứ không chỉ ở route — `db/datasets.py::search_datasets` ghép
+cứng điều kiện owner/member vào mệnh đề WHERE.
+
+**Một cửa uỷ quyền duy nhất: `deps.py::require_owner()`.** Route chỉ đọc gọi
+nó với `min_role="viewer"`. Không còn kiểu kiểm "bộ này có tồn tại không" —
+`/v1/uploads/direct` từng dùng kiểu đó nên bất kỳ user nào cũng đổ được byte
+vào vùng landing dưới `dataset_id` của người khác (byte chưa vào bộ vì
+`/v1/ingest/commit` có kiểm quyền, nhưng vẫn là một đường ghi vào S3 không ai
+uỷ quyền). Helper yếu hơn đã bị xoá hẳn thay vì để lại cạnh `require_owner` cho
+route sau dùng nhầm, và `tests/test_dataset_authorization.py` duyệt mọi route
+chạm dataset để bắt route mới quên uỷ quyền.
+
+`require_owner` tra `datasets` bằng khoá chính và **chỉ 6 cột** cần để quyết
+định quyền (`db/datasets.py::dataset_access`), KHÔNG đi qua view
+`dataset_readiness`. View đó có hai CTE bị tham chiếu hai lần nên PostgreSQL
+không inline được: mỗi lần đọc là một lần DISTINCT/GROUP BY trên `image_aliases`
+và `annotation_sets` của **mọi** dataset — chi phí theo kích thước cả lake, chấp
+nhận được cho trang danh sách nhưng không cho một hàm chạy ở mọi route đã uỷ
+quyền, kể cả vòng lặp presign/commit của CLI khi nạp hàng trăm nghìn ảnh. Route
+cần metadata đầy đủ gọi `describe_dataset()` sau đó.
+
+**Ai làm gì được ghi ở hai chỗ, và không chỗ nào tin client:**
+
+- `audit_log` — hành động quản trị/đổi quyền (`actor_id` lấy từ API key).
+- `created_by` trên chính dữ liệu — annotation set, version, prelabel run,
+  nguồn ingest. Route HTTP **ghi đè** field này bằng `display_name` của API key
+  (`storage_api/deps.py::stamp_creator`), giá trị client gửi lên bị bỏ qua.
+  Gọi bằng `X-Service-Key` thì 403: một version không có người tạo thật thì
+  vết truy xuất trông như thật mà không phải.
+
+Sáu route đóng dấu: `POST /v1/versions`, `.../versions/{v}/restore`,
+`/v1/annotations/commit`, `/v1/datasets/{id}/sources`,
+`/v1/datasets/{id}/prelabel/run`, `/v1/ingest/pdf-split`. Hai route
+`/v1/ingest/sources/{id}/items/{n}/commit-{label,parquet}` KHÔNG đóng dấu —
+chỉ NiFi gọi được, và `created_by` của chúng đã là user đã đăng ký nguồn, chép
+xuống từ `ingest_sources`. `tests/test_creator_stamping.py` duyệt mọi route
+nhận `created_by` và bắt lỗi nếu có route mới quên đóng dấu.
+
+Field `created_by` vẫn nằm trong request model (client cũ gửi lên không bị
+422) nhưng OpenAPI ghi rõ nó bị ghi đè, và `--created-by` của CLI giờ chỉ còn
+là tương thích ngược. Danh tính duy nhất có giá trị là cái nằm sau API key.
 
 ## Giao diện web
 

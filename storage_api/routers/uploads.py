@@ -8,7 +8,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from storage_api.archive import ArchiveError, expand_zip
-from storage_api.deps import context, require_dataset
+from storage_api.deps import context, require_owner
 from storage_api.errors import TooManyUploadsError
 from storage_api.models import HealthResponse, LandingTarget, PresignBatchRequest, PresignBatchResponse
 from storage_api.s3 import landing_key
@@ -36,7 +36,7 @@ def health(request: Request) -> HealthResponse:
 def presign_batch(body: PresignBatchRequest, request: Request) -> PresignBatchResponse:
     """Chỗ đổ byte vào landing. Client không cần hash, không cần biết media type."""
     storage = context(request)
-    require_dataset(storage, body.dataset_id)
+    require_owner(storage, request, body.dataset_id)
     moment = datetime.now(UTC)
     targets: list[LandingTarget] = []
     for item in body.items:
@@ -114,7 +114,16 @@ async def upload_direct(request: Request) -> PresignBatchResponse:
     # phải kiểm theo type gốc Starlette, nếu không filter này luôn rỗng.
     files = [item for item in form.getlist("files") if isinstance(item, StarletteUploadFile)]
 
-    require_dataset(storage, dataset_id)
+    # require_owner, KHÔNG phải "dataset này có tồn tại không": route này chỉ
+    # nhận X-API-Key (không nằm trong SERVICE_PATH_PREFIXES) nên caller luôn là
+    # một user thật, và kiểm mỗi sự tồn tại nghĩa là BẤT KỲ user nào cũng đổ
+    # được byte vào vùng landing dưới dataset_id của người khác. Byte đó chưa
+    # vào bộ (phải qua /v1/ingest/commit, nơi đã có require_owner) và landing
+    # tự hết hạn 30 ngày, nhưng đó là một đường ghi vào S3 không ai uỷ quyền.
+    #
+    # Kiểm SAU khi parse form là bắt buộc, không phải sơ suất: dataset_id là
+    # một field CỦA form, chưa parse thì chưa biết caller nhắm vào bộ nào.
+    require_owner(storage, request, dataset_id)
     moment = datetime.now(UTC)
     limit = storage.settings.max_image_bytes
 

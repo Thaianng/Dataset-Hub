@@ -6,6 +6,7 @@ import { READINESS_BY_KEY, SENSITIVE_VISIBILITY_BY_KEY, SYNTHETIC_BADGE, labelCo
 import { Icon, type IconName } from "../components/hf/icons";
 import ViewerTab from "./tabs/ViewerTab";
 import AnnotationsTab from "./tabs/AnnotationsTab";
+import LabelingTab from "./tabs/LabelingTab";
 import VersionsTab from "./tabs/VersionsTab";
 import InfoTab from "./tabs/InfoTab";
 import ActivityTab from "./tabs/ActivityTab";
@@ -13,7 +14,7 @@ import MembersTab from "./tabs/MembersTab";
 import DownloadDatasetDialog from "./tabs/DownloadDatasetDialog";
 import type { VersionContext } from "./versionContext";
 
-type TabKey = "viewer" | "annotations" | "versions" | "activity" | "members" | "info";
+type TabKey = "viewer" | "annotations" | "labeling" | "versions" | "activity" | "members" | "info";
 
 interface LoadedVersionStats {
   datasetId: string;
@@ -23,8 +24,9 @@ interface LoadedVersionStats {
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "viewer", label: "Dataset card", icon: "doc" },
-  { key: "annotations", label: "Annotations", icon: "bbox" },
-  { key: "versions", label: "Files and versions", icon: "stack" },
+  { key: "labeling", label: "Gán nhãn", icon: "layers" },
+  { key: "annotations", label: "Nhãn & lịch sử", icon: "bbox" },
+  { key: "versions", label: "Phiên bản", icon: "stack" },
   { key: "activity", label: "Activity", icon: "clock" },
   { key: "members", label: "Sharing", icon: "users" },
   { key: "info", label: "Metadata", icon: "table" },
@@ -52,7 +54,7 @@ export default function DatasetDetailPage() {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
       params.set("tab", next);
-      if (next === "viewer" || next === "annotations") {
+      if (next !== "viewer" && next !== "annotations") {
         params.delete("v");
       }
       return params;
@@ -333,6 +335,7 @@ export default function DatasetDetailPage() {
               onVersionContextChange={setVersionContext}
             />
           )}
+          {tab === "labeling" && <LabelingTab dataset={dataset} />}
           {tab === "versions" && (
             <VersionsTab
               datasetId={dataset.dataset_id}

@@ -8,9 +8,13 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import JsonValue
 
 from storage_api.database import AnnotationSetRow
-from storage_api.deps import StorageContext, context, require_owner
+from storage_api.deps import StorageContext, context, require_owner, stamp_creator
 from storage_api.errors import ConflictError
 from storage_api.iceberg import MAX_MEMBERS_IN_MEMORY
+from storage_api.labelstudio_sync import (
+    LabelStudioCheckpointError,
+    checkpoint_dataset_projects,
+)
 from storage_api.models import (
     AnnotationRowsResponse,
     FreezeVersionRequest,
@@ -40,16 +44,49 @@ router = APIRouter()
 def freeze(body: FreezeVersionRequest, request: Request) -> VersionResponse:
     storage = context(request)
     require_owner(storage, request, body.dataset_id)
+    body = stamp_creator(request, body)
+    checkpoint_lock = storage.database.try_acquire_dataset_version_lock(body.dataset_id)
+    if checkpoint_lock is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "another dataset-version checkpoint is already running: "
+                f"dataset_id={body.dataset_id}"
+            ),
+        )
     try:
-        return freeze_version(storage.s3, storage.database, storage.iceberg, body)
-    except ConflictError as error:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(error)
-        ) from error
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
-        ) from error
+        try:
+            active_prelabel_run = storage.database.active_prelabel_run_for_dataset(body.dataset_id)
+            if active_prelabel_run is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "cannot create a dataset version while prelabel is running: "
+                        f"dataset_id={body.dataset_id}, run_id={active_prelabel_run['run_id']}"
+                    ),
+                )
+            checkpoint_dataset_projects(
+                storage.settings,
+                storage.database,
+                storage.s3,
+                body.dataset_id,
+                body.created_by,
+            )
+            return freeze_version(storage.s3, storage.database, storage.iceberg, body)
+        except LabelStudioCheckpointError as error:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)
+            ) from error
+        except ConflictError as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(error)
+            ) from error
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+            ) from error
+    finally:
+        storage.database.release_dataset_version_lock(checkpoint_lock, body.dataset_id)
 
 
 def _require_version_owner(
@@ -225,6 +262,7 @@ def restore_dataset_version(
 ) -> VersionResponse:
     storage = context(request)
     require_owner(storage, request, dataset_id)
+    body = stamp_creator(request, body)
     source = _require_version_by_dataset(storage, dataset_id, dataset_version)
     try:
         return restore_version(storage.s3, storage.database, storage.iceberg, source, body)

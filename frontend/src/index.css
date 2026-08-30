@@ -6493,3 +6493,316 @@ button {
     grid-row: auto;
   }
 }
+
+/* ── Tab "Gán nhãn": phần (project Label Studio) và version nhãn của từng phần
+   ─────────────────────────────────────────────────────────────────────────── */
+.hf-scope .labeling-prelabel {
+  margin-bottom: 1.25rem;
+  overflow: hidden;
+  border: 1px solid var(--hf-border);
+  border-radius: 12px;
+  background: var(--hf-surface);
+}
+
+.hf-scope .labeling-prelabel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+}
+
+.hf-scope .labeling-prelabel-heading h2 {
+  margin: 0.15rem 0 0;
+}
+
+.hf-scope .labeling-prelabel-heading > div > span {
+  color: var(--hf-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hf-scope .labeling-checkpoint-note {
+  margin-top: 0.85rem;
+}
+
+.hf-scope .hint {
+  color: var(--hf-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin: 0.35rem 0 0;
+}
+
+.hf-scope .hint.error,
+.hf-scope .note.error {
+  color: var(--hf-danger, #c0392b);
+}
+
+.hf-scope .note.error {
+  border-color: var(--hf-danger, #c0392b);
+}
+
+.hf-scope .labeling-provision {
+  align-items: end;
+  border: 1px solid var(--hf-border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+}
+
+.hf-scope .labeling-provision label {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.hf-scope .labeling-provision label span {
+  color: var(--hf-text-muted);
+  font-size: 0.8rem;
+}
+
+.hf-scope .labeling-provision.compact {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hf-scope .labeling-provision.compact .labeling-provision-copy {
+  flex: 1 1 26rem;
+}
+
+.hf-scope .labeling-assignment-complete {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #b4d4c6;
+  border-radius: 10px;
+  background: #edf6f1;
+}
+
+.hf-scope .labeling-assignment-complete > span {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d9eee4;
+  color: #34745b;
+}
+
+.hf-scope .labeling-assignment-complete > span .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hf-scope .labeling-assignment-complete strong {
+  color: var(--hf-text);
+  font-size: 0.9rem;
+}
+
+.hf-scope .labeling-assignment-complete p {
+  margin: 0.2rem 0 0;
+  color: var(--hf-text-muted);
+  font-size: 0.8rem;
+}
+
+.hf-scope .hf-table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  width: 100%;
+}
+
+.hf-scope .hf-table th {
+  border-bottom: 1px solid var(--hf-border);
+  color: var(--hf-text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.hf-scope .hf-table td {
+  border-bottom: 1px solid var(--hf-border);
+  padding: 0.6rem;
+  vertical-align: top;
+}
+
+.hf-scope .hf-table td:last-child {
+  text-align: right;
+}
+
+/* `.btn` vốn được viết cho <button>; thẻ <a> mang class đó vẫn là inline và
+   vẫn gạch chân màu link nếu không chỉnh lại. "Mở gán nhãn" phải là <a> thật
+   (mở tab mới, copy link được) chứ không phải button gọi window.open. */
+.hf-scope a.btn {
+  display: inline-block;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.hf-scope a.btn.primary {
+  color: var(--bg);
+}
+
+.hf-scope .labeling-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.hf-scope .labeling-shard-name {
+  align-items: center;
+  display: inline-flex;
+  font-weight: 600;
+  gap: 0.35rem;
+}
+
+@media (max-width: 700px) {
+  .hf-scope .labeling-prelabel-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+/* Danh sách phần hiện ở bước cuối của wizard tạo dataset. */
+.hf-scope .wizard-project-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+/* Labeling workspace */
+.detail-page .labeling-workspace {
+  overflow: hidden;
+  border: 1px solid var(--detail-line-strong);
+  border-radius: 16px;
+  background: var(--detail-panel);
+}
+
+.detail-page .labeling-hero {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 24px 26px;
+  border-bottom: 1px solid var(--detail-line);
+  background: radial-gradient(circle at 92% 0, rgba(74, 127, 184, .12), transparent 22rem), linear-gradient(135deg, #f8fafc, #f0f5f9);
+}
+
+.detail-page .labeling-hero-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid #b8cde1;
+  border-radius: 14px;
+  background: #e3eef8;
+  color: #477bb0;
+  box-shadow: 0 8px 18px rgba(74, 127, 184, .11);
+}
+.detail-page .labeling-hero-icon svg { width: 21px; height: 21px; }
+.detail-page .labeling-hero-copy > span, .detail-page .labeling-section-header > div > span, .detail-page .labeling-provision-copy > span { color: #4d82b7; font-size: 9px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+.detail-page .labeling-hero h2 { margin: 4px 0 0; color: var(--detail-text); font-size: 20px; letter-spacing: -.025em; }
+.detail-page .labeling-hero p { margin: 6px 0 0; color: var(--detail-muted); font-size: 11px; line-height: 1.5; }
+.detail-page .labeling-open-home { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; border-color: #b7c9dc; background: #f8fafc; color: #466987; font-size: 10px; text-decoration: none; }
+.detail-page .labeling-open-home svg { width: 13px; height: 13px; }
+
+.detail-page .labeling-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 18px 22px 10px; }
+.detail-page .labeling-overview > div { display: grid; gap: 3px; padding: 13px 14px; border: 1px solid #d6e0e8; border-radius: 10px; background: #f6f8fa; }
+.detail-page .labeling-overview > div.attention { border-color: #dfc693; background: #fbf7ee; }
+.detail-page .labeling-overview small { color: var(--detail-subtle); font-size: 8px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.detail-page .labeling-overview strong { color: var(--detail-text); font-size: 18px; }
+.detail-page .labeling-overview span { color: var(--detail-muted); font-size: 9px; }
+
+.detail-page .labeling-flow-note { display: grid; grid-template-columns: 28px minmax(0, 1fr) 30px 28px minmax(0, 1fr) 30px 28px minmax(0, 1fr); gap: 9px; align-items: center; margin: 0 22px 18px; padding: 12px 14px; border: 1px solid #cfdae5; border-radius: 11px; background: #f0f5f9; }
+.detail-page .labeling-flow-note > span { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid #b9cee1; border-radius: 8px; background: #e2edf7; color: #4a78a6; font-size: 9px; font-weight: 800; }
+.detail-page .labeling-flow-note > div { display: grid; gap: 2px; }
+.detail-page .labeling-flow-note strong { color: #425b73; font-size: 9px; }
+.detail-page .labeling-flow-note p { margin: 0; color: #75869a; font-size: 8px; line-height: 1.4; }
+.detail-page .labeling-flow-note > i { height: 1px; background: #b8c9d9; }
+
+.detail-page .labeling-workspace > .labeling-prelabel { margin: 0 22px 18px; border-color: #cbd9e6; border-radius: 13px; background: #fafbfc; box-shadow: 0 6px 18px rgba(51, 65, 85, .05); }
+.detail-page .labeling-workspace .labeling-prelabel-heading { padding: 16px 18px; border-bottom: 1px solid #d9e2ea; background: #f5f8fa; }
+.detail-page .labeling-workspace .labeling-prelabel-heading h2 { color: var(--detail-text); font-size: 14px; }
+.detail-page .labeling-workspace .labeling-prelabel-heading .hint { max-width: 80ch; color: var(--detail-muted); font-size: 10px; }
+
+.detail-page .labeling-projects-section { margin: 0 22px 22px; overflow: hidden; border: 1px solid #cbd8e4; border-radius: 13px; background: #fafbfc; }
+.detail-page .labeling-section-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px 18px; border-bottom: 1px solid #d7e0e8; background: #f3f6f8; }
+.detail-page .labeling-section-header h2 { margin: 3px 0; color: var(--detail-text); font-size: 14px; }
+.detail-page .labeling-section-header p { margin: 0; color: var(--detail-muted); font-size: 9px; }
+.detail-page .labeling-project-count { display: inline-flex; align-items: baseline; gap: 4px; padding: 8px 11px; border: 1px solid #c5d4e2; border-radius: 9px; background: #f9fafb; color: var(--detail-muted); font-size: 9px; }
+.detail-page .labeling-project-count strong { color: var(--detail-text); font-size: 15px; }
+
+.detail-page .labeling-message { display: flex; gap: 9px; align-items: flex-start; margin: 13px 16px 0; padding: 10px 12px; border: 1px solid #acd0bf; border-radius: 9px; background: #eff8f3; color: #407660; }
+.detail-page .labeling-message.error { border-color: #dfb2b8; background: #fcf0f2; color: #a34853; }
+.detail-page .labeling-message svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.detail-page .labeling-message > div { display: grid; gap: 2px; }
+.detail-page .labeling-message strong { font-size: 10px; }
+.detail-page .labeling-message span { font-size: 9px; line-height: 1.4; }
+
+.detail-page .labeling-provision { display: grid; grid-template-columns: minmax(210px, 1.2fr) minmax(150px, .65fr) minmax(210px, 1fr) auto; gap: 12px; align-items: end; margin: 16px; padding: 14px; border: 1px solid #d4dee7; border-radius: 11px; background: #f7f9fa; }
+.detail-page .labeling-provision-copy { display: grid; align-self: center; gap: 3px; }
+.detail-page .labeling-provision-copy strong { color: var(--detail-text); font-size: 11px; }
+.detail-page .labeling-provision-copy p { margin: 0; color: var(--detail-muted); font-size: 8px; line-height: 1.4; }
+.detail-page .labeling-provision label { display: grid; gap: 5px; }
+.detail-page .labeling-provision label > span { color: #607388; font-size: 8px; font-weight: 750; text-transform: uppercase; }
+.detail-page .labeling-provision label > small { color: var(--detail-subtle); font-size: 8px; }
+.detail-page .labeling-provision select, .detail-page .labeling-provision input { width: 100%; min-height: 38px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #c8d5e2; border-radius: 9px; outline: none; background: #fff; color: var(--detail-text); font: inherit; font-size: 10px; }
+.detail-page .labeling-provision select:focus, .detail-page .labeling-provision input:focus { border-color: #6f9dca; box-shadow: 0 0 0 3px rgba(74, 127, 184, .12); }
+.detail-page .labeling-provision > .btn { min-height: 38px; gap: 6px; font-size: 9px; }
+.detail-page .labeling-provision > .btn svg { width: 12px; height: 12px; }
+
+.detail-page .labeling-loading, .detail-page .labeling-empty { display: flex; min-height: 150px; align-items: center; justify-content: center; gap: 11px; border-top: 1px solid #dde4ea; color: var(--detail-muted); text-align: left; }
+.detail-page .labeling-loading i { width: 18px; height: 18px; border: 2px solid #cedae5; border-top-color: #4a7fb8; border-radius: 50%; animation: spin .8s linear infinite; }
+.detail-page .labeling-loading > div, .detail-page .labeling-empty { flex-direction: column; }
+.detail-page .labeling-loading strong, .detail-page .labeling-empty strong { color: var(--detail-text); font-size: 11px; }
+.detail-page .labeling-loading span, .detail-page .labeling-empty p { margin: 0; color: var(--detail-muted); font-size: 9px; }
+.detail-page .labeling-empty > span { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #cad8e5; border-radius: 11px; background: #eaf1f7; color: #6085aa; }
+.detail-page .labeling-empty svg { width: 17px; height: 17px; }
+
+.detail-page .labeling-table-wrap { overflow-x: auto; border-top: 1px solid #dce4eb; }
+.detail-page .labeling-table { min-width: 850px; }
+.detail-page .labeling-table th { padding: 9px 12px; background: #f4f7f9; color: var(--detail-subtle); font-size: 8px; letter-spacing: .05em; }
+.detail-page .labeling-table td { padding: 12px; color: var(--detail-muted); font-size: 10px; vertical-align: middle; }
+.detail-page .labeling-shard-name { display: flex; align-items: center; gap: 9px; }
+.detail-page .labeling-shard-name > span:first-child { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid #c3d4e4; border-radius: 9px; background: #eaf2f9; color: #4d7dac; }
+.detail-page .labeling-shard-name svg { width: 14px; height: 14px; }
+.detail-page .labeling-shard-name > span:last-child { display: grid; gap: 2px; }
+.detail-page .labeling-shard-name strong { color: var(--detail-text); font-size: 10px; }
+.detail-page .labeling-shard-name small { color: var(--detail-subtle); font-size: 8px; }
+.detail-page .labeling-task-pill { display: inline-flex; padding: 4px 7px; border: 1px solid #bfd2e5; border-radius: 99px; background: #edf4fa; color: #4c759d; font-size: 8px; font-weight: 700; }
+.detail-page .labeling-revision-state { display: block; color: #3f725d; font-size: 9px; font-weight: 750; }
+.detail-page .labeling-revision-state.draft { color: var(--detail-muted); font-weight: 600; }
+.detail-page .labeling-pending-change { display: flex; align-items: center; gap: 5px; margin-top: 4px; color: #9a712a; font-size: 8px; }
+.detail-page .labeling-pending-change i { width: 5px; height: 5px; border-radius: 50%; background: #d59a32; box-shadow: 0 0 0 3px rgba(213, 154, 50, .12); }
+.detail-page .labeling-row-actions .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 9px; }
+.detail-page .labeling-row-actions svg { width: 11px; height: 11px; }
+
+@media (max-width: 1000px) {
+  .detail-page .labeling-flow-note { grid-template-columns: 28px 1fr; }
+  .detail-page .labeling-flow-note > i { display: none; }
+  .detail-page .labeling-provision { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-page .labeling-provision-copy { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .detail-page .labeling-hero { grid-template-columns: 48px minmax(0, 1fr); padding: 18px; }
+  .detail-page .labeling-open-home { grid-column: 1 / -1; justify-content: center; }
+  .detail-page .labeling-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
+  .detail-page .labeling-flow-note, .detail-page .labeling-workspace > .labeling-prelabel, .detail-page .labeling-projects-section { margin-right: 14px; margin-left: 14px; }
+  .detail-page .labeling-provision { grid-template-columns: 1fr; }
+  .detail-page .labeling-provision-copy { grid-column: auto; }
+  .detail-page .labeling-section-header { align-items: flex-start; }
+}

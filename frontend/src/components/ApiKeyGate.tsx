@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  ApiError,
   clearStoredApiKey,
   getCurrentUser,
   getStoredApiKey,
@@ -14,12 +15,34 @@ async function loadCurrentUserWithRetry(): Promise<CurrentUserResponse> {
       return await getCurrentUser();
     } catch (error) {
       lastError = error;
+      // 401/403 là câu trả lời DỨT KHOÁT của server (key sai, key đã bị thu
+      // hồi, hoặc đang dùng service key) — thử lại chỉ làm chậm thông báo lỗi
+      // đi một nhịp mà kết quả không đổi. Chỉ lỗi mạng/5xx mới đáng thử lại.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        throw error;
+      }
       if (attempt < 2) {
         console.warn("Retrying active API session identity request", { attempt, error });
       }
     }
   }
   throw lastError;
+}
+
+/**
+ * "Không xác định" nói đúng một điều: có gì đó hỏng. Người dùng không biết là
+ * key sai hay API không với tới được — hai nguyên nhân sửa theo hai cách hoàn
+ * toàn khác nhau, nên phải nói ra.
+ */
+function describeSessionError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "API key bị từ chối (401)";
+    if (error.status === 403) return "Key không đại diện user (403)";
+    return `API trả lỗi ${error.status}`;
+  }
+  // fetch ném TypeError khi request không tới được server: API chưa chạy, sai
+  // cổng/proxy, hoặc bị CORS chặn (CORS_ALLOW_ORIGINS trong compose.yaml).
+  return "Không gọi được API";
 }
 
 /**
@@ -33,22 +56,22 @@ export default function ApiKeyGate({ children }: { children: ReactNode }) {
   const [key, setKey] = useState(getStoredApiKey());
   const [input, setInput] = useState("");
   const [sessionUser, setSessionUser] = useState<CurrentUserResponse | null>(null);
-  const [sessionFailed, setSessionFailed] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!key) {
       setSessionUser(null);
-      setSessionFailed(false);
+      setSessionError(null);
       return;
     }
     let active = true;
-    setSessionFailed(false);
+    setSessionError(null);
     loadCurrentUserWithRetry()
       .then((user) => {
         if (active) setSessionUser(user);
       })
       .catch((error: unknown) => {
-        if (active) setSessionFailed(true);
+        if (active) setSessionError(describeSessionError(error));
         console.error("Could not load the active API session identity", { error });
       });
     return () => {
@@ -65,9 +88,15 @@ export default function ApiKeyGate({ children }: { children: ReactNode }) {
             {sessionUser?.display_name.slice(0, 1).toUpperCase() ?? "A"}
           </span>
           <span className="api-session-copy">
-            <small>Phiên API đang dùng</small>
-            <strong>
-              {sessionUser?.display_name ?? (sessionFailed ? "Không xác định" : "Đang xác thực…")}
+            <small>{sessionError === null ? "Phiên API đang dùng" : "Phiên API lỗi"}</small>
+            <strong
+              title={
+                sessionError === null
+                  ? undefined
+                  : `${sessionError} — GET /v1/me không trả về danh tính. Mở DevTools › Network để xem chi tiết.`
+              }
+            >
+              {sessionUser?.display_name ?? sessionError ?? "Đang xác thực…"}
             </strong>
           </span>
           {sessionUser?.is_admin && <span className="api-session-role">Admin</span>}
@@ -77,7 +106,7 @@ export default function ApiKeyGate({ children }: { children: ReactNode }) {
             onClick={() => {
               clearStoredApiKey();
               setSessionUser(null);
-              setSessionFailed(false);
+              setSessionError(null);
               setKey(null);
             }}
           >

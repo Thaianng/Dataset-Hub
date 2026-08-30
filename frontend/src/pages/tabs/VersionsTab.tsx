@@ -69,13 +69,13 @@ export default function VersionsTab({
     <section className="versions-panel">
       <header className="versions-header">
         <div>
-          <span>Dataset versions</span>
-          <h2>Snapshot dữ liệu</h2>
-          <p>Quản lý các phiên bản bất biến dùng để tái tạo chính xác dữ liệu huấn luyện.</p>
+          <span>Dataset releases</span>
+          <h2>Phiên bản dataset</h2>
+          <p>Mỗi phiên bản là một snapshot bất biến của ảnh, split và annotation revisions.</p>
         </div>
         <div className="versions-actions">
           <button type="button" className="btn primary" onClick={() => setFreezing(true)}>
-            + Đóng băng version
+            + Đóng băng phiên bản
           </button>
         </div>
       </header>
@@ -103,9 +103,9 @@ export default function VersionsTab({
         <div className="versions-empty">
           <span><Icon name="stack" /></span>
           <strong>Chưa có snapshot nào</strong>
-          <p>Đóng băng trạng thái dữ liệu hiện tại để tạo version đầu tiên.</p>
+          <p>Chốt thay đổi Label Studio rồi đóng băng trạng thái dữ liệu hiện tại.</p>
           <button type="button" className="btn primary" onClick={() => setFreezing(true)}>
-            + Tạo version đầu tiên
+            + Tạo phiên bản đầu tiên
           </button>
         </div>
       )}
@@ -204,7 +204,7 @@ export default function VersionsTab({
 
                   <div className="version-card-actions">
                     <button type="button" className="version-restore-btn" onClick={() => setRestoring(item.dataset_version)}>
-                      Khôi phục
+                      Tạo bản mới từ đây
                     </button>
                     <button type="button" className="version-viewer-btn" onClick={() => onOpenInViewer(item.dataset_version)}>
                       Xem dữ liệu <span aria-hidden="true">→</span>

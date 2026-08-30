@@ -9,6 +9,7 @@ import {
   createDataset,
   listSources,
   listTasks,
+  provisionLabelStudio,
   registerSource,
   uploadDirect,
   validateAnnotation,
@@ -17,9 +18,11 @@ import type {
   AnnotationMatchReport,
   DatasetStatus,
   IngestSourceResponse,
+  LabelStudioProjectSummary,
   TaskInfo,
   Visibility,
 } from "../api/types";
+import { useCurrentUser } from "../api/useCurrentUser";
 import { DATASET_STATUS, LANGUAGES, LICENSES, toggle } from "../vocab";
 import { uuid4 } from "../uuid";
 
@@ -68,7 +71,12 @@ export default function NewDatasetPage() {
   const [prettyName, setPrettyName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const [owner, setOwner] = useState("");
+  // Người tạo KHÔNG gõ tay: lấy từ chính API key đang dùng. Trước đây đây là
+  // một ô text tự do, nên hai người cùng bộ có thể ghi hai cái tên khác nhau
+  // vào created_by của cùng một đợt upload, và không cái nào buộc phải khớp
+  // chủ sở hữu thật mà server tự gán. undefined = chưa tải xong /v1/me.
+  const currentUser = useCurrentUser();
+  const owner = currentUser?.display_name ?? "";
   const [description, setDescription] = useState("");
   const [license, setLicense] = useState<string>("internal");
   const [status, setStatus] = useState<DatasetStatus>("draft");
@@ -96,6 +104,13 @@ export default function NewDatasetPage() {
   // đường này coi như CHƯA CÓ NHÃN: NiFi chỉ land ảnh, không có gì để đối
   // chiếu nhãn cho tới khi ảnh thật sự nằm trong bộ, nên bước "labels" đổi
   // hẳn thành theo dõi tiến độ tải thay vì form nộp nhãn.
+  // Bước cuối — mở không gian gán nhãn trên Label Studio. `note` giữ lý do khi
+  // KHÔNG mở được (vd task không xuất được COCO): đó không phải lỗi của việc
+  // tạo bộ, nên không chặn wizard, chỉ nói rõ ra.
+  const [provisioning, setProvisioning] = useState(false);
+  const [labelProjects, setLabelProjects] = useState<LabelStudioProjectSummary[]>([]);
+  const [labelNote, setLabelNote] = useState<string | null>(null);
+
   const [sourceKind, setSourceKind] = useState<"http" | "s3" | "huggingface">("huggingface");
   const [sourceUri, setSourceUri] = useState("");
   const [registeredSource, setRegisteredSource] = useState<IngestSourceResponse | null>(null);
@@ -163,10 +178,48 @@ export default function NewDatasetPage() {
     setLog((previous) => [...previous, message]);
   }
 
+  /**
+   * Kết thúc wizard: sang bước "Xong" NGAY rồi mới mở project gán nhãn ở nền.
+   *
+   * Vì sao tự động: yêu cầu là "tạo dataset xong, mở Label Studio là thấy bộ
+   * đấy". Bắt bấm thêm một nút nữa thì bộ vừa tạo nằm im cho tới khi có người
+   * nhớ ra.
+   *
+   * Vì sao lỗi ở đây KHÔNG làm hỏng wizard: bộ dữ liệu đã tạo xong và ảnh đã
+   * nằm trong kho — không mở được không gian gán nhãn (task không xuất được
+   * COCO, Label Studio đang tắt…) là việc làm lại được bất cứ lúc nào ở tab
+   * "Gán nhãn" của bộ.
+   */
+  async function finish(id: string = datasetId) {
+    setStep("done");
+    if (!id || !labelTask) return;
+    setProvisioning(true);
+    setLabelNote(null);
+    try {
+      const result = await provisionLabelStudio(id, { task: labelTask });
+      setLabelProjects(result.projects);
+      if (result.created_project_count > 0) {
+        push(
+          `Đã mở ${result.created_project_count} project gán nhãn trên Label Studio ` +
+            `(${result.pushed_asset_count} ảnh)`,
+        );
+      }
+      if (result.projects.length === 0) {
+        setLabelNote(
+          "Chưa có ảnh nào trong bộ để gán nhãn — mở lại ở tab “Gán nhãn” sau khi ảnh về đủ.",
+        );
+      }
+    } catch (err) {
+      setLabelNote(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setProvisioning(false);
+    }
+  }
+
   const missing = [
     prettyName.trim() === "" && "tên hiển thị",
     effectiveSlug === "" && "slug",
-    owner.trim() === "" && "owner",
+    owner.trim() === "" && "danh tính người dùng (đang tải /v1/me)",
   ].filter((value): value is string => typeof value === "string");
   const metaValid = missing.length === 0;
   const activeSteps = registeredSource ? STEPS_FOR_SOURCE_LINK : STEPS;
@@ -185,8 +238,10 @@ export default function NewDatasetPage() {
         pretty_name: prettyName.trim(),
         // owner KHÔNG gửi nữa: server tự gán chủ sở hữu từ API key đã xác
         // thực (xem storage_api/models.py::DatasetCreateRequest). Ô "owner"
-        // trên form này giờ chỉ còn dùng làm created_by cho các request khác
-        // bên dưới (registerSource, upload...).
+        // trên form này chỉ còn để hiển thị và điền created_by cho các request
+        // bên dưới (registerSource, commitAnnotation) — server cũng ghi đè nốt
+        // field đó bằng cùng danh tính (storage_api/deps.py::stamp_creator),
+        // nên gửi lên chỉ là để không phá model cũ, không phải nguồn sự thật.
         description: description.trim(),
         license,
         status,
@@ -304,7 +359,7 @@ export default function NewDatasetPage() {
 
   async function handleUploadLabels() {
     if (labelFiles.length === 0 || !activeTask || !activeFormat) {
-      setStep("done");
+      void finish();
       return;
     }
     setBusy(true);
@@ -367,7 +422,7 @@ export default function NewDatasetPage() {
             (report.supported ? `, phủ ${report.coverage_pct}% bộ` : ", không đối chiếu được"),
         );
       }
-      setStep("done");
+      void finish();
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     } finally {
@@ -478,12 +533,12 @@ export default function NewDatasetPage() {
                 />
               </label>
               <label>
-                <span>Owner *</span>
-                <input
-                  value={owner}
-                  onChange={(event) => setOwner(event.target.value)}
-                  placeholder="vtsai"
-                />
+                <span>Người tạo</span>
+                <input value={owner || "đang tải…"} readOnly disabled />
+                <small className="hint">
+                  Lấy từ tài khoản đang đăng nhập — chủ sở hữu bộ dữ liệu do server gán,
+                  không khai được từ trình duyệt.
+                </small>
               </label>
               <label>
                 <span>License</span>
@@ -865,7 +920,7 @@ export default function NewDatasetPage() {
               </p>
             </div>
             <div className="wizard-actions">
-              <button className="btn primary" onClick={() => setStep("done")} disabled={busy}>
+              <button className="btn primary" onClick={() => void finish()} disabled={busy}>
                 Xong bước này →
               </button>
             </div>
@@ -964,7 +1019,7 @@ export default function NewDatasetPage() {
               </div>
             )}
             <div className="wizard-actions">
-              <button className="btn" onClick={() => setStep("done")} disabled={busy}>
+              <button className="btn" onClick={() => void finish()} disabled={busy}>
                 Bỏ qua
               </button>
               <button
@@ -996,6 +1051,50 @@ export default function NewDatasetPage() {
                 “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.
               </p>
             </div>
+
+            {provisioning && (
+              <div className="note">
+                <b>Đang mở không gian gán nhãn…</b>
+                <p>Chia ảnh thành các phần và đẩy sang Label Studio.</p>
+              </div>
+            )}
+
+            {!provisioning && labelProjects.length > 0 && (
+              <div className="note">
+                <b>Sẵn sàng gán nhãn — {labelProjects.length} phần trên Label Studio</b>
+                <p>
+                  Bộ được cắt thành nhiều phần để mở nhanh và chia được cho nhiều người
+                  làm song song. <b>Mỗi phần có chuỗi version nhãn riêng</b>: gán nhãn xong
+                  một phần là phần đó lên version mới trong Dataset Hub, không đụng tới các
+                  phần khác.
+                </p>
+                <ul className="wizard-project-list">
+                  {labelProjects.map((project) => (
+                    <li key={project.project_id}>
+                      <a
+                        className="btn primary"
+                        href={project.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Phần {project.shard_index + 1} · {project.asset_count} ảnh ↗
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {!provisioning && labelNote && (
+              <div className="note">
+                <b>Chưa mở được không gian gán nhãn</b>
+                <p>{labelNote}</p>
+                <p>
+                  Bộ dữ liệu vẫn đã tạo xong. Mở lại bất cứ lúc nào ở tab “Gán nhãn” trong
+                  màn chi tiết bộ.
+                </p>
+              </div>
+            )}
             <div className="wizard-actions">
               <button className="btn" onClick={() => navigate("/datasets")}>
                 Về danh sách

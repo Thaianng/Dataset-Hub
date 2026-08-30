@@ -41,7 +41,6 @@ from PIL import Image
 from storage_api.annotation import commit_annotation
 from storage_api.database import DatabaseConnector
 from storage_api.errors import AnnotationValidationError, ObjectMissingError
-from storage_api.iceberg import IcebergConnector
 from storage_api.ingest import run_batch
 from storage_api.models import AnnotationCommitRequest, CommitItem, IngestCommitRequest
 from storage_api.s3 import S3Connector, landing_key
@@ -225,7 +224,6 @@ def _prepare_row(
 def commit_parquet_source(
     s3: S3Connector,
     database: DatabaseConnector,
-    iceberg: IcebergConnector,
     dataset_id: UUID,
     source_system: str,
     landing_key_value: str,
@@ -319,7 +317,6 @@ def commit_parquet_source(
             report = run_batch(
                 s3,
                 database,
-                iceberg,
                 IngestCommitRequest(
                     batch_id=f"parquet-{landing_key_value}-{group_index}-{start}",
                     dataset_id=dataset_id,

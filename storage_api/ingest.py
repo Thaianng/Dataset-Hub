@@ -37,14 +37,11 @@ from storage_api.errors import (
     ObjectMissingError,
     ObjectTooLargeError,
 )
-from storage_api.iceberg import IcebergConnector
 from storage_api.models import (
     CommitItem,
-    FreezeVersionRequest,
     IngestBatchReport,
     IngestCommitRequest,
     IngestItemResult,
-    VersionSelector,
 )
 from storage_api.probe import ImageProbe, probe_image
 from storage_api.s3 import S3Connector
@@ -53,7 +50,6 @@ from storage_api.sources import (
     list_huggingface_label_source,
     parse_huggingface_dataset_url,
 )
-from storage_api.versioning import freeze_version
 
 logger = logging.getLogger(__name__)
 
@@ -343,62 +339,9 @@ def maybe_trigger_huggingface_label_source(
     )
 
 
-def maybe_auto_freeze(
-    s3: S3Connector,
-    database: DatabaseConnector,
-    iceberg: IcebergConnector,
-    dataset_id: UUID,
-) -> None:
-    """Tự động freeze v1 khi MỌI nguồn NiFi của dataset đã resolve (không
-    còn nguồn nào 'ready') — người dùng dán link rồi rời trang, không cần
-    quay lại bấm Freeze thủ công.
-
-    Gọi lại nhiều lần vô hại: freeze_version() tự raise ConflictError nếu
-    'v1' đã tồn tại, ta nuốt lỗi đó im lặng — đây chính là cơ chế idempotent
-    (KHÔNG dùng cờ riêng để đánh dấu "đã tự freeze", để một v1 tạo thủ công
-    trước khi nguồn cuối cùng resolve cũng chặn được lần tự động sau).
-
-    Selector CỐ Ý giới hạn dataset_id=dataset_id (không để trống): đây là
-    điều kiện để original_split trong db/db_versioning.py::_member_statement
-    có giá trị — freeze rộng hơn 1 dataset thì mất khả năng giữ split gốc.
-
-    Yêu cầu "không nhãn/không split thì vẫn freeze v1, KHÔNG tự split" —
-    gọi freeze_version() với apply_random_fallback=False: ảnh không mang
-    original_split hợp lệ (không tới từ huggingface-parquet, hoặc parquet
-    không đoán được split từ tên file/cột) thì cột split để NULL, không
-    random-hash 80/10/10 giả như freeze thủ công qua API. Xem
-    manifest.py::resolve_split.
-    """
-    sources = database.sources(dataset_id)
-    if not sources or any(source["status"] == "ready" for source in sources):
-        return
-    dataset = database.dataset(dataset_id)
-    if dataset is None:
-        return
-    created_by = str(sources[0]["created_by"]) if sources else "nifi"
-    request = FreezeVersionRequest(
-        dataset_name=str(dataset["slug"]),
-        dataset_version="v1",
-        dataset_id=dataset_id,
-        created_by=created_by,
-        selector=VersionSelector(dataset_id=dataset_id),
-    )
-    try:
-        freeze_version(s3, database, iceberg, request, apply_random_fallback=False)
-    except ConflictError:
-        return
-    except ValueError:
-        # build_manifest() raise ValueError khi selector khớp 0 ảnh active —
-        # xảy ra khi mọi item của mọi nguồn đều bị quarantine (0 ảnh hợp lệ
-        # nào lọt vào registry). Không có gì để freeze, không phải lỗi cần
-        # báo ồn ào ở tầng này.
-        return
-
-
 def run_batch(
     s3: S3Connector,
     database: DatabaseConnector,
-    iceberg: IcebergConnector,
     request: IngestCommitRequest,
     workers: int,
     max_bytes: int,
@@ -430,9 +373,7 @@ def run_batch(
         replay = _replay_if_successful(database, request, state)
         if replay is not None:
             return replay
-        return _run_batch_locked(
-            s3, database, iceberg, connection, request, workers, max_bytes
-        )
+        return _run_batch_locked(s3, database, connection, request, workers, max_bytes)
 
 
 def _replay_if_successful(
@@ -495,7 +436,6 @@ def _replay_if_successful(
 def _run_batch_locked(
     s3: S3Connector,
     database: DatabaseConnector,
-    iceberg: IcebergConnector,
     connection: Connection,
     request: IngestCommitRequest,
     workers: int,
@@ -667,7 +607,6 @@ def _run_batch_locked(
         raise
 
     report_source_outcomes(database, request.items, batch_items)
-    maybe_auto_freeze(s3, database, iceberg, request.dataset_id)
 
     return IngestBatchReport(
         batch_id=request.batch_id,

@@ -1,6 +1,4 @@
-"""Orchestrator: 1 thread nền trong process storage_api, poll Postgres để
-chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh của 1 dataset, gộp kết quả
-thành 1 annotation set COCO rồi freeze 1 version mới.
+"""Orchestrator: run IDP prelabel and commit one live COCO annotation set.
 
 Vì sao 1 thread nền thay vì BackgroundTasks/endpoint "step" kiểu NiFi/asyncio
 task: BackgroundTasks chết theo request, không resume được nếu process
@@ -25,16 +23,13 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from storage_api import prelabel_coco
+from storage_api import prelabel_client, prelabel_coco
 from storage_api.annotation import commit_annotation
 from storage_api.database import DatabaseConnector
-from storage_api.models import AnnotationCommitRequest, FreezeVersionRequest, VersionSelector
-from storage_api import prelabel_client
+from storage_api.models import AnnotationCommitRequest
 from storage_api.prelabel_coco import PrelabelResponseSchema
 from storage_api.s3 import S3Connector, landing_key
 from storage_api.settings import Settings
-from storage_api.iceberg import IcebergConnector
-from storage_api.versioning import freeze_version
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +81,10 @@ def _load_runtime_config(database: DatabaseConnector, settings: Settings) -> _Pr
 def start_worker_thread(
     database: DatabaseConnector,
     s3: S3Connector,
-    iceberg: IcebergConnector,
     settings: Settings,
 ) -> threading.Thread:
     thread = threading.Thread(
-        target=_worker_loop, args=(database, s3, iceberg, settings), name="prelabel-worker", daemon=True
+        target=_worker_loop, args=(database, s3, settings), name="prelabel-worker", daemon=True
     )
     thread.start()
     return thread
@@ -99,7 +93,6 @@ def start_worker_thread(
 def _worker_loop(
     database: DatabaseConnector,
     s3: S3Connector,
-    iceberg: IcebergConnector,
     settings: Settings,
 ) -> None:
     lock_connection = None
@@ -113,8 +106,8 @@ def _worker_loop(
     try:
         while True:
             try:
-                _tick(database, s3, iceberg, settings)
-            except Exception:  # noqa: BLE001 - 1 lỗi lạ không được giết cả thread nền
+                _tick(database, s3, settings)
+            except Exception:
                 logger.exception("prelabel worker: lỗi trong vòng lặp, backoff %ss rồi thử lại", LOOP_ERROR_BACKOFF_SECONDS)
                 time.sleep(LOOP_ERROR_BACKOFF_SECONDS)
     finally:
@@ -124,7 +117,6 @@ def _worker_loop(
 def _tick(
     database: DatabaseConnector,
     s3: S3Connector,
-    iceberg: IcebergConnector,
     settings: Settings,
 ) -> None:
     run = database.claim_next_running_prelabel_run()
@@ -139,7 +131,7 @@ def _tick(
     items = database.claim_prelabel_items(run_id, runtime.concurrency * 3, claim_timeout)
     if not items:
         if database.prelabel_run_fully_resolved(run_id):
-            _finalize_run(database, s3, iceberg, settings, runtime.schema, run_id)
+            _finalize_run(database, s3, settings, runtime.schema, run_id)
         else:
             time.sleep(POLL_ITEMS_EMPTY_SECONDS)
         return
@@ -210,7 +202,6 @@ def _process_item(
 def _finalize_run(
     database: DatabaseConnector,
     s3: S3Connector,
-    iceberg: IcebergConnector,
     settings: Settings,
     schema: PrelabelResponseSchema,
     run_id: Any,
@@ -260,46 +251,15 @@ def _finalize_run(
         commit_result = commit_annotation(s3, database, commit_request, settings.max_annotation_bytes)
         committed_annotation_set_id = commit_result.annotation_set.annotation_set_id
 
-        dataset_row = database.dataset(run["dataset_id"])
-        if dataset_row is None:
-            raise RuntimeError(f"dataset disappeared during finalize: dataset_id={run['dataset_id']!r}")
-        # 4 hex đầu của run_id (UUID) chống đụng PRIMARY KEY (dataset_name,
-        # dataset_version): rút timestamp xuống tới phút thì 2 run prelabel
-        # của CÙNG dataset hoàn tất trong cùng phút sẽ trùng tên nếu không có
-        # phần này — và ConflictError ở đây làm cả run bị đánh dấu "failed"
-        # dù annotation set đã commit xong (xem except bên dưới).
-        dataset_version = f"prelabel-{moment.strftime('%y%m%d-%H%M')}-{run_id.hex[:4]}"
-        # apply_random_fallback=False: prelabel tự freeze thay người dùng,
-        # người dùng chưa từng xác nhận muốn chia train/val/test theo tỷ lệ
-        # nào — cùng lý do maybe_auto_freeze() trong ingest.py dùng False.
-        # Mặc định True (không truyền) sẽ random-hash 80/10/10 cho MỌI ảnh
-        # chưa có split gốc, xảy ra ở mọi run trước đây dù không ai yêu cầu.
-        freeze_version(
-            s3,
-            database,
-            iceberg,
-            FreezeVersionRequest(
-                dataset_name=str(dataset_row["slug"]),
-                dataset_version=dataset_version,
-                dataset_id=run["dataset_id"],
-                created_by=run["created_by"],
-                selector=VersionSelector(dataset_id=run["dataset_id"]),
-            ),
-            apply_random_fallback=False,
-        )
-
         error_msg = None
         if run["n_failed"] > 0:
             error_msg = f"{run['n_failed']}/{run['n_total']} ảnh lỗi, annotation set chỉ gồm ảnh xử lý thành công"
         database.finish_prelabel_run(
-            run_id, "done", commit_result.annotation_set.annotation_set_id, dataset_version, error_msg,
+            run_id, "done", commit_result.annotation_set.annotation_set_id, None, error_msg,
         )
-    except Exception as error:  # noqa: BLE001 - báo lỗi rõ trên run, giữ nguyên item đã done để debug
+    except Exception as error:
         logger.exception("prelabel finalize lỗi: run_id=%s", run_id)
-        # commit_annotation() có thể đã thành công (annotation set đã ghi DB/S3)
-        # trước khi freeze_version() lỗi — 2 bước này không phải 1 transaction
-        # nên không tự rollback. Ghi rõ annotation_set_id đã tạo để dọn tay.
         detail = str(error)
         if committed_annotation_set_id is not None:
-            detail += f"; annotation_set_id={committed_annotation_set_id} đã commit trước khi lỗi, chưa freeze version"
+            detail += f"; annotation_set_id={committed_annotation_set_id} was committed before the failure"
         database.finish_prelabel_run(run_id, "failed", None, None, detail)

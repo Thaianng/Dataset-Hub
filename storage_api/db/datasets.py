@@ -249,6 +249,34 @@ def dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
             ).fetchone()
 
 
+def dataset_access(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
+    """Chỉ những cột cần để QUYẾT ĐỊNH QUYỀN — tra khoá chính, không join gì.
+
+    Tách khỏi dataset() vì `_DATASET_COLUMNS` kéo theo `dataset_readiness`, và
+    view đó KHÔNG rẻ: hai CTE của nó (`dataset_assets`, `active_sets`) đều được
+    tham chiếu hai lần nên PostgreSQL không inline được, tức là mỗi lần đọc là
+    một lần DISTINCT/GROUP BY trên toàn bộ `image_aliases` và `annotation_sets`
+    của MỌI dataset — chi phí tăng theo kích thước cả lake, không theo bộ đang
+    hỏi. Chấp nhận được cho một trang danh sách; không chấp nhận được khi nó
+    nằm trong require_owner(), tức là trên đường đi của MỌI route đã uỷ quyền,
+    kể cả vòng lặp nạp hàng loạt của CLI (presign + commit cho mỗi lô).
+
+    5 cột dưới đây là toàn bộ những gì router đọc từ giá trị require_owner()
+    trả về (owner_id, slug, status, deleted_at, delete_at). Route nào cần cả
+    metadata đầy đủ vẫn gọi dataset()/describe_dataset() như cũ.
+    """
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """
+                SELECT dataset_id, slug, status, owner_id, deleted_at, delete_at
+                FROM datasets
+                WHERE dataset_id = %s
+                """,
+                (dataset_id,),
+            ).fetchone()
+
+
 def resolve_user_id(pool: ConnectionPool, display_name: str) -> UUID:
     """Client biết TÊN người muốn chia sẻ dataset, không biết user_id — cùng
     quy ước resolve display_name -> user_id đã dùng ở update_dataset() cho

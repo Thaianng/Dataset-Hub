@@ -3,8 +3,18 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Request, status
 
 from storage_api import prelabel_client
-from storage_api.deps import StorageContext, context, current_user, require_owner
-from storage_api.models import PrelabelRunCreateRequest, PrelabelRunResponse, SearchRequest
+from storage_api.deps import (
+    StorageContext,
+    context,
+    current_user,
+    require_owner,
+    stamp_creator,
+)
+from storage_api.models import (
+    PrelabelRunCreateRequest,
+    PrelabelRunResponse,
+    SearchRequest,
+)
 
 router = APIRouter()
 
@@ -46,10 +56,12 @@ def start_prelabel_run(
 ) -> PrelabelRunResponse:
     """Liệt kê MỌI ảnh active của dataset, ghi 1 run + N item ('pending').
     Thread nền (storage_api/prelabel_worker.py) tự nhặt và xử lý — xem đó để
-    biết toàn bộ luồng: gọi IDP-Prelabel-Pipeline qua HTTP, gộp COCO, freeze
-    version mới."""
+    biết toàn bộ luồng: gọi IDP-Prelabel-Pipeline qua HTTP và gộp thành một
+    annotation revision live. Dataset version chỉ được tạo bởi checkpoint ở
+    tab Phiên bản."""
     storage = context(request)
     require_owner(storage, request, dataset_id)
+    body = stamp_creator(request, body)
     if storage.database.active_prelabel_run_for_dataset(dataset_id) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

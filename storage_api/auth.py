@@ -2,9 +2,9 @@
 
 Middleware (app.py) chỉ lo XÁC THỰC — request này là ai. Việc CÓ ĐƯỢC ĐỤNG
 vào dataset X hay không (uỷ quyền) là quyết định riêng tại từng route/query,
-giống require_dataset() không gộp vào context() — hai việc tách rời có chủ
+giống require_owner() không gộp vào context() — hai việc tách rời có chủ
 đích vì "là ai" dùng chung cho mọi route, còn "được đụng gì" khác nhau theo
-từng route (xem app.py::require_owner, db/datasets.py::search_datasets).
+từng route (xem deps.py::require_owner, db/datasets.py::search_datasets).
 """
 
 from dataclasses import dataclass

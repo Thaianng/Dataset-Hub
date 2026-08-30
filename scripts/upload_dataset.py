@@ -24,7 +24,15 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--dataset-id", type=UUID, required=True)
     parser.add_argument("--source-system", required=True)
-    parser.add_argument("--created-by", required=True)
+    parser.add_argument(
+        "--created-by",
+        required=True,
+        help=(
+            "Bị server ghi đè bằng display_name của API key đang dùng "
+            "(storage_api/deps.py::stamp_creator) — giữ lại để không phá script cũ, "
+            "không còn quyết định người tạo được ghi vào dữ liệu."
+        ),
+    )
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--api-url", required=True)
     parser.add_argument("--api-key", required=True)

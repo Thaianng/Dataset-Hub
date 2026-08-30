@@ -4,14 +4,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from storage_api.annotation_auto import commit_auto_label
-from storage_api.deps import context, current_user, require_owner
+from storage_api.deps import context, current_user, require_owner, stamp_creator
 from storage_api.errors import (
     AnnotationValidationError,
     ConflictError,
     NotFoundError,
     ObjectMissingError,
 )
-from storage_api.ingest import maybe_auto_freeze, run_batch
+from storage_api.ingest import run_batch
 from storage_api.models import (
     AutoLabelCommitRequest,
     AutoLabelCommitResult,
@@ -50,7 +50,6 @@ def commit_ingested_batch(body: IngestCommitRequest, request: Request) -> Ingest
         return run_batch(
             storage.s3,
             storage.database,
-            storage.iceberg,
             body,
             storage.settings.ingest_workers,
             storage.settings.max_image_bytes,
@@ -82,6 +81,11 @@ def register_source(
     """
     storage = context(request)
     require_owner(storage, request, dataset_id)
+    # created_by của nguồn không chỉ là metadata hiển thị: NiFi đọc lại nó ở
+    # pha kéo về và gắn vào MỌI annotation set sinh ra từ nguồn này
+    # (scripts/nifi_bootstrap/pull_sources.py -> commit-label/commit-parquet),
+    # nên đóng dấu ở đây là đóng dấu cho cả chuỗi phía sau.
+    body = stamp_creator(request, body)
     try:
         items = expand_source(storage.s3, body.kind, body.uri)
     except AnnotationValidationError as error:
@@ -153,8 +157,10 @@ def claim_source_work(
     db/ingest_sources.py::abandon_exhausted_source_items.
     """
     storage = context(request)
-    for dataset_id in storage.database.abandon_exhausted_source_items():
-        maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, dataset_id)
+    # Giá trị trả về (danh sách dataset vừa có nguồn kết thúc) từng dùng để tự
+    # động freeze v1; đường đó đã bỏ, nhưng lượt dọn vẫn phải chạy — đây vẫn là
+    # endpoint duy nhất được poll đều đặn.
+    storage.database.abandon_exhausted_source_items()
     rows = storage.database.claim_source_items(limit or 200)
     items: list[SourceWorkItem] = []
     for row in rows:
@@ -178,9 +184,9 @@ def mark_source_item_quarantined(
     # request body nghĩa là đụng vào content, sẽ phá byte trước khi nó kịp
     # ghi vào quarantine/ trên raw bucket.
     storage = context(request)
-    updated_source = storage.database.mark_source_item_quarantined(source_id, item_index, reason)
-    if updated_source is not None:
-        maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, updated_source["dataset_id"])
+    # Trả về nguồn vừa cập nhật, trước đây dùng để thử auto-freeze v1; đường đó
+    # đã bỏ nên chỉ còn cần chính tác dụng phụ ghi sổ.
+    storage.database.mark_source_item_quarantined(source_id, item_index, reason)
 
 
 @router.post(
@@ -209,7 +215,6 @@ def commit_auto_label_item(
         storage.database.mark_source_item_quarantined(
             source_id, item_index, result.reason or "auto_label_failed"
         )
-    maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, body.dataset_id)
     return result
 
 
@@ -235,7 +240,6 @@ def commit_parquet_item(
         result = commit_parquet_source(
             storage.s3,
             storage.database,
-            storage.iceberg,
             body.dataset_id,
             body.source_system,
             body.landing_key,
@@ -249,13 +253,11 @@ def commit_parquet_item(
         )
     except AnnotationValidationError as error:
         storage.database.mark_source_item_quarantined(source_id, item_index, str(error))
-        maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, body.dataset_id)
         return ParquetSplitResponse(
             n_rows=0, n_images_committed=0, n_images_quarantined=0, label_skip_reason=str(error)
         )
     except ObjectMissingError as error:
         storage.database.mark_source_item_quarantined(source_id, item_index, str(error))
-        maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, body.dataset_id)
         return ParquetSplitResponse(
             n_rows=0, n_images_committed=0, n_images_quarantined=0, label_skip_reason=str(error)
         )
@@ -265,7 +267,6 @@ def commit_parquet_item(
         storage.database.mark_source_item_quarantined(
             source_id, item_index, "no images could be extracted from this parquet file"
         )
-    maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, body.dataset_id)
     return ParquetSplitResponse(
         n_rows=result.n_rows,
         n_images_committed=result.n_images_committed,
@@ -290,11 +291,11 @@ def split_pdf(body: PdfSplitRequest, request: Request) -> PdfSplitResponse:
     """
     storage = context(request)
     require_owner(storage, request, body.dataset_id)
+    body = stamp_creator(request, body)
     try:
         result = split_pdf_source(
             storage.s3,
             storage.database,
-            storage.iceberg,
             body.dataset_id,
             body.source_system,
             body.landing_key,
@@ -308,7 +309,6 @@ def split_pdf(body: PdfSplitRequest, request: Request) -> PdfSplitResponse:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error
-    maybe_auto_freeze(storage.s3, storage.database, storage.iceberg, body.dataset_id)
     return PdfSplitResponse(
         n_pages=result.n_pages,
         n_images_committed=result.n_images_committed,

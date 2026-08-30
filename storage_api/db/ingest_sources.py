@@ -236,7 +236,8 @@ def cancel_source(pool: ConnectionPool, source_id: UUID) -> dict[str, Any] | Non
 def abandon_exhausted_source_items(pool: ConnectionPool) -> list[UUID]:
     """Quarantine item đã được giao đủ MAX_CLAIMS_PER_ITEM lần mà chưa lần
     nào báo kết quả, rồi tính lại tiến độ nguồn. Trả về dataset_id của các
-    nguồn bị ảnh hưởng (đã khử trùng lặp) để tầng gọi quyết định auto-freeze.
+    nguồn bị ảnh hưởng (đã khử trùng lặp). Giá trị trả về từng để tầng gọi
+    quyết định auto-freeze; đường đó đã bỏ, caller hiện chỉ cần tác dụng phụ.
 
     Vì sao cần: mọi đường báo kết quả đều đi qua NiFi, nên bất kỳ chỗ nào
     NiFi đánh rơi flowfile mà không gọi /landed hay /quarantined đều để lại
@@ -304,10 +305,10 @@ def mark_source_item_quarantined(
     pool: ConnectionPool, source_id: UUID, item_index: int, reason: str
 ) -> dict[str, Any] | None:
     # Trả row ingest_sources mới — ban đầu không cần (PHA 2 chỉ trigger khi
-    # ẢNH landed thành công, không phải quarantine), nhưng maybe_auto_freeze
-    # trong ingest.py cần biết dataset_id + status để quyết định tự freeze
-    # khi TOÀN BỘ item của nguồn resolve xong bằng quarantine (vd link hỏng
-    # hoàn toàn) — không chỉ khi landed.
+    # ẢNH landed thành công, không phải quarantine), rồi auto-freeze cần
+    # dataset_id + status để tự chốt v1 khi TOÀN BỘ item của nguồn resolve
+    # xong bằng quarantine. Auto-freeze đã bỏ; giữ giá trị trả về vì
+    # routers/ingest.py::commit_auto_label_item vẫn đọc row này.
     #
     # AND landed_at IS NULL — CHẶN quarantine ghi đè một item ĐÃ landed:
     # khi nguồn là một archive (.zip/.tar), NiFi giữ NGUYÊN source.id/

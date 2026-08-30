@@ -8,6 +8,7 @@ method chỉ gọi thẳng hàm module tương ứng, không giữ logic nghiệ
 
 import os
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -15,20 +16,28 @@ from uuid import UUID
 from psycopg_pool import ConnectionPool
 from pydantic import JsonValue
 
+from storage_api.db import annotations as db_annotations
+from storage_api.db import assets as db_assets
+from storage_api.db import audit as db_audit
+from storage_api.db import auth as db_auth
+from storage_api.db import datasets as db_datasets
+from storage_api.db import db_versioning
+from storage_api.db import garbage as db_garbage
+from storage_api.db import ingest_batches as db_ingest_batches
+from storage_api.db import ingest_sources as db_ingest_sources
+from storage_api.db import labelstudio as db_labelstudio
+from storage_api.db import pii_scan as db_pii_scan
+from storage_api.db import prelabel as db_prelabel
+from storage_api.db import prelabel_config as db_prelabel_config
+from storage_api.db import publish as db_publish
+from storage_api.db import search as db_search
+from storage_api.db import tasks as db_tasks
 from storage_api.db import (
     upload_slots as db_upload_slots,
 )
 from storage_api.db.annotations import AnnotationSetPage, AnnotationSetRow
-from storage_api.db import annotations as db_annotations
 from storage_api.db.assets import BlobRow
-from storage_api.db import assets as db_assets
-from storage_api.db import auth as db_auth
-from storage_api.db import audit as db_audit
 from storage_api.db.core import require_dataset as _require_dataset
-from storage_api.db import datasets as db_datasets
-from storage_api.db import publish as db_publish
-from storage_api.db import db_versioning
-from storage_api.db import garbage as db_garbage
 from storage_api.db.ingest_batches import (
     AliasRow,
     BatchCounters,
@@ -37,14 +46,7 @@ from storage_api.db.ingest_batches import (
     IngestBatchItemRow,
     QuarantineRow,
 )
-from storage_api.db import ingest_batches as db_ingest_batches
-from storage_api.db import ingest_sources as db_ingest_sources
-from storage_api.db import pii_scan as db_pii_scan
-from storage_api.db import prelabel as db_prelabel
-from storage_api.db import prelabel_config as db_prelabel_config
 from storage_api.db.search import SearchPage, SearchRow
-from storage_api.db import search as db_search
-from storage_api.db import tasks as db_tasks
 from storage_api.models import (
     AnnotationCommitRequest,
     AnnotationSetSearchRequest,
@@ -103,7 +105,28 @@ class DatabaseConnector:
         nếu 2 biến chưa set — cho phép mọi môi trường (test, dev cũ) khởi động
         bình thường mà không bắt buộc phải có admin ngay. Cùng advisory lock
         với schema.sql, idempotent qua ON CONFLICT nên chạy lại mỗi lần khởi
-        động không sinh thêm dòng."""
+        động không sinh thêm dòng.
+
+        DO UPDATE chứ KHÔNG phải DO NOTHING. Bản cũ chỉ chèn khi CHƯA có dòng
+        nào cùng display_name, nên nếu user "admin" đã tồn tại từ trước thì giá
+        trị BOOTSTRAP_ADMIN_API_KEY_HASH_HEX trong compose KHÔNG BAO GIỜ được
+        áp vào DB — key đúng trong Makefile vẫn 401, và UI chỉ hiện "Không xác
+        định" mà không nói vì sao. Ba đường dẫn tới tình huống đó, cả ba đều
+        xảy ra thật:
+
+        - Backfill owner trong schema.sql (mục 0d) tạo user từ mọi giá trị
+          `datasets.owner` cũ với api_key_hash = NULL và is_admin = FALSE. Bộ
+          nào từng đăng ký với owner "admin" là khoá luôn tên đó.
+        - Volume Postgres dựng từ trước khi đổi ADMIN_API_KEY/hash trong
+          compose — dòng cũ giữ hash cũ.
+        - Admin bị disable qua UI: disable_user() set api_key_hash = NULL, và
+          resolve_api_key() lọc disabled_at IS NULL.
+
+        Vì đây là tài khoản break-glass do biến môi trường định nghĩa, khởi
+        động lại phải KHÔI PHỤC nó về đúng trạng thái đã khai: đúng hash, có
+        quyền admin, không bị disable. Muốn tắt hẳn tài khoản này thì gỡ hai
+        biến môi trường, đừng disable qua UI — disable sẽ bị lần khởi động sau
+        ghi đè lại."""
         display_name = os.environ.get("BOOTSTRAP_ADMIN_DISPLAY_NAME")
         key_hash_hex = os.environ.get("BOOTSTRAP_ADMIN_API_KEY_HASH_HEX")
         if not display_name or not key_hash_hex:
@@ -112,7 +135,10 @@ class DatabaseConnector:
             """
             INSERT INTO users (user_id, display_name, api_key_hash, is_admin)
             VALUES (gen_random_uuid(), %s, decode(%s, 'hex'), TRUE)
-            ON CONFLICT (display_name) DO NOTHING
+            ON CONFLICT (display_name) DO UPDATE
+            SET api_key_hash = EXCLUDED.api_key_hash,
+                is_admin = TRUE,
+                disabled_at = NULL
             """,
             (display_name, key_hash_hex),
         )
@@ -177,6 +203,9 @@ class DatabaseConnector:
 
     def dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
         return db_datasets.dataset(self._pool, dataset_id)
+
+    def dataset_access(self, dataset_id: UUID) -> dict[str, Any] | None:
+        return db_datasets.dataset_access(self._pool, dataset_id)
 
     def search_datasets(
         self, request: DatasetSearchRequest, requester_id: UUID | None
@@ -355,6 +384,11 @@ class DatabaseConnector:
 
     def annotation_set(self, annotation_set_id: UUID) -> AnnotationSetRow | None:
         return db_annotations.annotation_set(self._pool, annotation_set_id)
+
+    def latest_coco_annotation_set_location(
+        self, dataset_id: UUID, task: str
+    ) -> tuple[str, str] | None:
+        return db_annotations.latest_coco_annotation_set_location(self._pool, dataset_id, task)
 
     def annotation_sets_snapshot(
         self, annotation_set_ids: list[UUID]
@@ -616,6 +650,85 @@ class DatabaseConnector:
         return db_prelabel.finish_prelabel_run(
             self._pool, run_id, status, annotation_set_id, dataset_version, error_msg
         )
+
+    # ── Label Studio — phân mảnh project + hàng đợi sync (db/labelstudio.py) ──
+    def create_labelstudio_project(
+        self,
+        project_id: int,
+        dataset_id: UUID,
+        task: str,
+        created_by: str,
+        shard_index: int,
+        title: str,
+    ) -> None:
+        return db_labelstudio.create_labelstudio_project(
+            self._pool, project_id, dataset_id, task, created_by, shard_index, title
+        )
+
+    def labelstudio_project(self, project_id: int) -> dict[str, Any] | None:
+        return db_labelstudio.labelstudio_project(self._pool, project_id)
+
+    def labelstudio_project_dataset_id(self, project_id: int) -> UUID | None:
+        return db_labelstudio.labelstudio_project_dataset_id(self._pool, project_id)
+
+    def list_labelstudio_projects(
+        self, dataset_id: UUID, task: str | None = None
+    ) -> list[dict[str, Any]]:
+        return db_labelstudio.list_labelstudio_projects(self._pool, dataset_id, task)
+
+    def set_labelstudio_project_webhook(self, project_id: int, webhook_id: int) -> None:
+        return db_labelstudio.set_project_webhook(self._pool, project_id, webhook_id)
+
+    def labelstudio_open_shard(self, dataset_id: UUID, task: str) -> dict[str, Any] | None:
+        return db_labelstudio.open_shard(self._pool, dataset_id, task)
+
+    def labelstudio_next_shard_index(self, dataset_id: UUID, task: str) -> int:
+        return db_labelstudio.next_shard_index(self._pool, dataset_id, task)
+
+    def labelstudio_unassigned_image_hashes(
+        self, dataset_id: UUID, task: str, limit: int
+    ) -> list[bytes]:
+        return db_labelstudio.unassigned_dataset_image_hashes(
+            self._pool, dataset_id, task, limit
+        )
+
+    def assign_labelstudio_project_assets(
+        self, project_id: int, content_hashes: list[bytes]
+    ) -> None:
+        return db_labelstudio.assign_project_assets(self._pool, project_id, content_hashes)
+
+    def labelstudio_project_asset_hashes(self, project_id: int) -> list[bytes]:
+        return db_labelstudio.project_asset_hashes(self._pool, project_id)
+
+    def image_dimensions(self, content_hashes: list[bytes]) -> dict[str, tuple[int, int]]:
+        return db_labelstudio.image_dimensions(self._pool, content_hashes)
+
+    def request_labelstudio_sync(self, project_id: int, moment: datetime) -> None:
+        return db_labelstudio.request_sync(self._pool, project_id, moment)
+
+    def finish_labelstudio_sync(
+        self,
+        project_id: int,
+        claimed_request_at: datetime,
+        moment: datetime,
+        annotation_set_id: UUID | None,
+        error: str | None,
+    ) -> None:
+        return db_labelstudio.finish_sync(
+            self._pool, project_id, claimed_request_at, moment, annotation_set_id, error
+        )
+
+    def try_acquire_dataset_version_lock(self, dataset_id: UUID) -> Any | None:
+        return db_labelstudio.try_acquire_checkpoint_lock(self._pool, dataset_id)
+
+    def release_dataset_version_lock(self, connection: Any, dataset_id: UUID) -> None:
+        return db_labelstudio.release_checkpoint_lock(self._pool, connection, dataset_id)
+
+    def set_labelstudio_project_error(self, project_id: int, error: str | None) -> None:
+        return db_labelstudio.set_project_error(self._pool, project_id, error)
+
+    def delete_labelstudio_project(self, project_id: int) -> None:
+        return db_labelstudio.delete_labelstudio_project(self._pool, project_id)
 
     # ── Provider prelabel — cấu hình sửa qua UI admin (db/prelabel_config.py) ──
     def prelabel_config(self) -> dict[str, Any] | None:

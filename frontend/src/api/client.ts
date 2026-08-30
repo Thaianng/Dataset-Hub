@@ -17,6 +17,10 @@ import type {
   IngestBatchReport,
   IngestSourceCreateRequest,
   IngestSourceResponse,
+  LabelStudioProjectListResponse,
+  LabelStudioProjectStatusResponse,
+  LabelStudioProvisionRequest,
+  LabelStudioProvisionResponse,
   PiiScanItemResponse,
   PiiScanRunResponse,
   PrelabelConfigResponse,
@@ -606,6 +610,12 @@ export function getStats(): Promise<StatsResponse> {
 
 // Đóng băng một version mới. Backend đã có sẵn (POST /v1/versions) từ trước
 // nhưng chưa có hàm gọi ở đây — UI freeze chưa từng được nối.
+//
+// `created_by` ở đây (và ở restoreVersion/startPrelabelRun/commitAnnotation/
+// registerSource) là giá trị BẮT BUỘC của model nhưng KHÔNG quyết định gì:
+// server ghi đè bằng display_name của chính API key này
+// (storage_api/deps.py::stamp_creator). UI vẫn điền tên user đang đăng nhập để
+// hai bên khớp nhau, không phải để tự khai mình là ai.
 export function freezeVersion(body: {
   dataset_name: string;
   dataset_version: string;
@@ -681,6 +691,37 @@ export function getDatasetActivity(
   const qs = query.toString();
   return request<ActivitySearchResponse>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/activity` + (qs ? `?${qs}` : ""),
+  );
+}
+
+// ── Label Studio ────────────────────────────────────────────────────────────
+// `created_by` KHÔNG có trong body nào dưới đây: server lấy người thực hiện
+// từ chính API key đã xác thực, client không tự khai mình là ai.
+export function provisionLabelStudio(
+  datasetId: string,
+  body: LabelStudioProvisionRequest,
+): Promise<LabelStudioProvisionResponse> {
+  return request<LabelStudioProvisionResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/labelstudio/provision`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function listLabelStudioProjects(
+  datasetId: string,
+  task?: string,
+): Promise<LabelStudioProjectListResponse> {
+  const query = task ? `?task=${encodeURIComponent(task)}` : "";
+  return request<LabelStudioProjectListResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/labelstudio/projects${query}`,
+  );
+}
+
+export function getLabelStudioProjectStatus(
+  projectId: number,
+): Promise<LabelStudioProjectStatusResponse> {
+  return request<LabelStudioProjectStatusResponse>(
+    `/v1/labelstudio/projects/${projectId}/status`,
   );
 }
 
