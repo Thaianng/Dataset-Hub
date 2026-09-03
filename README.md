@@ -6,13 +6,19 @@ nội dung/alias → dataset version. Object store là **Viettel Cloud S3**
 mô phỏng dev. Mọi lời gọi từ code là S3 API chuẩn nên đổi sang provider khác là
 đổi cấu hình, không đổi dòng code nào — xem "Đổi sang S3 khác" bên dưới.
 
+[FLOWS.md](./FLOWS.md) liệt kê đầy đủ các luồng đang chạy — bốn đường ingest,
+bốn đường nhãn, version, vòng đời — và ánh xạ chúng sang tab giao diện.
+
 - Apache NiFi điều phối ingest từ nhiều nguồn, quản lý retry và backpressure.
 - Viettel Cloud S3 giữ byte qua S3 API — một bucket dùng chung với hệ khác
   trong tổ chức, tách bằng prefix `dataset-hub/` (xem "Bố cục object store").
 - PostgreSQL giữ nội dung, lần nộp, sổ lô và header của version.
 - Storage API hash, probe, khử trùng, copy vào CAS và trả lời truy vấn.
-- Gallery HTML nhẹ ở `/viewer` cho ML engineer duyệt ảnh trực quan — không
-  service, không cache riêng, gọi thẳng `/v1/assets/search`.
+- Giao diện web React duyệt bộ dữ liệu, ảnh, nhãn và phiên bản — tab **Viewer**
+  ở màn chi tiết gọi thẳng `/v1/assets/search`, không cache riêng.
+- Label Studio là nơi gán nhãn; **Keycloak chỉ làm OIDC cho Label Studio**, nó
+  KHÔNG xác thực cho Dataset Hub. Danh tính của Dataset Hub là `X-API-Key` —
+  `storage_api/` không có một dòng OIDC/JWT nào.
 
 NiFi chạy từ image chính thức `apache/nifi:2.10.0`; không cần clone source code
 NiFi. Chỉ cần clone khi sửa NiFi core hoặc tự viết processor/NAR riêng.
@@ -24,11 +30,13 @@ make up
 make smoke
 ```
 
-`make up` dựng stack (Postgres → Storage API → NiFi) rồi bootstrap flow NiFi
-(idempotent — chạy được cả trên cụm đang chạy). Các endpoint:
+`make up` dựng stack (Postgres → Keycloak → Label Studio → Storage API → NiFi),
+bootstrap user service của Label Studio và flow NiFi (đều idempotent — chạy được
+cả trên cụm đang chạy). Các endpoint:
 
 - Storage API và OpenAPI: `http://127.0.0.1:8001/docs`
-- Gallery ảnh: `http://127.0.0.1:8001/viewer`
+- Giao diện web: `http://localhost:5173` (xem "Giao diện web")
+- Label Studio: `http://127.0.0.1:8085`
 - NiFi: `https://127.0.0.1:8443/nifi/` (`dataset-hub` / `dataset-hub-dev-password`)
 
 Credential NiFi trong `compose.yaml` là của môi trường development, không dùng
@@ -199,6 +207,120 @@ Viettel Cloud trả `400` rỗng với kiểu PUT đó. Cùng lý do phía Pytho
 `"when_required"` — provider S3-compatible không phải AWS thường không hỗ trợ
 đầy đủ các phần mở rộng ký/checksum mới nhất của AWS SDK.
 
+### Duyệt file trước khi kéo
+
+Đăng ký nguồn với `auto_start: false` thì nguồn dừng ở `status='pending'`:
+danh sách file đã ghi đủ vào `ingest_source_items` nhưng `claim_source_items()`
+chưa giao việc nào cho NiFi. Wizard `/datasets/new` dùng đường này — sau khi
+dán link, bước **"Duyệt file"** hiện danh sách để bỏ bớt, rồi mới bấm bắt đầu.
+
+```
+POST   /v1/datasets/{id}/sources              auto_start:false -> status='pending'
+GET    /v1/datasets/{id}/sources/{sid}/items  ?only=&limit=&offset=
+PATCH  /v1/datasets/{id}/sources/{sid}/items  {excluded, item_indexes | match_glob}
+POST   /v1/datasets/{id}/sources/{sid}/start  -> status='ready', NiFi nhận việc
+DELETE /v1/datasets/{id}/sources/{sid}        bỏ hẳn nguồn chưa chạy
+```
+
+`DELETE` khác `/cancel`: nguồn `'pending'` chưa kéo byte nào — không alias,
+không object trên S3, không flowfile đang bay — nên xoá hẳn dòng thay vì để
+lại một dòng `'failed'` trông như đã có chuyện gì hỏng. Nguồn ĐÃ chạy chỉ
+dừng được bằng `/cancel`, và dòng `'failed'` ở đó là dấu vết cố ý giữ.
+
+**Nhãn thừa hưởng chính sách duyệt của ảnh.** Pha 2 của nguồn Hugging Face tự
+đăng ký một nguồn NHÃN sau khi nguồn ảnh kéo xong. Nguồn con đó đọc
+`ingest_sources.needs_review` của nguồn cha: bộ nào người dùng đã ngồi duyệt
+từng file ảnh thì nhãn cũng dừng ở `'pending'` chờ duyệt, còn nguồn chạy không
+người (CLI, smoke, `auto_start` mặc định) thì nhãn vẫn tự về như trước. Không
+thừa hưởng thì mâu thuẫn: `commit-label` đoán task/format từ *tên file* rồi
+commit thẳng, nên đoán sai là bộ nhãn sai đã nằm trong dataset của người vừa
+bỏ công duyệt từng tấm ảnh.
+
+**Nguồn chờ duyệt phải nhìn thấy được.** Tab **Nguồn** ở màn chi tiết mang huy
+hiệu đếm số nguồn `'pending'`. Đây là thứ duy nhất báo "có dữ liệu đang nằm im
+chờ bạn" — nguồn `pending` không tự kéo, nên nếu không hiện ở đâu cả thì một bộ
+vừa dán link xong trông y hệt một bộ rỗng. Cần nhất cho nguồn nhãn pha 2, vốn
+sinh ra rất lâu sau khi người dùng đã rời wizard.
+
+**Không phải quét lại nguồn.** `expand_source()` đã liệt kê đồng bộ ngay lúc
+đăng ký (S3 list, HF tree API, crawl autoindex) và ghi thẳng vào DB, nên màn
+duyệt chỉ đọc PostgreSQL — mở lại bao nhiêu lần cũng rẻ. `GET .../items` cũng
+dùng được SAU khi nguồn chạy xong (`?only=quarantined`) để xem file nào hỏng
+vì lý do gì; trước đây `ingest_source_items` không có route đọc nào.
+
+`match_glob` (`*.txt`, `train/*`) áp server-side vì một nguồn có thể tới 100k
+item — lọc phía client chỉ áp được cho trang đang hiển thị. Glob được escape
+trước khi thành `LIKE`: `train_*` chỉ khớp `train_00001.jpg` chứ không nuốt cả
+`train/a.jpg`.
+
+**NiFi không đổi một dòng nào.** Flow chỉ hỏi `claim`, nên "bỏ file này" và
+"chưa được phép bắt đầu" đều chỉ là hai điều kiện thêm vào `WHERE` của
+`claim_source_items()`. Không cần chạy lại `make bootstrap-nifi`.
+
+**Ghi sổ tiến độ là cộng dồn, không đếm lại.** `_bump_source_progress()` cộng
+đúng số item vừa đổi trạng thái vào `n_fetched`/`n_quarantined`. Đường cũ đếm
+lại toàn bộ item của nguồn sau MỖI item hoàn tất — O(n²). Đo thật trên
+PostgreSQL, báo kết quả cho toàn bộ item của một nguồn:
+
+| n item | đếm lại (cũ) | cộng dồn (mới) |
+|---|---|---|
+| 500 | 0,81s — 1,63 ms/item | 0,65s — 1,30 ms/item |
+| 2000 | 3,58s — 1,79 ms/item | 2,18s — 1,09 ms/item |
+| 8000 | **31,8s — 3,97 ms/item** | **9,0s — 1,12 ms/item** |
+
+Điều đáng nhìn không phải con số tổng mà là cột bên phải: giá mỗi item ở đường
+cũ tăng theo n, ở đường mới thì không. `_recompute_source_progress()` vẫn còn
+nhưng chỉ `cancel_source()` gọi — nó xoá thẳng dòng nên bộ đếm không còn tin
+được, và nó chạy một lần cho mỗi lần huỷ chứ không phải mỗi item.
+
+Delta PHẢI lấy từ kết quả thật của câu UPDATE, không phải giả định `+1`: mọi
+đường ghi đều có guard nên NiFi gọi lại không đổi gì, và
+`mark_source_item_landed()` còn XOÁ một quarantine cũ — trường hợp đó là
+`(+1, −1)`. Lý do phổ biến nhất (`error_msg`) chỉ tính đúng một lần trong đời
+một nguồn, lúc nó vừa rơi vào `'failed'`; trước đây `GROUP BY` đó chạy lại sau
+mỗi item.
+
+**`cancelled_at` phân biệt "người huỷ" với "chạy xong mà không được gì".** Cả
+hai đọng lại ở `status='failed'` nên không có cột này thì không tách được, và
+cả hai đều cần hành vi riêng: nguồn bị huỷ chỉ còn dòng đã resolved nên phép
+so "đã xong chưa" sẽ lật nó thành `'done'` ở lần báo muộn tiếp theo; nhưng nếu
+chặn bằng cách giữ nguyên MỌI `'failed'` thì kẹt một đường phục hồi thật — một
+`.zip` mà NiFi báo quarantine (file rác trong archive) trước rồi báo landed
+(ảnh thật) sau, cùng `item_index` vì NiFi giữ nguyên index gốc cho mọi thứ
+tách ra, sẽ kẹt `'failed'` vĩnh viễn dù nguồn có ảnh hợp lệ. Đã tái tạo được
+cả hai chiều.
+
+Hai chỗ dễ sai, đã chốt bằng test (`tests/test_ingest_source_review.py`):
+
+1. **Mẫu số của "nguồn xong chưa"** phải là số item còn lại, không phải
+   `n_items` đọc lúc tạo. Bỏ 300/1000 file mà vẫn so với 1000 thì
+   `landed + quarantined` không bao giờ chạm mẫu số, nguồn kẹt `'ready'` vĩnh
+   viễn và NiFi poll lại mỗi 30 giây mãi mãi. `_recompute_source_progress()`
+   đếm lại và ghi luôn `n_items = tổng item chưa bị bỏ`.
+2. **`'pending'` và `'failed'` được giữ nguyên vô điều kiện** trong cùng hàm
+   đó. `'pending'` chưa có item nào landed nên `landed = 0` sẽ bị đọc thành
+   `'failed'`; còn sau `cancel_source()` chỉ còn lại dòng đã resolved nên
+   `landed >= total` sẽ lật ngược một nguồn bị huỷ thành `'done'`.
+
+Sửa lựa chọn chỉ được phép khi nguồn còn `'pending'`, và điều kiện đó nằm
+trong chính câu `UPDATE` chứ không chỉ ở router: sau khi start, item có thể đã
+nằm trong flowfile đang bay: "bỏ" nó lúc đó là lời hứa không giữ được. Dừng
+một nguồn đang chạy vẫn là việc của `/cancel`.
+
+`auto_start` mặc định `true`, nên CLI, smoke test và pha 2 (tự đăng ký nguồn
+nhãn Hugging Face) giữ nguyên hành vi cũ — chúng không có ai ngồi bấm nút.
+
+**Một archive là một dataset.** Với `.zip`, `.tar`, `.tar.gz`, `.tgz`,
+`.tar.zst` hoặc `.tzst`, bước duyệt chỉ cho bắt đầu khi đang chọn đúng một
+archive và không trộn thêm file khác. Archive luôn đi qua worker unpack của
+Storage API, không phụ thuộc ngưỡng 5 GB. Ảnh được giữ nguyên đường dẫn bên
+trong archive; nhãn nhận diện được tạo với `review_status='pending'`.
+
+Sau khi unpack, tab **Nhãn & lịch sử** hiển thị nội dung và hai quyết định:
+**Sử dụng** chuyển nhãn thành `accepted`; **Bỏ qua** chuyển thành `rejected`.
+Chỉ nhãn `accepted` được tính vào coverage/readiness và được đóng vào version.
+Artifact bị bỏ qua vẫn được giữ để truy vết và có thể chọn sử dụng lại.
+
 `Pull Sources` và `Landing to Object Store` được start tự động và không cần cấu
 hình tay: `dataset.id`/`source.system` tới từ response claim theo từng item chứ
 không phải config tĩnh, còn byte tải bằng presigned URL do Storage API sinh nên
@@ -216,6 +338,91 @@ trạng thái chưa có snapshot nào cho tới lúc đó — đúng như tab Ph
 
 Dataset development dùng cho ví dụ CLI bên dưới có ID
 `00000000-0000-4000-8000-000000000001`, tạo bằng `make register-local-dataset`.
+
+## Đường ingest thứ hai: file rất lớn
+
+`expand_source()` biết kích thước từng file ngay lúc liệt kê, nên đó là chỗ rẽ
+nhánh — không cần đo gì thêm:
+
+```
+                    ┌── size < 5 GB ──→ NiFi  (claim_source_items)
+ingest_source_items ┤
+                    └── size ≥ 5 GB ──→ large_file_worker  (claim_large_file_items)
+```
+
+Hai câu `WHERE` là phủ định chính xác của nhau (`< %s` và `>= %s` trên cùng
+`coalesce(size_bytes, 0)`) — chồng nghĩa là cả hai cùng tải một file, hở nghĩa
+là item nằm im không ai nhận. `coalesce(…, 0)` cho item không biết kích thước
+về NiFi: không biết thì không được đoán là lớn.
+
+**5 GB không phải con số tuỳ ý** — đó đúng là giới hạn PUT một lần của S3, tức
+ranh giới mà "tải rồi đẩy nguyên khối" ngừng khả thi về mặt giao thức.
+
+**Vì sao phải tách chứ không nới NiFi.** Mô hình FlowFile là "một processor
+nhận TRỌN một FlowFile rồi mới bàn giao", nên byte phải nằm đủ trên đĩa trước
+khi bước sau chạy. Đo thật trên cụm dev: một file 89 GB nằm nguyên trong
+`content_repository`, `bytesRead/bytesWritten = 0`, chưa một byte nào lên S3 —
+rồi bung archive lại cộng thêm phần giải nén lên trên. NiFi không có chỗ để
+streaming xuyên bước; muốn vậy phải tự viết processor (NAR).
+
+Điều này NGƯỢC với nguyên tắc "bắt byte đi qua API thì API thành nút thắt", và
+ngược có chủ đích: nguyên tắc đó viết cho 100k ảnh nhỏ, nơi mỗi request là một
+lần API xếp hàng. Một file 89 GB là MỘT luồng nền — nó không cạnh tranh
+request với ai, mà lại là chỗ duy nhất streaming được.
+
+**Tải song song theo dải byte.** Đo trên CDN ModelScope, cùng file cùng máy:
+
+| | thông lượng | ETA 95,6 GB |
+|---|---|---|
+| 1 luồng | 1,8 MB/s | 13,9 giờ |
+| 4 luồng Range | **5,0 MB/s** | **5,1 giờ** |
+
+CDN cho burst vài GB rồi bóp **mỗi kết nối** xuống ~2 MB/s; giới hạn là
+per-connection chứ không phải per-IP, nên chia dải là cách duy nhất đi nhanh
+hơn. Nguồn không hỗ trợ Range rơi về một luồng tuần tự — vẫn streaming vào S3,
+chỉ mất phần song song.
+
+**Không chạm đĩa.** Mỗi dải tải xong được đẩy ngay thành một phần multipart
+rồi giải phóng, nên bộ nhớ đỉnh là `workers × part_size` (mặc định 4 × 64 MiB
+= 256 MiB), độc lập với kích thước file. Thất bại thì `abort_multipart` bắt
+buộc phải chạy: phần đã upload vẫn tính tiền lưu trữ nhưng không hiện ra trong
+danh sách object nên không ai thấy để dọn tay.
+
+**Nhịp tim.** `record_large_file_progress()` ghi `bytes_downloaded` VÀ làm mới
+`claimed_at` sau mỗi phần. Ngưỡng stale có trần 12 giờ, mà một file rất lớn
+trên mạng chậm vẫn vượt được — nhịp tim khiến "đã quá hạn" có nghĩa là "thật
+sự không còn tiến triển", chứ không phải "chưa xong".
+
+**Bung archive không giải nén ra đĩa** (`storage_api/archive_stream.py`). ZIP
+được đọc bằng ranged GET; TAR/TAR.GZ/TAR.ZST được đọc tuần tự. Một
+dòng byte duy nhất chảy qua ba tầng, không tầng nào giữ quá một buffer nhỏ:
+
+```
+S3 ranged GET ──> giải nén zstd ──> đọc tar tuần tự ──> land + commit
+(8 MiB/lần)       (streaming)       (từng entry)        (lô 128)
+```
+
+Bộ nhớ đỉnh là (buffer đọc + entry lớn nhất), không phải kích thước archive.
+Khác nhánh `UnpackContent` của NiFi, vốn vật chất hoá TOÀN BỘ entry thành
+FlowFile trước khi bước sau chạy.
+
+`mode='r|'` là bắt buộc — dạng có `|` là chế độ stream, không bao giờ seek;
+dạng không `|` sẽ cố nhảy tới cuối file đọc mục lục và thất bại ngay trên một
+dòng không seek được. Cùng lý do đó, tar là định dạng tuần tự nên **không thể**
+xử lý song song nhiều entry; song song chỉ nằm ở tầng land+commit, đúng chỗ mà
+`parquet_split.py` cũng đặt nó.
+
+Split gốc (`train/`, `val/`, `test/`) khôi phục từ đường dẫn bên trong archive
+qua `detect_split_from_path()` — mất nó thì `freeze_version()` phải random-hash
+và bộ dữ liệu mất đúng cấu trúc tác giả đã chia.
+
+⚠️ **Landing key của mỗi entry phải TẤT ĐỊNH, không được `uuid4()`.** `batch_id`
+ổn định là chưa đủ: `run_batch()::_replay_if_successful()` so cả *danh sách
+item* của batch đã commit với danh sách gửi lên, mà `landing_key` nằm trong
+item. Token ngẫu nhiên khiến lần bung thứ hai gửi key khác và nổ
+`ConflictError` thay vì phát lại kết quả cũ — đã gặp thật trong test đầu-cuối.
+Vì cùng lý do, ngày trong landing key lấy từ `dt=` của chính archive chứ không
+phải `now()`, nếu không bung lại vào hôm sau lại sinh key khác.
 
 ## Luồng upload trực tiếp
 
@@ -538,7 +745,7 @@ Ba credential khác nhau, đừng lẫn (xem `storage_api/app.py::authenticate`)
 | `X-API-Key` | một user thật trong `users` | UI, CLI, mọi route thường |
 | `X-Service-Key` | tiến trình nội bộ, KHÔNG đại diện ai | NiFi: `/v1/ingest/sources/*` |
 | cả hai đều được | dual-auth | `/v1/ingest/commit`, `/v1/{uploads,annotations}/presign` |
-| không có | route công khai | `/health`, `/viewer`, `/docs`, webhook Label Studio |
+| không có | route công khai | `/health`, `/docs`, webhook + media Label Studio |
 
 Dual-auth là chỗ CLI và NiFi gặp nhau trên cùng một route: gửi service key thì
 đi đường tin cậy, gửi API key thì phải qua `require_owner` như mọi user khác.
@@ -629,24 +836,23 @@ ghi đè toàn bộ cấu hình CORS của bucket. Đổi lại byte đi qua ti�
 
 ## Xem ảnh trực quan
 
-ML engineer muốn duyệt ảnh theo grid, biết ngay layout (kích thước, tỉ lệ, định
-dạng) — mở thẳng, không cần dựng gì thêm:
+Tab **Viewer** ở màn `/datasets/{dataset_id}` duyệt ảnh theo grid kèm layout
+(kích thước, tỉ lệ, định dạng). Nó gọi thẳng `POST /v1/assets/search` — cùng
+endpoint dùng để lọc theo `source_system`/`mime`/`shard_prefix`/tên file — và
+phân trang bằng cursor có sẵn. Chọn một version đã đóng băng thì nó đọc member
+của đúng snapshot đó thay vì dữ liệu sống.
 
-```
-http://127.0.0.1:8001/viewer
-```
-
-Nhập `dataset_id`, bấm Tìm. Trang gọi thẳng `POST /v1/assets/search` (cùng
-endpoint dùng để lọc theo `source_system`/`mime`/`shard_prefix`/tên file) và
-hiển thị grid ảnh + `width`×`height`/`mime`/`source_system` dưới mỗi ảnh, phân
-trang bằng cursor có sẵn. Route trả một file HTML tĩnh (`storage_api/viewer.py`)
-— không React, không build step, không phụ thuộc ngoài.
+Từng có một gallery HTML tĩnh riêng ở `/viewer` (`storage_api/viewer.py`) làm
+việc này trước khi có tab Viewer. Nó đã bị gỡ: trang được phục vụ như route
+công khai nhưng `fetch("/v1/assets/search")` bên trong không gửi `X-API-Key`,
+nên từ lúc uỷ quyền được thêm vào, mỗi lần bấm Tìm chỉ trả 401 — một trang
+hỏng nằm im, không caller nào và không test nào phủ.
 
 **Vì sao không dùng FiftyOne:** bản mã nguồn mở của FiftyOne chỉ đọc `filepath`
 trên filesystem cục bộ — đọc thẳng object storage qua presigned URL là tính
 năng riêng của **FiftyOne Enterprise**. Dựng nó nghĩa là thêm MongoDB + App +
 một sync job tải **toàn bộ** nội dung về một cache cục bộ, tốn dung lượng bằng
-đúng lake gốc và luôn trễ so với dữ liệu thật. Gallery ở `/viewer` không nhân
+đúng lake gốc và luôn trễ so với dữ liệu thật. Tab Viewer không nhân
 bản gì — mỗi lần tìm là một lượt gọi `/v1/assets/search` thật, presigned URL
 sinh tại chỗ (tính HMAC cục bộ, không gọi network), nên luôn thấy đúng dữ liệu
 hiện tại. Đánh đổi: không có filter sâu theo khoảng kích thước, không
@@ -765,15 +971,23 @@ qua console/`vts_s3_manage.py` cho `dataset-hub/blobs/` và `dataset-hub/curated
   khiến time-travel của version cũ vẫn đúng). GC lọc chúng ra bằng
   `live_dataset_ids`; dung lượng thật thu hồi khi `maintain_iceberg.py` expire
   snapshot sau 7 ngày.
-- **Chưa có authorization** ở bất kỳ endpoint nào.
+- **Uỷ quyền có, nhưng danh tính còn thô.** Mọi route chạm dataset đều qua
+  `require_owner()` (xem "Người dùng và nguồn gốc dữ liệu"). Cái CHƯA có là
+  phần quanh nó: API key không có hạn dùng và không có đường xoay vòng — thu
+  hồi một key nghĩa là vô hiệu hoá cả user (`users.disabled_at`); không có
+  session, refresh token hay SSO cho chính Dataset Hub (Keycloak trong
+  `compose.yaml` chỉ phục vụ Label Studio).
+- **`visibility`/`gated` chưa được enforce.** Hai cột này lưu và hiển thị đúng
+  (kể cả `restricted`/`confidential` theo checklist governance SRC-06), nhưng
+  quyền đọc thật vẫn chỉ quyết định bởi owner/member/admin. Đặt một bộ thành
+  `public` KHÔNG mở nó ra cho user khác, và `confidential` không thêm rào nào
+  ngoài rào đã có.
 - **Chưa có migration.** `schema.sql` chạy bằng `CREATE TABLE IF NOT EXISTS` lúc
   khởi động, nên đổi schema trên database đã có dữ liệu phải làm tay.
 - **Một access key dùng chung, whitelist theo tên bucket `vtsai-datalake`** —
   không tạo/xoá được bucket khác, xem "Chạy" ở trên.
 - **Ảnh vector (SVG) không được nhận** — probe cần raster để có kích thước và
   pHash. File như vậy đi vào quarantine kèm lý do.
-- **`/viewer` chưa có auth**, giống mọi endpoint khác — dùng ở dev, không expose
-  thẳng ra ngoài.
 - **Bucket `vtsai-datalake` dùng chung** — không bao giờ thao tác ở mức bucket
   (lifecycle, policy) mà không GET-merge-PUT trước; xem cảnh báo ở "Bố cục
   object store".

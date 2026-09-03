@@ -169,10 +169,13 @@ export interface IngestBatchReport {
 
 // Nguồn xa để NiFi kéo về (byte không đi qua storage-api). Xem storage_api/sources.py.
 export interface IngestSourceCreateRequest {
-  kind: "s3" | "http" | "huggingface";
+  kind: "s3" | "http" | "huggingface" | "modelscope";
   uri: string;
   source_system: string;
   created_by: string;
+  // false = dựng nguồn ở 'pending' và chờ người duyệt danh sách file trước
+  // khi NiFi được giao việc. Mặc định phía server là true.
+  auto_start?: boolean;
 }
 
 export interface IngestSourceResponse {
@@ -182,12 +185,76 @@ export interface IngestSourceResponse {
   uri: string;
   source_system: string;
   status: "pending" | "listing" | "ready" | "failed" | "done";
+  // Số file SẼ kéo, không phải số file nguồn có: bỏ bớt ở màn duyệt thì con
+  // số này giảm theo (storage_api/db/ingest_sources.py).
   n_items: number;
   n_fetched: number;
+  n_quarantined: number;
   error_msg: string | null;
   created_by: string;
+  // true = nguồn dựng ra để chờ người duyệt. Nguồn nhãn mà pha 2 Hugging Face
+  // tự đăng ký thừa hưởng giá trị này từ nguồn ảnh cha.
+  needs_review: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export type IngestSourceItemStatus =
+  | "waiting"
+  | "fetching"
+  // Pha BUNG của archive file lớn, tách khỏi "fetching". Hai pha nối tiếp
+  // nhau và pha này DÀI HƠN (đo thật: tải 2,5 giờ, bung 3 giờ cho 1 triệu
+  // ảnh). Gộp chung khiến UI nói "Đang tải" hàng giờ sau khi tải đã xong —
+  // không phân biệt được với treo.
+  | "unpacking"
+  | "landed"
+  | "quarantined"
+  | "excluded";
+
+export interface IngestSourceItem {
+  item_index: number;
+  locator: string;
+  size_bytes: number | null;
+  is_archive: boolean;
+  status: IngestSourceItemStatus;
+  quarantine_reason: string | null;
+  // Link ký sẵn/có hạn. locator lưu vĩnh viễn và dùng lại ở mọi lượt claim,
+  // nên link kiểu này sẽ chết — bước duyệt còn cộng thêm khoảng chờ người bấm.
+  is_signed_url: boolean;
+  // null khi biết link có hạn nhưng không đọc được mốc thời gian.
+  expires_at: string | null;
+  // Byte đã đẩy lên S3. Chỉ khác 0 với item đi đường FILE LỚN (> 5 GB) — với
+  // file nhỏ qua NiFi thì luôn 0. Dùng để vẽ % ở pha "fetching".
+  bytes_downloaded: number;
+  // Số ảnh đã bung khỏi archive. Tín hiệu tiến triển duy nhất ở pha
+  // "unpacking": lúc đó bytes_downloaded đã đứng im ở 100%.
+  images_unpacked: number;
+}
+
+export interface IngestSourceItemsResponse {
+  source: IngestSourceResponse;
+  n_total: number;
+  n_selected: number;
+  n_selected_archives: number;
+  n_excluded: number;
+  n_landed: number;
+  n_quarantined: number;
+  selected_bytes: number;
+  items: IngestSourceItem[];
+  next_offset: number | null;
+}
+
+// Đúng MỘT trong item_indexes / match_glob — server 422 nếu gửi cả hai hoặc
+// không cái nào.
+export interface IngestSourceItemSelectionRequest {
+  excluded: boolean;
+  item_indexes?: number[];
+  match_glob?: string;
+}
+
+export interface IngestSourceItemSelectionResponse {
+  source: IngestSourceResponse;
+  n_changed: number;
 }
 
 export interface PrelabelRunResponse {
@@ -400,6 +467,9 @@ export interface AnnotationSetResponse {
   created_by: string;
   metadata: Record<string, unknown>;
   supersedes: string | null;
+  review_status: "pending" | "accepted" | "rejected";
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   asset_reference_count: number;
   assets: string[];
   created_at: string;
@@ -537,6 +607,9 @@ export interface AnnotationSetSnapshotEntry {
   landing_key?: string;
   metadata?: Record<string, unknown>;
   supersedes?: string | null;
+  review_status?: "pending" | "accepted" | "rejected";
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
   assets?: string[];
   s3_bucket?: string;
   s3_key?: string;

@@ -113,8 +113,22 @@ def landing_key(
     Tên object không mang tên file gốc: tên gốc là dữ liệu, được giữ ở cột
     original_name chứ không phải trong đường dẫn.
     """
-    suffix = Path(original_name).suffix.lower()
-    extension = suffix if len(suffix) <= 8 and suffix[1:].isalnum() else ""
+    # Path.suffix chỉ trả THÀNH PHẦN CUỐI: 'bundle.tar.zst' -> '.zst', mất
+    # '.tar'. Với archive nén hai lớp điều đó không chỉ xấu tên mà làm HỎNG
+    # chức năng: large_file_worker::_is_streamable_archive() và
+    # archive_stream::_open_tar_stream() đều nhận dạng theo đuôi, nên một
+    # '.tar.zst' land thành '.zst' sẽ bị quarantine là "không phải archive
+    # bung được" dù vừa tải về đúng 68 GB. Đã gặp thật trong test đầu-cuối.
+    #
+    # Nên giữ CẢ hai thành phần khi thành phần áp chót là một lớp container
+    # thật ('.tar'), không phải một phần của tên ('my.dataset.zst').
+    suffixes = [part.lower() for part in Path(original_name).suffixes[-2:]]
+    if len(suffixes) == 2 and suffixes[0] == ".tar":
+        suffix = "".join(suffixes)
+    else:
+        suffix = suffixes[-1] if suffixes else ""
+    parts = [part for part in suffix.split(".") if part]
+    extension = suffix if len(suffix) <= 9 and all(p.isalnum() for p in parts) else ""
     return (
         f"{raw_root}landing/dt={moment.date().isoformat()}"
         f"/src={safe_segment(source_system)}/{token}{extension}"
@@ -270,6 +284,15 @@ class S3Connector:
         )
         return str(url)
 
+    def presign_internal_get(self, bucket: str, key: str) -> str:
+        url = self._internal.generate_presigned_url(
+            ClientMethod="get_object",
+            Params={"Bucket": bucket, "Key": key},
+            ExpiresIn=self._ttl_seconds,
+            HttpMethod="GET",
+        )
+        return str(url)
+
     def presign_preview_get(self, bucket: str, key: str) -> str:
         url = self._public.generate_presigned_url(
             ClientMethod="get_object",
@@ -368,6 +391,119 @@ class S3Connector:
                 f"bucket={bucket!r}, key={key!r}"
             )
         raise last_error
+
+    # ── Multipart upload: đường DUY NHẤT đưa file lớn vào S3 mà không chạm đĩa ──
+    # put_object() cần cả object trong RAM hoặc một file trên đĩa; multipart
+    # cho phép đẩy từng phần ngay khi tải xong phần đó, nên bộ nhớ tối đa là
+    # (số luồng × kích thước phần) chứ không phải kích thước file.
+    def create_multipart(self, bucket: str, key: str, content_type: str) -> str:
+        response = self._internal.create_multipart_upload(
+            Bucket=bucket, Key=key, ContentType=content_type
+        )
+        return str(response["UploadId"])
+
+    def find_multipart(self, bucket: str, key: str) -> str | None:
+        """UploadId của lượt multipart dở dang MỚI NHẤT cho `key`, nếu có.
+
+        Đây là thứ cho phép nối lại một lượt tải file lớn: các phần đã upload
+        vẫn nằm nguyên phía S3 sau khi process chết, chỉ cần tìm lại upload_id
+        là dùng tiếp được. Không có nó thì hỏng ở 90% của 68 GB nghĩa là tải
+        lại toàn bộ 61 GB đã xong.
+
+        Lấy cái MỚI NHẤT khi có nhiều: các lượt cũ hơn là rác từ những lần
+        trước, và lifecycle rule dataset-hub-abort-incomplete-multipart sẽ dọn.
+        """
+        try:
+            response = self._internal.list_multipart_uploads(Bucket=bucket, Prefix=key)
+        except ClientError:
+            # Không liệt kê được thì coi như không có — tải lại từ đầu vẫn
+            # đúng, chỉ chậm. Không được để việc này làm hỏng cả lượt tải.
+            return None
+        uploads = [u for u in response.get("Uploads", []) if u.get("Key") == key]
+        if not uploads:
+            return None
+        newest = max(uploads, key=lambda u: u["Initiated"])
+        return str(newest["UploadId"])
+
+    def completed_parts(self, bucket: str, key: str, upload_id: str) -> dict[int, str]:
+        """{số phần: ETag} của những phần ĐÃ upload xong trong một lượt.
+
+        S3 là bên giữ sự thật ở đây, không phải sổ sách của ta: phần nào đã
+        nhận đủ byte thì nó có ETag. Nên nối lại không cần trạng thái riêng
+        nào cả — hỏi S3 là biết còn thiếu phần nào.
+        """
+        parts: dict[int, str] = {}
+        marker = 0
+        while True:
+            response = self._internal.list_parts(
+                Bucket=bucket, Key=key, UploadId=upload_id, PartNumberMarker=marker
+            )
+            for part in response.get("Parts", []):
+                parts[int(part["PartNumber"])] = str(part["ETag"])
+            if not response.get("IsTruncated"):
+                return parts
+            marker = int(response["NextPartNumberMarker"])
+
+    def upload_part(
+        self, bucket: str, key: str, upload_id: str, part_number: int, body: bytes
+    ) -> str:
+        """Trả về ETag của phần — complete_multipart() cần đủ bộ (số, ETag).
+
+        Retry ở đây chứ không để tầng trên lo: một phần hỏng giữa chừng chỉ
+        cần gửi lại chính nó, trong khi tầng trên mà bỏ cuộc thì mất công tải
+        lại toàn bộ phần đó từ nguồn ngoài.
+        """
+        last_error: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                response = self._internal.upload_part(
+                    Bucket=bucket,
+                    Key=key,
+                    UploadId=upload_id,
+                    PartNumber=part_number,
+                    Body=body,
+                )
+                return str(response["ETag"])
+            except RETRYABLE_ERRORS as error:
+                last_error = error
+            except ClientError as error:
+                last_error = error
+            logger.warning(
+                "S3 upload_part failed and will be retried",
+                extra={"attempt": attempt, "part": part_number, "key": key},
+            )
+            if attempt < 3:
+                time.sleep(float(2 ** (attempt - 1)))
+        raise last_error if last_error else RuntimeError("upload_part exhausted retries")
+
+    def complete_multipart(
+        self, bucket: str, key: str, upload_id: str, parts: list[tuple[int, str]]
+    ) -> None:
+        """`parts` PHẢI sắp xếp tăng dần theo số phần — S3 từ chối nếu không."""
+        self._internal.complete_multipart_upload(
+            Bucket=bucket,
+            Key=key,
+            UploadId=upload_id,
+            MultipartUpload={
+                "Parts": [
+                    {"PartNumber": number, "ETag": etag} for number, etag in sorted(parts)
+                ]
+            },
+        )
+
+    def abort_multipart(self, bucket: str, key: str, upload_id: str) -> None:
+        """Bỏ dở một multipart. BẮT BUỘC gọi khi thất bại: phần đã upload vẫn
+        chiếm dung lượng và TÍNH TIỀN cho tới khi bị abort, nhưng không hiện
+        ra trong danh sách object nên không ai thấy để dọn."""
+        try:
+            self._internal.abort_multipart_upload(
+                Bucket=bucket, Key=key, UploadId=upload_id
+            )
+        except ClientError:
+            logger.exception(
+                "could not abort multipart upload; parts may linger and cost storage",
+                extra={"bucket": bucket, "key": key, "upload_id": upload_id},
+            )
 
     def read_object(self, bucket: str, key: str, max_bytes: int, limit_name: str) -> bytes:
         last_error: Exception | None = None

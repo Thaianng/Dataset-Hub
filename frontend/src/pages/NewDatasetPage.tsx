@@ -7,16 +7,22 @@ import {
   commitAnnotation,
   commitIngest,
   createDataset,
+  discardSource,
+  listSourceItems,
   listSources,
   listTasks,
   provisionLabelStudio,
   registerSource,
+  startSource,
+  updateSourceItemSelection,
   uploadDirect,
   validateAnnotation,
 } from "../api/client";
 import type {
   AnnotationMatchReport,
   DatasetStatus,
+  IngestSourceItem,
+  IngestSourceItemsResponse,
   IngestSourceResponse,
   LabelStudioProjectSummary,
   TaskInfo,
@@ -26,7 +32,7 @@ import { useCurrentUser } from "../api/useCurrentUser";
 import { DATASET_STATUS, LANGUAGES, LICENSES, toggle } from "../vocab";
 import { uuid4 } from "../uuid";
 
-type Step = "meta" | "task" | "images" | "labels" | "done";
+type Step = "meta" | "task" | "images" | "review" | "labels" | "done";
 
 const STEPS: { key: Step; label: string; description: string }[] = [
   { key: "meta", label: "Thông tin", description: "Tên, quyền truy cập và mô tả" },
@@ -42,8 +48,45 @@ const STEPS_FOR_SOURCE_LINK: { key: Step; label: string; description: string }[]
   { key: "meta", label: "Thông tin", description: "Tên, quyền truy cập và mô tả" },
   { key: "task", label: "Task & nhãn", description: "Mục đích và định dạng nhãn" },
   { key: "images", label: "Dữ liệu ảnh", description: "Đăng ký link nguồn" },
+  { key: "review", label: "Duyệt file", description: "Chọn file sẽ kéo về" },
   { key: "labels", label: "Tiến độ tải", description: "NiFi kéo dữ liệu về" },
 ];
+
+const REVIEW_PAGE_SIZE = 100;
+
+function expiryWarning(items: IngestSourceItem[]): string | null {
+  const signed = items.filter((item) => item.is_signed_url);
+  if (signed.length === 0) return null;
+  const stamps = signed
+    .map((item) => (item.expires_at === null ? null : Date.parse(item.expires_at)))
+    .filter((value): value is number => value !== null && !Number.isNaN(value));
+  if (stamps.length === 0) {
+    return `${signed.length} link có chữ ký và sẽ hết hạn — bấm bắt đầu sớm.`;
+  }
+  const soonest = Math.min(...stamps);
+  const hours = (soonest - Date.now()) / 3_600_000;
+  if (hours <= 0) {
+    return `Link đã HẾT HẠN lúc ${new Date(soonest).toLocaleString()} — kéo về sẽ lỗi 403. Dán lại link mới.`;
+  }
+  return `Link hết hạn lúc ${new Date(soonest).toLocaleString()} (còn ~${hours.toFixed(1)} giờ) — bấm bắt đầu trước lúc đó.`;
+}
+
+function formatBytes(value: number | null): string {
+  if (value === null) return "—";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+// Locator của nguồn http/huggingface là URL đầy đủ (có cả query string của
+// presigned URL) — hiển thị nguyên thì mỗi dòng dài vài trăm ký tự và không
+// đọc được cái gì. Phần đuôi mới là thứ phân biệt các file với nhau.
+function displayLocator(locator: string): string {
+  const withoutQuery = locator.split("?")[0];
+  const segments = withoutQuery.split("/").filter(Boolean);
+  return segments.slice(-2).join("/") || withoutQuery;
+}
 
 function slugify(value: string): string {
   return (
@@ -100,10 +143,9 @@ export default function NewDatasetPage() {
   const [match, setMatch] = useState<AnnotationMatchReport | null>(null);
   const [checking, setChecking] = useState(false);
 
-  // Nguồn xa (NiFi kéo về) — dùng khi pickMode === "link". Dataset đi theo
-  // đường này coi như CHƯA CÓ NHÃN: NiFi chỉ land ảnh, không có gì để đối
-  // chiếu nhãn cho tới khi ảnh thật sự nằm trong bộ, nên bước "labels" đổi
-  // hẳn thành theo dõi tiến độ tải thay vì form nộp nhãn.
+  // Remote source used when pickMode === "link". Collection archives are
+  // downloaded and unpacked by the archive worker; detected labels remain
+  // pending until the user reviews them in the annotation tab.
   // Bước cuối — mở không gian gán nhãn trên Label Studio. `note` giữ lý do khi
   // KHÔNG mở được (vd task không xuất được COCO): đó không phải lỗi của việc
   // tạo bộ, nên không chặn wizard, chỉ nói rõ ra.
@@ -111,9 +153,16 @@ export default function NewDatasetPage() {
   const [labelProjects, setLabelProjects] = useState<LabelStudioProjectSummary[]>([]);
   const [labelNote, setLabelNote] = useState<string | null>(null);
 
-  const [sourceKind, setSourceKind] = useState<"http" | "s3" | "huggingface">("huggingface");
+  const [sourceKind, setSourceKind] = useState<"http" | "s3" | "huggingface" | "modelscope">("huggingface");
   const [sourceUri, setSourceUri] = useState("");
   const [registeredSource, setRegisteredSource] = useState<IngestSourceResponse | null>(null);
+
+  // Bước duyệt file — nguồn đang ở 'pending', NiFi chưa được giao việc nào.
+  const [reviewPage, setReviewPage] = useState<IngestSourceItemsResponse | null>(null);
+  const [reviewOffset, setReviewOffset] = useState(0);
+  const [reviewFilter, setReviewFilter] = useState<"all" | "selected" | "excluded">("all");
+  const [reviewGlob, setReviewGlob] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   useEffect(() => {
     listTasks()
@@ -123,22 +172,45 @@ export default function NewDatasetPage() {
 
   // Poll trạng thái nguồn mỗi 3s cho tới khi NiFi báo done/failed. Đây là
   // "thanh tiến độ" của bước labels khi dataset được tạo từ link nguồn.
+  //
+  // 'pending' cũng dừng poll: nguồn đang chờ người duyệt file, không có tiến
+  // độ nào để đợi và một tick vào giữa lúc người dùng đang tick chọn sẽ ghi
+  // đè state bằng bản chụp cũ hơn.
   useEffect(() => {
-    if (!registeredSource || registeredSource.status === "done" || registeredSource.status === "failed") {
+    if (
+      !registeredSource ||
+      registeredSource.status === "done" ||
+      registeredSource.status === "failed" ||
+      registeredSource.status === "pending"
+    ) {
       return;
     }
     const timer = window.setInterval(() => {
       listSources(datasetId)
         .then((rows) => {
           const row = rows.find((item) => item.source_id === registeredSource.source_id);
-          if (row) setRegisteredSource(row);
+          if (row === undefined) {
+            setError(`Không tìm thấy nguồn ${registeredSource.source_id} khi cập nhật tiến độ.`);
+            return;
+          }
+          setRegisteredSource(row);
+          setError(null);
         })
-        .catch(() => {
-          // Lỗi mạng thoáng qua không nên làm gãy polling — thử lại ở tick sau.
-        });
+        .catch((err) =>
+          setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
+        );
     }, 3000);
     return () => window.clearInterval(timer);
   }, [registeredSource, datasetId]);
+
+  // Nạp lại danh sách mỗi khi đổi trang hoặc đổi bộ lọc. Phụ thuộc vào
+  // `source_id` (chuỗi ổn định) chứ không phải cả object `registeredSource`:
+  // loadReview() tự ghi lại object đó, nên phụ thuộc vào nó sẽ thành vòng lặp.
+  useEffect(() => {
+    if (step !== "review" || !registeredSource) return;
+    void loadReview(reviewOffset, reviewFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, registeredSource?.source_id, reviewOffset, reviewFilter]);
 
   const effectiveSlug = slugTouched ? slug : slugify(prettyName);
   const tags = useMemo(
@@ -272,14 +344,130 @@ export default function NewDatasetPage() {
     setBusy(true);
     setError(null);
     try {
+      await discardPendingSource();
+      // auto_start: false — nguồn dừng ở 'pending' để người dùng duyệt danh
+      // sách file trước. Không có cờ này thì NiFi nhận việc ngay ở lượt poll
+      // kế tiếp (≤30 giây) và màn duyệt không còn gì để duyệt.
       const source = await registerSource(datasetId, {
         kind: sourceKind,
         uri: sourceUri.trim(),
         source_system: `link-${sourceKind}`,
         created_by: owner.trim(),
+        auto_start: false,
       });
       setRegisteredSource(source);
-      push(`Đã đăng ký nguồn ${sourceUri.trim()} — ${source.n_items} file sẽ được NiFi kéo về`);
+      push(`Đã liệt kê ${source.n_items} file từ ${sourceUri.trim()} — chờ bạn duyệt`);
+      setReviewPage(null);
+      setReviewOffset(0);
+      setReviewFilter("all");
+      setStep("review");
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
+   * Nạp một trang danh sách file của nguồn đang chờ duyệt.
+   *
+   * Gọi lại sau MỌI thay đổi lựa chọn thay vì tự sửa state tại chỗ: `match_glob`
+   * có thể đổi hàng nghìn dòng nằm ngoài trang đang xem, nên các con số tổng
+   * (n_selected, selected_bytes) chỉ server mới biết đúng.
+   */
+  async function loadReview(
+    offset: number,
+    only: "all" | "selected" | "excluded",
+  ) {
+    if (!registeredSource) return;
+    setReviewBusy(true);
+    try {
+      const page = await listSourceItems(datasetId, registeredSource.source_id, {
+        limit: REVIEW_PAGE_SIZE,
+        offset,
+        only,
+      });
+      setReviewPage(page);
+      setRegisteredSource(page.source);
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function applySelection(
+    excluded: boolean,
+    selector: { item_indexes?: number[]; match_glob?: string },
+  ) {
+    if (!registeredSource) return;
+    setReviewBusy(true);
+    setError(null);
+    try {
+      const result = await updateSourceItemSelection(datasetId, registeredSource.source_id, {
+        excluded,
+        ...selector,
+      });
+      setRegisteredSource(result.source);
+      if (selector.match_glob !== undefined) {
+        push(
+          `${excluded ? "Đã bỏ" : "Đã chọn lại"} ${result.n_changed} file khớp ` +
+            `${selector.match_glob}`,
+        );
+      }
+      await loadReview(reviewOffset, reviewFilter);
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+      setReviewBusy(false);
+    }
+  }
+
+  /** 'pending' -> 'ready'. Từ đây NiFi nhận việc, không rút lại được. */
+  async function handleStartSource() {
+    if (!registeredSource) return;
+    setReviewBusy(true);
+    setError(null);
+    try {
+      const source = await startSource(datasetId, registeredSource.source_id);
+      setRegisteredSource(source);
+      push(`Bắt đầu kéo ${source.n_items} file từ ${source.uri}`);
+      setStep("labels");
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function discardPendingSource() {
+    if (registeredSource === null || registeredSource.status !== "pending") return;
+    await discardSource(datasetId, registeredSource.source_id);
+    setRegisteredSource(null);
+    setReviewPage(null);
+  }
+
+  async function handlePickModeChange(
+    nextMode: "files" | "folder" | "zip" | "link",
+  ) {
+    if (nextMode === pickMode) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (nextMode !== "link") await discardPendingSource();
+      setPickMode(nextMode);
+      setImageFiles([]);
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSkipImages() {
+    setBusy(true);
+    setError(null);
+    try {
+      await discardPendingSource();
       setStep("labels");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
@@ -759,14 +947,8 @@ export default function NewDatasetPage() {
                   type="button"
                   key={key}
                   className={`pill ${pickMode === key ? "selected" : ""}`}
-                  onClick={() => {
-                    setPickMode(key);
-                    setImageFiles([]);
-                    // Đổi khỏi "link" sau khi đã đăng ký nguồn: bỏ state cũ để
-                    // bước "labels" không còn hiện nhầm thanh tiến độ của một
-                    // nguồn người dùng đã không chọn nữa.
-                    if (key !== "link") setRegisteredSource(null);
-                  }}
+                  disabled={busy || reviewBusy}
+                  onClick={() => void handlePickModeChange(key)}
                 >
                   {label}
                 </button>
@@ -791,6 +973,7 @@ export default function NewDatasetPage() {
                       }
                     >
                       <option value="huggingface">Hugging Face dataset</option>
+                      <option value="modelscope">ModelScope dataset</option>
                       <option value="http">URL trực tiếp</option>
                       <option value="s3">S3 prefix</option>
                     </select>
@@ -857,7 +1040,7 @@ export default function NewDatasetPage() {
             )}
 
             <div className="wizard-actions">
-              <button className="btn" onClick={() => setStep("labels")} disabled={busy}>
+              <button className="btn" onClick={() => void handleSkipImages()} disabled={busy}>
                 Bỏ qua
               </button>
               {pickMode === "link" ? (
@@ -877,26 +1060,207 @@ export default function NewDatasetPage() {
           </section>
         )}
 
+        {step === "review" && registeredSource && (
+          <section className="wizard-panel">
+            <h2>Duyệt file trước khi kéo</h2>
+            <p className="empty-hint">
+              Đã liệt kê <b>{reviewPage?.n_total ?? registeredSource.n_items}</b> file trong{" "}
+              <span className="mono">{registeredSource.uri}</span>. Bỏ những file không cần rồi
+              bấm bắt đầu — NiFi chỉ nhận việc cho phần bạn giữ lại. Chưa có byte nào được tải
+              về ở bước này.
+            </p>
+
+            {reviewPage !== null && expiryWarning(reviewPage.items) !== null && (
+              <div className="note warn">
+                <b>Link có hạn dùng</b>
+                <p>{expiryWarning(reviewPage.items)}</p>
+              </div>
+            )}
+
+            <div className="review-summary">
+              <div>
+                <strong>{reviewPage?.n_selected ?? 0}</strong>
+                <span>sẽ kéo về</span>
+              </div>
+              <div>
+                <strong>{reviewPage?.n_excluded ?? 0}</strong>
+                <span>đã bỏ</span>
+              </div>
+              <div>
+                <strong>{formatBytes(reviewPage?.selected_bytes ?? null)}</strong>
+                <span>dung lượng phần giữ lại</span>
+              </div>
+            </div>
+
+            {reviewPage !== null && reviewPage.n_selected_archives > 0 && (
+              <div className={`note ${reviewPage.n_selected === 1 && reviewPage.n_selected_archives === 1 ? "" : "warn"}`}>
+                <b>Một archive là một dataset</b>
+                <p>
+                  {reviewPage.n_selected === 1 && reviewPage.n_selected_archives === 1
+                    ? "Sau khi bung, các nhãn phát hiện được sẽ chờ bạn chọn Sử dụng hoặc Bỏ qua."
+                    : "Hãy giữ đúng một file .zip/.tar và bỏ các file còn lại. Mỗi archive phải được tạo thành một dataset riêng."}
+                </p>
+              </div>
+            )}
+
+            <div className="review-tools">
+              <input
+                type="text"
+                value={reviewGlob}
+                placeholder="Bỏ theo mẫu: *.txt, train/*, *.zip"
+                onChange={(event) => setReviewGlob(event.target.value)}
+              />
+              <button
+                className="btn"
+                disabled={reviewBusy || reviewGlob.trim() === ""}
+                onClick={() => void applySelection(true, { match_glob: reviewGlob.trim() })}
+              >
+                Bỏ file khớp
+              </button>
+              <button
+                className="btn"
+                disabled={reviewBusy || (reviewPage?.n_excluded ?? 0) === 0}
+                onClick={() => void applySelection(false, { match_glob: "*" })}
+              >
+                Chọn lại tất cả
+              </button>
+            </div>
+
+            <div className="review-filters">
+              {([
+                { key: "all", label: "Tất cả" },
+                { key: "selected", label: "Sẽ kéo" },
+                { key: "excluded", label: "Đã bỏ" },
+              ] as const).map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  className={`pill ${reviewFilter === option.key ? "selected" : ""}`}
+                  onClick={() => {
+                    setReviewOffset(0);
+                    setReviewFilter(option.key);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            {reviewPage === null ? (
+              <p className="empty-hint">Đang tải danh sách…</p>
+            ) : reviewPage.items.length === 0 ? (
+              <p className="empty-hint">Không có file nào trong bộ lọc này.</p>
+            ) : (
+              <table className="data-table review-table">
+                <thead>
+                  <tr>
+                    <th>Kéo</th>
+                    <th>File</th>
+                    <th>Dung lượng</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reviewPage.items.map((item) => (
+                    <tr key={item.item_index} className={item.status === "excluded" ? "muted" : ""}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={item.status !== "excluded"}
+                          disabled={reviewBusy}
+                          aria-label={`Kéo ${displayLocator(item.locator)}`}
+                          onChange={() =>
+                            void applySelection(item.status !== "excluded", {
+                              item_indexes: [item.item_index],
+                            })
+                          }
+                        />
+                      </td>
+                      <td className="mono" title={item.locator}>
+                        {displayLocator(item.locator)}
+                        {item.is_archive && <small> archive · 1 dataset</small>}
+                      </td>
+                      <td>{formatBytes(item.size_bytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            <div className="review-pager">
+              <button
+                className="btn"
+                disabled={reviewBusy || reviewOffset === 0}
+                onClick={() => setReviewOffset(Math.max(0, reviewOffset - REVIEW_PAGE_SIZE))}
+              >
+                Trang trước
+              </button>
+              <span>
+                {reviewPage === null
+                  ? "—"
+                  : `${reviewOffset + 1}–${reviewOffset + reviewPage.items.length}`}
+              </span>
+              <button
+                className="btn"
+                disabled={reviewBusy || reviewPage?.next_offset == null}
+                onClick={() => setReviewOffset(reviewPage?.next_offset ?? reviewOffset)}
+              >
+                Trang sau
+              </button>
+            </div>
+
+            <div className="wizard-actions">
+              <button className="btn" disabled={reviewBusy} onClick={() => setStep("images")}>
+                Quay lại
+              </button>
+              <button
+                className="btn primary"
+                disabled={
+                  reviewBusy ||
+                  (reviewPage?.n_selected ?? 0) === 0 ||
+                  ((reviewPage?.n_selected_archives ?? 0) > 0 &&
+                    ((reviewPage?.n_selected_archives ?? 0) !== 1 || reviewPage?.n_selected !== 1))
+                }
+                onClick={() => void handleStartSource()}
+              >
+                Bắt đầu tải {reviewPage?.n_selected ?? 0} file
+              </button>
+            </div>
+          </section>
+        )}
+
         {step === "labels" && registeredSource && (
           <section className="wizard-panel">
-            <h2>Đang tải dữ liệu từ nguồn</h2>
+            <h2>
+              {(reviewPage?.n_selected_archives ?? 0) > 0
+                ? "Đang tải và giải nén dataset"
+                : "Đang tải dữ liệu từ nguồn"}
+            </h2>
             <p className="empty-hint">
-              NiFi đang kéo byte về từ <span className="mono">{registeredSource.uri}</span>.
-              Bộ dữ liệu này mặc định <b>chưa có nhãn</b> — quay lại gắn nhãn sau khi dữ
-              liệu đã về đủ, ở màn chi tiết dataset.
+              Hệ thống đang lấy dữ liệu từ <span className="mono">{registeredSource.uri}</span>.
+              {(reviewPage?.n_selected_archives ?? 0) > 0
+                ? " Ảnh sẽ được giải nén theo đúng đường dẫn trong archive; file nhãn nhận diện được sẽ chờ bạn duyệt."
+                : " Bộ dữ liệu mặc định chưa có nhãn; bạn có thể gắn nhãn sau khi dữ liệu về đủ."}
             </p>
             {(() => {
+              // Mẫu số đếm CẢ item bị loại: một item quarantine (link chết,
+              // không phải ảnh) vẫn là item NiFi đã xử lý xong, và
+              // _recompute_source_progress() dùng đúng tổng đó để quyết định
+              // 'done'. Chỉ đếm n_fetched thì thanh dừng ở 90% trong khi
+              // trạng thái ngay bên dưới đã ghi "Hoàn tất".
+              const resolved = registeredSource.n_fetched + registeredSource.n_quarantined;
               const pct =
                 registeredSource.n_items > 0
-                  ? Math.round((registeredSource.n_fetched / registeredSource.n_items) * 100)
+                  ? Math.round((resolved / registeredSource.n_items) * 100)
                   : 0;
               return (
                 <div className="source-progress">
                   <span>
                     {registeredSource.n_fetched} / {registeredSource.n_items} file — {pct}%
+                    {registeredSource.n_quarantined > 0 &&
+                      ` (${registeredSource.n_quarantined} bị loại)`}
                   </span>
                   <div>
-                    <i style={{ width: `${Math.max(pct, registeredSource.n_fetched > 0 ? 4 : 0)}%` }} />
+                    <i style={{ width: `${Math.max(pct, resolved > 0 ? 4 : 0)}%` }} />
                   </div>
                 </div>
               );
@@ -911,7 +1275,9 @@ export default function NewDatasetPage() {
               </b>
               <p>
                 {registeredSource.status === "done" &&
-                  `NiFi đã kéo xong ${registeredSource.n_fetched} file.`}
+                  ((reviewPage?.n_selected_archives ?? 0) > 0
+                    ? "Archive đã được tải và giải nén xong. Hãy kiểm tra các file nhãn được phát hiện trước khi tạo version."
+                    : `NiFi đã kéo xong ${registeredSource.n_fetched} file.`)}
                 {registeredSource.status === "failed" &&
                   (registeredSource.error_msg || "Nguồn gặp lỗi, xem log NiFi để biết chi tiết.")}
                 {(registeredSource.status === "ready" || registeredSource.status === "listing" ||
@@ -920,9 +1286,19 @@ export default function NewDatasetPage() {
               </p>
             </div>
             <div className="wizard-actions">
-              <button className="btn primary" onClick={() => void finish()} disabled={busy}>
-                Xong bước này →
-              </button>
+              {(reviewPage?.n_selected_archives ?? 0) > 0 && registeredSource.status === "done" ? (
+                <Link
+                  className="btn primary"
+                  to={`/datasets/${datasetId}?tab=annotations`}
+                  data-testid="review-archive-labels"
+                >
+                  Kiểm tra nhãn phát hiện →
+                </Link>
+              ) : (
+                <button className="btn primary" onClick={() => void finish()} disabled={busy}>
+                  Xong bước này →
+                </button>
+              )}
             </div>
           </section>
         )}

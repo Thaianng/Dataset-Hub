@@ -7,6 +7,10 @@ chỉ rule của mình sẽ XOÁ MẤT rule của hệ khác nếu họ đã có
 GET trước, chỉ thay/thêm đúng các rule của Dataset Hub (nhận diện bằng `ID`
 theo prefix `dataset-hub-`), giữ nguyên mọi rule khác.
 
+Rule thứ ba dọn MULTIPART DỞ DANG. Loại rác này không hiện trong ListObjects
+nên không ai thấy để dọn tay, mà vẫn tính tiền — xem chú thích tại chỗ khai
+báo rule.
+
 quarantine/ giữ ngắn hơn landing/ có chủ đích: nó là byte đã XÁC NHẬN không
 dùng được (không phải ảnh hợp lệ, link chết...) — không phải dữ liệu có thể
 còn cần, chỉ giữ đủ lâu để điều tra khi cần rồi dọn, tránh phình theo mỗi lần
@@ -31,7 +35,9 @@ from botocore.exceptions import ClientError
 class LifecycleRuleSpec:
     rule_id: str
     prefix: str
-    expire_days: int
+    # None = rule này KHÔNG xoá object, chỉ dọn multipart dở dang.
+    expire_days: int | None
+    abort_multipart_days: int | None = None
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -46,6 +52,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--landing-expire-days", type=int, default=30)
     parser.add_argument("--quarantine-prefix", default=f"{raw_root}quarantine/")
     parser.add_argument("--quarantine-expire-days", type=int, default=7)
+    parser.add_argument("--raw-prefix", default=raw_root)
+    parser.add_argument("--abort-multipart-days", type=int, default=7)
     parser.add_argument("--access-key", default=os.environ.get("S3_ACCESS_KEY_ID", ""))
     parser.add_argument("--secret-key", default=os.environ.get("S3_SECRET_ACCESS_KEY", ""))
     parser.add_argument("--region", default=os.environ.get("S3_REGION", "us-east-1"))
@@ -77,6 +85,26 @@ def main() -> None:
             arguments.quarantine_prefix,
             arguments.quarantine_expire_days,
         ),
+        # Multipart dở dang KHÔNG hiện trong ListObjects — không ai nhìn thấy
+        # để dọn tay, nhưng vẫn tính tiền lưu trữ đầy đủ. Với đường ingest file
+        # lớn (storage_api/large_file.py) mỗi lượt tải là một multipart hàng
+        # chục GB, nên một process bị giết giữa chừng là để lại rác vô hình.
+        #
+        # Đã xảy ra thật: lượt kéo 68 GB bị treo rồi phải restart container để
+        # nạp bản vá, để lại 94 phần (~5,9 GB) phải tìm bằng
+        # list_multipart_uploads() rồi huỷ tay. abort_multipart trong
+        # `except BaseException` không cứu được vì process không chạy nữa.
+        #
+        # 7 ngày: dài hơn mọi lượt tải hợp lệ (lượt chậm nhất đo được ~8 giờ)
+        # nên không bao giờ cắt ngang việc đang chạy, đủ ngắn để rác không nằm
+        # lâu. Áp cho cả raw_root chứ không riêng landing/ — mọi multipart của
+        # Dataset Hub đều nằm dưới đó.
+        LifecycleRuleSpec(
+            "dataset-hub-abort-incomplete-multipart",
+            arguments.raw_prefix,
+            None,
+            abort_multipart_days=arguments.abort_multipart_days,
+        ),
     ]
     our_ids = {spec.rule_id for spec in specs}
 
@@ -88,15 +116,20 @@ def main() -> None:
             raise
         other_rules = []
 
-    our_rules = [
-        {
+    our_rules = []
+    for spec in specs:
+        rule: dict = {
             "ID": spec.rule_id,
             "Filter": {"Prefix": spec.prefix},
             "Status": "Enabled",
-            "Expiration": {"Days": spec.expire_days},
         }
-        for spec in specs
-    ]
+        if spec.expire_days is not None:
+            rule["Expiration"] = {"Days": spec.expire_days}
+        if spec.abort_multipart_days is not None:
+            rule["AbortIncompleteMultipartUpload"] = {
+                "DaysAfterInitiation": spec.abort_multipart_days
+            }
+        our_rules.append(rule)
     merged = [*other_rules, *our_rules]
 
     print(json.dumps({

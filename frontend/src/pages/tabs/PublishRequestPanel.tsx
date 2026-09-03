@@ -32,14 +32,21 @@ export default function PublishRequestPanel({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
 
-  function load() {
-    listPublishRequests(dataset.dataset_id)
-      .then(setRequests)
-      .catch(() => setRequests([]));
+  async function load(): Promise<void> {
+    try {
+      setRequests(await listPublishRequests(dataset.dataset_id));
+      setError(null);
+    } catch (requestError) {
+      setError(
+        requestError instanceof ApiError
+          ? `${requestError.status}: ${requestError.message}`
+          : String(requestError),
+      );
+    }
   }
 
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataset.dataset_id]);
 
@@ -52,7 +59,7 @@ export default function PublishRequestPanel({
     setError(null);
     try {
       await createPublishRequest(dataset.dataset_id);
-      load();
+      await load();
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     } finally {
@@ -67,7 +74,7 @@ export default function PublishRequestPanel({
     try {
       await reviewPublishRequest(dataset.dataset_id, pending.request_id, approve, note);
       setNote("");
-      load();
+      await load();
       if (approve) onPublished({ ...dataset, status: "published" });
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
@@ -90,7 +97,11 @@ export default function PublishRequestPanel({
 
       {error && <div className="note error">{error}</div>}
 
-      {!pending && (
+      {requests === null && error === null && (
+        <p className="empty-hint">Đang tải yêu cầu publish…</p>
+      )}
+
+      {requests !== null && !pending && (
         <button type="button" className="btn primary" onClick={handleRequest} disabled={busy}>
           {busy ? "Đang gửi…" : "Gửi yêu cầu publish"}
         </button>

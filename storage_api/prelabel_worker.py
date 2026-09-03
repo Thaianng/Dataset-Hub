@@ -95,6 +95,11 @@ def _worker_loop(
     s3: S3Connector,
     settings: Settings,
 ) -> None:
+    # Đợi schema.sql của MỌI process xong trước khi chạm bảng. Không có rào
+    # này, truy vấn đầu tiên của worker có thể khoá vòng với ALTER TABLE trong
+    # open() của một process khác và giết cả tiến trình khởi động — xem
+    # DatabaseConnector.wait_for_schema().
+    database.wait_for_schema()
     lock_connection = None
     while lock_connection is None:
         lock_connection = database.try_acquire_prelabel_worker_lock()
@@ -248,7 +253,9 @@ def _finalize_run(
             assets=[row["content_sha256"] for row in done_items],
             metadata={"prelabel_run_id": str(run_id)},
         )
-        commit_result = commit_annotation(s3, database, commit_request, settings.max_annotation_bytes)
+        commit_result = commit_annotation(
+            s3, database, commit_request, settings.max_annotation_bytes, "accepted"
+        )
         committed_annotation_set_id = commit_result.annotation_set.annotation_set_id
 
         error_msg = None

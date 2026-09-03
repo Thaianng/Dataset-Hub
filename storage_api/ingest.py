@@ -305,6 +305,10 @@ def maybe_trigger_huggingface_label_source(
     nên không thể liệt kê/kéo nhãn cùng lúc với ảnh (xem
     storage_api/sources.py::list_huggingface_label_source).
 
+    Nguồn nhãn dựng ra ở đây KHÔNG mặc định chạy ngay: nó thừa hưởng
+    `needs_review` của nguồn ảnh cha — xem lời giải thích ở chỗ gọi
+    create_source() bên dưới.
+
     Idempotent tự nhiên: nếu nguồn nhãn cho (dataset_id, uri) đã tồn tại từ
     lần gọi trước (item cuối của batch trước cũng có thể đã trigger), lần
     gọi lại chỉ tạo thêm một source_id khác trỏ cùng nội dung — vô hại
@@ -328,6 +332,19 @@ def maybe_trigger_huggingface_label_source(
         return
     if not label_items:
         return
+    # Nguồn nhãn THỪA HƯỞNG chính sách duyệt của nguồn ảnh cha, không tự chọn.
+    #
+    # Người đã bỏ công duyệt từng file ảnh mà nhãn lại tự chui vào bộ sau lưng
+    # họ là mâu thuẫn — nhãn cũng là dữ liệu, và `commit-label` tự đoán
+    # task/format từ TÊN FILE rồi commit thẳng (annotation_auto.py), tức là
+    # đoán sai thì bộ nhãn sai đã nằm trong dataset rồi.
+    #
+    # Ngược lại, nguồn ảnh chạy không người (CLI, smoke, `auto_start` mặc
+    # định) thì nhãn phải tự về đúng như trước: ở đó không có ai để mà chờ, và
+    # dựng một nguồn 'pending' không ai đụng tới chỉ tạo rác.
+    #
+    # `needs_review` tới từ RETURNING của _recompute_source_progress — đọc lại
+    # dòng nguồn lần nữa chỉ để lấy một cột boolean là thừa.
     database.create_source(
         uuid4(),
         updated_source["dataset_id"],
@@ -336,6 +353,8 @@ def maybe_trigger_huggingface_label_source(
         f"{updated_source['source_system']}-labels",
         str(updated_source["created_by"]),
         label_items,
+        set(),
+        auto_start=not bool(updated_source.get("needs_review")),
     )
 
 

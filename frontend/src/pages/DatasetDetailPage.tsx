@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, getDataset, getDatasetVersionStats } from "../api/client";
+import {
+  ApiError,
+  getDataset,
+  getDatasetVersionStats,
+  listSources,
+  searchAnnotationSets,
+} from "../api/client";
 import type { DatasetResponse, VersionStatsResponse } from "../api/types";
 import { READINESS_BY_KEY, SENSITIVE_VISIBILITY_BY_KEY, SYNTHETIC_BADGE, labelCoverage } from "../vocab";
 import { Icon, type IconName } from "../components/hf/icons";
@@ -10,11 +16,20 @@ import LabelingTab from "./tabs/LabelingTab";
 import VersionsTab from "./tabs/VersionsTab";
 import InfoTab from "./tabs/InfoTab";
 import ActivityTab from "./tabs/ActivityTab";
+import SourcesTab from "./tabs/SourcesTab";
 import MembersTab from "./tabs/MembersTab";
 import DownloadDatasetDialog from "./tabs/DownloadDatasetDialog";
 import type { VersionContext } from "./versionContext";
 
-type TabKey = "viewer" | "annotations" | "labeling" | "versions" | "activity" | "members" | "info";
+type TabKey =
+  | "viewer"
+  | "annotations"
+  | "labeling"
+  | "versions"
+  | "sources"
+  | "activity"
+  | "members"
+  | "info";
 
 interface LoadedVersionStats {
   datasetId: string;
@@ -23,13 +38,14 @@ interface LoadedVersionStats {
 }
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: "viewer", label: "Dataset card", icon: "doc" },
+  { key: "viewer", label: "Xem", icon: "doc" },
   { key: "labeling", label: "Gán nhãn", icon: "layers" },
   { key: "annotations", label: "Nhãn & lịch sử", icon: "bbox" },
   { key: "versions", label: "Phiên bản", icon: "stack" },
-  { key: "activity", label: "Activity", icon: "clock" },
-  { key: "members", label: "Sharing", icon: "users" },
-  { key: "info", label: "Metadata", icon: "table" },
+  { key: "sources", label: "Nguồn", icon: "download" },
+  { key: "activity", label: "Hoạt động", icon: "clock" },
+  { key: "members", label: "Thành viên", icon: "users" },
+  { key: "info", label: "Thông tin", icon: "table" },
 ];
 
 function isTabKey(value: string | null): value is TabKey {
@@ -49,6 +65,9 @@ export default function DatasetDetailPage() {
   const versionContext: VersionContext = versionParam
     ? { kind: "frozen", dataset_version: versionParam }
     : { kind: "live" };
+  const selectedVersionName = versionContext.kind === "frozen"
+    ? versionContext.dataset_version
+    : null;
 
   function openDefaultTab(next: TabKey) {
     setSearchParams((previous) => {
@@ -89,13 +108,22 @@ export default function DatasetDetailPage() {
   const [loadedVersionStats, setLoadedVersionStats] = useState<LoadedVersionStats | null>(null);
   const [versionStatsLoading, setVersionStatsLoading] = useState(false);
   const [versionStatsError, setVersionStatsError] = useState<string | null>(null);
+  // Số nguồn đang chờ người duyệt. Đây là thứ DUY NHẤT báo cho người dùng biết
+  // có dữ liệu đang nằm im chờ họ: nguồn 'pending' không tự kéo, nên nếu không
+  // hiện ở đâu cả thì một bộ vừa dán link xong trông y hệt một bộ rỗng. Cần
+  // nhất cho nguồn NHÃN mà pha 2 Hugging Face tự đăng ký sau khi ảnh kéo xong
+  // — lúc đó người dùng đã rời wizard từ lâu.
+  const [pendingSources, setPendingSources] = useState(0);
+  const [pendingSourcesError, setPendingSourcesError] = useState<string | null>(null);
+  const pendingSourcesRequestId = useRef(0);
+  const [pendingAnnotations, setPendingAnnotations] = useState(0);
 
-  function refreshDataset() {
+  const refreshDataset = useCallback(() => {
     if (!datasetId) return;
     getDataset(datasetId)
       .then(setDataset)
       .catch((err) => setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)));
-  }
+  }, [datasetId]);
 
   useEffect(() => {
     if (!datasetId) return;
@@ -117,8 +145,56 @@ export default function DatasetDetailPage() {
     };
   }, [datasetId]);
 
+  function refreshPendingSources() {
+    if (!datasetId) return;
+    const requestId = ++pendingSourcesRequestId.current;
+    listSources(datasetId)
+      .then((rows) => {
+        if (requestId !== pendingSourcesRequestId.current) return;
+        setPendingSources(rows.filter((row) => row.status === "pending").length);
+        setPendingSourcesError(null);
+      })
+      .catch((err) => {
+        if (requestId !== pendingSourcesRequestId.current) return;
+        setPendingSourcesError(
+          err instanceof ApiError ? `${err.status}: ${err.message}` : String(err),
+        );
+      });
+  }
+
+  function refreshPendingAnnotations() {
+    if (!datasetId) return;
+    searchAnnotationSets({ dataset_id: datasetId, active_only: true, limit: 500 })
+      .then((response) => {
+        setPendingAnnotations(
+          response.items.filter((item) => item.review_status === "pending").length,
+        );
+      })
+      .catch(() => setPendingAnnotations(0));
+  }
+
   useEffect(() => {
-    if (!datasetId || versionContext.kind === "live") {
+    if (!datasetId) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        refreshPendingSources();
+        refreshPendingAnnotations();
+      }
+    };
+    refreshPendingSources();
+    refreshPendingAnnotations();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      pendingSourcesRequestId.current += 1;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datasetId]);
+
+  useEffect(() => {
+    if (!datasetId || selectedVersionName === null) {
       setVersionStatsLoading(false);
       setVersionStatsError(null);
       return;
@@ -126,12 +202,12 @@ export default function DatasetDetailPage() {
     let cancelled = false;
     setVersionStatsLoading(true);
     setVersionStatsError(null);
-    getDatasetVersionStats(datasetId, versionContext.dataset_version)
+    getDatasetVersionStats(datasetId, selectedVersionName)
       .then((response) => {
         if (!cancelled) {
           setLoadedVersionStats({
             datasetId,
-            datasetVersion: versionContext.dataset_version,
+            datasetVersion: selectedVersionName,
             stats: response,
           });
         }
@@ -147,7 +223,7 @@ export default function DatasetDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [datasetId, versionParam]);
+  }, [datasetId, selectedVersionName]);
 
   useEffect(() => {
     if (!datasetId) return;
@@ -160,7 +236,7 @@ export default function DatasetDetailPage() {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [datasetId]);
+  }, [datasetId, refreshDataset]);
 
   if (loading) {
     return (
@@ -192,24 +268,19 @@ export default function DatasetDetailPage() {
     && loadedVersionStats.datasetVersion === versionContext.dataset_version
     ? loadedVersionStats.stats
     : null;
-  const retainedVersionStats = loadedVersionStats?.datasetId === dataset.dataset_id
-    ? loadedVersionStats.stats
-    : null;
-  const displayedVersionStats = matchingVersionStats ?? retainedVersionStats;
-  const statsReady = !isSnapshot || displayedVersionStats !== null || versionStatsLoading;
   const displayedAssets = isSnapshot
-    ? displayedVersionStats?.member_count ?? (versionStatsLoading ? dataset.n_assets : null)
+    ? matchingVersionStats?.member_count ?? null
     : dataset.n_assets;
   const displayedLabeled = isSnapshot
-    ? displayedVersionStats?.labeled_member_count ?? (versionStatsLoading ? dataset.n_labeled_assets : null)
+    ? matchingVersionStats?.labeled_member_count ?? null
     : dataset.n_labeled_assets;
   const displayedUnlabeled = isSnapshot
-    ? displayedVersionStats?.unlabeled_member_count ?? (versionStatsLoading ? dataset.n_unlabeled_assets : null)
+    ? matchingVersionStats?.unlabeled_member_count ?? null
     : dataset.n_unlabeled_assets;
   const displayedAnnotationSets = isSnapshot
-    ? displayedVersionStats?.annotation_set_count ?? (versionStatsLoading ? dataset.n_annotation_sets : null)
+    ? matchingVersionStats?.annotation_set_count ?? null
     : dataset.n_annotation_sets;
-  const coverage = statsReady && displayedAssets !== null && displayedLabeled !== null
+  const coverage = displayedAssets !== null && displayedLabeled !== null
     ? labelCoverage(displayedLabeled, displayedAssets)
     : null;
   const slugParts = dataset.slug.split("/");
@@ -312,6 +383,30 @@ export default function DatasetDetailPage() {
               >
                 <Icon name={item.icon} />
                 {item.label}
+                {item.key === "sources" && (pendingSources > 0 || pendingSourcesError !== null) && (
+                  <span
+                    className="tab-badge"
+                    title={
+                      pendingSourcesError ?? `${pendingSources} nguồn đang chờ bạn duyệt file`
+                    }
+                    aria-label={
+                      pendingSourcesError === null
+                        ? `${pendingSources} nguồn đang chờ duyệt`
+                        : `Không kiểm tra được nguồn chờ duyệt: ${pendingSourcesError}`
+                    }
+                  >
+                    {pendingSourcesError === null ? pendingSources : "!"}
+                  </span>
+                )}
+                {item.key === "annotations" && pendingAnnotations > 0 && (
+                  <span
+                    className="tab-badge"
+                    title={`${pendingAnnotations} file nhãn đang chờ chọn Sử dụng hoặc Bỏ qua`}
+                    aria-label={`${pendingAnnotations} file nhãn đang chờ duyệt`}
+                  >
+                    {pendingAnnotations}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -333,6 +428,7 @@ export default function DatasetDetailPage() {
               datasetId={dataset.dataset_id}
               versionContext={versionContext}
               onVersionContextChange={setVersionContext}
+              onPendingChange={setPendingAnnotations}
             />
           )}
           {tab === "labeling" && <LabelingTab dataset={dataset} />}
@@ -342,6 +438,15 @@ export default function DatasetDetailPage() {
               datasetName={dataset.slug}
               onVersionFrozen={refreshDataset}
               onOpenInViewer={openVersionInViewer}
+            />
+          )}
+          {tab === "sources" && (
+            <SourcesTab
+              datasetId={dataset.dataset_id}
+              onPendingChange={(count) => {
+                setPendingSources(count);
+                setPendingSourcesError(null);
+              }}
             />
           )}
           {tab === "activity" && <ActivityTab datasetId={dataset.dataset_id} />}

@@ -18,8 +18,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from storage_api.database import DatabaseConnector
 from storage_api import pii_scan_client
+from storage_api.database import DatabaseConnector
 from storage_api.s3 import S3Connector
 from storage_api.settings import Settings
 
@@ -39,6 +39,11 @@ def start_worker_thread(database: DatabaseConnector, s3: S3Connector, settings: 
 
 
 def _worker_loop(database: DatabaseConnector, s3: S3Connector, settings: Settings) -> None:
+    # Đợi schema.sql của MỌI process xong trước khi chạm bảng. Không có rào
+    # này, truy vấn đầu tiên của worker có thể khoá vòng với ALTER TABLE trong
+    # open() của một process khác và giết cả tiến trình khởi động — xem
+    # DatabaseConnector.wait_for_schema().
+    database.wait_for_schema()
     lock_connection = None
     while lock_connection is None:
         lock_connection = database.try_acquire_pii_scan_worker_lock()

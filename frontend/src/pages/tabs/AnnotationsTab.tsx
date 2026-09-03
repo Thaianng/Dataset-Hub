@@ -3,6 +3,7 @@ import {
   ApiError,
   getVersionManifest,
   listDatasetVersions,
+  reviewAnnotationSet,
   searchAnnotationRows,
   searchAnnotationSets,
   searchVersionAnnotationRows,
@@ -35,6 +36,9 @@ interface SnapshotTypeGroup {
 }
 
 type SplitName = "train" | "val" | "test";
+
+const EMPTY_ANNOTATION_SETS: AnnotationSetResponse[] = [];
+const EMPTY_SNAPSHOT: Record<string, AnnotationSetSnapshotEntry> = {};
 
 interface AnnotationViewData {
   context: VersionContext;
@@ -69,7 +73,11 @@ function groupAnnotationSets(items: AnnotationSetResponse[]): AnnotationTypeGrou
     const existing = grouped.get(key);
     if (existing) {
       existing.sets.push(item);
-      existing.assetCount = new Set(existing.sets.flatMap((annotationSet) => annotationSet.assets)).size;
+      existing.assetCount = new Set(
+        existing.sets
+          .filter((annotationSet) => annotationSet.review_status === "accepted")
+          .flatMap((annotationSet) => annotationSet.assets),
+      ).size;
       return;
     }
     grouped.set(key, {
@@ -77,7 +85,7 @@ function groupAnnotationSets(items: AnnotationSetResponse[]): AnnotationTypeGrou
       task: item.task,
       annotationFormat: item.annotation_format,
       sets: [item],
-      assetCount: new Set(item.assets).size,
+      assetCount: item.review_status === "accepted" ? new Set(item.assets).size : 0,
     });
   });
   return Array.from(grouped.values()).sort((left, right) => left.key.localeCompare(right.key));
@@ -238,10 +246,12 @@ export default function AnnotationsTab({
   datasetId,
   versionContext,
   onVersionContextChange,
+  onPendingChange,
 }: {
   datasetId: string;
   versionContext: VersionContext;
   onVersionContextChange: (next: VersionContext) => void;
+  onPendingChange?: (count: number) => void;
 }) {
   const [viewData, setViewData] = useState<AnnotationViewData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -253,13 +263,14 @@ export default function AnnotationsTab({
   const [frozenSplit, setFrozenSplit] = useState<SplitName | null>(null);
   const [versions, setVersions] = useState<VersionResponse[] | null>(null);
   const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
   const loadRequestId = useRef(0);
 
   const isLive = versionContext.kind === "live";
   const displayedContext = viewData?.context ?? versionContext;
   const displayedIsLive = displayedContext.kind === "live";
-  const items = viewData?.items ?? [];
-  const snapshot = viewData?.snapshot ?? {};
+  const items = viewData?.items ?? EMPTY_ANNOTATION_SETS;
+  const snapshot = viewData?.snapshot ?? EMPTY_SNAPSHOT;
   const splitCounts = viewData?.splitCounts ?? {};
   const typeGroups = useMemo(() => groupAnnotationSets(items), [items]);
   const snapshotGroups = useMemo(() => groupSnapshot(snapshot), [snapshot]);
@@ -354,6 +365,34 @@ export default function AnnotationsTab({
       });
   }
 
+  async function reviewSet(
+    annotationSetId: string,
+    decision: "accepted" | "rejected",
+  ) {
+    setReviewingId(annotationSetId);
+    setError(null);
+    try {
+      const updated = await reviewAnnotationSet(annotationSetId, decision);
+      setViewData((current) => {
+        if (current === null || current.context.kind !== "live") return current;
+        const nextItems = current.items.map((item) =>
+          item.annotation_set_id === annotationSetId ? updated : item,
+        );
+        onPendingChange?.(
+          nextItems.filter((item) => item.review_status === "pending").length,
+        );
+        return {
+          ...current,
+          items: nextItems,
+        };
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
   useEffect(() => {
     if (versions === null || versionsError) return;
     load();
@@ -406,12 +445,13 @@ export default function AnnotationsTab({
 
   useEffect(() => {
     if (selectedPreviewTask === null || selectedPreviewFormat === null) return;
+    if (!displayedIsLive && displayedDatasetVersion === null) return;
     let cancelled = false;
     setPreviewLoading(true);
     setPreviewError(null);
-    const request = displayedContext.kind === "live"
+    const request = displayedDatasetVersion === null
       ? searchAnnotationRows({ dataset_id: datasetId, task: selectedPreviewTask, annotation_format: selectedPreviewFormat, limit: 100 })
-      : searchVersionAnnotationRows(datasetId, displayedContext.dataset_version, {
+      : searchVersionAnnotationRows(datasetId, displayedDatasetVersion, {
           task: selectedPreviewTask,
           annotation_format: selectedPreviewFormat,
           split: frozenSplit,
@@ -554,6 +594,16 @@ export default function AnnotationsTab({
 
       {loading && <div className="annotation-sync-status">Đang chuyển dữ liệu annotation…</div>}
 
+      {items.some((item) => item.review_status === "pending") && (
+        <div className="note warn" data-testid="pending-annotation-review">
+          <b>Có nhãn được phát hiện trong archive đang chờ duyệt</b>
+          <p>
+            Xem nội dung bên dưới rồi chọn Sử dụng hoặc Bỏ qua. Nhãn chờ duyệt
+            không được tính vào độ phủ và không đi vào version dataset.
+          </p>
+        </div>
+      )}
+
       {typeGroups.length === 0 ? <div className="empty-state">Dataset này chưa có annotation.</div> : (
         <div className="annotation-explorer">
           <aside className="annotation-type-sidebar" aria-label="Các loại annotation">
@@ -590,6 +640,33 @@ export default function AnnotationsTab({
                         <span className="annotation-set-file-icon"><Icon name="json" /></span>
                         <div className="annotation-set-file"><strong title={item.original_name}>{item.original_name}</strong><span>{item.created_by} · {new Date(item.created_at).toLocaleString()}</span></div>
                         {isSuperseded(item, items) && <span className="annotation-superseded">superseded</span>}
+                        {!isSuperseded(item, items) && (
+                          <div className="annotation-review-actions" data-testid={`annotation-review-${item.annotation_set_id}`}>
+                            <span className={`annotation-review-status ${item.review_status}`}>
+                              {item.review_status === "pending"
+                                ? "Chờ duyệt"
+                                : item.review_status === "accepted"
+                                  ? "Đang sử dụng"
+                                  : "Đã bỏ qua"}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={reviewingId === item.annotation_set_id || item.review_status === "accepted"}
+                              onClick={() => void reviewSet(item.annotation_set_id, "accepted")}
+                            >
+                              Sử dụng
+                            </button>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={reviewingId === item.annotation_set_id || item.review_status === "rejected"}
+                              onClick={() => void reviewSet(item.annotation_set_id, "rejected")}
+                            >
+                              Bỏ qua
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}

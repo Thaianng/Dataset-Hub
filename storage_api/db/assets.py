@@ -258,3 +258,25 @@ def resolve_asset_references(
         resolved.update({value: value for value in hex_refs if value in known_in_dataset})
 
     return resolved, ambiguous, int(total[0]) if total else 0
+
+
+def archive_image_paths(pool: ConnectionPool, dataset_id: UUID) -> set[str]:
+    """Mọi original_path ĐANG ACTIVE của một dataset.
+
+    Dùng để cắt tiền tố tham chiếu trong file nhãn: nhãn ghi
+    `MonkeyDocv2/synth40m/table/ar/…` còn ảnh land theo `ar/…`, nên phải biết
+    tập đường dẫn thật mới cắt đúng (archive_labels.py::_strip_prefix).
+
+    Chỉ lấy alias còn active: alias đã bị supersede là ảnh cũ, nối nhãn vào đó
+    là nối vào thứ không còn ai dùng.
+    """
+    with pool.connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT original_path FROM image_aliases
+            WHERE dataset_id = %s AND superseded_by IS NULL
+              AND original_path IS NOT NULL
+            """,
+            (dataset_id,),
+        ).fetchall()
+    return {str(row[0]) for row in rows}

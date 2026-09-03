@@ -61,6 +61,7 @@ def commit_annotation(
     database: DatabaseConnector,
     request: AnnotationCommitRequest,
     max_bytes: int,
+    review_status: str,
 ) -> AnnotationCommitResult:
     database.require_dataset(request.dataset_id)
     existing_set = database.annotation_set(request.annotation_set_id)
@@ -174,6 +175,7 @@ def commit_annotation(
         s3_key,
         size_bytes,
         assets,
+        review_status,
     )
     committed = database.annotation_set(request.annotation_set_id)
     if committed is None:

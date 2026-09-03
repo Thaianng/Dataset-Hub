@@ -2,5 +2,8 @@ __pycache__/
 *.pyc
 .state/
 .env
-IDP-Prelabel-Pipeline/
-labelstudio/
+IDP-Prelabel-Pipeline/*
+labelstudio/*
+eval_dataset/
+.artifact-sratch
+.claude

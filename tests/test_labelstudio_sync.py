@@ -85,7 +85,8 @@ SETTINGS = SimpleNamespace(
 
 
 def _run(database: _FakeDatabase, s3: _FakeS3, zip_bytes: bytes, captured: list):
-    def fake_commit(_s3, _db, request, _max_bytes):
+    def fake_commit(_s3, _db, request, _max_bytes, review_status):
+        assert review_status == "accepted"
         captured.append(request)
         return SimpleNamespace(
             annotation_set=_FakeCommitted(uuid4(), list(request.assets)), replayed=False

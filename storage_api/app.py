@@ -13,6 +13,7 @@ from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext, context
 from storage_api.errors import MembersTooLargeError
 from storage_api.iceberg import IcebergConnector, sql_catalog
+from storage_api.large_file_worker import start_worker_thread as start_large_file_worker
 from storage_api.pii_scan_worker import start_worker_thread as start_pii_scan_worker
 from storage_api.prelabel_worker import start_worker_thread as start_prelabel_worker
 from storage_api.routers import (
@@ -81,6 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     start_prelabel_worker(database, s3, settings)
     start_pii_scan_worker(database, s3, settings)
+    start_large_file_worker(database, s3, settings)
     try:
         yield
     finally:
@@ -118,7 +120,6 @@ if _cors_origins:
 # GET (không sửa/xoá gì), xem docstring route.
 PUBLIC_PATH_PREFIXES = (
     "/health",
-    "/viewer",
     "/docs",
     "/openapi.json",
     "/v1/labelstudio/webhook",

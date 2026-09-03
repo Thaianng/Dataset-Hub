@@ -7,7 +7,14 @@ from pydantic import JsonValue
 from storage_api.annotation import commit_annotation, validate_against_dataset
 from storage_api.annotation_preview import parse_annotation_preview
 from storage_api.database import AnnotationSetRow
-from storage_api.deps import StorageContext, context, require_owner, stamp_creator
+from storage_api.deps import (
+    StorageContext,
+    actor_name,
+    context,
+    current_user,
+    require_owner,
+    stamp_creator,
+)
 from storage_api.errors import (
     AnnotationPreviewError,
     AnnotationValidationError,
@@ -23,6 +30,7 @@ from storage_api.models import (
     AnnotationRow,
     AnnotationRowsRequest,
     AnnotationRowsResponse,
+    AnnotationReviewRequest,
     AnnotationSetResponse,
     AnnotationSetSearchRequest,
     AnnotationSetSearchResponse,
@@ -104,6 +112,7 @@ def commit_annotation_set(
             storage.database,
             body,
             storage.settings.max_annotation_bytes,
+            "accepted",
         )
     except AnnotationValidationError as error:
         raise HTTPException(
@@ -136,6 +145,41 @@ def get_annotation_set(annotation_set_id: UUID, request: Request) -> AnnotationS
         )
     require_owner(storage, request, row.dataset_id, min_role="viewer")
     return describe_annotation_set(storage, row, False)
+
+
+@router.patch(
+    "/v1/annotation-sets/{annotation_set_id}/review",
+    response_model=AnnotationSetResponse,
+)
+def review_annotation_set(
+    annotation_set_id: UUID,
+    body: AnnotationReviewRequest,
+    request: Request,
+) -> AnnotationSetResponse:
+    storage = context(request)
+    row = storage.database.annotation_set(annotation_set_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"annotation set does not exist: annotation_set_id={str(annotation_set_id)!r}",
+        )
+    require_owner(storage, request, row.dataset_id)
+    reviewer = current_user(request)
+    reviewed = storage.database.review_annotation_set(
+        annotation_set_id, body.decision, actor_name(request)
+    )
+    if reviewed is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"annotation set disappeared during review: annotation_set_id={str(annotation_set_id)!r}",
+        )
+    storage.database.record_audit(
+        None if reviewer is None else reviewer.user_id,
+        "annotation.reviewed",
+        row.dataset_id,
+        {"annotation_set_id": str(annotation_set_id), "decision": body.decision},
+    )
+    return describe_annotation_set(storage, reviewed, False)
 
 
 @router.post("/v1/annotation-sets/search", response_model=AnnotationSetSearchResponse)

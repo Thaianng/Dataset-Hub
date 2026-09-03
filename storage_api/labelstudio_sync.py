@@ -120,7 +120,9 @@ def sync_project(
         assets=content_hashes,
         metadata={"labelstudio_project_id": project_id},
     )
-    result = commit_annotation(s3, database, commit_request, settings.max_annotation_bytes)
+    result = commit_annotation(
+        s3, database, commit_request, settings.max_annotation_bytes, "accepted"
+    )
     return SyncOutcome(
         annotation_set_id=result.annotation_set.annotation_set_id,
         replayed=result.replayed,

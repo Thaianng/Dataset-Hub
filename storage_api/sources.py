@@ -17,8 +17,9 @@ import logging
 import re
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 from storage_api.errors import AnnotationValidationError
 from storage_api.s3 import S3Connector
@@ -28,6 +29,30 @@ logger = logging.getLogger(__name__)
 MAX_ITEMS_PER_SOURCE = 100_000
 IMAGE_SUFFIXES = (
     ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".avif", ".heic",
+)
+
+# Collection archives represent a complete dataset. A raw .gz/.zst stream can
+# wrap only one file, so it stays on the legacy NiFi path.
+DATASET_ARCHIVE_SUFFIXES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.zst", ".tzst")
+
+# All archive suffixes recognized while listing remote sources. Collection
+# archives are claimed by the backend worker; raw compressors remain on NiFi.
+ARCHIVE_SUFFIXES = DATASET_ARCHIVE_SUFFIXES + (".gz", ".zst")
+
+# Đuôi mà tầng sau CÓ xử lý riêng. Dùng để nhận ra "tên này đã đủ dùng chưa"
+# khi suy filename từ URL — không phải để lọc file.
+MEANINGFUL_SUFFIXES = ARCHIVE_SUFFIXES + IMAGE_SUFFIXES + (
+    ".parquet", ".pdf", ".json", ".jsonl", ".ndjson", ".csv", ".txt", ".xml",
+)
+
+# Tham số query hay mang tên file thật khi path không mang. Thứ tự có ý nghĩa:
+# tên rõ ràng nhất trước.
+FILENAME_QUERY_KEYS = (
+    "filename",
+    "filepath",
+    "response-content-disposition",
+    "file",
+    "name",
 )
 
 HF_TREE_PAGE_SIZE = 1000
@@ -45,6 +70,102 @@ def parse_s3_uri(uri: str) -> tuple[str, str]:
     return parsed.netloc, parsed.path.lstrip("/")
 
 
+# Tham số cho biết URL có hạn dùng, và cách đọc thời điểm chết từ nó.
+# 'expires'/'x-amz-expires' là SỐ GIÂY kể từ lúc ký (cần 'x-amz-date' mới
+# tính ra được thời điểm tuyệt đối) nên chỉ dùng để NHẬN BIẾT; 'auth_key' của
+# ModelScope và 'Expires' của CloudFront/GCS là timestamp Unix tuyệt đối.
+_EXPIRY_EPOCH_KEYS = ("auth_key", "expires")
+_EXPIRY_MARKER_KEYS = ("auth_key", "expires", "x-amz-expires", "se", "sig", "token")
+
+
+def locator_expiry(locator: str) -> datetime | None:
+    """Thời điểm URL hết hạn, hoặc None nếu không đọc được.
+
+    Vì sao cần: `ingest_source_items.locator` lưu VĨNH VIỄN và được dùng lại
+    ở mọi lượt claim, nhưng link người dùng dán có thể là link ký sẵn chết sau
+    vài giờ. Bước duyệt file còn cộng thêm một khoảng chờ người bấm — dán link
+    lúc 9h, đi họp, 11h quay lại bấm bắt đầu là link đã chết. Cảnh báo trên
+    màn duyệt để người dùng biết mình không có cả buổi chiều để cân nhắc.
+
+    Chỉ đọc được với tham số mang timestamp tuyệt đối. 'X-Amz-Expires' là số
+    giây kể từ lúc ký nên không tự nó cho ra thời điểm — trường hợp đó
+    locator_is_signed() vẫn True mà hàm này trả None, và UI cảnh báo chung
+    chung thay vì nói sai một thời điểm cụ thể.
+    """
+    query = {k.lower(): v for k, v in parse_qs(urlparse(locator).query).items()}
+    for key in _EXPIRY_EPOCH_KEYS:
+        for value in query.get(key, []):
+            # ModelScope: "<epoch>-<md5>-0-<md5>". CloudFront/GCS: "<epoch>".
+            head = value.split("-", 1)[0]
+            if not head.isdigit():
+                continue
+            epoch = int(head)
+            # Loại giá trị vô nghĩa: 'Expires=0' (không cache) và những con số
+            # quá nhỏ để là thời gian thật.
+            if epoch < 1_000_000_000:
+                continue
+            try:
+                return datetime.fromtimestamp(epoch, UTC)
+            except (OverflowError, OSError, ValueError):
+                return None
+    return None
+
+
+def locator_is_signed(locator: str) -> bool:
+    """URL có dấu hiệu được ký/có hạn, kể cả khi không đọc ra được thời điểm."""
+    query = {k.lower() for k in parse_qs(urlparse(locator).query)}
+    return any(key in query for key in _EXPIRY_MARKER_KEYS)
+
+
+def _has_meaningful_suffix(name: str) -> bool:
+    lower = name.lower()
+    return any(lower.endswith(suffix) for suffix in MEANINGFUL_SUFFIXES)
+
+
+def derive_filename(locator: str) -> str:
+    """Tên file để NiFi đặt vào flowfile — thứ QUYẾT ĐỊNH archive có được bung
+    hay không ("Route archive vs single file" route thuần theo filename).
+
+    Tính ở đây chứ không phải bằng Expression Language trong NiFi vì hai lý do.
+    Thứ nhất, EL không có parser URL: lấy `filename=` ra khỏi query string cần
+    ifElse lồng nhau, mà chính scripts/nifi_bootstrap/landing.py đã ghi rằng
+    kiểu biểu thức đó viết sai HAI LẦN mà NiFi im lặng in phần sai ra làm
+    literal thay vì báo lỗi. Thứ hai, ở đây test được.
+
+    Ba tầng, từ tin cậy nhất:
+
+      1. Basename của PATH, nếu nó đã có đuôi có nghĩa. Đây là đường của mọi
+         nguồn bình thường (HF resolve URL, autoindex, presigned S3 — query
+         string bị bỏ đúng như trước).
+      2. Tham số query mang tên file, khi path không mang. Đây là đường của
+         CDN kiểu ModelScope: path là hash LFS trần
+         (`/lfs-objects/c8/d1/5504a411…`) còn đuôi thật nằm ở
+         `?filename=vi.tar.zst`. Cắt query string ở tầng 1 là vứt luôn đuôi —
+         đã gặp thật: 95,6 GB `.tar.zst` suy ra tên `5504a411…`, không khớp
+         nhánh archive nào.
+      3. Cùng lắm thì basename trần, hoặc 'download' nếu URL không có gì.
+
+    Không đoán quá tay: chỉ nhận giá trị query NÀO có đuôi có nghĩa, nên một
+    `?name=abc` bất kỳ không ghi đè được basename thật.
+    """
+    parsed = urlparse(locator)
+    basename = unquote(parsed.path).rsplit("/", 1)[-1]
+    if _has_meaningful_suffix(basename):
+        return basename
+    query = parse_qs(parsed.query)
+    lowered = {key.lower(): values for key, values in query.items()}
+    for key in FILENAME_QUERY_KEYS:
+        for value in lowered.get(key, []):
+            candidate = unquote(value)
+            # Content-Disposition: attachment; filename="x.tar.zst"
+            if "filename=" in candidate.lower():
+                candidate = candidate.lower().split("filename=")[-1]
+            candidate = candidate.strip().strip('";\' ').rsplit("/", 1)[-1]
+            if _has_meaningful_suffix(candidate):
+                return candidate
+    return basename or "download"
+
+
 def list_s3_source(s3: S3Connector, uri: str) -> list[tuple[str, int]]:
     """Liệt kê object ảnh dưới một prefix S3.
 
@@ -56,7 +177,7 @@ def list_s3_source(s3: S3Connector, uri: str) -> list[tuple[str, int]]:
     bucket, prefix = parse_s3_uri(uri)
     items: list[tuple[str, int]] = []
     for key, size, _ in s3.list_objects(bucket, prefix):
-        if not key.lower().endswith(IMAGE_SUFFIXES):
+        if not key.lower().endswith(IMAGE_SUFFIXES + ARCHIVE_SUFFIXES):
             continue
         items.append((key, size))
         if len(items) > MAX_ITEMS_PER_SOURCE:
@@ -68,6 +189,111 @@ def list_s3_source(s3: S3Connector, uri: str) -> list[tuple[str, int]]:
         raise AnnotationValidationError(
             f"no image objects found under source: uri={uri!r}, "
             f"bucket={bucket!r}, prefix={prefix!r}"
+        )
+    return items
+
+
+MS_DATASET_URL_RE = re.compile(
+    r"^https://(?:www\.)?modelscope\.cn/datasets/(?P<repo>[^/?#]+/[^/?#]+)"
+    r"(?:/(?:tree|files)/(?P<revision>[^/?#]+)(?P<root>(?:/[^?#]*)?))?/?(?:[?#].*)?$"
+)
+MS_API = "https://modelscope.cn/api/v1/datasets"
+# ModelScope OSS chặn thẳng User-Agent rỗng ("denied by UA ACL = blacklist",
+# đã xác nhận) — cùng lý do NiFi phải đặt UA thật ở "Fetch source object".
+MS_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json",
+}
+
+
+def parse_modelscope_dataset_url(uri: str) -> tuple[str, str, str]:
+    """-> (repo, revision, root). Nhận cả link repo lẫn link THƯ MỤC CON.
+
+    Link thư mục con là dạng người dùng thực sự dán vào (họ đang đứng ở đúng
+    thư mục muốn lấy), nên bỏ qua `root` sẽ liệt kê cả repo — với MonkeyDocv2
+    là chênh lệch giữa một thư mục và toàn bộ kho.
+    """
+    match = MS_DATASET_URL_RE.match(uri)
+    if match is None:
+        raise AnnotationValidationError(
+            "ModelScope source must look like "
+            f"https://modelscope.cn/datasets/<org>/<name>[/tree/<rev>/<folder>]: uri={uri!r}"
+        )
+    return (
+        match.group("repo"),
+        match.group("revision") or "master",
+        (match.group("root") or "").strip("/"),
+    )
+
+
+def modelscope_download_url(repo: str, revision: str, path: str) -> str:
+    """URL tải một file. Sinh từ đường dẫn LOGIC, không phải link CDN người
+    dùng dán vào.
+
+    Đây là điểm khác nhau quan trọng với `kind="http"`: link CDN của ModelScope
+    mang `auth_key=<hết-hạn>-<chữ-ký>` và chết sau vài giờ, trong khi
+    `ingest_source_items.locator` lưu vĩnh viễn và được dùng lại ở mọi lượt
+    claim. Lưu đường dẫn logic rồi sinh URL lúc claim thì link luôn tươi —
+    đúng cách `kind="s3"` đang làm bằng presign_get().
+    """
+    return f"{MS_API}/{repo}/repo?Revision={quote(revision)}&FilePath={quote(path)}"
+
+
+def _modelscope_tree(repo: str, revision: str, root: str) -> list[dict]:
+    url = f"{MS_API}/{repo}/repo/tree?Revision={quote(revision)}"
+    if root:
+        url += f"&Root={quote(root)}"
+    request = urllib.request.Request(url, headers=MS_HEADERS)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            payload = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        raise AnnotationValidationError(
+            f"could not list ModelScope dataset: repo={repo!r}, status={error.code}"
+        ) from error
+    except urllib.error.URLError as error:
+        raise AnnotationValidationError(
+            f"could not reach ModelScope: repo={repo!r}, {error.reason}"
+        ) from error
+    files = (payload.get("Data") or {}).get("Files")
+    if not isinstance(files, list):
+        raise AnnotationValidationError(
+            f"unexpected ModelScope tree response: repo={repo!r}, root={root!r}"
+        )
+    return files
+
+
+def list_modelscope_source(uri: str) -> list[tuple[str, int | None]]:
+    """Liệt kê file trong một dataset ModelScope (hoặc một thư mục của nó).
+
+    KHÔNG đệ quy: API tree trả về đúng một cấp, và một cấp là đúng cái người
+    dùng đang nhìn khi họ copy link. Thư mục con muốn lấy thì dán link của
+    chính nó — cùng quy ước với việc chia nhỏ prefix ở list_s3_source().
+
+    Không lọc theo đuôi, cùng lý do với list_s3_source()/list_http_directory():
+    server (probe_image, và nhánh bung archive của NiFi) mới là nơi quyết định
+    cái gì dùng được. Màn duyệt file là nơi người dùng bỏ những thứ không cần.
+    """
+    repo, revision, root = parse_modelscope_dataset_url(uri)
+    items: list[tuple[str, int | None]] = []
+    for entry in _modelscope_tree(repo, revision, root):
+        if entry.get("Type") != "blob":
+            continue
+        path = entry.get("Path")
+        if not path:
+            continue
+        items.append((modelscope_download_url(repo, revision, path), entry.get("Size")))
+        if len(items) > MAX_ITEMS_PER_SOURCE:
+            raise AnnotationValidationError(
+                f"ModelScope folder has more than {MAX_ITEMS_PER_SOURCE} files: uri={uri!r}."
+            )
+    if not items:
+        raise AnnotationValidationError(
+            f"no files found in ModelScope dataset: repo={repo!r}, root={root!r}. "
+            "Thư mục có thể chỉ chứa thư mục con — dán link của chính thư mục con đó."
         )
     return items
 
@@ -137,7 +363,7 @@ def list_huggingface_source(repo: str) -> list[tuple[str, int | None]]:
     items: list[tuple[str, int | None]] = []
     for entry in iter_huggingface_tree(repo):
         path = entry.get("path", "")
-        if not path.lower().endswith(IMAGE_SUFFIXES):
+        if not path.lower().endswith(IMAGE_SUFFIXES + ARCHIVE_SUFFIXES):
             continue
         resolve_url = f"https://huggingface.co/datasets/{repo}/resolve/main/{path}"
         items.append((resolve_url, entry.get("size")))
@@ -186,8 +412,8 @@ def detect_split_from_path(original_path: str | None) -> str | None:
     tiên khớp được ưu tiên (đọc từ ngoài vào trong).
 
     Trả None nếu path rỗng hoặc không segment nào khớp — caller khi đó
-    không gán attrs["split"], để freeze_version() tự quyết theo
-    apply_random_fallback (xem manifest.py::resolve_split).
+    không gán attrs["split"], để freeze_version() chia theo tỷ lệ mà người
+    tạo version đã khai (xem manifest.py::resolve_split).
     """
     if not original_path:
         return None
@@ -451,4 +677,6 @@ def expand_source(s3: S3Connector, kind: str, uri: str) -> list[tuple[str, int |
     if kind == "huggingface-parquet":
         repo = parse_huggingface_dataset_url(uri)
         return list_huggingface_parquet_source(repo)
+    if kind == "modelscope":
+        return list_modelscope_source(uri)
     raise AnnotationValidationError(f"unknown source kind: kind={kind!r}")

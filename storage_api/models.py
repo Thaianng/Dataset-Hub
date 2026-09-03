@@ -2,7 +2,14 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    model_validator,
+)
 
 Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 ShardPrefix = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{1,4}$")]
@@ -502,10 +509,18 @@ class IngestSourceCreateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["s3", "http", "huggingface", "huggingface-labels", "huggingface-parquet"]
+    kind: Literal[
+        "s3", "http", "huggingface", "huggingface-labels", "huggingface-parquet",
+        "modelscope",
+    ]
     uri: Annotated[str, Field(min_length=1, max_length=2048)]
     source_system: Identifier
     created_by: CreatorName
+    # False = dựng nguồn ở 'pending' và CHỜ người duyệt danh sách file trước
+    # khi NiFi được giao việc (xem db/ingest_sources.py::create_source).
+    # Mặc định True vì caller không phải UI — CLI, smoke test, và pha 2 tự
+    # đăng ký nguồn nhãn Hugging Face — không có ai ngồi bấm nút duyệt.
+    auto_start: bool = True
 
 
 class IngestSourceResponse(BaseModel):
@@ -522,8 +537,94 @@ class IngestSourceResponse(BaseModel):
     n_quarantined: int
     error_msg: str | None
     created_by: str
+    # True = nguồn được dựng để chờ người duyệt. Nguồn nhãn mà pha 2 Hugging
+    # Face tự đăng ký thừa hưởng giá trị này từ nguồn ảnh cha, nên "đã duyệt
+    # ảnh thì cũng được duyệt nhãn" mà CLI vẫn chạy không người như cũ.
+    needs_review: bool
     created_at: datetime
     updated_at: datetime
+
+
+# 'waiting'  — chưa được giao cho NiFi lần nào
+# 'fetching' — NiFi đã claim, chưa báo kết quả
+# 'landed'   — đã có ảnh/nhãn vào registry
+# 'quarantined' — máy loại sau khi tải (link chết, không phải ảnh…)
+# 'excluded' — NGƯỜI loại trước khi tải, ở màn duyệt
+IngestSourceItemStatus = Literal["waiting", "fetching", "unpacking", "landed", "quarantined", "excluded"]
+
+
+class IngestSourceItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    item_index: int
+    # kind='s3': key trong bucket nguồn. http/huggingface: URL đầy đủ.
+    locator: str
+    # None với nguồn HTTP directory — autoindex không cho biết kích thước.
+    size_bytes: int | None
+    is_archive: bool
+    status: IngestSourceItemStatus
+    quarantine_reason: str | None
+    # Link có chữ ký/có hạn (auth_key, X-Amz-Expires…). locator được lưu vĩnh
+    # viễn và dùng lại ở mọi lượt claim, nên link kiểu này sẽ chết — và bước
+    # duyệt còn cộng thêm khoảng chờ người bấm. UI cảnh báo dựa vào hai field
+    # này. `expires_at` là None khi biết link có hạn nhưng không đọc được
+    # thời điểm (X-Amz-Expires là số giây kể từ lúc ký, không phải mốc).
+    is_signed_url: bool
+    expires_at: datetime | None
+    # Byte đã đẩy lên S3, chỉ khác 0 với item đi đường FILE LỚN. Một file 89 GB
+    # tải vài giờ mà UI chỉ hiện "đang tải" thì không phân biệt được với treo.
+    bytes_downloaded: int
+    # Số ảnh đã bung ra khỏi archive. Chỉ khác 0 ở pha 'unpacking' — pha này
+    # dài hơn pha tải (đo thật: tải 2,5 giờ, bung 3 giờ cho 1 triệu ảnh) mà
+    # bytes_downloaded thì đứng im, nên nó là tín hiệu tiến triển duy nhất.
+    images_unpacked: int
+
+
+class IngestSourceItemsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source: IngestSourceResponse
+    n_total: int
+    n_selected: int
+    n_selected_archives: int
+    n_excluded: int
+    n_landed: int
+    n_quarantined: int
+    # Tổng dung lượng phần ĐANG CHỌN — con số người dùng cần để biết mình sắp
+    # kéo về bao nhiêu. 0 khi nguồn không báo size (HTTP directory).
+    selected_bytes: int
+    items: list[IngestSourceItem]
+    next_offset: int | None
+
+
+class IngestSourceItemSelectionRequest(BaseModel):
+    """Bỏ hoặc chọn lại file ở màn duyệt. Đúng MỘT trong hai cách chỉ định.
+
+    `match_glob` tồn tại vì một nguồn có thể tới 100k item: người dùng không
+    tick tay hết được, và trang đang hiển thị chỉ là một phần nhỏ nên lọc
+    phía client sẽ chỉ áp cho những gì tình cờ đang thấy.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    excluded: bool
+    item_indexes: Annotated[list[int], Field(max_length=10_000)] | None = None
+    match_glob: Annotated[str, Field(min_length=1, max_length=512)] | None = None
+
+    @model_validator(mode="after")
+    def check_exactly_one_selector(self) -> "IngestSourceItemSelectionRequest":
+        if (self.item_indexes is None) == (self.match_glob is None):
+            raise ValueError("cần đúng một trong hai: item_indexes hoặc match_glob")
+        if self.item_indexes is not None and not self.item_indexes:
+            raise ValueError("item_indexes rỗng — không có gì để đổi")
+        return self
+
+
+class IngestSourceItemSelectionResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    source: IngestSourceResponse
+    n_changed: int
 
 
 class SourceWorkItem(BaseModel):
@@ -547,6 +648,11 @@ class SourceWorkItem(BaseModel):
     # chứng). Presigned URL vòng qua toàn bộ chuyện đó và không cần đặt
     # credential vào NiFi.
     fetch_url: str
+    # Tên file để NiFi đặt vào flowfile. Tính ở server (sources.py::
+    # derive_filename) chứ không phải bằng Expression Language, vì đuôi file
+    # có thể nằm trong query string (CDN kiểu ModelScope) và EL không có
+    # parser URL. Đây là thứ quyết định archive có được bung hay không.
+    filename: str
     dataset_id: UUID
     source_system: str
     created_by: str
@@ -871,6 +977,9 @@ class AnnotationSetResponse(BaseModel):
     created_by: str
     metadata: dict[str, JsonValue]
     supersedes: UUID | None
+    review_status: Literal["pending", "accepted", "rejected"]
+    reviewed_by: str | None
+    reviewed_at: datetime | None
     asset_reference_count: int
     assets: list[Sha256Hex]
     created_at: datetime
@@ -879,6 +988,12 @@ class AnnotationSetResponse(BaseModel):
     size_bytes: int
     url: str
     replayed: bool = False
+
+
+class AnnotationReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    decision: Literal["accepted", "rejected"]
 
 
 class AnnotationSetSearchRequest(BaseModel):

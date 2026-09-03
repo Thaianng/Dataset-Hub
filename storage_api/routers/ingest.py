@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -18,6 +18,10 @@ from storage_api.models import (
     IngestBatchReport,
     IngestCommitRequest,
     IngestSourceCreateRequest,
+    IngestSourceItem,
+    IngestSourceItemSelectionRequest,
+    IngestSourceItemSelectionResponse,
+    IngestSourceItemsResponse,
     IngestSourceResponse,
     ParquetSplitRequest,
     ParquetSplitResponse,
@@ -27,7 +31,13 @@ from storage_api.models import (
 )
 from storage_api.parquet_split import commit_parquet_source
 from storage_api.pdf_split import PdfSplitError, split_pdf_source
-from storage_api.sources import expand_source
+from storage_api.sources import (
+    DATASET_ARCHIVE_SUFFIXES,
+    derive_filename,
+    expand_source,
+    locator_expiry,
+    locator_is_signed,
+)
 
 router = APIRouter()
 
@@ -106,7 +116,14 @@ def register_source(
         effective_kind = "huggingface-parquet"
     source_id = uuid4()
     storage.database.create_source(
-        source_id, dataset_id, effective_kind, body.uri, body.source_system, body.created_by, items
+        source_id, dataset_id, effective_kind, body.uri, body.source_system, body.created_by,
+        items,
+        {
+            index
+            for index, (locator, _size) in enumerate(items)
+            if derive_filename(locator).lower().endswith(DATASET_ARCHIVE_SUFFIXES)
+        },
+        body.auto_start,
     )
     return next(
         IngestSourceResponse(**row)
@@ -120,6 +137,189 @@ def list_sources(dataset_id: UUID, request: Request) -> list[IngestSourceRespons
     storage = context(request)
     require_owner(storage, request, dataset_id, min_role="viewer")
     return [IngestSourceResponse(**row) for row in storage.database.sources(dataset_id)]
+
+
+# ── Màn duyệt file: xem nguồn có gì, bỏ bớt, rồi mới cho NiFi chạy ───────────
+def _source_of_dataset(storage, dataset_id: UUID, source_id: UUID) -> dict:
+    """Dòng nguồn, đã kiểm nó thuộc đúng dataset trong URL.
+
+    Kiểm riêng chứ không tin `source_id` là đủ: require_owner() chỉ uỷ quyền
+    trên `dataset_id`, nên một source_id của bộ khác lọt qua đây sẽ là đường
+    đọc/sửa nguồn của người khác bằng chính quyền hợp lệ trên bộ của mình.
+    """
+    row = next(
+        (r for r in storage.database.sources(dataset_id) if r["source_id"] == source_id), None
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"source does not exist for this dataset: source_id={source_id!r}",
+        )
+    return row
+
+
+def _require_pending(source: dict, action: str) -> None:
+    """Chỉ nguồn chưa bắt đầu mới sửa được lựa chọn.
+
+    Sau khi start, item có thể đã nằm trong một flowfile đang bay trên NiFi —
+    "bỏ" nó lúc đó là lời hứa không giữ được (byte vẫn về, alias vẫn tạo).
+    Dừng hẳn một nguồn đang chạy là việc của /cancel, và nó nói đúng điều nó
+    làm: xoá phần chưa giao, phần đang bay thì kệ.
+    """
+    if source["status"] != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"cannot {action}: source is already started (status={source['status']!r}). "
+                "Dùng /cancel để dừng một nguồn đang chạy."
+            ),
+        )
+
+
+@router.get(
+    "/v1/datasets/{dataset_id}/sources/{source_id}/items",
+    response_model=IngestSourceItemsResponse,
+)
+def list_source_items(
+    dataset_id: UUID,
+    source_id: UUID,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    only: Annotated[
+        Literal["all", "selected", "excluded", "quarantined"], Query()
+    ] = "all",
+) -> IngestSourceItemsResponse:
+    """Danh sách file của một nguồn — cái mà màn duyệt hiển thị.
+
+    Không quét lại nguồn ngoài: expand_source() đã liệt kê đồng bộ ngay lúc
+    đăng ký và ghi thẳng vào ingest_source_items, nên đây chỉ là đọc DB. Cũng
+    dùng được SAU khi nguồn chạy xong, để xem file nào bị quarantine vì lý do
+    gì (`only=quarantined`) — trước đây `ingest_source_items` không có route
+    đọc nào nên thông tin đó không tới được người dùng.
+    """
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    source = _source_of_dataset(storage, dataset_id, source_id)
+    page = storage.database.source_items(source_id, limit, offset, only)
+    rows = page["items"]
+    return IngestSourceItemsResponse(
+        source=IngestSourceResponse(**source),
+        n_total=page["n_total"],
+        n_selected=page["n_selected"],
+        n_selected_archives=page["n_selected_archives"],
+        n_excluded=page["n_excluded"],
+        n_landed=page["n_landed"],
+        n_quarantined=page["n_quarantined"],
+        selected_bytes=page["selected_bytes"],
+        items=[
+            IngestSourceItem(
+                **row,
+                is_signed_url=locator_is_signed(row["locator"]),
+                expires_at=locator_expiry(row["locator"]),
+            )
+            for row in rows
+        ],
+        # Trang cuối trả None thay vì offset trỏ vào khoảng trống: client cứ
+        # đi tiếp khi còn next_offset, không phải tự suy ra từ len(items).
+        next_offset=offset + len(rows) if len(rows) == limit else None,
+    )
+
+
+@router.patch(
+    "/v1/datasets/{dataset_id}/sources/{source_id}/items",
+    response_model=IngestSourceItemSelectionResponse,
+)
+def update_source_item_selection(
+    dataset_id: UUID,
+    source_id: UUID,
+    body: IngestSourceItemSelectionRequest,
+    request: Request,
+) -> IngestSourceItemSelectionResponse:
+    """Bỏ/chọn lại file trước khi kéo, theo danh sách index hoặc theo glob.
+
+    Không xoá dòng (khác /cancel): người dùng phải đổi ý được, và danh sách
+    đầy đủ của nguồn là thứ duy nhất còn lại để đối chiếu — liệt kê lại repo
+    lần nữa có thể ra kết quả khác vì repo đã thay đổi.
+    """
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    source = _source_of_dataset(storage, dataset_id, source_id)
+    _require_pending(source, "change file selection")
+    n_changed = storage.database.set_source_item_selection(
+        source_id, body.excluded, body.item_indexes, body.match_glob
+    )
+    return IngestSourceItemSelectionResponse(
+        source=IngestSourceResponse(**_source_of_dataset(storage, dataset_id, source_id)),
+        n_changed=n_changed,
+    )
+
+
+@router.delete(
+    "/v1/datasets/{dataset_id}/sources/{source_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def discard_source(dataset_id: UUID, source_id: UUID, request: Request) -> None:
+    """Bỏ hẳn một nguồn CHƯA bắt đầu — không để lại dấu vết.
+
+    Khác /cancel (dừng một nguồn ĐANG chạy, giữ lại dòng 'failed' làm dấu
+    vết): nguồn 'pending' chưa kéo về byte nào, chưa có alias nào, chưa có
+    object nào trên S3 — không có gì để ghi sổ, nên xoá hẳn thay vì để lại
+    một dòng 'failed' gây hiểu nhầm là đã có chuyện gì hỏng.
+
+    Có route này vì nếu không, mỗi lần người dùng đổi ý ở màn duyệt (quay
+    lại, dán link khác) sẽ để lại một nguồn 'pending' nằm đó vĩnh viễn.
+    """
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    source = _source_of_dataset(storage, dataset_id, source_id)
+    _require_pending(source, "discard this source")
+    if not storage.database.discard_source(source_id):
+        # _require_pending kiểm rồi mới xoá; giữa hai bước đó một request
+        # khác có thể đã cho nguồn chạy. Đọc lại để báo đúng chuyện.
+        _require_pending(_source_of_dataset(storage, dataset_id, source_id), "discard this source")
+
+
+@router.post(
+    "/v1/datasets/{dataset_id}/sources/{source_id}/start",
+    response_model=IngestSourceResponse,
+)
+def start_source(dataset_id: UUID, source_id: UUID, request: Request) -> IngestSourceResponse:
+    """'pending' -> 'ready'. NiFi nhận việc từ lượt poll kế tiếp (≤30 giây).
+
+    Một chiều: không có đường quay lại 'pending'. Item đã giao cho NiFi thì
+    không rút lại được.
+    """
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    source = _source_of_dataset(storage, dataset_id, source_id)
+    _require_pending(source, "start this source")
+    if storage.database.start_source(source_id) is None:
+        # HAI lý do khác nhau, không gộp làm một. _require_pending() ở trên
+        # kiểm rồi mới chạy, nên giữa hai bước đó một request KHÁC có thể đã
+        # bấm bắt đầu (hai người, hoặc một người bấm hai lần) — khi đó
+        # start_source() trả None vì WHERE status='pending' không khớp nữa,
+        # KHÔNG phải vì hết file. Đọc lại dòng nguồn để nói đúng chuyện gì
+        # đã xảy ra, thay vì báo "every file is excluded" cho một nguồn đang
+        # chạy ngon lành.
+        current = _source_of_dataset(storage, dataset_id, source_id)
+        _require_pending(current, "start this source")
+        selection = storage.database.source_items(source_id, 1, 0, "selected")
+        selected_archives = int(selection["n_selected_archives"])
+        selected_items = int(selection["n_selected"])
+        if selected_archives > 1 or (selected_archives == 1 and selected_items != 1):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "each archive is one dataset: select exactly one archive and no other "
+                    "files, or create a separate dataset for each archive"
+                ),
+            )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="cannot start this source: every file is excluded",
+        )
+    return IngestSourceResponse(**_source_of_dataset(storage, dataset_id, source_id))
 
 
 @router.post(
@@ -171,7 +371,9 @@ def claim_source_work(
             if row["kind"] == "s3" and bucket
             else locator
         )
-        items.append(SourceWorkItem(**row, fetch_url=fetch_url))
+        items.append(
+            SourceWorkItem(**row, fetch_url=fetch_url, filename=derive_filename(locator))
+        )
     return items
 
 
@@ -208,7 +410,10 @@ def commit_auto_label_item(
     trong endpoint này, việc còn lại chỉ là cập nhật sổ sách ingest_sources.
     """
     storage = context(request)
-    result = commit_auto_label(storage.s3, storage.database, body, storage.settings.max_annotation_bytes)
+    result = commit_auto_label(
+        storage.s3, storage.database, body, storage.settings.max_annotation_bytes,
+        "accepted",
+    )
     if result.status == "committed":
         storage.database.mark_source_item_landed(source_id, item_index)
     else:

@@ -26,6 +26,7 @@ KEYCLOAK_SERVICE_PASSWORD := dev-service-password
 
 up:
 	docker compose up -d --build --wait
+	$(MAKE) bootstrap-labelstudio
 	$(MAKE) register-local-dataset
 	$(MAKE) bootstrap-nifi
 
@@ -33,7 +34,7 @@ down:
 	docker compose down
 
 logs:
-	docker compose logs -f storage-api postgres nifi
+	docker compose logs -f storage-api postgres keycloak labelstudio nifi
 
 register-local-dataset:
 	python3 -m scripts.register_dataset \
@@ -58,9 +59,8 @@ bootstrap-nifi:
 		--api-key $(ADMIN_API_KEY) \
 		--max-attempts 5
 
-# Tạo user service mà AUTO_LOGIN_ENABLED dùng (idempotent). Bắt buộc chạy 1
-# lần sau khi dựng Label Studio lần đầu — không có user này thì mọi request
-# vào UI đều không có ai đăng nhập. Chạy trong container vì cần Django ORM.
+# Create the service user used by AUTO_LOGIN_ENABLED. `make up` invokes this
+# idempotent target after Label Studio is healthy; it remains callable directly.
 bootstrap-labelstudio:
 	docker compose exec -T labelstudio \
 		python3 /label-studio/label_studio/manage.py bootstrap_service_user

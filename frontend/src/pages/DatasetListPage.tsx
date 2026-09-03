@@ -161,13 +161,19 @@ export default function DatasetListPage() {
   const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
   const [total, setTotal] = useState(0);
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
+  const [tasksError, setTasksError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     listTasks()
-      .then(setTasks)
-      .catch(() => setTasks([]));
+      .then((response) => {
+        setTasks(response);
+        setTasksError(null);
+      })
+      .catch((err) =>
+        setTasksError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
+      );
   }, []);
 
   useEffect(() => {
@@ -446,7 +452,9 @@ export default function DatasetListPage() {
                   </div>
                 </section>
               ))}
-              {tasks.length === 0 && <p className="empty-hint">Không tải được /v1/tasks.</p>}
+              {tasksError !== null && (
+                <p className="empty-hint">Không tải được /v1/tasks: {tasksError}</p>
+              )}
             </div>
           )}
 

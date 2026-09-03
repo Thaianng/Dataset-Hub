@@ -3,23 +3,21 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from storage_api.archive import ArchiveError, expand_zip
 from storage_api.deps import context, require_owner
 from storage_api.errors import TooManyUploadsError
-from storage_api.models import HealthResponse, LandingTarget, PresignBatchRequest, PresignBatchResponse
+from storage_api.models import (
+    HealthResponse,
+    LandingTarget,
+    PresignBatchRequest,
+    PresignBatchResponse,
+)
 from storage_api.s3 import landing_key
-from storage_api.viewer import VIEWER_HTML
 
 router = APIRouter()
-
-
-@router.get("/viewer", response_class=HTMLResponse, include_in_schema=False)
-def viewer() -> str:
-    return VIEWER_HTML
 
 
 @router.get("/health", response_model=HealthResponse)

@@ -547,6 +547,13 @@ def _annotation_set_from_snapshot(
         created_by=str(entry["created_by"]),
         metadata=cast(dict[str, JsonValue], raw_metadata),
         supersedes=None if supersedes is None else UUID(str(supersedes)),
+        review_status=str(entry.get("review_status", "accepted")),
+        reviewed_by=None if entry.get("reviewed_by") is None else str(entry["reviewed_by"]),
+        reviewed_at=(
+            None
+            if entry.get("reviewed_at") is None
+            else datetime.fromisoformat(str(entry["reviewed_at"]))
+        ),
         asset_reference_count=int(cast(int, entry["asset_reference_count"])),
         assets=[str(value) for value in raw_assets],
         created_at=datetime.fromisoformat(str(entry["created_at"])),

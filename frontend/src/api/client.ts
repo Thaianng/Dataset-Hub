@@ -5,6 +5,7 @@ import type {
   AnnotationSetSearchRequest,
   AnnotationSetSearchResponse,
   AnnotationRowsResponse,
+  AnnotationSetResponse,
   AuditLogResponse,
   CurrentUserResponse,
   DatasetCreateRequest,
@@ -16,6 +17,9 @@ import type {
   DatasetUpdateRequest,
   IngestBatchReport,
   IngestSourceCreateRequest,
+  IngestSourceItemSelectionRequest,
+  IngestSourceItemSelectionResponse,
+  IngestSourceItemsResponse,
   IngestSourceResponse,
   LabelStudioProjectListResponse,
   LabelStudioProjectStatusResponse,
@@ -431,6 +435,66 @@ export function listSources(datasetId: string): Promise<IngestSourceResponse[]> 
   );
 }
 
+// ── Màn duyệt file: xem nguồn có gì, bỏ bớt, rồi mới cho NiFi chạy ───────────
+// Danh sách này KHÔNG phải kết quả quét lại nguồn — server đã liệt kê xong
+// ngay lúc đăng ký (storage_api/sources.py::expand_source) nên đây chỉ là đọc
+// DB, gọi lại bao nhiêu lần cũng rẻ.
+export function listSourceItems(
+  datasetId: string,
+  sourceId: string,
+  params: { limit?: number; offset?: number; only?: "all" | "selected" | "excluded" | "quarantined" } = {},
+): Promise<IngestSourceItemsResponse> {
+  const query = new URLSearchParams();
+  if (params.limit !== undefined) query.set("limit", String(params.limit));
+  if (params.offset !== undefined) query.set("offset", String(params.offset));
+  if (params.only !== undefined) query.set("only", params.only);
+  const suffix = query.toString() === "" ? "" : `?${query}`;
+  return request<IngestSourceItemsResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/sources/${encodeURIComponent(sourceId)}/items${suffix}`,
+  );
+}
+
+export function updateSourceItemSelection(
+  datasetId: string,
+  sourceId: string,
+  body: IngestSourceItemSelectionRequest,
+): Promise<IngestSourceItemSelectionResponse> {
+  return request<IngestSourceItemSelectionResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/sources/${encodeURIComponent(sourceId)}/items`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+// Bỏ hẳn một nguồn CHƯA bắt đầu. Khác /cancel (dừng nguồn đang chạy, giữ lại
+// dòng 'failed' làm dấu vết): nguồn 'pending' chưa kéo byte nào nên không có
+// gì để ghi sổ — xoá hẳn.
+//
+// Không dùng request<T>() vì response là 204 No Content: helper đó luôn gọi
+// response.json() và sẽ ném SyntaxError trên body rỗng. Cùng lý do với
+// deleteDataset() ở trên — và vẫn phải tự gắn X-API-Key.
+export async function discardSource(datasetId: string, sourceId: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await fetch(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/sources/${encodeURIComponent(sourceId)}`,
+    { method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {} },
+  );
+  if (!response.ok) {
+    throw new ApiError(response.status, (await response.text()) || response.statusText);
+  }
+}
+
+// Một chiều: không có đường quay lại 'pending'. Sau lệnh này NiFi nhận việc ở
+// lượt poll kế tiếp (≤30 giây) và chỉ /cancel mới dừng được.
+export function startSource(
+  datasetId: string,
+  sourceId: string,
+): Promise<IngestSourceResponse> {
+  return request<IngestSourceResponse>(
+    `/v1/datasets/${encodeURIComponent(datasetId)}/sources/${encodeURIComponent(sourceId)}/start`,
+    { method: "POST" },
+  );
+}
+
 // ── Prelabel: chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh dataset ────────────
 export function startPrelabelRun(
   datasetId: string,
@@ -540,6 +604,16 @@ export function searchAnnotationSets(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function reviewAnnotationSet(
+  annotationSetId: string,
+  decision: "accepted" | "rejected",
+): Promise<AnnotationSetResponse> {
+  return request<AnnotationSetResponse>(
+    `/v1/annotation-sets/${encodeURIComponent(annotationSetId)}/review`,
+    { method: "PATCH", body: JSON.stringify({ decision }) },
+  );
 }
 
 export function searchAnnotationRows(body: {

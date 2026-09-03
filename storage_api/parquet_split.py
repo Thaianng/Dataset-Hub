@@ -135,8 +135,8 @@ def _detect_split_from_filename(original_name: str | None) -> str | None:
     'validation-00000-of-00001.parquet'. Dùng lại đúng bảng mẫu với
     detect_split_from_path() trong sources.py (đoán từ archive .zip/.tar) —
     xem đó để biết nguồn gốc/lý do của SPLIT_NAME_PATTERNS. Trả None nếu
-    không khớp mẫu nào (freeze_version khi đó tự quyết theo
-    apply_random_fallback, xem manifest.py::resolve_split)."""
+    không khớp mẫu nào (freeze_version khi đó chia theo tỷ lệ mà người tạo
+    version đã khai, xem manifest.py::resolve_split)."""
     return detect_split_from_path(original_name)
 
 
@@ -406,7 +406,9 @@ def commit_parquet_source(
             assets=sorted(committed_assets),
             metadata={"auto_detected": True, "source": "huggingface-parquet"},
         )
-        result = commit_annotation(s3, database, commit_request, max_annotation_bytes)
+        result = commit_annotation(
+            s3, database, commit_request, max_annotation_bytes, "pending"
+        )
         annotation_set_id = result.annotation_set.annotation_set_id
     elif label_columns is not None:
         label_skip_reason = "no rows produced usable quad annotations"

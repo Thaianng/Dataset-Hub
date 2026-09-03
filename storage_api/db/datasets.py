@@ -22,10 +22,15 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from storage_api.errors import ConflictError, NotFoundError
-from storage_api.models import DatasetCreateRequest, DatasetSearchRequest, DatasetUpdateRequest
+from storage_api.models import (
+    DatasetCreateRequest,
+    DatasetSearchRequest,
+    DatasetUpdateRequest,
+)
 
 # Mọi truy vấn đọc đều đi qua `dataset_readiness`, không đọc thẳng `datasets`:
-# readiness là thứ người dùng lọc, và nó chỉ đúng khi được tính lại mỗi lần.
+# readiness là thứ người dùng lọc. Từ khi nó là bảng cập nhật bằng trigger
+# (schema.sql mục 10) thì JOIN này chỉ là một lần tra khoá chính.
 # owner_id không thuộc DatasetResponse (client chỉ thấy display_name qua
 # "owner") nhưng vẫn SELECT ra — app.py::require_owner() cần nó để so sánh
 # quyền, và DatasetResponse(**row) tự bỏ field lạ (model không set extra=
@@ -252,14 +257,13 @@ def dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
 def dataset_access(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
     """Chỉ những cột cần để QUYẾT ĐỊNH QUYỀN — tra khoá chính, không join gì.
 
-    Tách khỏi dataset() vì `_DATASET_COLUMNS` kéo theo `dataset_readiness`, và
-    view đó KHÔNG rẻ: hai CTE của nó (`dataset_assets`, `active_sets`) đều được
-    tham chiếu hai lần nên PostgreSQL không inline được, tức là mỗi lần đọc là
-    một lần DISTINCT/GROUP BY trên toàn bộ `image_aliases` và `annotation_sets`
-    của MỌI dataset — chi phí tăng theo kích thước cả lake, không theo bộ đang
-    hỏi. Chấp nhận được cho một trang danh sách; không chấp nhận được khi nó
-    nằm trong require_owner(), tức là trên đường đi của MỌI route đã uỷ quyền,
-    kể cả vòng lặp nạp hàng loạt của CLI (presign + commit cho mỗi lô).
+    Tách khỏi dataset() vì `_DATASET_COLUMNS` kéo theo `dataset_readiness` và
+    `users` — hai JOIN không cần thiết để trả lời "ai được đụng vào bộ này".
+    `dataset_readiness` giờ là bảng nên JOIN đó rẻ (xem schema.sql mục 10),
+    nhưng hàm này vẫn tách riêng: nó nằm trên đường đi của MỌI route đã uỷ
+    quyền, kể cả vòng lặp nạp hàng loạt của CLI (presign + commit cho mỗi lô),
+    nên "chỉ đọc đúng thứ cần" vẫn là lựa chọn đúng — và test
+    test_authorization_does_not_touch_the_readiness_view() khoá bất biến này.
 
     5 cột dưới đây là toàn bộ những gì router đọc từ giá trị require_owner()
     trả về (owner_id, slug, status, deleted_at, delete_at). Route nào cần cả
@@ -422,6 +426,17 @@ def search_datasets(
         if request.include_trashed
         else "d.updated_at DESC, d.dataset_id DESC"
     )
+    # JOIN dataset_readiness VÔ ĐIỀU KIỆN ở cả hai câu.
+    #
+    # Trước đây câu count() chỉ join khi có facet readiness trong WHERE, vì
+    # `dataset_readiness` là VIEW quét lại toàn bộ lake mỗi lần đọc — bỏ được
+    # lần nào hay lần đó. Giờ nó là BẢNG (xem schema.sql mục 10), join là một
+    # lần tra khoá chính, nên việc né tránh không còn ý nghĩa hiệu năng.
+    #
+    # Bỏ luôn cả tính đúng đắn: khi hai câu join KHÁC nhau, một dataset thiếu
+    # dòng readiness sẽ được count() đếm nhưng bị câu lấy rows loại ra — trang
+    # chủ hiện "12 kết quả" rồi liệt kê 11 cái. Cùng một JOIN ở cả hai chỗ thì
+    # lệch đó không tồn tại được.
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             total_row = cursor.execute(

@@ -93,10 +93,6 @@ export default function PrelabelPanel({ datasetId }: { datasetId: string }) {
         <div>
           <span>Gợi ý nhãn tự động</span>
           <h2>Prelabel</h2>
-          <p className="hint">
-            Prelabel tạo một annotation revision ở trạng thái Live. Nó không tự tạo phiên bản
-            dataset; chỉ nút “Đóng băng phiên bản” mới tạo snapshot dùng cho training.
-          </p>
         </div>
         <button
           type="button"

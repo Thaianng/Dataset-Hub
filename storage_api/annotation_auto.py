@@ -45,6 +45,7 @@ def commit_auto_label(
     database: DatabaseConnector,
     request: AutoLabelCommitRequest,
     max_bytes: int,
+    review_status: str,
 ) -> AutoLabelCommitResult:
     annotation_format = detect_annotation_format(request.original_name)
     if annotation_format is None:
@@ -115,7 +116,9 @@ def commit_auto_label(
         metadata={"auto_detected": True},
     )
     try:
-        result = commit_annotation(s3, database, commit_request, max_bytes)
+        result = commit_annotation(
+            s3, database, commit_request, max_bytes, review_status
+        )
     except (AnnotationValidationError, ConflictError, NotFoundError) as error:
         return AutoLabelCommitResult(
             status="quarantined", task=task, annotation_format=annotation_format, reason=str(error)

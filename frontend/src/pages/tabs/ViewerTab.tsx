@@ -111,16 +111,24 @@ export default function ViewerTab({
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
   const [versions, setVersions] = useState<VersionResponse[]>([]);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const loadRequestId = useRef(0);
 
   const isLive = versionContext.kind === "live";
 
   useEffect(() => {
     listDatasetVersions(datasetId)
-      .then(setVersions)
-      .catch(() => setVersions([]));
+      .then((rows) => {
+        setVersions(rows);
+        setVersionsError(null);
+      })
+      .catch((err) =>
+        setVersionsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
+      );
   }, [datasetId]);
 
   async function runLiveSearch(cursor: string | null, append: boolean) {
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     const body: SearchRequest = {
@@ -133,21 +141,24 @@ export default function ViewerTab({
     };
     try {
       const response = await searchAssets(body);
+      if (requestId !== loadRequestId.current) return;
       setItems((previous) =>
         uniqueAssets(append ? [...previous, ...response.items] : response.items),
       );
       setNextCursor(response.next_cursor);
       setSearched(true);
     } catch (err) {
+      if (requestId !== loadRequestId.current) return;
       const message = err instanceof ApiError ? `${err.status}: ${err.message}` : String(err);
       setError(message);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   }
 
   async function runFrozenLoad(cursor: number | null, append: boolean) {
     if (versionContext.kind !== "frozen") return;
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -156,6 +167,7 @@ export default function ViewerTab({
         limit: 60,
         split: frozenSplit ?? undefined,
       });
+      if (requestId !== loadRequestId.current) return;
       // Server đã dedup theo content_sha256 (DISTINCT ON) trước khi cắt
       // trang — không chạy uniqueAssets() ở đây, dedup lại lần nữa ở client
       // có thể làm một trang trông như thiếu item so với limit.
@@ -164,10 +176,11 @@ export default function ViewerTab({
       setFrozenMemberCount(response.member_count);
       setSearched(true);
     } catch (err) {
+      if (requestId !== loadRequestId.current) return;
       const message = err instanceof ApiError ? `${err.status}: ${err.message}` : String(err);
       setError(message);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   }
 
@@ -188,6 +201,7 @@ export default function ViewerTab({
     if (!isLive || query.trim() || mime.trim() || sourceSystem.trim()) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
+      const requestId = ++loadRequestId.current;
       searchAssets({
         dataset_id: datasetId,
         query: "",
@@ -197,11 +211,19 @@ export default function ViewerTab({
         cursor: null,
       })
         .then((response) => {
+          if (requestId !== loadRequestId.current) return;
           setItems(uniqueAssets(response.items));
           setNextCursor(response.next_cursor);
           setSearched(true);
+          setError(null);
         })
-        .catch((err) => setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)));
+        .catch((err) => {
+          if (requestId !== loadRequestId.current) return;
+          setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+        })
+        .finally(() => {
+          if (requestId === loadRequestId.current) setLoading(false);
+        });
     };
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener("focus", refresh);
@@ -228,7 +250,7 @@ export default function ViewerTab({
   useEffect(() => {
     if (!selectedVersion) return;
     setFrozenSplit(defaultVersionSplit(selectedVersion));
-  }, [selectedVersion?.dataset_version]);
+  }, [selectedVersion]);
 
   return (
     <section className="dataset-viewer" aria-label="Dataset rows">
@@ -311,6 +333,10 @@ export default function ViewerTab({
           </div>
         )}
       </div>
+
+      {versionsError !== null && (
+        <div className="error-banner">Không tải được danh sách version: {versionsError}</div>
+      )}
 
       {isLive && (
         <form className="viewer-toolbar" onSubmit={onSubmit}>

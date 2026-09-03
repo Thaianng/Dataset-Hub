@@ -5,11 +5,19 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 
-from storage_api.deps import StorageContext, context, current_user, describe_dataset, require_owner
+from storage_api.deps import (
+    StorageContext,
+    context,
+    current_user,
+    describe_dataset,
+    require_owner,
+)
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.garbage import collect_orphan_blobs_among
 from storage_api.labelstudio_client import (
     LabelStudioClientError,
+)
+from storage_api.labelstudio_client import (
     delete_project as delete_labelstudio_project,
 )
 from storage_api.labelstudio_sync import labelstudio_config

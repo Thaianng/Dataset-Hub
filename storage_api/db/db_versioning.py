@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION
+from storage_api.db.annotations import USABLE_ANNOTATION_SET_CONDITION
 from storage_api.errors import ConflictError
 from storage_api.models import VersionSelector
 
@@ -92,7 +92,7 @@ def _member_statement(
                        JOIN annotation_sets s
                          ON s.annotation_set_id = sa.annotation_set_id
                        WHERE sa.content_sha256 = b.content_sha256
-                         AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+                         AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
                          AND s.dataset_id = %s
                    ),
                    ARRAY[]::uuid[]

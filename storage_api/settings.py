@@ -33,6 +33,12 @@ class Settings(BaseModel):
     # trang (pdf_split.py) — không range-read được như Parquet vì PDFium cần
     # cấu trúc random-access của cả file, không chỉ 1 row group.
     max_pdf_bytes: int = Field(gt=0)
+    # Số dải byte tải song song cho một file lớn. 4 là con số đo được: CDN
+    # bóp băng thông THEO TỪNG KẾT NỐI, nên 4 luồng cho ~4,4× thông lượng so
+    # với 1 (2,3 -> 10,1 MB/s trên ModelScope). Cao hơn nữa là đẩy tải sang
+    # hệ của người khác để đổi lấy phần lợi ngày càng nhỏ, và bộ nhớ đỉnh
+    # tăng tuyến tính (workers × part size).
+    large_file_workers: int = Field(gt=0, le=16, default=4)
     # Giới hạn TỔNG số request /v1/uploads/direct đang chạy CÙNG LÚC trên toàn
     # bộ server (mọi worker process cộng lại) — không phải giới hạn theo
     # dataset. API chạy nhiều uvicorn worker (process riêng), nên đếm phải nằm
@@ -224,6 +230,7 @@ def load_settings() -> Settings:
         max_image_bytes=parse_positive_integer("MAX_IMAGE_BYTES"),
         max_annotation_bytes=parse_positive_integer("MAX_ANNOTATION_BYTES"),
         max_pdf_bytes=parse_positive_integer("MAX_PDF_BYTES"),
+        large_file_workers=int(os.environ.get("LARGE_FILE_WORKERS", "4")),
         max_concurrent_uploads=parse_positive_integer("MAX_CONCURRENT_UPLOADS"),
         max_direct_upload_files=parse_positive_integer("MAX_DIRECT_UPLOAD_FILES"),
         max_direct_upload_bytes=parse_positive_integer("MAX_DIRECT_UPLOAD_BYTES"),

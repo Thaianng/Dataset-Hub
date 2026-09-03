@@ -494,12 +494,25 @@ CREATE TABLE IF NOT EXISTS annotation_sets (
     created_by           TEXT NOT NULL,
     metadata             JSONB NOT NULL DEFAULT '{}'::jsonb,
     supersedes           UUID REFERENCES annotation_sets (annotation_set_id),
+    review_status        TEXT NOT NULL DEFAULT 'accepted',
+    reviewed_by          TEXT,
+    reviewed_at          TIMESTAMPTZ,
     record_count         BIGINT NOT NULL DEFAULT 0 CHECK (record_count >= 0),
     asset_reference_count BIGINT NOT NULL CHECK (asset_reference_count >= 0),
     created_at           TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     CHECK (supersedes IS NULL OR supersedes <> annotation_set_id),
     UNIQUE (dataset_id, landing_key)
 );
+
+ALTER TABLE annotation_sets
+    ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'accepted',
+    ADD COLUMN IF NOT EXISTS reviewed_by TEXT,
+    ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE annotation_sets
+    DROP CONSTRAINT IF EXISTS annotation_sets_review_status_check;
+ALTER TABLE annotation_sets
+    ADD CONSTRAINT annotation_sets_review_status_check
+    CHECK (review_status IN ('pending', 'accepted', 'rejected'));
 
 -- Existing JSONL sets remain readable, while new sets keep the uploaded format
 -- and no longer depend on a canonical payload schema.
@@ -534,6 +547,9 @@ CREATE INDEX IF NOT EXISTS annotation_sets_metadata_idx
 
 CREATE INDEX IF NOT EXISTS annotation_sets_dataset_idx
     ON annotation_sets (dataset_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS annotation_sets_pending_review_idx
+    ON annotation_sets (dataset_id, created_at DESC) WHERE review_status = 'pending';
 
 CREATE INDEX IF NOT EXISTS annotation_sets_task_format_idx
     ON annotation_sets (task, annotation_format, created_at DESC);
@@ -688,7 +704,8 @@ ALTER TABLE dataset_versions
 CREATE TABLE IF NOT EXISTS ingest_sources (
     source_id     UUID PRIMARY KEY,
     dataset_id    UUID NOT NULL REFERENCES datasets (dataset_id),
-    kind          TEXT NOT NULL CHECK (kind IN ('s3', 'http', 'huggingface', 'huggingface-labels', 'huggingface-parquet')),
+    kind          TEXT NOT NULL CHECK (kind IN ('s3', 'http', 'huggingface',
+                  'huggingface-labels', 'huggingface-parquet', 'modelscope')),
     -- s3://bucket/prefix hoặc https://host/path
     uri           TEXT NOT NULL,
     source_system TEXT NOT NULL,
@@ -707,6 +724,13 @@ CREATE TABLE IF NOT EXISTS ingest_sources (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
+-- CREATE TABLE IF NOT EXISTS ở trên KHÔNG sửa CHECK của bảng đã tồn tại, nên
+-- thêm kind mới phải dựng lại ràng buộc bằng tay (README "Chưa có migration").
+ALTER TABLE ingest_sources DROP CONSTRAINT IF EXISTS ingest_sources_kind_check;
+ALTER TABLE ingest_sources ADD CONSTRAINT ingest_sources_kind_check
+    CHECK (kind IN ('s3', 'http', 'huggingface', 'huggingface-labels',
+                    'huggingface-parquet', 'modelscope'));
+
 CREATE INDEX IF NOT EXISTS ingest_sources_dataset_idx
     ON ingest_sources (dataset_id, created_at DESC);
 
@@ -716,6 +740,7 @@ CREATE TABLE IF NOT EXISTS ingest_source_items (
     -- Với s3: key trong bucket nguồn. Với http: URL đầy đủ.
     locator    TEXT NOT NULL,
     size_bytes BIGINT,
+    is_archive BOOLEAN NOT NULL DEFAULT FALSE,
     -- `claimed_at` là thứ chặn hai node NiFi cùng kéo một object: lấy việc bằng
     -- UPDATE ... WHERE claimed_at IS NULL nên chỉ một bên thắng.
     claimed_at     TIMESTAMPTZ,
@@ -741,8 +766,68 @@ CREATE TABLE IF NOT EXISTS ingest_source_items (
 ALTER TABLE ingest_source_items
     ADD COLUMN IF NOT EXISTS claim_count INTEGER NOT NULL DEFAULT 0;
 
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS is_archive BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS ingest_source_items_pending_idx
     ON ingest_source_items (source_id) WHERE claimed_at IS NULL;
+
+-- NULL = item được chọn để kéo. Không NULL = người dùng đã BỎ nó ở màn duyệt
+-- nguồn (POST /v1/datasets/{id}/sources/{sid}/items), trước khi NiFi nhận
+-- việc lần nào. Cố ý KHÁC `quarantined_at`: quarantine là máy quyết định sau
+-- khi đã tải (link chết, không phải ảnh), còn đây là người quyết định trước
+-- khi tải — gộp hai cái vào một cột sẽ khiến n_quarantined báo lỗi cho những
+-- file mà chẳng có gì hỏng cả.
+--
+-- Giữ nguyên dòng thay vì DELETE (cách cancel_source làm): người dùng phải
+-- bỏ chọn rồi chọn lại được trong lúc còn ở trạng thái 'pending', và danh
+-- sách đầy đủ là thứ duy nhất còn lại để đối chiếu với nguồn gốc — liệt kê
+-- lại nguồn lần nữa có thể ra kết quả khác (repo thêm/xoá file).
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS excluded_at TIMESTAMPTZ;
+
+-- TRUE = nguồn này được dựng để CHỜ NGƯỜI DUYỆT (auto_start=false), không
+-- phải để chạy ngay. Ghi lại vì nó là ý định, không suy ra được từ trạng thái:
+-- một nguồn đã 'ready' thì không còn phân biệt được nó từng qua màn duyệt hay
+-- được cho chạy thẳng.
+--
+-- Chỗ DÙNG thật, không phải metadata trang trí: pha 2 của nguồn Hugging Face
+-- tự đăng ký một nguồn NHÃN sau khi nguồn ảnh kéo xong
+-- (ingest.py::maybe_trigger_huggingface_label_source). Nguồn con đó thừa
+-- hưởng đúng chính sách của nguồn cha — người đã duyệt ảnh thì cũng được
+-- duyệt nhãn, còn CLI/smoke vốn chạy không người thì nhãn vẫn tự về như cũ.
+ALTER TABLE ingest_sources
+    ADD COLUMN IF NOT EXISTS needs_review BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Không NULL = NGƯỜI đã huỷ nguồn này giữa chừng (cancel_source), phân biệt
+-- với status='failed' nghĩa là "chạy xong nhưng không item nào thành công".
+-- Hai chuyện khác hẳn nhau và chỉ có cột này phân biệt được, vì cả hai đều
+-- đọng lại ở cùng một status.
+--
+-- Vì sao PHẢI phân biệt: nguồn bị huỷ để lại toàn dòng đã resolved, nên phép
+-- so "đã xong chưa" luôn đúng và sẽ lật nó thành 'done' ở lần báo kết quả
+-- muộn tiếp theo. Nhưng nếu chặn bằng cách giữ nguyên MỌI status='failed'
+-- thì lại hỏng một đường khác: một .zip mà NiFi báo quarantine (file rác
+-- trong archive) TRƯỚC rồi báo landed (ảnh thật) SAU — hai lần cách nhau
+-- vài ms, cùng item_index vì NiFi giữ nguyên index gốc cho mọi thứ tách ra —
+-- sẽ kẹt 'failed' vĩnh viễn dù nguồn có ảnh hợp lệ. Đã tái tạo được cả hai.
+ALTER TABLE ingest_sources
+    ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+
+-- Số byte đã đẩy lên S3 của một item ĐANG tải theo đường file lớn. Chỉ để
+-- hiển thị tiến độ: một file 89 GB tải vài giờ mà UI chỉ có "đang tải" thì
+-- không phân biệt được với treo. large_file_worker ghi sau mỗi phần
+-- multipart hoàn tất — cùng lúc đó nó refresh claimed_at, nên cột này cũng
+-- là dấu hiệu "còn sống" rẻ nhất mà không cần thêm heartbeat riêng.
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS bytes_downloaded BIGINT NOT NULL DEFAULT 0;
+
+-- Index của claim: WHERE của claim_source_items lọc theo cả hai cột, và
+-- `excluded_at IS NULL` là điều kiện thường trực (nguồn không duyệt thì mọi
+-- dòng đều NULL) nên để trong partial predicate chứ không phải cột index.
+CREATE INDEX IF NOT EXISTS ingest_source_items_claimable_idx
+    ON ingest_source_items (source_id, item_index)
+    WHERE excluded_at IS NULL AND landed_at IS NULL AND quarantined_at IS NULL;
 
 -- ═══ 8b. UPLOAD_SLOTS — chặn quá tải khi nhiều upload chạy song song ═══
 -- API chạy nhiều uvicorn worker (process riêng), nên đếm "đang có bao nhiêu
@@ -1025,100 +1110,508 @@ BEGIN
     END IF;
 END $$;
 
--- ═══════════════ 10. DATASET_READINESS — suy ra, không lưu ══════════════════
+-- ═══════════════ 10. DATASET_READINESS — suy ra, giữ sẵn ════════════════════
 -- Trả lời trực tiếp hai câu hỏi lọc: bộ nào sẵn sàng train và bộ nào thiếu nhãn.
--- Là view chứ không phải cột vì cột lưu cứng sẽ sai
--- ngay khi ai đó thêm một ảnh; view thì không nói dối được.
+--
+-- TRƯỚC ĐÂY là VIEW, với lý do "cột lưu cứng sẽ sai ngay khi ai đó thêm một
+-- ảnh; view thì không nói dối được". Lý do đó đúng, nhưng cái giá của nó
+-- không co giãn: hai CTE (`dataset_assets`, `active_sets`) đều bị tham chiếu
+-- hai lần nên PostgreSQL không inline được, tức MỖI LẦN ĐỌC là một lần quét
+-- toàn bộ `image_aliases` JOIN `blobs` của MỌI dataset, cộng một nested loop
+-- trên `annotation_set_assets`. Với 1 triệu ảnh trong lake, `POST
+-- /v1/datasets/search` (trang chủ, chạy mỗi lần đổi filter) đo được 7,5 GIÂY
+-- cho vỏn vẹn 3 dataset — và thường xuyên chết hẳn:
+--
+--     psycopg.errors.DiskFull: could not resize shared memory segment
+--     "/PostgreSQL.3946935394" to 4194304 bytes: No space left on device
+--
+-- tức parallel hash của nhánh `dataset_assets` tràn /dev/shm → 500 Internal
+-- Server Error trên trang chủ trong khi backend hoàn toàn khoẻ mạnh.
+--
+-- Giờ là BẢNG, cập nhật tăng dần bằng trigger. Điều KHÔNG đổi là bất biến
+-- "không nói dối được": mọi đường ghi chạm tới đầu vào của readiness đều có
+-- trigger bắn theo, trong CÙNG transaction với chính thay đổi đó — không có
+-- job nền, không có refresh định kỳ, không có cửa sổ lệch. Cái đổi là chi phí
+-- ĐỌC: từ O(toàn bộ lake) xuống một lần tra khoá chính.
+--
+-- Vì sao trigger chứ không MATERIALIZED VIEW: REFRESH MATERIALIZED VIEW
+-- (CONCURRENTLY hay không) chạy lại đúng câu 7,5 giây ở trên, chỉ là dời nó
+-- sang chỗ khác — vẫn tràn /dev/shm, và readiness bắt đầu nói dối trong
+-- khoảng giữa hai lần refresh.
 --
 -- "Active" = chưa bị set nào khác supersede. Relabel tạo set mới trỏ về set cũ,
 -- nên phải loại bản cũ ra khỏi mọi phép đếm coverage.
--- DROP rồi CREATE chứ không CREATE OR REPLACE: REPLACE chỉ cho phép THÊM cột ở
--- cuối, đổi thứ tự hay đổi tên cột là lỗi. schema.sql chạy trong một transaction
--- nên view không bao giờ biến mất giữa chừng với ai đang đọc.
-DROP VIEW IF EXISTS dataset_readiness;
-CREATE VIEW dataset_readiness AS
-WITH active_sets AS (
-    SELECT s.annotation_set_id, s.dataset_id
-    FROM annotation_sets s
-    WHERE NOT EXISTS (
-        SELECT 1 FROM annotation_sets newer
-        WHERE newer.supersedes = s.annotation_set_id
-    )
-),
-dataset_assets AS (
-    SELECT DISTINCT a.dataset_id, a.content_sha256
-    FROM image_aliases a
-    JOIN blobs b ON b.content_sha256 = a.content_sha256
-    WHERE b.status = 'active' AND a.superseded_by IS NULL
-),
--- JOIN với dataset_assets là bắt buộc, không thừa: nó chặn việc đếm một ảnh
--- không còn thuộc bộ này, và bảo đảm n_labeled không bao giờ vượt n_assets —
--- điều kiện để nhánh 'partial_labels' bên dưới còn đúng.
-covered AS (
-    SELECT act.dataset_id, sa.content_sha256
-    FROM active_sets act
-    JOIN annotation_set_assets sa ON sa.annotation_set_id = act.annotation_set_id
-    JOIN dataset_assets da
-      ON da.dataset_id = act.dataset_id AND da.content_sha256 = sa.content_sha256
-)
-SELECT
-    d.dataset_id,
-    d.slug,
-    d.status,
-    -- Modality/format/size là SỰ THẬT VỀ DỮ LIỆU, không phải khai báo. Suy ra
-    -- từ blob đang có nên không thể lệch với thực tế. HuggingFace bắt người
-    -- dùng tự gõ `size_categories` và họ gõ sai — đừng lặp lại.
-    coalesce(modality.modalities, '{}')                     AS modalities,
-    coalesce(fmt.formats, '{}')                             AS formats,
-    CASE
-        WHEN coalesce(assets.n_assets, 0) < 1000    THEN '<1K'
-        WHEN coalesce(assets.n_assets, 0) < 100000  THEN '1K-100K'
-        WHEN coalesce(assets.n_assets, 0) < 1000000 THEN '100K-1M'
-        ELSE '>1M'
-    END AS size_bucket,
-    coalesce(assets.n_assets, 0)                            AS n_assets,
-    coalesce(labeled.n_labeled, 0)                          AS n_labeled_assets,
-    coalesce(assets.n_assets, 0) - coalesce(labeled.n_labeled, 0) AS n_unlabeled_assets,
-    coalesce(sets.n_sets, 0)                                AS n_annotation_sets,
-    coalesce(versions.n_versions, 0)                        AS n_frozen_versions,
-    CASE
-        WHEN coalesce(assets.n_assets, 0) = 0            THEN 'empty'
-        WHEN coalesce(labeled.n_labeled, 0) = 0          THEN 'unlabeled'
-        WHEN labeled.n_labeled < assets.n_assets         THEN 'partial_labels'
-        ELSE 'ready'
-    END AS readiness
-FROM datasets d
-LEFT JOIN (
-    SELECT dataset_id, count(*) AS n_assets FROM dataset_assets GROUP BY dataset_id
-) assets ON assets.dataset_id = d.dataset_id
-LEFT JOIN (
-    SELECT dataset_id, count(DISTINCT content_sha256) AS n_labeled
-    FROM covered GROUP BY dataset_id
-) labeled ON labeled.dataset_id = d.dataset_id
-LEFT JOIN (
-    SELECT dataset_id, count(*) AS n_sets
-    FROM active_sets GROUP BY dataset_id
-) sets ON sets.dataset_id = d.dataset_id
-LEFT JOIN (
-    SELECT dataset_id, count(*) AS n_versions FROM dataset_versions
-    WHERE dataset_id IS NOT NULL GROUP BY dataset_id
-) versions ON versions.dataset_id = d.dataset_id
--- Modality suy từ mime của blob thật, cộng thêm modality mà task khai báo (một
--- bộ image-text-to-text có ảnh trên object store nhưng phần text nằm trong file
--- nhãn, nên nếu chỉ nhìn blob sẽ thiếu mất 'text').
-LEFT JOIN (
-    SELECT dataset_id, array_agg(DISTINCT modality) AS modalities FROM (
-        SELECT a.dataset_id, split_part(b.mime, '/', 1) AS modality
+
+-- DROP VIEW chỉ khi nó THẬT SỰ còn là view. `DROP VIEW IF EXISTS` KHÔNG đủ:
+-- "IF EXISTS" bỏ qua trường hợp object không tồn tại, nhưng nếu object tồn
+-- tại với KIỂU KHÁC thì nó vẫn nổ —
+--
+--     psycopg.errors.WrongObjectType: "dataset_readiness" is not a view
+--
+-- tức là schema.sql chạy được ĐÚNG MỘT LẦN rồi chết ở mọi lần khởi động sau.
+-- Đã xảy ra thật ngay sau khi migration này áp dụng thành công lần đầu.
+-- schema.sql chạy lại mỗi lần container lên, nên idempotent là bắt buộc.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_class WHERE relname = 'dataset_readiness' AND relkind = 'v'
+    ) THEN
+        DROP VIEW dataset_readiness;
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS dataset_readiness (
+    dataset_id UUID PRIMARY KEY REFERENCES datasets (dataset_id) ON DELETE CASCADE,
+
+    -- Bốn con số nền. Mọi thứ còn lại suy ra từ chúng.
+    n_assets          BIGINT NOT NULL DEFAULT 0 CHECK (n_assets >= 0),
+    n_labeled_assets  BIGINT NOT NULL DEFAULT 0 CHECK (n_labeled_assets >= 0),
+    n_annotation_sets BIGINT NOT NULL DEFAULT 0 CHECK (n_annotation_sets >= 0),
+    n_frozen_versions BIGINT NOT NULL DEFAULT 0 CHECK (n_frozen_versions >= 0),
+
+    modalities TEXT[] NOT NULL DEFAULT '{}',
+    formats    TEXT[] NOT NULL DEFAULT '{}',
+
+    -- GENERATED chứ không phải cột thường: readiness/size_bucket/n_unlabeled là
+    -- HÀM của các con số trên, và cách duy nhất để chúng không bao giờ lệch là
+    -- không cho phép ghi vào chúng. Trigger bên dưới chỉ cần đúng bốn con số;
+    -- ba cột này tự theo. Công thức giữ NGUYÊN của view cũ, kể cả thứ tự nhánh
+    -- CASE — đây là refactor hiệu năng, không phải đổi ngữ nghĩa.
+    n_unlabeled_assets BIGINT GENERATED ALWAYS AS (n_assets - n_labeled_assets) STORED,
+    size_bucket TEXT GENERATED ALWAYS AS (
+        CASE
+            WHEN n_assets < 1000    THEN '<1K'
+            WHEN n_assets < 100000  THEN '1K-100K'
+            WHEN n_assets < 1000000 THEN '100K-1M'
+            ELSE '>1M'
+        END
+    ) STORED,
+    readiness TEXT GENERATED ALWAYS AS (
+        CASE
+            WHEN n_assets = 0                   THEN 'empty'
+            WHEN n_labeled_assets = 0           THEN 'unlabeled'
+            WHEN n_labeled_assets < n_assets    THEN 'partial_labels'
+            ELSE 'ready'
+        END
+    ) STORED,
+
+    -- n_labeled không bao giờ được vượt n_assets — nhánh 'partial_labels' ở
+    -- trên chỉ đúng khi điều đó đúng. View cũ bảo đảm bằng cách JOIN
+    -- `dataset_assets` trong CTE `covered`; bảng này bảo đảm bằng CHECK, để
+    -- một trigger sai (nếu có) chết ngay tại chỗ ghi thay vì âm thầm làm hỏng
+    -- facet readiness của trang chủ.
+    CHECK (n_labeled_assets <= n_assets)
+);
+
+-- Facet của trang chủ lọc thẳng trên các cột này. Không phải index đắt: bảng
+-- có đúng một dòng cho mỗi dataset (3 dòng hôm nay), nhưng chúng giữ cho kế
+-- hoạch truy vấn ổn định khi số dataset lớn dần.
+CREATE INDEX IF NOT EXISTS dataset_readiness_readiness_idx
+    ON dataset_readiness (readiness);
+CREATE INDEX IF NOT EXISTS dataset_readiness_size_bucket_idx
+    ON dataset_readiness (size_bucket);
+CREATE INDEX IF NOT EXISTS dataset_readiness_modalities_idx
+    ON dataset_readiness USING GIN (modalities);
+CREATE INDEX IF NOT EXISTS dataset_readiness_formats_idx
+    ON dataset_readiness USING GIN (formats);
+
+-- Index PHỤC VỤ RIÊNG dataset_readiness_recompute(): nó cần "mọi
+-- content_sha256 đang active của MỘT dataset", và index active sẵn có
+-- (image_aliases_content_dataset_active_idx) đặt content_sha256 TRƯỚC
+-- dataset_id nên không lọc được theo bộ — Postgres phải quét toàn bộ. Thứ tự
+-- ở đây ngược lại, và INCLUDE biến nó thành index-only scan (không chạm heap
+-- 1 triệu dòng). Không thay index kia: nó phục vụ truy vấn ngược lại (tra
+-- split gốc của MỘT ảnh khi freeze version), hai bên cần hai thứ tự khác nhau.
+CREATE INDEX IF NOT EXISTS image_aliases_dataset_active_content_idx
+    ON image_aliases (dataset_id) INCLUDE (content_sha256)
+    WHERE superseded_by IS NULL;
+
+-- ── Tính lại TOÀN BỘ readiness của MỘT dataset ────────────────────────────────
+-- Đây là định nghĩa CHUẨN, và là bản dịch 1:1 của view cũ thu hẹp vào một
+-- dataset. Trigger gọi nó; backfill gọi nó; test đối chiếu gọi nó. Chỉ có MỘT
+-- nơi biết readiness nghĩa là gì, nên không có đường nào để trigger và định
+-- nghĩa gốc trôi khỏi nhau.
+--
+-- Khác biệt DUY NHẤT so với view: `WHERE dataset_id = target` đẩy được xuống
+-- tận scan nhờ image_aliases_dataset_active_idx, nên chi phí theo kích thước
+-- MỘT bộ chứ không phải cả lake.
+CREATE OR REPLACE FUNCTION dataset_readiness_recompute(target UUID)
+RETURNS void
+LANGUAGE plpgsql
+-- max_parallel_workers_per_gather = 0 GẮN VÀO HÀM, không đặt ở caller.
+--
+-- Parallel worker trao đổi dữ liệu qua shared memory segment trong /dev/shm,
+-- mà container postgres mặc định chỉ có 64 MB. Chính hàm này, chạy trên
+-- dataset 1 triệu ảnh, là thứ làm tràn:
+--
+--     ERROR: could not resize shared memory segment to 8388608 bytes:
+--            No space left on device
+--
+-- Và vì schema.sql chạy TRỌN VẸN trong một transaction
+-- (database.py::_apply_schema), backfill chết vì lỗi này sẽ rollback TOÀN BỘ
+-- migration — bảng không bao giờ được tạo, view cũ ở lại, và triệu chứng y
+-- hệt như chưa từng sửa gì. Đã xảy ra đúng như vậy ở lần áp dụng đầu.
+--
+-- Đặt ở đây chứ không ở caller vì hàm này chạy từ ba nơi (trigger, backfill,
+-- test đối chiếu) và cả ba đều cần cùng bảo đảm đó. Chạy tuần tự cũng không
+-- mất gì: quét theo MỘT dataset qua index đã đủ nhanh, parallel chỉ có ích
+-- cho câu quét toàn lake mà thay đổi này sinh ra để xoá bỏ.
+SET max_parallel_workers_per_gather = 0
+AS $$
+BEGIN
+    -- Dataset đã bị xoá: FK ON DELETE CASCADE đã dọn dòng readiness, không có
+    -- gì để tính. Không phải lỗi — trigger trên bảng con vẫn bắn khi
+    -- delete_dataset() xoá image_aliases TRƯỚC datasets.
+    IF NOT EXISTS (SELECT 1 FROM datasets WHERE dataset_id = target) THEN
+        RETURN;
+    END IF;
+
+    WITH active_sets AS (
+        SELECT s.annotation_set_id
+        FROM annotation_sets s
+        WHERE s.dataset_id = target
+          AND s.review_status = 'accepted'
+          AND NOT EXISTS (
+            SELECT 1 FROM annotation_sets newer
+            WHERE newer.supersedes = s.annotation_set_id
+        )
+    ),
+    dataset_assets AS (
+        SELECT DISTINCT a.content_sha256
         FROM image_aliases a
         JOIN blobs b ON b.content_sha256 = a.content_sha256
-        WHERE b.status = 'active' AND b.kind = 'image' AND a.superseded_by IS NULL
+        WHERE a.dataset_id = target
+          AND b.status = 'active'
+          AND a.superseded_by IS NULL
+    ),
+    -- JOIN với dataset_assets là bắt buộc, không thừa: nó chặn việc đếm một
+    -- ảnh không còn thuộc bộ này, và bảo đảm n_labeled không bao giờ vượt
+    -- n_assets — điều kiện để CHECK ở trên và nhánh 'partial_labels' còn đúng.
+    covered AS (
+        SELECT DISTINCT sa.content_sha256
+        FROM active_sets act
+        JOIN annotation_set_assets sa ON sa.annotation_set_id = act.annotation_set_id
+        JOIN dataset_assets da ON da.content_sha256 = sa.content_sha256
+    ),
+    -- Modality suy từ mime của blob thật, cộng thêm modality mà task khai báo
+    -- (một bộ image-text-to-text có ảnh trên object store nhưng phần text nằm
+    -- trong file nhãn, nên nếu chỉ nhìn blob sẽ thiếu mất 'text').
+    modality AS (
+        SELECT DISTINCT split_part(b.mime, '/', 1) AS modality
+        FROM image_aliases a
+        JOIN blobs b ON b.content_sha256 = a.content_sha256
+        WHERE a.dataset_id = target
+          AND b.status = 'active' AND b.kind = 'image'
+          AND a.superseded_by IS NULL
         UNION
-        SELECT s.dataset_id, unnest(t.modalities)
+        SELECT DISTINCT unnest(t.modalities)
         FROM annotation_sets s
         JOIN task_definitions t ON t.task = s.task
-    ) AS sources GROUP BY dataset_id
-) modality ON modality.dataset_id = d.dataset_id
-LEFT JOIN (
-    SELECT dataset_id, array_agg(DISTINCT annotation_format) AS formats
-    FROM annotation_sets GROUP BY dataset_id
-) fmt ON fmt.dataset_id = d.dataset_id;
+        WHERE s.dataset_id = target
+    ),
+    fmt AS (
+        SELECT DISTINCT annotation_format
+        FROM annotation_sets WHERE dataset_id = target
+    )
+    INSERT INTO dataset_readiness AS r (
+        dataset_id, n_assets, n_labeled_assets,
+        n_annotation_sets, n_frozen_versions, modalities, formats
+    )
+    SELECT
+        target,
+        (SELECT count(*) FROM dataset_assets),
+        (SELECT count(*) FROM covered),
+        (SELECT count(*) FROM active_sets),
+        (SELECT count(*) FROM dataset_versions WHERE dataset_id = target),
+        coalesce((SELECT array_agg(modality ORDER BY modality) FROM modality), '{}'),
+        coalesce((SELECT array_agg(annotation_format ORDER BY annotation_format) FROM fmt), '{}')
+    ON CONFLICT (dataset_id) DO UPDATE SET
+        n_assets          = EXCLUDED.n_assets,
+        n_labeled_assets  = EXCLUDED.n_labeled_assets,
+        n_annotation_sets = EXCLUDED.n_annotation_sets,
+        n_frozen_versions = EXCLUDED.n_frozen_versions,
+        modalities        = EXCLUDED.modalities,
+        formats           = EXCLUDED.formats;
+END;
+$$;
+
+-- ── Trigger: cái gì làm readiness đổi ─────────────────────────────────────────
+-- STATEMENT-level + REFERENCING TRANSITION TABLE, KHÔNG phải FOR EACH ROW.
+-- Đây là điểm sống còn về hiệu năng, không phải sở thích: ingest ghi
+-- image_aliases bằng executemany theo lô (db/ingest_batches.py::
+-- _write_batch_rows) và một lần bung archive lớn nạp cả TRIỆU alias. Trigger
+-- row-level sẽ chạy một triệu lần recompute — biến một lần nạp thành nhiều giờ.
+-- Statement-level chạy ĐÚNG MỘT LẦN cho mỗi câu lệnh, đọc bảng chuyển tiếp để
+-- biết những dataset_id nào bị chạm, rồi recompute mỗi bộ một lần.
+--
+-- Vì sao gom dataset_id qua UNION của new_rows/old_rows: một UPDATE có thể
+-- chuyển alias giữa hai dataset (không xảy ra hôm nay, nhưng trigger không nên
+-- phụ thuộc vào điều đó), và một DELETE chỉ có old_rows. Lấy hợp của hai phía
+-- là cách duy nhất đúng cho cả ba thao tác mà không cần ba hàm riêng.
+CREATE OR REPLACE FUNCTION dataset_readiness_touch()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN
+        SELECT dataset_id FROM new_rows
+        UNION
+        SELECT dataset_id FROM old_rows
+    LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+-- Biến thể chỉ-INSERT / chỉ-DELETE: PostgreSQL từ chối REFERENCING OLD TABLE
+-- trên trigger INSERT (và NEW TABLE trên DELETE), nên không dùng chung được
+-- một hàm cho cả ba thao tác dù thân hàm giống hệt.
+CREATE OR REPLACE FUNCTION dataset_readiness_touch_new()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN SELECT DISTINCT dataset_id FROM new_rows LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION dataset_readiness_touch_old()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN SELECT DISTINCT dataset_id FROM old_rows LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+-- image_aliases: nguồn của n_assets, modalities, và (gián tiếp) n_labeled.
+DROP TRIGGER IF EXISTS image_aliases_readiness_insert ON image_aliases;
+CREATE TRIGGER image_aliases_readiness_insert
+    AFTER INSERT ON image_aliases
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_new();
+
+DROP TRIGGER IF EXISTS image_aliases_readiness_update ON image_aliases;
+CREATE TRIGGER image_aliases_readiness_update
+    AFTER UPDATE ON image_aliases
+    REFERENCING NEW TABLE AS new_rows OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch();
+
+DROP TRIGGER IF EXISTS image_aliases_readiness_delete ON image_aliases;
+CREATE TRIGGER image_aliases_readiness_delete
+    AFTER DELETE ON image_aliases
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_old();
+
+-- annotation_sets: nguồn của n_annotation_sets, formats, modalities (qua
+-- task_definitions), và n_labeled (qua annotation_set_assets). review_status
+-- và supersedes đổi đều làm tập "active" đổi, nên UPDATE cũng phải bắt.
+DROP TRIGGER IF EXISTS annotation_sets_readiness_insert ON annotation_sets;
+CREATE TRIGGER annotation_sets_readiness_insert
+    AFTER INSERT ON annotation_sets
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_new();
+
+DROP TRIGGER IF EXISTS annotation_sets_readiness_update ON annotation_sets;
+CREATE TRIGGER annotation_sets_readiness_update
+    AFTER UPDATE ON annotation_sets
+    REFERENCING NEW TABLE AS new_rows OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch();
+
+DROP TRIGGER IF EXISTS annotation_sets_readiness_delete ON annotation_sets;
+CREATE TRIGGER annotation_sets_readiness_delete
+    AFTER DELETE ON annotation_sets
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_old();
+
+-- dataset_versions: nguồn của n_frozen_versions. dataset_id NULLABLE ở bảng
+-- này (version mồ côi sau khi dataset bị xoá), nên lọc NULL trước khi
+-- recompute — recompute(NULL) không tìm thấy dataset nào và sẽ lặng lẽ không
+-- làm gì, nhưng lọc ở đây rẻ hơn và nói rõ ý định.
+CREATE OR REPLACE FUNCTION dataset_versions_readiness_touch()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN
+        SELECT dataset_id FROM new_rows WHERE dataset_id IS NOT NULL
+        UNION
+        SELECT dataset_id FROM old_rows WHERE dataset_id IS NOT NULL
+    LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS dataset_versions_readiness_insert ON dataset_versions;
+CREATE TRIGGER dataset_versions_readiness_insert
+    AFTER INSERT ON dataset_versions
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_new();
+
+DROP TRIGGER IF EXISTS dataset_versions_readiness_delete ON dataset_versions;
+CREATE TRIGGER dataset_versions_readiness_delete
+    AFTER DELETE ON dataset_versions
+    REFERENCING OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_old();
+
+-- annotation_set_assets: nguồn TRỰC TIẾP của n_labeled_assets. Bảng này
+-- không có cột dataset_id — phải đi qua annotation_sets để biết bộ nào bị
+-- chạm, nên cần hàm riêng chứ không dùng lại được ba hàm ở trên.
+--
+-- Chỉ INSERT và DELETE: bảng chỉ gồm khoá chính + content_sha256, không có
+-- đường ghi nào UPDATE nó (db/annotations.py chỉ executemany INSERT, xoá thì
+-- theo CASCADE từ annotation_sets).
+CREATE OR REPLACE FUNCTION annotation_set_assets_readiness_touch()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN
+        SELECT DISTINCT s.dataset_id
+        FROM changed_rows c
+        JOIN annotation_sets s ON s.annotation_set_id = c.annotation_set_id
+    LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS annotation_set_assets_readiness_insert ON annotation_set_assets;
+CREATE TRIGGER annotation_set_assets_readiness_insert
+    AFTER INSERT ON annotation_set_assets
+    REFERENCING NEW TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION annotation_set_assets_readiness_touch();
+
+-- DELETE: khi annotation_set bị xoá, CASCADE xoá các dòng này TRƯỚC dòng cha,
+-- nên JOIN ngược về annotation_sets vẫn thấy được dataset_id. Nếu cả set cũng
+-- vừa bị xoá thì trigger DELETE trên annotation_sets recompute lần nữa —
+-- thừa một lần tính, không sai.
+DROP TRIGGER IF EXISTS annotation_set_assets_readiness_delete ON annotation_set_assets;
+CREATE TRIGGER annotation_set_assets_readiness_delete
+    AFTER DELETE ON annotation_set_assets
+    REFERENCING OLD TABLE AS changed_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION annotation_set_assets_readiness_touch();
+
+-- blobs.status: 'active' -> 'quarantined'/'deleted' loại ảnh khỏi n_assets của
+-- MỌI dataset đang alias tới byte đó. Không có dataset_id ở đây — phải đi
+-- ngược qua image_aliases.
+--
+-- Chỉ UPDATE, và chỉ khi status thật sự đổi (WHEN): blobs được INSERT ... ON
+-- CONFLICT DO NOTHING trong vòng lặp ingest với hàng nghìn dòng mỗi lô, và
+-- một blob MỚI luôn chưa có alias nào trỏ tới nên không thể làm đổi readiness
+-- của ai. Bắt INSERT ở đây chỉ tốn một lần quét vô ích trên mỗi lô ingest.
+CREATE OR REPLACE FUNCTION blobs_readiness_touch()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    touched UUID;
+BEGIN
+    FOR touched IN
+        SELECT DISTINCT a.dataset_id
+        FROM new_rows n
+        JOIN old_rows o ON o.content_sha256 = n.content_sha256
+        JOIN image_aliases a ON a.content_sha256 = n.content_sha256
+        WHERE n.status IS DISTINCT FROM o.status
+    LOOP
+        PERFORM dataset_readiness_recompute(touched);
+    END LOOP;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS blobs_readiness_update ON blobs;
+CREATE TRIGGER blobs_readiness_update
+    AFTER UPDATE ON blobs
+    REFERENCING NEW TABLE AS new_rows OLD TABLE AS old_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION blobs_readiness_touch();
+
+-- datasets: dataset MỚI phải có ngay một dòng readiness (rỗng) — nếu không,
+-- INNER JOIN ở db/datasets.py::search_datasets/dataset() sẽ làm nó BIẾN MẤT
+-- khỏi trang chủ cho tới khi có ảnh đầu tiên. Đây chính là loại lỗi mà việc
+-- chuyển từ view sang bảng có thể gây ra nếu bỏ sót, nên nó nằm ở trigger chứ
+-- không nằm trong create_dataset() phía Python: mọi đường tạo dataset đều đi
+-- qua đây, kể cả seed/test/psql thủ công.
+CREATE OR REPLACE FUNCTION datasets_readiness_seed()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO dataset_readiness (dataset_id)
+    SELECT dataset_id FROM new_rows
+    ON CONFLICT (dataset_id) DO NOTHING;
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS datasets_readiness_seed_insert ON datasets;
+CREATE TRIGGER datasets_readiness_seed_insert
+    AFTER INSERT ON datasets
+    REFERENCING NEW TABLE AS new_rows
+    FOR EACH STATEMENT EXECUTE FUNCTION datasets_readiness_seed();
+
+-- ── Backfill ──────────────────────────────────────────────────────────────────
+-- Chạy MỘT LẦN cho dataset chưa có dòng readiness: lần migrate đầu tiên (bảng
+-- vừa được tạo, chưa dòng nào) và mọi dataset tạo trước khi có trigger seed.
+-- Idempotent — lần chạy schema.sql sau đó không tìm thấy dataset nào thiếu và
+-- không làm gì. KHÔNG dùng để "sửa" dòng đã có: recompute toàn bộ mỗi lần khởi
+-- động sẽ trả lại đúng cái giá 7,5 giây mà thay đổi này sinh ra để loại bỏ.
+DO $$
+DECLARE
+    missing UUID;
+BEGIN
+    FOR missing IN
+        SELECT d.dataset_id FROM datasets d
+        LEFT JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
+        WHERE r.dataset_id IS NULL
+    LOOP
+        PERFORM dataset_readiness_recompute(missing);
+    END LOOP;
+END $$;
+
+-- Mốc thời gian TẤT ĐỊNH cho landing key của đường file lớn.
+--
+-- landing_key() nhúng `dt=<ngày>` vào đường dẫn object. Nếu lấy ngày bằng
+-- now() ở lúc claim thì một item được giao lại qua nửa đêm sẽ land vào key
+-- khác với lượt trước — nghĩa là bỏ lại một object mồ côi (với file 68 GB là
+-- tiền lưu trữ thật) và mất toàn bộ phần archive đã bung, vì
+-- unpack_archive_to_dataset() nối lại theo archive_key. created_at là mốc duy
+-- nhất không đổi qua mọi lượt thử lại.
+--
+-- DEFAULT now() phủ cả dòng đã có từ trước: chúng chưa từng được tải theo
+-- đường này nên lấy thời điểm migrate là đủ đúng.
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- Pha BUNG của đường file lớn, tách khỏi pha tải.
+--
+-- Không có hai cột này thì item nằm ở 'fetching' suốt cả hai pha, và UI nói
+-- "Đang tải" trong 3 giờ sau khi việc tải đã xong từ lâu — không phân biệt
+-- được với treo. Đã gặp thật khi bung 1 triệu ảnh từ một archive 68 GB:
+-- bytes_downloaded đứng ở 100% suốt, còn người dùng không có tín hiệu nào.
+--
+-- unpack_started_at là thứ đổi trạng thái hiển thị; images_unpacked là con số
+-- để vẽ tiến độ. Cả hai chỉ khác NULL/0 với item đi đường file lớn.
+ALTER TABLE ingest_source_items
+    ADD COLUMN IF NOT EXISTS unpack_started_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS images_unpacked BIGINT NOT NULL DEFAULT 0;

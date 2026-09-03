@@ -35,6 +35,9 @@ ACTIVE_ANNOTATION_SET_CONDITION = (
     "AND newer_prelabel.source_system = {alias}.source_system "
     "AND newer_prelabel.created_at > {alias}.created_at))"
 )
+USABLE_ANNOTATION_SET_CONDITION = (
+    "{alias}.review_status = 'accepted' AND " + ACTIVE_ANNOTATION_SET_CONDITION
+)
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,9 @@ class AnnotationSetRow:
     created_by: str
     metadata: dict[str, JsonValue]
     supersedes: UUID | None
+    review_status: str
+    reviewed_by: str | None
+    reviewed_at: datetime | None
     asset_reference_count: int
     assets: list[str]
     created_at: datetime
@@ -81,6 +87,9 @@ def annotation_set_from_row(row: Mapping[str, object]) -> AnnotationSetRow:
         created_by=str(row["created_by"]),
         metadata=cast(dict[str, JsonValue], row["metadata"]),
         supersedes=cast(UUID | None, row["supersedes"]),
+        review_status=str(row["review_status"]),
+        reviewed_by=None if row["reviewed_by"] is None else str(row["reviewed_by"]),
+        reviewed_at=cast(datetime | None, row["reviewed_at"]),
         asset_reference_count=int(cast(int, row["asset_reference_count"])),
         assets=[str(value) for value in cast(list[object], row["assets"])],
         created_at=cast(datetime, row["created_at"]),
@@ -105,7 +114,7 @@ def active_sibling_annotation_set(
             SELECT s.annotation_set_id
             FROM annotation_sets s
             WHERE s.dataset_id = %s AND s.task = %s AND s.original_name = %s
-              AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
             ORDER BY s.created_at DESC
             LIMIT 1
             """,
@@ -131,7 +140,7 @@ def latest_coco_annotation_set_location(
             FROM annotation_sets s
             JOIN blobs b ON b.content_sha256 = s.content_sha256
             WHERE s.dataset_id = %s AND s.task = %s AND s.annotation_format = 'coco'
-              AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
             ORDER BY s.created_at DESC
             LIMIT 1
             """,
@@ -150,6 +159,7 @@ def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationS
                        s.task, s.annotation_format, s.media_type, s.source_system,
                        s.original_name, s.original_path, s.landing_key,
                        s.created_by, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
                        s.asset_reference_count, s.created_at,
                        b.s3_bucket, b.s3_key, b.size_bytes,
                        coalesce(
@@ -185,6 +195,7 @@ def annotation_sets_snapshot(
                        s.task, s.annotation_format, s.media_type, s.source_system,
                        s.original_name, s.original_path, s.landing_key,
                        s.created_by, s.created_at, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
                        s.asset_reference_count, b.s3_bucket, b.s3_key, b.size_bytes,
                        coalesce(
                            (SELECT array_agg(encode(a.content_sha256, 'hex')
@@ -215,6 +226,9 @@ def annotation_sets_snapshot(
             "landing_key": row["landing_key"],
             "metadata": row["metadata"],
             "supersedes": None if row["supersedes"] is None else str(row["supersedes"]),
+            "review_status": row["review_status"],
+            "reviewed_by": row["reviewed_by"],
+            "reviewed_at": None if row["reviewed_at"] is None else row["reviewed_at"].isoformat(),
             "assets": row["assets"],
             "s3_bucket": row["s3_bucket"],
             "s3_key": row["s3_key"],
@@ -262,6 +276,7 @@ def search_annotation_sets(
                s.task, s.annotation_format, s.media_type, s.source_system,
                s.original_name, s.original_path, s.landing_key,
                s.created_by, s.metadata, s.supersedes,
+               s.review_status, s.reviewed_by, s.reviewed_at,
                s.asset_reference_count, s.created_at,
                b.s3_bucket, b.s3_key, b.size_bytes,
                coalesce(
@@ -311,7 +326,7 @@ def active_annotation_asset_count(
               AND s.task = %s
               AND s.annotation_format = %s
               AND b.status = 'active'
-              AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
               AND EXISTS (
                   SELECT 1
                   FROM image_aliases alias
@@ -333,6 +348,7 @@ def commit_annotation_set(
     s3_key: str,
     size_bytes: int,
     assets: list[bytes],
+    review_status: str,
 ) -> None:
     try:
         with pool.connection() as connection:
@@ -385,9 +401,9 @@ def commit_annotation_set(
                     task, schema_version, annotation_format, media_type,
                     source_system, original_name,
                     original_path, landing_key, created_by, metadata,
-                    supersedes, record_count, asset_reference_count
+                    supersedes, review_status, record_count, asset_reference_count
                 ) VALUES (%s, %s, %s, %s, NULL, %s, %s, %s, %s,
-                          %s, %s, %s, %s, %s, 0, %s)
+                          %s, %s, %s, %s, %s, %s, 0, %s)
                 """,
                 (
                     request.annotation_set_id,
@@ -403,6 +419,7 @@ def commit_annotation_set(
                     request.created_by,
                     Jsonb(request.metadata),
                     request.supersedes,
+                    review_status,
                     len(assets),
                 ),
             )
@@ -426,3 +443,26 @@ def commit_annotation_set(
             f"dataset_id={str(request.dataset_id)!r}, landing_key={request.landing_key!r}, "
             f"constraint={error.diag.constraint_name!r}"
         ) from error
+
+
+def review_annotation_set(
+    pool: ConnectionPool,
+    annotation_set_id: UUID,
+    decision: str,
+    reviewed_by: str,
+) -> AnnotationSetRow | None:
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE annotation_sets
+            SET review_status = %s,
+                reviewed_by = %s,
+                reviewed_at = clock_timestamp()
+            WHERE annotation_set_id = %s
+            RETURNING annotation_set_id
+            """,
+            (decision, reviewed_by, annotation_set_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return annotation_set(pool, annotation_set_id)

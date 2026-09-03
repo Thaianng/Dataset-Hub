@@ -38,7 +38,10 @@ export default function PiiScanPanel({ dataset }: { dataset: DatasetResponse }) 
 
   useEffect(() => {
     listPiiScanRuns(dataset.dataset_id)
-      .then((runs) => setRun(runs.find((item) => ACTIVE_STATUSES.includes(item.status)) ?? runs[0] ?? null))
+      .then((runs) => {
+        setRun(runs.find((item) => ACTIVE_STATUSES.includes(item.status)) ?? runs[0] ?? null);
+        setError(null);
+      })
       .catch((requestError) => setError(requestError instanceof ApiError ? `${requestError.status}: ${requestError.message}` : String(requestError)));
   }, [dataset.dataset_id]);
 
@@ -47,8 +50,17 @@ export default function PiiScanPanel({ dataset }: { dataset: DatasetResponse }) 
     if (!run || !ACTIVE_STATUSES.includes(run.status)) return;
     intervalRef.current = window.setInterval(() => {
       listPiiScanRuns(dataset.dataset_id)
-        .then((runs) => setRun(runs.find((item) => item.run_id === run.run_id) ?? run))
-        .catch(() => undefined);
+        .then((runs) => {
+          setRun(runs.find((item) => item.run_id === run.run_id) ?? run);
+          setError(null);
+        })
+        .catch((requestError) =>
+          setError(
+            requestError instanceof ApiError
+              ? `${requestError.status}: ${requestError.message}`
+              : String(requestError),
+          ),
+        );
     }, 3000);
     return () => { if (intervalRef.current !== null) window.clearInterval(intervalRef.current); };
   }, [dataset.dataset_id, run]);
@@ -78,7 +90,10 @@ export default function PiiScanPanel({ dataset }: { dataset: DatasetResponse }) 
 
   const active = run !== null && ACTIVE_STATUSES.includes(run.status);
   const pct = run && run.n_total > 0 ? Math.round(((run.n_done + run.n_failed) / run.n_total) * 100) : 0;
-  const flaggedItems = items?.filter((item) => item.has_pii) ?? [];
+  const flaggedItems = useMemo(
+    () => items?.filter((item) => item.has_pii) ?? [],
+    [items],
+  );
   const state = governanceState(dataset, run);
   const categories = useMemo(() => {
     const counts = new Map<string, number>();

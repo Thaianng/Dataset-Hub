@@ -1819,6 +1819,186 @@
 /* Thanh tiến độ tải nguồn xa (NiFi). Cùng hình dạng với .wizard-mobile-progress
    nhưng KHÔNG đặt trong media query — dùng ở desktop cho bước "labels" khi
    dataset được tạo từ link nguồn thay vì upload tay. */
+/* Cảnh báo link có hạn. Màu vàng chứ không đỏ: link chưa chết, nhưng người
+   dùng cần biết mình không có cả buổi chiều để cân nhắc ở màn duyệt. */
+.hf-scope .note.warn {
+  border-color: var(--yellow);
+  background: rgba(217, 167, 47, 0.10);
+}
+
+.hf-scope .note.warn b {
+  color: var(--yellow);
+}
+
+/* ── Tab "Nguồn": một thẻ cho mỗi nguồn, mở ra là danh sách file ─────────── */
+.hf-scope .sources-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hf-scope .source-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.hf-scope .source-card > header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.hf-scope .source-card > header > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* URL nguồn có thể dài hơn cả thẻ — cắt bằng ellipsis thay vì để nó đẩy nút
+   bấm ra khỏi khung. */
+.hf-scope .source-card > header .mono {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hf-scope .source-card > header small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hf-scope .source-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--line2);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.hf-scope .source-badge.pending {
+  background: rgba(217, 167, 47, 0.18);
+  color: var(--yellow);
+}
+
+.hf-scope .source-badge.ready,
+.hf-scope .source-badge.listing {
+  background: rgba(74, 127, 184, 0.18);
+  color: var(--blue);
+}
+
+.hf-scope .source-badge.done {
+  background: rgba(63, 139, 112, 0.18);
+  color: var(--green);
+}
+
+.hf-scope .source-badge.failed {
+  background: rgba(196, 93, 105, 0.18);
+  color: var(--red);
+}
+
+.hf-scope .source-items {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.hf-scope .source-items .review-table td small {
+  color: var(--muted2);
+  font-size: 10px;
+}
+
+/* ── Bước duyệt file: bảng danh sách + công cụ lọc ───────────────────────── */
+.hf-scope .review-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.hf-scope .review-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+}
+
+.hf-scope .review-summary strong {
+  font-size: 18px;
+  color: var(--text);
+}
+
+.hf-scope .review-summary span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hf-scope .review-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.hf-scope .review-tools input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hf-scope .review-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* Bảng có thể tới 100 dòng một trang — cuộn trong khung riêng để hai nút
+   phân trang và "Bắt đầu tải" luôn nằm trong tầm mắt, không bị đẩy xuống
+   dưới cả màn hình danh sách. */
+.hf-scope .review-table {
+  display: block;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.hf-scope .review-table tbody tr.muted td {
+  color: var(--muted2);
+  text-decoration: line-through;
+}
+
+/* Ô checkbox không được co lại khi cột tên file dài. */
+.hf-scope .review-table th:first-child,
+.hf-scope .review-table td:first-child {
+  width: 48px;
+  text-align: center;
+}
+
+.hf-scope .review-table td:last-child,
+.hf-scope .review-table th:last-child {
+  width: 96px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hf-scope .review-pager {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .hf-scope .source-progress {
   display: flex;
   gap: 10px;

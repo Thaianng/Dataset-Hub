@@ -1608,6 +1608,20 @@ button {
   height: 14px;
 }
 
+/* Huy hiệu "đang chờ duyệt" trên tab Nguồn. Màu cảnh báo chứ không phải màu
+   nhấn: nó nghĩa là "có dữ liệu đang nằm im chờ bạn", không phải "có tin mới". */
+.detail-page .tab-item .tab-badge {
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #d9a72f;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
 .detail-page .tab-item::after {
   position: absolute;
   right: 0;
@@ -4561,6 +4575,43 @@ button {
   font-size: 8px;
 }
 
+.detail-page .annotation-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.detail-page .annotation-review-actions .btn {
+  min-height: 28px;
+  padding: 5px 9px;
+  font-size: 9px;
+}
+
+.detail-page .annotation-review-status {
+  padding: 3px 7px;
+  border: 1px solid #c8d4e1;
+  border-radius: 999px;
+  color: #617287;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.detail-page .annotation-review-status.pending {
+  border-color: #dfb75d;
+  color: #9a6900;
+}
+
+.detail-page .annotation-review-status.accepted {
+  border-color: #8fc9ae;
+  color: #28734f;
+}
+
+.detail-page .annotation-review-status.rejected {
+  border-color: #d2a4a4;
+  color: #9b4141;
+}
+
 .detail-page .snapshot-type-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -5095,6 +5146,7 @@ button {
   .detail-page .annotation-type-list { grid-template-columns: 1fr; }
   .detail-page .annotation-set-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .detail-page .annotation-set-row .annotation-superseded { grid-column: 2 / -1; justify-self: start; }
+  .detail-page .annotation-review-actions { grid-column: 2 / -1; flex-wrap: wrap; justify-content: flex-start; }
 }
 
 /* PII governance evidence */

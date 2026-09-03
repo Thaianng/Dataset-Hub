@@ -6,13 +6,16 @@ method chỉ gọi thẳng hàm module tương ứng, không giữ logic nghiệ
 `self._pool` là state instance duy nhất, truyền xuống mọi hàm module con.
 """
 
+import logging
 import os
+import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from psycopg import errors
 from psycopg_pool import ConnectionPool
 from pydantic import JsonValue
 
@@ -78,7 +81,16 @@ __all__ = [
     "SearchRow",
 ]
 
+logger = logging.getLogger(__name__)
+
 SCHEMA_ADVISORY_LOCK = 731942817
+
+# Chờ tối đa bao lâu cho MỘT lock của schema.sql. Ngắn có chủ đích: ALTER TABLE
+# chỉ cần lock trong chớp mắt, nên chờ lâu nghĩa là có bên khác đang giữ — lúc
+# đó bỏ và thử lại tốt hơn là xếp hàng rồi khoá vòng.
+SCHEMA_LOCK_TIMEOUT_MS = 5000
+SCHEMA_APPLY_ATTEMPTS = 6
+SCHEMA_RETRY_DELAY_SECONDS = 1.0
 
 
 class DatabaseConnector:
@@ -95,8 +107,92 @@ class DatabaseConnector:
         schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
         with self._pool.connection() as connection:
             connection.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_ADVISORY_LOCK,))
-            connection.execute(schema)
+            # lock_timeout + retry: advisory lock KHÔNG đủ một mình.
+            #
+            # Nó đồng bộ các open() với nhau, nhưng không chặn được WORKER của
+            # một process đã khởi động xong. uvicorn chạy nhiều process: A qua
+            # open() rồi bật large_file_worker; B vào open() và cần
+            # AccessExclusiveLock trên ingest_sources để ALTER TABLE, trong khi
+            # claim_large_file_items() của A đang giữ lock đó và đợi
+            # AccessShareLock trên datasets (nó JOIN hai bảng). Khoá vòng →
+            # Postgres giết một bên → "Application startup failed. Exiting."
+            #
+            # Đã xảy ra thật và LẶP LẠI mỗi lần khởi động, không phải một lần:
+            #   Process 51 waits for AccessExclusiveLock on ingest_sources;
+            #   blocked by 71. Process 71 waits for AccessShareLock on datasets;
+            #   blocked by 51.
+            #
+            # lock_timeout biến khoá vòng thành một lần chờ có hạn rồi bỏ:
+            # thay vì deadlock, ALTER TABLE thất bại sạch và ta thử lại. Worker
+            # bên kia chỉ giữ lock trong một truy vấn ngắn nên lượt sau đi qua.
+            connection.execute(f"SET LOCAL lock_timeout = '{SCHEMA_LOCK_TIMEOUT_MS}ms'")
+            self._apply_schema(connection, schema)
             self._bootstrap_admin(connection)
+
+    def wait_for_schema(self, timeout_seconds: float = 120.0) -> None:
+        """Chặn cho tới khi MỌI process đã chạy xong schema.sql.
+
+        Worker nền phải gọi hàm này trước truy vấn đầu tiên. Lý do:
+        pg_advisory_xact_lock trong open() chỉ sống trong transaction đó, còn
+        worker sống suốt đời process — nên không có gì đồng bộ "worker của
+        process A" với "open() của process B". uvicorn chạy nhiều process, và
+        khoá vòng xảy ra đúng ở khe đó:
+
+            A: open() xong -> worker chạy -> giữ lock ingest_sources,
+               đợi lock datasets  (claim_large_file_items JOIN hai bảng)
+            B: open() -> ALTER TABLE cần AccessExclusiveLock ingest_sources
+            -> Postgres phát hiện khoá vòng, giết B -> startup failed
+
+        lock_timeout KHÔNG cứu được: Postgres phát hiện deadlock trong ~1 giây
+        và giết ngay, không đợi hết timeout. Đã kiểm chứng bằng test tái tạo
+        trên Postgres thật — retry 6 lần vẫn chết cả 6.
+
+        Rào này CHƯA ĐỦ một mình, và điều đó đã được đo: nó chỉ chặn lúc khởi
+        động, còn worker thì poll mãi mãi — một ALTER TABLE đến SAU vẫn đụng
+        truy vấn lấy việc. Script tái tạo cho thấy open() vẫn chết 1/5 lần.
+        Vế còn lại nằm ở claim_large_file_items(): lock_timeout để worker
+        NHƯỜNG cho migration. Có đủ cả hai thì 8/8 lần open() sống.
+
+        Giữ rào này vì nó vẫn đúng cho lần khởi động ĐẦU: worker không nên
+        query khi bảng còn chưa tồn tại.
+        """
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            with self._pool.connection() as connection:
+                row = connection.execute(
+                    "SELECT pg_try_advisory_xact_lock(%s)", (SCHEMA_ADVISORY_LOCK,)
+                ).fetchone()
+                if row and row[0]:
+                    return
+            if time.monotonic() > deadline:
+                raise RuntimeError(
+                    "schema chưa sẵn sàng sau "
+                    f"{timeout_seconds}s; worker không thể khởi động an toàn"
+                )
+            time.sleep(SCHEMA_RETRY_DELAY_SECONDS)
+
+    def _apply_schema(self, connection: Any, schema: str) -> None:
+        """Chạy schema.sql, thử lại khi bị chặn bởi lock của process khác.
+
+        Chỉ thử lại LockNotAvailable/DeadlockDetected — đó là các lỗi do tranh
+        chấp, tự hết khi bên kia nhả. Mọi lỗi khác (SQL sai, ràng buộc hỏng)
+        phải nổ ngay: thử lại một lệnh sai chỉ làm chậm việc phát hiện.
+        """
+        for attempt in range(1, SCHEMA_APPLY_ATTEMPTS + 1):
+            try:
+                connection.execute(schema)
+                return
+            except (errors.LockNotAvailable, errors.DeadlockDetected):
+                if attempt == SCHEMA_APPLY_ATTEMPTS:
+                    raise
+                connection.rollback()
+                connection.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_ADVISORY_LOCK,))
+                connection.execute(f"SET LOCAL lock_timeout = '{SCHEMA_LOCK_TIMEOUT_MS}ms'")
+                logger.warning(
+                    "schema bị chặn bởi lock, thử lại %s/%s",
+                    attempt, SCHEMA_APPLY_ATTEMPTS,
+                )
+                time.sleep(SCHEMA_RETRY_DELAY_SECONDS * attempt)
 
     def _bootstrap_admin(self, connection: Any) -> None:
         """Admin đầu tiên: chicken-and-egg (chưa có ai gọi API tạo user được),
@@ -105,28 +201,7 @@ class DatabaseConnector:
         nếu 2 biến chưa set — cho phép mọi môi trường (test, dev cũ) khởi động
         bình thường mà không bắt buộc phải có admin ngay. Cùng advisory lock
         với schema.sql, idempotent qua ON CONFLICT nên chạy lại mỗi lần khởi
-        động không sinh thêm dòng.
-
-        DO UPDATE chứ KHÔNG phải DO NOTHING. Bản cũ chỉ chèn khi CHƯA có dòng
-        nào cùng display_name, nên nếu user "admin" đã tồn tại từ trước thì giá
-        trị BOOTSTRAP_ADMIN_API_KEY_HASH_HEX trong compose KHÔNG BAO GIỜ được
-        áp vào DB — key đúng trong Makefile vẫn 401, và UI chỉ hiện "Không xác
-        định" mà không nói vì sao. Ba đường dẫn tới tình huống đó, cả ba đều
-        xảy ra thật:
-
-        - Backfill owner trong schema.sql (mục 0d) tạo user từ mọi giá trị
-          `datasets.owner` cũ với api_key_hash = NULL và is_admin = FALSE. Bộ
-          nào từng đăng ký với owner "admin" là khoá luôn tên đó.
-        - Volume Postgres dựng từ trước khi đổi ADMIN_API_KEY/hash trong
-          compose — dòng cũ giữ hash cũ.
-        - Admin bị disable qua UI: disable_user() set api_key_hash = NULL, và
-          resolve_api_key() lọc disabled_at IS NULL.
-
-        Vì đây là tài khoản break-glass do biến môi trường định nghĩa, khởi
-        động lại phải KHÔI PHỤC nó về đúng trạng thái đã khai: đúng hash, có
-        quyền admin, không bị disable. Muốn tắt hẳn tài khoản này thì gỡ hai
-        biến môi trường, đừng disable qua UI — disable sẽ bị lần khởi động sau
-        ghi đè lại."""
+        động không sinh thêm dòng."""
         display_name = os.environ.get("BOOTSTRAP_ADMIN_DISPLAY_NAME")
         key_hash_hex = os.environ.get("BOOTSTRAP_ADMIN_API_KEY_HASH_HEX")
         if not display_name or not key_hash_hex:
@@ -135,10 +210,7 @@ class DatabaseConnector:
             """
             INSERT INTO users (user_id, display_name, api_key_hash, is_admin)
             VALUES (gen_random_uuid(), %s, decode(%s, 'hex'), TRUE)
-            ON CONFLICT (display_name) DO UPDATE
-            SET api_key_hash = EXCLUDED.api_key_hash,
-                is_admin = TRUE,
-                disabled_at = NULL
+            ON CONFLICT (display_name) DO NOTHING
             """,
             (display_name, key_hash_hex),
         )
@@ -290,13 +362,69 @@ class DatabaseConnector:
         source_system: str,
         created_by: str,
         items: list[tuple[str, int | None]],
+        archive_indexes: set[int],
+        auto_start: bool,
     ) -> None:
         return db_ingest_sources.create_source(
-            self._pool, source_id, dataset_id, kind, uri, source_system, created_by, items
+            self._pool, source_id, dataset_id, kind, uri, source_system, created_by, items,
+            archive_indexes, auto_start,
         )
+
+    def source_items(
+        self, source_id: UUID, limit: int, offset: int, only: str = "all"
+    ) -> dict[str, Any]:
+        return db_ingest_sources.source_items(self._pool, source_id, limit, offset, only)
+
+    def set_source_item_selection(
+        self,
+        source_id: UUID,
+        excluded: bool,
+        item_indexes: list[int] | None = None,
+        match_glob: str | None = None,
+    ) -> int:
+        return db_ingest_sources.set_source_item_selection(
+            self._pool, source_id, excluded, item_indexes, match_glob
+        )
+
+    def start_source(self, source_id: UUID) -> dict[str, Any] | None:
+        return db_ingest_sources.start_source(self._pool, source_id)
+
+    def discard_source(self, source_id: UUID) -> bool:
+        return db_ingest_sources.discard_source(self._pool, source_id)
 
     def claim_source_items(self, limit: int) -> list[dict[str, Any]]:
         return db_ingest_sources.claim_source_items(self._pool, limit)
+
+    # ── Đường file lớn (large_file_worker, không đi qua NiFi) ────────────────
+    def try_acquire_large_file_worker_lock(self) -> Any | None:
+        return db_ingest_sources.try_acquire_large_file_worker_lock(self._pool)
+
+    def release_large_file_worker_lock(self, connection: Any) -> None:
+        return db_ingest_sources.release_large_file_worker_lock(self._pool, connection)
+
+    def claim_large_file_items(self, limit: int) -> list[dict[str, Any]]:
+        return db_ingest_sources.claim_large_file_items(self._pool, limit)
+
+    def record_large_file_progress(
+        self, source_id: UUID, item_index: int, bytes_done: int
+    ) -> None:
+        return db_ingest_sources.record_large_file_progress(
+            self._pool, source_id, item_index, bytes_done
+        )
+
+    def mark_unpack_started(self, source_id: UUID, item_index: int) -> None:
+        return db_ingest_sources.mark_unpack_started(self._pool, source_id, item_index)
+
+    def record_unpack_progress(self, source_id: UUID, item_index: int, images: int) -> None:
+        return db_ingest_sources.record_unpack_progress(
+            self._pool, source_id, item_index, images
+        )
+
+    def archive_image_paths(self, dataset_id: UUID) -> set[str]:
+        return db_assets.archive_image_paths(self._pool, dataset_id)
+
+    def release_source_item_claim(self, source_id: UUID, item_index: int) -> None:
+        return db_ingest_sources.release_source_item_claim(self._pool, source_id, item_index)
 
     def abandon_exhausted_source_items(self) -> list[UUID]:
         return db_ingest_sources.abandon_exhausted_source_items(self._pool)
@@ -419,9 +547,18 @@ class DatabaseConnector:
         s3_key: str,
         size_bytes: int,
         assets: list[bytes],
+        review_status: str,
     ) -> None:
         return db_annotations.commit_annotation_set(
-            self._pool, request, content_sha256, s3_bucket, s3_key, size_bytes, assets
+            self._pool, request, content_sha256, s3_bucket, s3_key, size_bytes, assets,
+            review_status,
+        )
+
+    def review_annotation_set(
+        self, annotation_set_id: UUID, decision: str, reviewed_by: str
+    ) -> AnnotationSetRow | None:
+        return db_annotations.review_annotation_set(
+            self._pool, annotation_set_id, decision, reviewed_by
         )
 
     # ── Sổ lô ingest ───────────────────────────────────────────────────────────

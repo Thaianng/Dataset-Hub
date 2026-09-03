@@ -82,8 +82,7 @@ def resolve_split(
     content_sha256: bytes,
     original_split: str | None,
     split: SplitRatio,
-    apply_random_fallback: bool,
-) -> str | None:
+) -> str:
     """Giữ split GỐC của nguồn khi có (vd train-*/test-* của HuggingFace
     Parquet — xem parquet_split.py::_detect_split_from_filename và
     db/db_versioning.py::_member_statement cột original_split). Giá trị gốc
@@ -92,19 +91,19 @@ def resolve_split(
     để công cụ downstream (split_counts, so sánh version) không phải xử lý
     giá trị tuỳ ý.
 
-    apply_random_fallback=False (không còn caller nào, xem
-    versioning.py::freeze_version):
-    ảnh KHÔNG có original_split hợp lệ thì trả None — "đừng mặc định phải
-    chia đủ 3 bộ" khi hệ thống tự động freeze mà không hỏi ý người dùng.
+    Không có original_split hợp lệ thì random-hash theo `split` người gọi
+    khai — mọi version giờ đều đi qua POST /v1/versions, nơi người gọi tự
+    khai tỷ lệ, nên chia là đúng ý định đã bày tỏ.
 
-    apply_random_fallback=True (freeze thủ công qua API, hành vi gốc): ảnh
-    không có original_split thì random-hash theo split ratio người dùng
-    khai — người freeze tay đã chủ động yêu cầu chia, tôn trọng ý định đó.
+    Từng có cờ apply_random_fallback=False trả None thay vì chia, sinh ra
+    riêng cho auto-freeze (đường tự tạo `v1` khi mọi nguồn NiFi resolve xong,
+    lúc chưa ai xác nhận muốn chia thế nào). Đường đó đã bỏ hẳn — xem
+    tests/test_version_creation_is_guarded.py — nên nhánh đó không còn caller
+    và đã dọn theo. Member cũ freeze bằng đường ấy vẫn có split NULL trong
+    Iceberg, nên chỗ ĐỌC vẫn phải chịu được None.
     """
     if original_split in KNOWN_SPLIT_NAMES:
         return original_split
-    if not apply_random_fallback:
-        return None
     return assign_split(content_sha256, split)
 
 
@@ -129,7 +128,6 @@ def member_leaf(content_sha256: bytes, split_name: str | None, sorted_ids: list[
 def build_members(
     chunks: Iterable[list[tuple[int, bytes, list[UUID], str | None]]],
     split: SplitRatio,
-    apply_random_fallback: bool = True,
     max_members: int = MAX_MEMBERS_IN_MEMORY,
 ) -> tuple[pa.Table, bytes, bytes, int, dict[str, int], set[UUID]]:
     """Dựng bảng member cho MỘT version, kèm hai digest.
@@ -166,7 +164,7 @@ def build_members(
         splits: list[str | None] = []
         annotation_id_lists: list[list[str]] = []
         for sequence, content_hash, annotation_set_ids, original_split in chunk:
-            split_name = resolve_split(content_hash, original_split, split, apply_random_fallback)
+            split_name = resolve_split(content_hash, original_split, split)
             sequences.append(sequence)
             hashes.append(content_hash)
             splits.append(split_name)
@@ -219,7 +217,6 @@ def build_manifest(
     seq_watermark: int,
     members_uri: str,
     annotation_set_lookup: Callable[[set[UUID]], dict[str, dict[str, JsonValue]]],
-    apply_random_fallback: bool = True,
     max_members: int = MAX_MEMBERS_IN_MEMORY,
 ) -> ManifestArtifacts:
     (
@@ -229,9 +226,7 @@ def build_manifest(
         member_count,
         split_counts,
         annotation_set_ids,
-    ) = build_members(
-        chunks, split, apply_random_fallback, max_members
-    )
+    ) = build_members(chunks, split, max_members)
     if member_count == 0:
         raise ValueError("selector matched no active image; refusing to freeze an empty version")
     # Snapshot metadata for every annotation set so a frozen version remains

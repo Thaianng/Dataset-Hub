@@ -3,6 +3,26 @@ name: dataset-hub
 services:
   postgres:
     image: postgres:17
+    # /dev/shm mặc định của Docker là 64 MB, và Postgres dùng shared memory
+    # segment ở đó để parallel worker trao đổi dữ liệu. Vượt ngưỡng là:
+    #
+    #     ERROR: could not resize shared memory segment "/PostgreSQL.xxx"
+    #            to 8388608 bytes: No space left on device
+    #
+    # Không phải hết đĩa — hết /dev/shm. Lỗi này nổi lên tận HTTP 500 trong
+    # khi backend hoàn toàn khoẻ mạnh, nên rất dễ chẩn đoán nhầm: đã xảy ra
+    # thật trên POST /v1/datasets/search với dataset 1 triệu ảnh, trang chủ
+    # 500 liên tục còn /health vẫn xanh.
+    #
+    # Đường đi của trang chủ giờ không còn cần parallel worker nữa
+    # (dataset_readiness đã thành bảng — xem storage_api/schema.sql mục 10),
+    # nhưng đây vẫn là giới hạn của CẢ INSTANCE: freeze version, GC quét
+    # blobs, mọi câu quét lớn khác vẫn chạy parallel và vẫn tràn được 64 MB.
+    # Sửa readiness là sửa MỘT truy vấn; dòng này gỡ trần cho phần còn lại.
+    #
+    # 1 GB không phải là RAM cấp phát trước: /dev/shm là tmpfs, chỉ chiếm
+    # thật phần đang dùng (đo lúc bình thường: ~2 MB).
+    shm_size: 1gb
     environment:
       POSTGRES_USER: dataset_hub
       POSTGRES_PASSWORD: dev-password

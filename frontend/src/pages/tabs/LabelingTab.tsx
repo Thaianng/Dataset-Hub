@@ -38,12 +38,14 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   const [labelsInput, setLabelsInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       const response = await listLabelStudioProjects(dataset.dataset_id);
       setProjects(response.projects);
+      setError(null);
     } catch (caught) {
       setError(errorText(caught));
     }
@@ -55,8 +57,11 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
 
   useEffect(() => {
     listTasks()
-      .then(setTasks)
-      .catch(() => undefined);
+      .then((response) => {
+        setTasks(response);
+        setTaskError(null);
+      })
+      .catch((caught) => setTaskError(errorText(caught)));
   }, []);
 
   // Chỉ task xuất được COCO mới đi qua cầu nối này được — Label Studio là nơi
@@ -174,6 +179,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
         </div>
 
         {error && <div className="labeling-message error" role="alert"><Icon name="lock" /><div><strong>Không thể cập nhật workspace</strong><span>{error}</span></div></div>}
+        {taskError && <div className="labeling-message error" role="alert"><Icon name="lock" /><div><strong>Không thể tải từ vựng task</strong><span>{taskError}</span></div></div>}
         {notice && <div className="labeling-message success"><Icon name="check" /><div><strong>Đã cập nhật Label Studio</strong><span>{notice}</span></div></div>}
 
         {projects !== null && projects.length === 0 && (

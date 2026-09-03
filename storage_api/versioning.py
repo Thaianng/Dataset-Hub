@@ -23,7 +23,11 @@ from storage_api.iceberg import (
     dataset_state_uri,
 )
 from storage_api.manifest import build_manifest
-from storage_api.models import FreezeVersionRequest, RestoreVersionRequest, VersionResponse
+from storage_api.models import (
+    FreezeVersionRequest,
+    RestoreVersionRequest,
+    VersionResponse,
+)
 from storage_api.s3 import S3Connector, safe_segment
 from storage_api.version_content import read_manifest
 
@@ -100,18 +104,18 @@ def freeze_version(
     database: DatabaseConnector,
     iceberg: IcebergConnector,
     request: FreezeVersionRequest,
-    apply_random_fallback: bool = True,
 ) -> VersionResponse:
-    """apply_random_fallback=False: ảnh không mang split gốc (xem
-    manifest.py::resolve_split) thì để split=NULL thay vì random-hash theo
-    request.split.
+    """Chốt một version bất biến: quét member theo selector tại một watermark
+    cố định, ghi manifest + dataset state vào Iceberg, rồi ghi dòng
+    `dataset_versions`.
 
-    HIỆN KHÔNG CÒN AI TRUYỀN False. Cờ này sinh ra cho auto-freeze — đường tự
-    động tạo `v1` khi mọi nguồn NiFi resolve xong — vì lúc đó hệ thống freeze
-    mà người dùng chưa từng xác nhận muốn chia tỷ lệ nào. Đường đó đã bỏ hẳn
-    (mọi version giờ phải đi qua POST /v1/versions, nơi người gọi tự khai
-    `split`), nên tham số giữ lại chỉ để không phải sửa manifest.py — bỏ được
-    nếu sau này dọn tiếp."""
+    Ảnh không mang split gốc được chia theo `request.split` bằng hash nội dung
+    (xem manifest.py::resolve_split) — người gọi POST /v1/versions đã tự khai
+    tỷ lệ nên chia là đúng ý định.
+
+    KHÔNG gọi hàm này ngoài route đã bọc hàng rào: version phải đi qua
+    dataset-version lock + checkpoint Label Studio + kiểm prelabel đang chạy,
+    xem tests/test_version_creation_is_guarded.py."""
     if request.selector.dataset_id != request.dataset_id:
         raise ValueError(
             "version selector must target the same dataset as the version: "
@@ -142,7 +146,6 @@ def freeze_version(
         seq_watermark=watermark,
         members_uri=members_uri,
         annotation_set_lookup=lambda ids: database.annotation_sets_snapshot(list(ids)),
-        apply_random_fallback=apply_random_fallback,
     )
 
     state = build_dataset_state(database, request.dataset_id, artifacts.members_table)

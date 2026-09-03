@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listDatasetVersions } from "../../api/client";
+import { ApiError, listDatasetVersions } from "../../api/client";
 import type { DatasetResponse, VersionResponse } from "../../api/types";
 import type { VersionContext } from "../versionContext";
 import { Icon } from "../../components/hf/icons";
@@ -25,7 +25,9 @@ export default function DownloadDatasetDialog({
 }) {
   const [tab, setTab] = useState<Tab>("cli");
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [versions, setVersions] = useState<VersionResponse[]>([]);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<string>(
     initialVersionContext.kind === "frozen" ? initialVersionContext.dataset_version : "",
   );
@@ -33,25 +35,33 @@ export default function DownloadDatasetDialog({
 
   useEffect(() => {
     listDatasetVersions(dataset.dataset_id)
-      .then(setVersions)
-      .catch(() => setVersions([]));
+      .then((rows) => {
+        setVersions(rows);
+        setVersionsError(null);
+      })
+      .catch((err) =>
+        setVersionsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
+      );
   }, [dataset.dataset_id]);
 
   const slugPath = dataset.slug.replace(/\//g, "-");
   const outputDir = selectedVersion ? `./${slugPath}-${selectedVersion}` : `./${slugPath}`;
-  const versionArg = selectedVersion ? ` \\\n  --dataset-version ${selectedVersion}` : "";
-
   const cliCommand = [
-    "python3 -m scripts.download_dataset \\",
-    `  --dataset-id ${dataset.dataset_id} \\`,
-    `  --output ${outputDir} \\`,
-    `  --api-url ${apiUrl}${versionArg}`,
-  ].join("\n");
+    "python3 -m scripts.download_dataset",
+    `--dataset-id ${dataset.dataset_id}`,
+    `--output ${outputDir}`,
+    `--api-url ${apiUrl}`,
+    '--api-key "$DATASET_HUB_API_KEY"',
+    ...(selectedVersion ? [`--dataset-version ${selectedVersion}`] : []),
+  ].join(" \\\n  ");
 
-  const importSnippet = `from storage_client.dataset_downloader import load_dataset
+  const importSnippet = `import os
+
+from storage_client.dataset_downloader import load_dataset
 
 summary = load_dataset(
     "${dataset.dataset_id}",
+    api_key=os.environ["DATASET_HUB_API_KEY"],
     output_dir="${outputDir}",
     api_url="${apiUrl}",${selectedVersion ? `\n    dataset_version="${selectedVersion}",` : ""}
 )
@@ -61,18 +71,24 @@ print(summary.annotations_dir, summary.n_annotation_sets, "bộ nhãn")
 
   const pythonScript = selectedVersion
     ? `import json
+import os
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 API_URL = "${apiUrl}"
+API_KEY = os.environ["DATASET_HUB_API_KEY"]
 DATASET_ID = "${dataset.dataset_id}"
 DATASET_VERSION = "${selectedVersion}"
 OUTPUT_DIR = Path("${outputDir}")
 
 
 def get_json(path: str) -> dict:
-    with urllib.request.urlopen(f"{API_URL}{path}", timeout=120) as response:
+    request = urllib.request.Request(
+        f"{API_URL}{path}",
+        headers={"X-API-Key": API_KEY},
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
         return json.loads(response.read())
 
 
@@ -85,7 +101,7 @@ def search_all(path: str, dataset_id: str) -> list[dict]:
         request = urllib.request.Request(
             f"{API_URL}{path}",
             data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=120) as response:
@@ -129,10 +145,12 @@ for item in search_all("/v1/annotation-sets/search", DATASET_ID):
 print("done")
 `
     : `import json
+import os
 import urllib.request
 from pathlib import Path
 
 API_URL = "${apiUrl}"
+API_KEY = os.environ["DATASET_HUB_API_KEY"]
 DATASET_ID = "${dataset.dataset_id}"
 OUTPUT_DIR = Path("${outputDir}")
 
@@ -146,7 +164,7 @@ def search_all(path: str) -> list[dict]:
         request = urllib.request.Request(
             f"{API_URL}{path}",
             data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=120) as response:
@@ -176,11 +194,18 @@ print("done")
 
   const activeText = tab === "cli" ? cliCommand : tab === "import" ? importSnippet : pythonScript;
 
-  function handleCopy() {
-    void navigator.clipboard.writeText(activeText).then(() => {
+  async function handleCopy() {
+    setCopyError(null);
+    try {
+      if (navigator.clipboard === undefined) {
+        throw new Error("Trình duyệt không cấp quyền truy cập clipboard.");
+      }
+      await navigator.clipboard.writeText(activeText);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch (err) {
+      setCopyError(String(err));
+    }
   }
 
   return (
@@ -229,6 +254,9 @@ print("done")
             ))}
           </select>
         </label>
+        {versionsError !== null && (
+          <div className="note error">Không tải được danh sách phiên bản: {versionsError}</div>
+        )}
 
         <div className="side-tabs download-tabs">
           <button
@@ -263,7 +291,7 @@ print("done")
         <div className="download-hint">
           <Icon name="spark" />
           {tab === "cli" && (
-            <p>Chạy trong thư mục <code>build_hub</code>, sử dụng downloader có sẵn của dự án.</p>
+            <p>Chạy trong thư mục gốc của repo Dataset Hub, sử dụng downloader có sẵn.</p>
           )}
           {tab === "import" && (
             <p>Dùng <code>load_dataset()</code> trực tiếp trong notebook hoặc Python script.</p>
@@ -271,12 +299,17 @@ print("done")
           {tab === "python" && (
             <p>Chỉ cần Python 3 và kết nối mạng tới <code>{apiUrl}</code>.</p>
           )}
+          <p>Đặt API key trước khi chạy: <code>export DATASET_HUB_API_KEY=...</code></p>
         </div>
 
         <div className="download-code-shell">
           <div className="download-code-toolbar">
             <span><i />{tab === "cli" ? "Terminal" : "Python 3"}</span>
-            <button type="button" className={copied ? "copied" : ""} onClick={handleCopy}>
+            <button
+              type="button"
+              className={copied ? "copied" : ""}
+              onClick={() => void handleCopy()}
+            >
               <Icon name={copied ? "check" : "copy"} />
               {copied ? "Đã copy" : "Copy"}
             </button>
@@ -285,6 +318,7 @@ print("done")
             <code>{activeText}</code>
           </pre>
         </div>
+        {copyError !== null && <div className="note error">Không copy được: {copyError}</div>}
 
         <footer className="download-footer">
           <p>URL tải trực tiếp hết hạn sau 15 phút. Chạy lại lệnh để tạo URL mới.</p>

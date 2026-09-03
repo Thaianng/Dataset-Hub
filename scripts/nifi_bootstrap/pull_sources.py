@@ -132,6 +132,7 @@ def build_pull_sources(
             "source.locator": "$.locator",
             "source.bucket": "$.bucket",
             "source.fetch_url": "$.fetch_url",
+            "source.filename": "$.filename",
             "dataset.id": "$.dataset_id",
             "source.system": "$.source_system",
             "source.created_by": "$.created_by",
@@ -177,32 +178,32 @@ def build_pull_sources(
         700.0,
         400.0,
     )
-    # filename ở processor riêng, SAU EvaluateJsonPath: `locator` với kind=s3 là
-    # một key tương đối (vd some/prefix/img.jpg) nên chính nó đã là filename
-    # hợp lý, nhưng với kind=http/huggingface `locator` là URL ĐẦY ĐỦ (xem
-    # sources.py list_huggingface_source — locator = resolve URL) — gán thẳng
-    # sẽ để nguyên cả URL làm original_name. Luôn cắt phần sau dấu '/' cuối để
-    # cả hai trường hợp ra đúng tên file.
+    # filename KHÔNG còn suy ra bằng Expression Language nữa — Storage API
+    # tính sẵn và trả trong claim response (sources.py::derive_filename), ở
+    # đây chỉ chép lại. Đây là thứ QUYẾT ĐỊNH archive có được bung hay không
+    # ("Route archive vs single file" trong landing.py route thuần theo
+    # filename), nên nó phải đúng với mọi dạng URL.
     #
-    # Cắt query string (?X-Amz-...) TRƯỚC khi cắt theo '/': presigned URL từ
-    # list_http_directory()/S3 source có query string dài, nếu không cắt thì
-    # filename thành "abc.zip?X-Amz-Algorithm=..." — không kết thúc bằng
-    # ".zip" thuần, khiến route_archive's endsWith('.zip') fail và archive
-    # bị commit thẳng như 1 ảnh, quarantine với "corrupt:UnidentifiedImage-
-    # Error" thay vì được bung. Xác nhận bằng test thật: zip cấu trúc
-    # train/test qua presigned URL Viettel Cloud bị quarantine đúng kiểu này
-    # trước khi thêm substringBefore('?').
+    # Biểu thức cũ là `substringBefore('?'):substringAfterLast('/')`. Nó xử lý
+    # đúng "đuôi nằm trong path + query string rác" (presigned URL S3), nhưng
+    # SAI hẳn với trường hợp ngược lại: CDN kiểu ModelScope để path là hash
+    # LFS trần (`/lfs-objects/c8/d1/5504a411…`) và đuôi thật ở
+    # `?filename=vi.tar.zst`, nên cắt query string là vứt luôn đuôi. Đã gặp
+    # thật: một file 95,6 GB `.tar.zst` suy ra tên `5504a411…ac64`, không
+    # khớp nhánh archive nào, và nếu tải xong sẽ bị commit như MỘT tấm ảnh
+    # rồi quarantine "corrupt:UnidentifiedImageError".
+    #
+    # Vì sao chuyển sang Python thay vì sửa EL: lấy `filename=` ra khỏi query
+    # string cần ifElse lồng nhau, mà landing.py trong chính repo này đã ghi
+    # rằng kiểu biểu thức đó viết sai HAI LẦN và NiFi im lặng in phần sai ra
+    # làm literal text thay vì báo lỗi. Ở Python có urlparse và có test.
     set_filename = ensure_processor(
         api,
         s3_id,
-        "Derive filename from locator",
+        "Set filename from claim response",
         "org.apache.nifi.processors.attributes.UpdateAttribute",
         "nifi-update-attribute-nar",
-        {
-            "filename": (
-                "${source.locator:substringBefore('?'):substringAfterLast('/')}"
-            )
-        },
+        {"filename": "${source.filename}"},
         [],
         PIPELINE_SCHEDULING_PERIOD,
         700.0,

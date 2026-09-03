@@ -23,7 +23,16 @@ MAX_PARSE_BYTES = 64 * 1024 * 1024
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 # Khoá hay gặp ở JSONL/VLM khi trỏ tới ảnh. Không vét cạn được mọi quy ước nên
 # `assets` (hash trực tiếp) vẫn là đường tin cậy nhất.
-IMAGE_KEYS = ("file_name", "filename", "image", "image_path", "img_path", "path")
+# "images" (SỐ NHIỀU) là dạng của bộ dữ liệu đa phương thức kiểu
+# instruction-tuning: {"messages": [...], "images": ["a.png", "b.png"]}. Thiếu
+# nó thì một file nhãn hợp lệ bị báo "không khớp ảnh nào" — đã gặp thật với
+# MonkeyDoc v2, nơi 1,46 GiB nhãn dùng đúng khoá này.
+#
+# Nhánh list ở dưới đã xử lý được nhiều ảnh mỗi record, nên chỉ cần thêm tên
+# khoá; không phải thêm mã.
+IMAGE_KEYS = (
+    "file_name", "filename", "image", "images", "image_path", "img_path", "path",
+)
 
 
 @dataclass(frozen=True)

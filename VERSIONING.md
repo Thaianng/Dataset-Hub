@@ -73,7 +73,8 @@ với chính lý do tách hai bảng nêu ở T3.
       `content_digest` tiếp tục giữ danh tính và tính toàn vẹn ngữ nghĩa.
 - [x] Query: keyset cursor, lọc `source_system`/`mime`/`shard_prefix`/`attrs`,
       presigned URL trả kèm mỗi kết quả search
-- [x] Gallery xem ảnh tại `/viewer` — gọi thẳng `/v1/assets/search`, không cache
+- [x] Gallery xem ảnh ở tab **Viewer** của giao diện web — gọi thẳng
+      `/v1/assets/search`, không cache
 - [x] Metadata mức bộ dữ liệu (`datasets`) phỏng theo dataset card HuggingFace,
       **chỉ giữ field con người quyết định**: `status`/`visibility`/`gated`,
       `license`, `task_categories`/`languages`/`tags`/`annotations_creators`
@@ -353,7 +354,7 @@ với chính lý do tách hai bảng nêu ở T3.
       Xem "Vì sao PostgreSQL thay vì Iceberg" ở trên.
 - [ ] **FiftyOne** — thử dựng thật (mongo + App + sync job), chạy được, nhưng
       bản OSS chỉ đọc file cục bộ nên buộc phải nhân bản toàn bộ lake ra một
-      cache riêng, luôn trễ so với dữ liệu thật. Gỡ bỏ, thay bằng `/viewer` vì
+      cache riêng, luôn trễ so với dữ liệu thật. Gỡ bỏ, thay bằng tab Viewer vì
       yêu cầu gốc ("xem layout ảnh") không cần filter sâu/similarity search mà
       FiftyOne mới thật sự đáng giá. Cân nhắc lại khi cần curation thật
       (near-duplicate, mislabeled candidate — Plan.md mục 10).
