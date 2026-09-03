@@ -49,8 +49,9 @@ export default function PurgeDatasetDialog({
       >
         <h2 id="purge-dataset-title">Xoá vĩnh viễn "{dataset.pretty_name}"?</h2>
         <p className="empty-hint">
-          Xoá hẳn khỏi Trash: bộ nhãn, alias ảnh, ingest source và version gắn với dataset này. Ảnh
-          gốc trong kho (blobs) không còn dataset nào tham chiếu cũng sẽ bị xoá thật.{" "}
+          Xoá hẳn khỏi Trash: toàn bộ project của dataset này trên Label Studio, bộ nhãn, alias
+          ảnh, ingest source và version. Ảnh gốc trong kho (blobs) không còn dataset nào tham
+          chiếu cũng sẽ bị xoá thật.{" "}
           <strong>Không thể hoàn tác.</strong>
         </p>
 

@@ -157,7 +157,7 @@ def review_annotation_set(
     request: Request,
 ) -> AnnotationSetResponse:
     storage = context(request)
-    row = storage.database.annotation_set(annotation_set_id)
+    row = storage.database.annotation_set_metadata(annotation_set_id)
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

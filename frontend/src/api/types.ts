@@ -730,6 +730,7 @@ export interface LabelStudioProvisionResponse {
   projects: LabelStudioProjectSummary[];
   created_project_count: number;
   pushed_asset_count: number;
+  pushed_preannotation_count: number;
   has_more_unassigned: boolean;
 }
 

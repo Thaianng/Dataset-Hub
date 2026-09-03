@@ -448,7 +448,7 @@ def extract_labels_from_archive(
                 "assets_linked": len(asset_hashes),
             },
         )
-        if database.annotation_set(set_id) is not None:
+        if database.annotation_set_metadata(set_id) is not None:
             out.append({**entry, "annotation_set_id": str(set_id), "replayed": True})
             continue
         digest, total = _digest_of(s3, entry["landing_key"])

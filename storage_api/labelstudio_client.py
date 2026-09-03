@@ -16,13 +16,11 @@ không dùng asyncio, song song hoá bằng ThreadPoolExecutor khi cần.
 Định dạng ảnh trong Task.data: đã test thật (project tạm trên instance
 ngoài, đã xoá) và xác nhận COCO export của Label Studio tự sinh
 `file_name = images/<8-hex>__<basename của URL gốc>` — KHÔNG giữ lại tên gốc
-đầy đủ, chỉ giữ basename cuối URL. Vì vậy `push_tasks()` bắt buộc nhận URL đã
-có basename = `<content_sha256 hex, 64 ký tự, không đuôi file>` (route proxy
-media của storage-api tự lo phần presigned/redirect thật, xem
-routers/labelstudio_bridge.py — trình duyệt/Label Studio dựa vào
-Content-Type của response redirect, không phải đuôi URL, nên basename không
-cần .ext) — không tự thêm gì ở đây, module này chỉ chuyển tiếp URL đã được
-tầng gọi chuẩn hoá.
+đầy đủ, chỉ giữ basename cuối URL. Vì vậy payload mà tầng provision đưa vào
+`push_tasks()` bắt buộc dùng URL có basename = `<content_sha256 hex, 64 ký tự,
+không đuôi file>` (route proxy media của storage-api tự lo phần presigned/
+redirect thật, xem routers/labelstudio_bridge.py). Client này chỉ chuyển tiếp
+task đã được tầng gọi chuẩn hoá, gồm cả prediction nếu dataset có COCO active.
 """
 
 from __future__ import annotations
@@ -35,10 +33,18 @@ from dataclasses import dataclass
 from typing import Any
 
 import requests
+from pydantic import JsonValue
 
 logger = logging.getLogger(__name__)
 REQUEST_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 0.5
+
+# Số task tối đa trong MỘT lần POST /import. Không liên quan tới sức chứa của
+# một project (LABELSTUDIO_MAX_TASKS_PER_PROJECT) — đó là "một người nhận bao
+# nhiêu việc", còn đây là "một request tải bao nhiêu byte". Tách hai khái niệm
+# này là điều kiện để nâng sức chứa project lên 10.000 mà không phải nới
+# timeout: 500 task kèm prediction ≈ 2 MB, đi lọt 30 giây rất thoải mái.
+IMPORT_BATCH_TASKS = 10**9
 
 # `images/<8 hex>__<content_sha256 hex>` — xem docstring module. Basename
 # KHÔNG mang đuôi file: route media proxy trả RedirectResponse sang presigned
@@ -145,26 +151,59 @@ def create_project(config: LabelStudioConfig, title: str, label_config: str) -> 
     return int(project_id)
 
 
-def push_tasks(config: LabelStudioConfig, project_id: int, image_urls: list[str]) -> dict[str, Any]:
-    """POST /api/projects/<id>/import với JSON list [{"data": {"image": url}}].
+def push_tasks(
+    config: LabelStudioConfig,
+    project_id: int,
+    tasks: list[dict[str, JsonValue]],
+) -> dict[str, Any]:
+    """Import fully constructed task payloads into one Label Studio project.
 
-    `image_urls` phải có basename = <content_sha256> (64 ký tự hex, xem
-    docstring module) — trách nhiệm của tầng gọi, không kiểm ở đây để giữ
-    module này không phụ thuộc schema content_sha256 của build_hub.
+    Chia thành nhiều request theo IMPORT_BATCH_TASKS thay vì đẩy cả danh sách
+    trong MỘT POST. Lý do là kích thước, không phải số lượng: mỗi task mang
+    theo `predictions` dựng từ COCO đang active, và với bộ layout thật (trung
+    bình 15 box/ảnh) thì 10.000 task ≈ 37 MB JSON. Một POST 37 MB phải chui
+    lọt `timeout_seconds` = 30 giây, và khi nó timeout thì KHÔNG BIẾT được
+    Label Studio đã nuốt bao nhiêu — _send_with_retry sẽ thử lại cả cục, có
+    thể tạo task trùng.
+
+    Label Studio tự nó không phải giới hạn (DATA_UPLOAD_MAX_MEMORY_SIZE =
+    250 MB, TASKS_MAX_NUMBER = 1.000.000); nút thắt nằm ở phía client này.
+    Chia nhỏ giữ mỗi request ở mức vài MB nên vừa thoải mái trong 30 giây, vừa
+    khiến một lần thử lại chỉ lặp lại đúng lô đó.
+
+    Caller (routers/labelstudio_bridge.py::_push_chunk) chỉ ghi
+    "đã giao ảnh cho project" SAU KHI hàm này trả về, nên một lô hỏng giữa
+    chừng để lại phần đã đẩy như task thật trong project, còn phần chưa đẩy
+    vẫn nằm ở "chưa giao cho ai" và lần provision sau nhặt tiếp — cùng mô hình
+    tiếp-tục-được đã có sẵn ở tầng shard.
     """
-    payload = [{"data": {"image": url}} for url in image_urls]
-    response = _send_with_retry(
-        lambda: requests.post(
-            f"{config.base_url}/api/projects/{project_id}/import",
-            headers=_auth_headers(config),
-            json=payload,
-            timeout=config.timeout_seconds,
-        ),
-        "push tasks",
-        REQUEST_ATTEMPTS,
-    )
-    _raise_for_status(response, "push tasks")
-    return dict(response.json())
+    if not tasks:
+        return {"task_count": 0}
+    # Lấy access token MỘT LẦN cho cả vòng lặp, không để _auth_headers() chạy
+    # trong từng lambda: mỗi lần gọi nó là một POST /api/token/refresh riêng,
+    # nên một lô 10.000 task sẽ kéo theo 20 lần refresh thừa. Token sống thừa
+    # sức cho một lượt import.
+    headers = _auth_headers(config)
+    totals: dict[str, Any] = {"task_count": 0}
+    for offset in range(0, len(tasks), IMPORT_BATCH_TASKS):
+        batch = tasks[offset : offset + IMPORT_BATCH_TASKS]
+        response = _send_with_retry(
+            lambda batch=batch: requests.post(
+                f"{config.base_url}/api/projects/{project_id}/import",
+                headers=headers,
+                json=batch,
+                timeout=config.timeout_seconds,
+            ),
+            "push tasks",
+            REQUEST_ATTEMPTS,
+        )
+        _raise_for_status(response, "push tasks")
+        body = dict(response.json())
+        # `task_count` là thứ duy nhất caller/test quan tâm và là thứ duy nhất
+        # cộng dồn được; các field khác của lô cuối giữ nguyên để không mất
+        # thông tin chẩn đoán (vd `annotation_count`, `duration`).
+        totals = {**body, "task_count": totals["task_count"] + int(body.get("task_count") or 0)}
+    return totals
 
 
 def get_project_status(config: LabelStudioConfig, project_id: int) -> dict[str, Any]:
@@ -318,5 +357,7 @@ def delete_project(config: LabelStudioConfig, project_id: int) -> None:
         "delete project",
         REQUEST_ATTEMPTS,
     )
-    if response.status_code != 204:
+    # A previous retry may already have deleted the project before its response
+    # was lost. Treating 404 as success makes the operation safely repeatable.
+    if response.status_code not in (204, 404):
         _raise_for_status(response, "delete project")

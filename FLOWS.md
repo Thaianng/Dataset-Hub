@@ -208,10 +208,17 @@ chuỗi chạy song song, không giẫm lên nhau — tập ảnh của chúng r
 (`labelstudio_project_assets` đảm bảo điều đó).
 
 ```
-provision  (sinh label config theo task) → chia project
+provision  → đọc mọi COCO active đã accepted
+  → đổi bbox/polygon thành Label Studio prediction theo từng ảnh
+  → sinh label config theo task → chia project và đẩy ảnh + nhãn gợi ý
   → người gán nhãn → webhook báo về
   → chốt tại checkpoint → commit_annotation() tự suy supersedes
 ```
+
+`categories` trở thành lớp nhãn trong giao diện; bbox của detection và polygon
+của segmentation trở thành prediction có thể sửa/Submit. Prediction không tự
+đánh dấu task hoàn thành. COCO RLE chưa biểu diễn được bằng `PolygonLabels` nên
+provision trả `422` rõ ràng thay vì bỏ nhãn âm thầm.
 
 Keycloak chỉ làm OIDC **cho Label Studio**; nó không xác thực cho Dataset Hub.
 
@@ -292,12 +299,25 @@ khai. Không phải bộ nào cũng có split trong đường dẫn — MonkeyDo
 
 ```
 trash  (deleted_at, còn khôi phục được) → restore
-   hoặc → purge → đếm lại tham chiếu → xoá blob CAS mồ côi
+   hoặc → purge → xoá project Label Studio → xoá registry
+                 → đếm lại tham chiếu → xoá blob CAS mồ côi
 ```
 
 `DELETE /v1/datasets/{id}` là đường xoá hẳn ngay lập tức dành cho owner/admin;
 không đi qua thời gian chờ của Trash. Cả `purge` và `DELETE` đều dùng chung
-logic đếm tham chiếu và chỉ dọn blob CAS đã thực sự mồ côi.
+luồng sau:
+
+1. Liệt kê mọi project Label Studio đã ánh xạ với dataset và xoá từng project.
+   `404` được coi là đã xoá để retry an toàn. Nếu còn project nào xoá lỗi, API
+   trả `502` và giữ nguyên dataset trong Hub để có thể gọi lại.
+2. Ghi audit rồi xoá registry/PostgreSQL và trạng thái Iceberg của dataset.
+3. Đếm lại tham chiếu và chỉ dọn blob CAS đã thực sự mồ côi.
+
+Đưa dataset vào `Trash` chưa xoá project Label Studio vì dataset vẫn còn khả
+năng `restore`. Chỉ khi hard-delete hoặc purge thành công thì project mới bị
+xóa. Cơ chế này chỉ áp dụng cho project có hàng ánh xạ trong bảng
+`labelstudio_projects`; project tạo tay ngoài Dataset Hub không được coi là
+thuộc dataset.
 
 | | |
 |---|---|

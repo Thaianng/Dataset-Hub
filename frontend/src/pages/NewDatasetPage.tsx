@@ -273,7 +273,8 @@ export default function NewDatasetPage() {
       if (result.created_project_count > 0) {
         push(
           `Đã mở ${result.created_project_count} project gán nhãn trên Label Studio ` +
-            `(${result.pushed_asset_count} ảnh)`,
+            `(${result.pushed_asset_count} ảnh, ` +
+            `${result.pushed_preannotation_count} vùng nhãn có sẵn)`,
         );
       }
       if (result.projects.length === 0) {

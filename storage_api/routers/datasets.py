@@ -129,11 +129,14 @@ def update_dataset(
 
 
 def _delete_labelstudio_projects(storage: StorageContext, dataset_id: UUID) -> None:
-    for row in storage.database.list_labelstudio_projects(dataset_id):
+    failures: list[str] = []
+    config = labelstudio_config(storage.settings)
+    for row in storage.database.list_labelstudio_projects(dataset_id, None):
         project_id = int(row["project_id"])
         try:
-            delete_labelstudio_project(labelstudio_config(storage.settings), project_id)
+            delete_labelstudio_project(config, project_id)
         except LabelStudioClientError as error:
+            failures.append(f"project_id={project_id}: {error}")
             logger.warning(
                 "không xoá được project Label Studio khi xoá dataset",
                 extra={
@@ -142,20 +145,45 @@ def _delete_labelstudio_projects(storage: StorageContext, dataset_id: UUID) -> N
                     "error": str(error),
                 },
             )
+    if failures:
+        raise LabelStudioClientError(
+            "could not delete every Label Studio project for dataset: "
+            f"dataset_id={str(dataset_id)!r}, failures={failures!r}"
+        )
 
 
-def _hard_delete_and_gc(storage: StorageContext, dataset_id: UUID) -> dict[str, Any]:
-    """Xoá registry + dọn blob mồ côi ngay lập tức — dùng chung cho xoá trực
-    tiếp (DELETE /v1/datasets/{id}) và hoàn tất một dataset đã ở Trash
-    (POST .../purge). Caller (route) chịu ghi audit_log TRƯỚC khi gọi hàm này
-    — action name khác nhau giữa hai đường ("dataset.deleted" vs
-    "dataset.purged") nên việc ghi log không gộp vào đây."""
-    # Dọn project Label Studio TRƯỚC khi xoá dòng ánh xạ: sau khi dataset biến
-    # mất thì không còn cách nào biết project nào thuộc về nó, và những project
-    # đó ở lại bên kia với task trỏ vào ảnh không còn tồn tại — annotator mở ra
-    # chỉ thấy ảnh hỏng. Best-effort: Label Studio đang tắt không được phép chặn
-    # việc xoá dataset trong Hub (nguồn sự thật là ở đây), chỉ ghi log.
-    _delete_labelstudio_projects(storage, dataset_id)
+def _hard_delete_and_gc(
+    storage: StorageContext,
+    dataset_id: UUID,
+    audit_user_id: UUID | None,
+    audit_action: str,
+    audit_metadata: dict[str, Any],
+) -> dict[str, Any]:
+    """Delete Label Studio projects, audit, registry state, and orphan blobs.
+
+    The helper is shared by direct deletion and Trash purge so both routes
+    enforce the same external-cleanup invariant and ordering.
+    """
+    # Delete external projects before the local mapping disappears. This is a
+    # hard invariant: a successful Dataset Hub deletion must not leave mapped
+    # Label Studio projects behind. If Label Studio is unavailable, keep the
+    # dataset so the same request can be retried safely.
+    try:
+        _delete_labelstudio_projects(storage, dataset_id)
+    except LabelStudioClientError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=(
+                "dataset was not deleted because its Label Studio projects could not "
+                f"be removed: {error}"
+            ),
+        ) from error
+
+    # Audit only after the external cleanup succeeds. It still precedes the
+    # registry deletion because audit_log.dataset_id uses ON DELETE SET NULL.
+    storage.database.record_audit(
+        audit_user_id, audit_action, dataset_id, audit_metadata
+    )
     try:
         removed_hashes = storage.database.delete_dataset(dataset_id)
     except NotFoundError as error:
@@ -182,9 +210,9 @@ def _hard_delete_and_gc(storage: StorageContext, dataset_id: UUID) -> dict[str, 
 
 @router.delete("/v1/datasets/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_dataset(dataset_id: UUID, request: Request) -> None:
-    # Chỉ xoá registry (annotation_sets, image_aliases, ingest_*, versions) của
-    # dataset này. blobs/images KHÔNG bị đụng nếu còn dataset khác tham chiếu —
-    # xem _hard_delete_and_gc()/collect_orphan_blobs_among().
+    # Delete mapped Label Studio projects and this dataset's registry state.
+    # Shared blobs remain intact while another dataset still references them;
+    # see _hard_delete_and_gc()/collect_orphan_blobs_among().
     #
     # Xoá dataset đòi CHẶT HƠN editor — require_owner() mặc định đã cho editor
     # đi qua (đúng cho mọi route sửa state khác), nên dùng
@@ -193,15 +221,13 @@ def delete_dataset(dataset_id: UUID, request: Request) -> None:
     storage = context(request)
     row = _require_owner_or_admin(storage, request, dataset_id)
     user = current_user(request)
-    # Ghi log TRƯỚC khi xoá: audit_log.dataset_id có ON DELETE SET NULL, nếu
-    # ghi sau thì hàng vừa insert mất luôn liên kết dataset_id ngay lập tức.
-    storage.database.record_audit(
+    _hard_delete_and_gc(
+        storage,
+        dataset_id,
         user.user_id if user is not None else None,
         "dataset.deleted",
-        dataset_id,
         {"slug": row["slug"]},
     )
-    _hard_delete_and_gc(storage, dataset_id)
 
 
 @router.post("/v1/datasets/{dataset_id}/trash", response_model=DatasetResponse)
@@ -253,11 +279,13 @@ def restore_dataset(dataset_id: UUID, request: Request) -> DatasetResponse:
 
 @router.post("/v1/datasets/{dataset_id}/purge", response_model=PurgeResult)
 def purge_dataset(dataset_id: UUID, request: Request) -> PurgeResult:
-    """Hoàn tất một dataset đã ở Trash: xoá registry + dọn blob mồ côi, ĐÚNG
-    3 bước hard-delete (_hard_delete_and_gc) — chỉ khác action audit
-    ("dataset.purged" thay vì "dataset.deleted") và điều kiện gọi được (phải
-    đang ở Trash VÀ đã qua delete_at). Kiểm delete_at Ở SERVER, không tin
-    frontend: client có thể gửi request sớm do lệch đồng hồ hoặc bypass UI."""
+    """Permanently delete an eligible dataset from Trash.
+
+    This uses the same Label Studio cleanup, registry deletion, and scoped
+    blob garbage collection as direct deletion, but records dataset.purged.
+    The server enforces delete_at because clients can bypass or disagree with
+    the UI clock.
+    """
     storage = context(request)
     row = _require_owner_or_admin(storage, request, dataset_id)
     if row["deleted_at"] is None:
@@ -271,13 +299,13 @@ def purge_dataset(dataset_id: UUID, request: Request) -> PurgeResult:
             detail=f"grace period has not elapsed yet: eligible at {row['delete_at'].isoformat()}",
         )
     user = current_user(request)
-    storage.database.record_audit(
+    result = _hard_delete_and_gc(
+        storage,
+        dataset_id,
         user.user_id if user is not None else None,
         "dataset.purged",
-        dataset_id,
         {"slug": row["slug"]},
     )
-    result = _hard_delete_and_gc(storage, dataset_id)
     return PurgeResult(**result)
 
 

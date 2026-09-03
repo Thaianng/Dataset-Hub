@@ -1,7 +1,9 @@
 """Snapshot-backed dataset state on a local Iceberg catalog."""
 
 import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
 import pyarrow as pa
 import pytest
@@ -18,7 +20,10 @@ from storage_api.iceberg import (
 )
 from storage_api.manifest import build_manifest
 from storage_api.models import SplitRatio
+from storage_api.db.search import SearchRow
+from storage_api.routers.versions import _annotation_set_from_snapshot
 from storage_api.version_content import effective_annotation_set_ids, version_annotation_stats
+from storage_api.versioning import ALIAS_LOOKUP_CHUNK_SIZE, build_dataset_state
 
 DATASET_ID = "00000000-0000-0000-0000-000000000001"
 OTHER_DATASET_ID = "00000000-0000-0000-0000-000000000002"
@@ -185,6 +190,82 @@ def test_manifest_digests_remain_stable() -> None:
         "split",
         "annotation_set_ids",
     ]
+
+
+def test_dataset_state_loads_aliases_in_bounded_batches() -> None:
+    dataset_id = UUID(DATASET_ID)
+    member_count = ALIAS_LOOKUP_CHUNK_SIZE + 1
+    hashes = [content_hash(index) for index in range(member_count)]
+    members = pa.Table.from_pydict(
+        {
+            "seq": list(range(member_count)),
+            "content_sha256": hashes,
+            "split": ["train"] * member_count,
+            "annotation_set_ids": [[] for _ in range(member_count)],
+        }
+    )
+
+    class Database:
+        def __init__(self) -> None:
+            self.batch_sizes: list[int] = []
+
+        def aliases_by_content(
+            self, requested_dataset_id: UUID, content_hashes: list[bytes]
+        ) -> list[SearchRow]:
+            assert requested_dataset_id == dataset_id
+            self.batch_sizes.append(len(content_hashes))
+            return [
+                SearchRow(
+                    alias_id=UUID(int=index + 1),
+                    dataset_id=dataset_id,
+                    content_sha256=content_hash.hex(),
+                    source_system="test",
+                    original_name=f"image-{index}.png",
+                    original_path=None,
+                    s3_bucket="test-bucket",
+                    s3_key=f"images/{index}.png",
+                    mime="image/png",
+                    size_bytes=100,
+                    width=32,
+                    height=32,
+                    phash64=index,
+                    attrs={},
+                    ingested_at=datetime(2026, 9, 3, tzinfo=UTC),
+                )
+                for index, content_hash in enumerate(content_hashes)
+            ]
+
+    database = Database()
+    state = build_dataset_state(database, dataset_id, members)  # type: ignore[arg-type]
+
+    assert state.num_rows == member_count
+    assert database.batch_sizes == [ALIAS_LOOKUP_CHUNK_SIZE, 1]
+
+
+def test_compact_snapshot_descriptor_does_not_require_assets() -> None:
+    annotation_set_id = UUID("00000000-0000-0000-0000-000000000010")
+    row = _annotation_set_from_snapshot(
+        annotation_set_id,
+        {
+            "dataset_id": DATASET_ID,
+            "content_sha256": content_hash(1).hex(),
+            "task": "object-detection",
+            "annotation_format": "coco",
+            "media_type": "application/json",
+            "source_system": "labelstudio",
+            "original_name": "labels.json",
+            "landing_key": "landing/labels.json",
+            "created_by": "test",
+            "created_at": "2026-09-03T00:00:00+00:00",
+            "asset_reference_count": 1_000_000,
+            "s3_bucket": "test-bucket",
+            "s3_key": "annotations/labels.json",
+            "size_bytes": 100,
+        },
+    )
+
+    assert row.assets == []
+    assert row.asset_reference_count == 1_000_000
 
 
 def test_effective_prelabel_uses_latest_set() -> None:

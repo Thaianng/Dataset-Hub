@@ -32,8 +32,8 @@ class TestBuildLabelConfig:
         assert ElementTree.fromstring(config).find("PolygonLabels") is not None
 
     def test_image_value_matches_what_push_tasks_writes(self) -> None:
-        # push_tasks() ghi Task.data = {"image": url}. Lệch tên giữa hai chỗ
-        # thì Label Studio hiện task TRẮNG mà không báo lỗi gì.
+        # Provision writes Task.data = {"image": url}. If these names diverge,
+        # Label Studio renders an empty task without reporting the mismatch.
         image = ElementTree.fromstring(build_label_config("object-detection")).find("Image")
         assert image is not None
         assert image.get("value") == "$image"

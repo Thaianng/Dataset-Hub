@@ -149,6 +149,25 @@ def latest_coco_annotation_set_location(
     return None if row is None else (str(row[0]), str(row[1]))
 
 
+def active_coco_annotation_set_locations(
+    pool: ConnectionPool, dataset_id: UUID, task: str
+) -> list[tuple[str, str]]:
+    """Return every accepted active COCO artifact for a dataset task."""
+    with pool.connection() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT b.s3_bucket, b.s3_key
+            FROM annotation_sets s
+            JOIN blobs b ON b.content_sha256 = s.content_sha256
+            WHERE s.dataset_id = %s AND s.task = %s AND s.annotation_format = 'coco'
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            ORDER BY s.created_at, s.annotation_set_id
+            """,
+            (dataset_id, task),
+        ).fetchall()
+    return [(str(row[0]), str(row[1])) for row in rows]
+
+
 def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationSetRow | None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -180,10 +199,43 @@ def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationS
     return annotation_set_from_row(row)
 
 
+def annotation_set_metadata(
+    pool: ConnectionPool, annotation_set_id: UUID
+) -> AnnotationSetRow | None:
+    """Load one annotation descriptor without its potentially huge asset list."""
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                """
+                SELECT s.annotation_set_id, s.dataset_id,
+                       encode(s.content_sha256, 'hex') AS content_sha256,
+                       s.task, s.annotation_format, s.media_type, s.source_system,
+                       s.original_name, s.original_path, s.landing_key,
+                       s.created_by, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
+                       s.asset_reference_count, s.created_at,
+                       b.s3_bucket, b.s3_key, b.size_bytes,
+                       ARRAY[]::text[] AS assets
+                FROM annotation_sets s
+                JOIN blobs b ON b.content_sha256 = s.content_sha256
+                WHERE s.annotation_set_id = %s AND b.kind = 'annotation'
+                """,
+                (annotation_set_id,),
+            ).fetchone()
+    if row is None:
+        return None
+    return annotation_set_from_row(row)
+
+
 def annotation_sets_snapshot(
     pool: ConnectionPool, annotation_set_ids: list[UUID]
 ) -> dict[str, dict[str, JsonValue]]:
-    """Build the self-contained annotation metadata stored in a frozen manifest."""
+    """Build compact immutable metadata stored in a frozen manifest.
+
+    Per-asset membership already lives in the Iceberg ``annotation_set_ids``
+    column. Repeating every hash here makes a million-image manifest hundreds
+    of megabytes without adding information needed to read the snapshot.
+    """
     if not annotation_set_ids:
         return {}
     with pool.connection() as connection:
@@ -196,14 +248,7 @@ def annotation_sets_snapshot(
                        s.original_name, s.original_path, s.landing_key,
                        s.created_by, s.created_at, s.metadata, s.supersedes,
                        s.review_status, s.reviewed_by, s.reviewed_at,
-                       s.asset_reference_count, b.s3_bucket, b.s3_key, b.size_bytes,
-                       coalesce(
-                           (SELECT array_agg(encode(a.content_sha256, 'hex')
-                                             ORDER BY a.asset_index)
-                            FROM annotation_set_assets a
-                            WHERE a.annotation_set_id = s.annotation_set_id),
-                           ARRAY[]::text[]
-                       ) AS assets
+                       s.asset_reference_count, b.s3_bucket, b.s3_key, b.size_bytes
                 FROM annotation_sets s
                 JOIN blobs b ON b.content_sha256 = s.content_sha256
                 WHERE s.annotation_set_id = ANY(%s) AND b.kind = 'annotation'
@@ -229,7 +274,6 @@ def annotation_sets_snapshot(
             "review_status": row["review_status"],
             "reviewed_by": row["reviewed_by"],
             "reviewed_at": None if row["reviewed_at"] is None else row["reviewed_at"].isoformat(),
-            "assets": row["assets"],
             "s3_bucket": row["s3_bucket"],
             "s3_key": row["s3_key"],
             "size_bytes": row["size_bytes"],
@@ -279,13 +323,7 @@ def search_annotation_sets(
                s.review_status, s.reviewed_by, s.reviewed_at,
                s.asset_reference_count, s.created_at,
                b.s3_bucket, b.s3_key, b.size_bytes,
-               coalesce(
-                   (SELECT array_agg(encode(a.content_sha256, 'hex')
-                                     ORDER BY a.asset_index)
-                    FROM annotation_set_assets a
-                    WHERE a.annotation_set_id = s.annotation_set_id),
-                   ARRAY[]::text[]
-               ) AS assets
+               ARRAY[]::text[] AS assets
         FROM annotation_sets s
         JOIN blobs b ON b.content_sha256 = s.content_sha256
         WHERE {' AND '.join(conditions)} AND b.kind = 'annotation'
@@ -465,4 +503,4 @@ def review_annotation_set(
         ).fetchone()
     if row is None:
         return None
-    return annotation_set(pool, annotation_set_id)
+    return annotation_set_metadata(pool, annotation_set_id)

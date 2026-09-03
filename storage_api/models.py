@@ -852,6 +852,7 @@ class LabelStudioProvisionResponse(BaseModel):
     projects: list[LabelStudioProjectSummary]
     created_project_count: int
     pushed_asset_count: int
+    pushed_preannotation_count: int
     # Còn ảnh chưa được giao cho project nào: một lượt provision chỉ mở tối đa
     # LabelStudioProvision.MAX_SHARDS_PER_CALL phần để không giữ request HTTP
     # hàng phút với bộ hàng trăm nghìn ảnh. Gọi lại để mở tiếp.

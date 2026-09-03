@@ -513,10 +513,22 @@ class DatabaseConnector:
     def annotation_set(self, annotation_set_id: UUID) -> AnnotationSetRow | None:
         return db_annotations.annotation_set(self._pool, annotation_set_id)
 
+    def annotation_set_metadata(
+        self, annotation_set_id: UUID
+    ) -> AnnotationSetRow | None:
+        return db_annotations.annotation_set_metadata(self._pool, annotation_set_id)
+
     def latest_coco_annotation_set_location(
         self, dataset_id: UUID, task: str
     ) -> tuple[str, str] | None:
         return db_annotations.latest_coco_annotation_set_location(self._pool, dataset_id, task)
+
+    def active_coco_annotation_set_locations(
+        self, dataset_id: UUID, task: str
+    ) -> list[tuple[str, str]]:
+        return db_annotations.active_coco_annotation_set_locations(
+            self._pool, dataset_id, task
+        )
 
     def annotation_sets_snapshot(
         self, annotation_set_ids: list[UUID]

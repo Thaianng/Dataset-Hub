@@ -253,8 +253,17 @@ def load_settings() -> Settings:
             optional_environment("LABELSTUDIO_PUBLIC_URL")
             or require_environment("LABELSTUDIO_URL")
         ),
+        # 10.000: sức chứa MỘT project Label Studio, tức "một phần việc giao
+        # cho annotator to cỡ nào". Không phải giới hạn kỹ thuật của Label
+        # Studio (TASKS_MAX_NUMBER = 1.000.000) mà là lựa chọn vận hành, và
+        # nâng từ 500 lên vì 500 đẻ ra quá nhiều phần: bộ 1.357 ảnh đã thành 3
+        # project, bộ 1 triệu ảnh thành 2.000.
+        #
+        # Nâng được là nhờ push_tasks() tự chia lô IMPORT_BATCH_TASKS — sức
+        # chứa project không còn quyết định kích thước một request HTTP nữa,
+        # nên 10.000 không kéo theo một POST 37 MB phải chui lọt timeout 30s.
         labelstudio_max_tasks_per_project=parse_positive_integer_or(
-            "LABELSTUDIO_MAX_TASKS_PER_PROJECT", 500
+            "LABELSTUDIO_MAX_TASKS_PER_PROJECT", 10_000
         ),
     )
     if settings.database_pool_min_size > settings.database_pool_max_size:

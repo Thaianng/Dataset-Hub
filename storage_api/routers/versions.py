@@ -511,7 +511,6 @@ def _annotation_set_from_snapshot(
         "created_by",
         "created_at",
         "asset_reference_count",
-        "assets",
         "s3_bucket",
         "s3_key",
         "size_bytes",
@@ -525,7 +524,7 @@ def _annotation_set_from_snapshot(
                 f"annotation_set_id={annotation_set_id}, missing={missing}"
             ),
         )
-    raw_assets = entry["assets"]
+    raw_assets = entry.get("assets", [])
     raw_metadata = entry.get("metadata", {})
     if not isinstance(raw_assets, list) or not isinstance(raw_metadata, dict):
         raise HTTPException(

@@ -281,7 +281,7 @@ services:
       LABELSTUDIO_PUBLIC_URL: "${LABELSTUDIO_PUBLIC_URL:-http://127.0.0.1:8085}"
       # Bộ lớn bị cắt thành nhiều project, mỗi project tối đa ngần này ảnh và
       # có CHUỖI VERSION NHÃN RIÊNG trong build_hub.
-      LABELSTUDIO_MAX_TASKS_PER_PROJECT: "500"
+      LABELSTUDIO_MAX_TASKS_PER_PROJECT: "10000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

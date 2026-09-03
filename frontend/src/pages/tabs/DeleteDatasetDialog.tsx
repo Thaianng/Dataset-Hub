@@ -5,9 +5,9 @@ import type { DatasetResponse } from "../../api/types";
 const CONFIRM_PHRASE = "DELETE ALL";
 
 /**
- * Xoá là hành động không hoàn tác và ảnh hưởng annotation_sets/image_aliases/
- * ingest_* của dataset — bắt gõ đúng "DELETE ALL" thay vì chỉ bấm OK trên
- * window.confirm, để không xoá nhầm khi tay lỡ click.
+ * Xoá là hành động không hoàn tác và ảnh hưởng project Label Studio cùng toàn
+ * bộ dữ liệu registry của dataset — bắt gõ đúng "DELETE ALL" thay vì chỉ bấm
+ * OK trên window.confirm, để không xoá nhầm khi tay lỡ click.
  */
 export default function DeleteDatasetDialog({
   dataset,
@@ -47,9 +47,9 @@ export default function DeleteDatasetDialog({
       >
         <h2 id="delete-dataset-title">Xoá dataset "{dataset.pretty_name}"?</h2>
         <p className="empty-hint">
-          Xoá <code>{dataset.slug}</code> khỏi registry: bộ nhãn (annotation_sets), alias ảnh,
-          ingest source và version gắn với dataset này. Ảnh gốc trong kho (blobs) không bị xoá
-          nếu đang được dataset khác dùng chung. <strong>Không thể hoàn tác.</strong>
+          Xoá <code>{dataset.slug}</code>, toàn bộ project của dataset này trên Label Studio, bộ
+          nhãn (annotation_sets), alias ảnh, ingest source và version. Ảnh gốc trong kho (blobs)
+          không bị xoá nếu đang được dataset khác dùng chung. <strong>Không thể hoàn tác.</strong>
         </p>
 
         {error && <div className="note error">{error}</div>}

@@ -23,6 +23,7 @@ from storage_api.labelstudio_client import (
     get_access_token,
     get_project_status,
     is_project_complete,
+    IMPORT_BATCH_TASKS,
     push_tasks,
 )
 
@@ -95,16 +96,79 @@ class TestPushTasks:
             result = push_tasks(
                 CONFIG,
                 project_id=7,
-                image_urls=["http://x/a.jpg", "http://x/b.jpg"],
+                tasks=[
+                    {"data": {"image": "/dh-media/" + "a" * 64}},
+                    {
+                        "data": {"image": "/dh-media/" + "b" * 64},
+                        "predictions": [
+                            {"model_version": "dataset-hub-active-coco", "result": []}
+                        ],
+                    },
+                ],
             )
         assert result == {"task_count": 2, "annotation_count": 0}
         import_call = post.call_args_list[1]
         assert import_call.args[0] == "http://labelstudio:8000/api/projects/7/import"
         assert import_call.kwargs["headers"] == {"Authorization": "Bearer access-xyz"}
+        # push_tasks nhận payload ĐÃ DỰNG SẴN và gửi đi nguyên vẹn — nó không
+        # tự bọc image_urls thành task nữa (việc đó thuộc về
+        # routers/labelstudio_bridge.py::_push_chunk, nơi biết cả preannotation
+        # COCO). Test này khoá đúng ranh giới đó: nếu client lại bắt đầu tự
+        # dựng payload thì `predictions` sẽ bị mất im lặng.
         assert import_call.kwargs["json"] == [
-            {"data": {"image": "http://x/a.jpg"}},
-            {"data": {"image": "http://x/b.jpg"}},
+            {"data": {"image": "/dh-media/" + "a" * 64}},
+            {
+                "data": {"image": "/dh-media/" + "b" * 64},
+                "predictions": [
+                    {"model_version": "dataset-hub-active-coco", "result": []}
+                ],
+            },
         ]
+
+
+    def test_splits_large_import_into_batches(self) -> None:
+        """Sức chứa project (10.000) KHÔNG được biến thành một POST 37 MB.
+
+        Mỗi task mang theo `predictions` dựng từ COCO đang active; với bộ layout
+        thật (~15 box/ảnh) thì 10.000 task ≈ 37 MB JSON, phải chui lọt
+        timeout_seconds = 30. Chia lô giữ mỗi request ở mức vài MB, và khiến
+        một lần retry chỉ lặp lại đúng lô đó thay vì cả cục.
+        """
+        total = IMPORT_BATCH_TASKS * 2 + 3
+        tasks: list[dict[str, object]] = [
+            {"data": {"image": f"/dh-media/{index:064x}"}} for index in range(total)
+        ]
+        with patch("storage_api.labelstudio_client.requests.post") as post:
+            post.side_effect = [
+                _response(200, {"access": "access-xyz"}),
+                _response(201, {"task_count": IMPORT_BATCH_TASKS}),
+                _response(201, {"task_count": IMPORT_BATCH_TASKS}),
+                _response(201, {"task_count": 3}),
+            ]
+            result = push_tasks(CONFIG, project_id=7, tasks=tasks)
+
+        # 1 lần lấy token + 3 lô.
+        assert post.call_count == 4
+        import_calls = post.call_args_list[1:]
+        assert [len(call.kwargs["json"]) for call in import_calls] == [
+            IMPORT_BATCH_TASKS,
+            IMPORT_BATCH_TASKS,
+            3,
+        ]
+        # task_count phải CỘNG DỒN, không phải lấy của lô cuối — lấy lô cuối thì
+        # caller thấy 3 thay vì 1003 và tưởng đã mất task.
+        assert result["task_count"] == total
+        # Không lô nào bị đẩy trùng hay bỏ sót: ghép lại phải đúng danh sách
+        # gốc, đúng thứ tự.
+        rebuilt = [task for call in import_calls for task in call.kwargs["json"]]
+        assert rebuilt == tasks
+
+    def test_empty_task_list_does_not_call_label_studio(self) -> None:
+        """Không có ảnh mới thì provision không được gửi request rỗng đi."""
+        with patch("storage_api.labelstudio_client.requests.post") as post:
+            result = push_tasks(CONFIG, project_id=7, tasks=[])
+        assert post.call_count == 0
+        assert result == {"task_count": 0}
 
 
 class TestProjectStatus:

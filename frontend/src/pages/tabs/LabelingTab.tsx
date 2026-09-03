@@ -109,7 +109,10 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
         setNotice("Không có ảnh mới nào cần gán nhãn — mọi ảnh đã thuộc một phần.");
       } else {
         setNotice(
-          `Đã mở thêm ${result.created_project_count} phần và đẩy ${result.pushed_asset_count} ảnh.` +
+          `Đã mở thêm ${result.created_project_count} phần, đẩy ${result.pushed_asset_count} ảnh` +
+            (result.pushed_preannotation_count > 0
+              ? ` cùng ${result.pushed_preannotation_count} vùng nhãn có sẵn.`
+              : ".") +
             (result.has_more_unassigned
               ? " Vẫn còn ảnh chưa được giao — bấm lại để mở tiếp."
               : ""),
@@ -184,9 +187,9 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
 
         {projects !== null && projects.length === 0 && (
           <div className="labeling-provision initial">
-            <div className="labeling-provision-copy"><span>Khởi tạo lần đầu</span><strong>Đưa dataset sang Label Studio</strong><p>Chọn task và lớp nhãn một lần. Hub sẽ tự chia dataset lớn thành nhiều project.</p></div>
+            <div className="labeling-provision-copy"><span>Khởi tạo lần đầu</span><strong>Đưa dataset sang Label Studio</strong><p>Hub tự chia dataset lớn thành nhiều project và mang theo bbox/polygon từ annotation COCO đang active dưới dạng gợi ý để review.</p></div>
             <label><span>Loại tác vụ</span><select value={task} onChange={(event) => setTask(event.target.value)}>{cocoTasks.map((item) => <option key={item.task} value={item.task}>{item.label}</option>)}</select></label>
-            <label><span>Lớp nhãn</span><input value={labelsInput} onChange={(event) => setLabelsInput(event.target.value)} placeholder="table, paragraph, title…" /><small>Để trống để lấy từ annotation hiện có</small></label>
+            <label><span>Lớp nhãn</span><input value={labelsInput} onChange={(event) => setLabelsInput(event.target.value)} placeholder="table, paragraph, title…" /><small>Để trống để lấy cả lớp nhãn và vùng nhãn từ COCO hiện có</small></label>
             <button className="btn primary" onClick={handleInitialProvision} disabled={busy || !task}><Icon name="arrow" />{busy ? "Đang khởi tạo…" : "Khởi tạo Label Studio"}</button>
           </div>
         )}

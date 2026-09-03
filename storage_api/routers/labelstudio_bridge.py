@@ -27,11 +27,20 @@ import hmac
 import json
 import logging
 from datetime import UTC, datetime
+from xml.etree import ElementTree
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
+from pydantic import JsonValue
 
+from storage_api.coco_to_labelstudio import (
+    CocoPreannotationError,
+    CocoPreannotations,
+    build_coco_preannotations,
+    coco_references,
+    parse_coco_documents,
+)
 from storage_api.deps import (
     Sha256Path,
     StorageContext,
@@ -74,11 +83,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Một lượt provision mở tối đa ngần này phần. Bộ 500k ảnh với capacity 500 là
-# 1000 project — tạo hết trong MỘT request HTTP nghĩa là giữ kết nối hàng chục
-# phút và không có cách nào biết đã tới đâu nếu nó đứt. Thay vào đó trả về
-# has_more_unassigned=true, UI gọi lại; mỗi lượt là một đơn vị công việc hoàn
-# chỉnh (project đã tạo thì đã có task và webhook).
+# Một lượt provision mở tối đa ngần này phần. Bộ 500k ảnh với capacity mặc
+# định 10.000 là 50 project — tạo hết trong MỘT request HTTP nghĩa là giữ kết
+# nối hàng chục phút và không có cách nào biết đã tới đâu nếu nó đứt. Thay vào
+# đó trả về has_more_unassigned=true, UI gọi lại; mỗi lượt là một đơn vị công
+# việc hoàn chỉnh (project đã tạo thì đã có task và webhook).
+#
+# Lưu ý khi đổi capacity: fetch_limit = capacity * MAX_SHARDS_PER_CALL + 1, tức
+# một lượt nạp tối đa ngần đó content hash vào RAM. Với 10.000 x 20 = 200.001
+# hash (32 byte mỗi cái) là ~6 MB — chấp nhận được. Nhân cả hai số lên nữa thì
+# phải xem lại chỗ này trước.
 MAX_SHARDS_PER_CALL = 20
 
 
@@ -118,7 +132,12 @@ def _summary(storage: StorageContext, row: dict) -> LabelStudioProjectSummary:
 
 
 # ── Mở không gian gán nhãn cho một bộ ───────────────────────────────────────
-def _resolve_label_config(storage: StorageContext, dataset_id: UUID, body: LabelStudioProvisionRequest) -> str:
+def _resolve_label_config(
+    storage: StorageContext,
+    dataset_id: UUID,
+    body: LabelStudioProvisionRequest,
+    existing_labels: list[str],
+) -> str:
     """label_config do client truyền > sinh từ `labels` client khai > sinh từ
     `categories` của file COCO đang active trong bộ > nhãn mặc định.
 
@@ -127,7 +146,7 @@ def _resolve_label_config(storage: StorageContext, dataset_id: UUID, body: Label
     sinh ra, không phải gõ lại."""
     if body.label_config:
         return body.label_config
-    labels = list(body.labels or [])
+    labels = list(body.labels or existing_labels)
     if not labels:
         labels = _labels_from_existing_annotations(storage, dataset_id, body.task)
     try:
@@ -136,6 +155,102 @@ def _resolve_label_config(storage: StorageContext, dataset_id: UUID, body: Label
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
         ) from error
+
+
+def _load_coco_preannotations(
+    storage: StorageContext,
+    dataset_id: UUID,
+    task: str,
+    target_content_hashes: list[bytes],
+) -> CocoPreannotations:
+    locations = storage.database.active_coco_annotation_set_locations(dataset_id, task)
+    if not locations:
+        return CocoPreannotations([], [], {}, 0)
+    try:
+        contents = [
+            storage.s3.read_object(
+                bucket,
+                key,
+                storage.settings.max_annotation_bytes,
+                "MAX_ANNOTATION_BYTES",
+            )
+            for bucket, key in locations
+        ]
+        documents = parse_coco_documents(contents)
+        references = coco_references(documents)
+        resolved, ambiguous, _total = storage.database.resolve_asset_references(
+            dataset_id, references
+        )
+        if ambiguous:
+            raise CocoPreannotationError(
+                "active COCO image names match multiple dataset assets: "
+                f"examples={sorted(ambiguous)[:10]!r}"
+            )
+        target_content_sha256 = {value.hex() for value in target_content_hashes}
+        content_hashes = sorted(target_content_sha256.intersection(resolved.values()))
+        dimensions = storage.database.image_dimensions(
+            [bytes.fromhex(value) for value in content_hashes]
+        )
+        return build_coco_preannotations(
+            documents,
+            resolved,
+            dimensions,
+            task,
+            target_content_sha256,
+        )
+    except (ObjectMissingError, ObjectTooLargeError, json.JSONDecodeError) as error:
+        raise CocoPreannotationError(
+            f"could not read active COCO annotations for Label Studio: {error}"
+        ) from error
+
+
+def _validate_preannotation_label_config(
+    label_config: str,
+    task: str,
+    categories: list[str],
+    region_count: int,
+) -> None:
+    if region_count == 0:
+        return
+    control_tag = {
+        "object-detection": "RectangleLabels",
+        "zero-shot-object-detection": "RectangleLabels",
+        "image-segmentation": "PolygonLabels",
+    }.get(task)
+    if control_tag is None:
+        raise CocoPreannotationError(
+            f"COCO pre-annotations are not supported for Label Studio task {task!r}"
+        )
+    try:
+        root = ElementTree.fromstring(label_config)
+    except ElementTree.ParseError as error:
+        raise CocoPreannotationError(
+            f"Label Studio label_config is invalid XML: {error}"
+        ) from error
+    control = next(
+        (
+            element
+            for element in root.iter(control_tag)
+            if element.get("name") == "label" and element.get("toName") == "image"
+        ),
+        None,
+    )
+    if control is None:
+        raise CocoPreannotationError(
+            f"label_config must contain <{control_tag} name=\"label\" toName=\"image\"> "
+            "to import existing COCO annotations"
+        )
+    configured_labels = {
+        value
+        for child in control
+        if child.tag == "Label" and (value := child.get("value")) is not None
+    }
+    missing = [category for category in categories if category not in configured_labels]
+    if missing:
+        raise CocoPreannotationError(
+            "label_config does not define categories used by active COCO annotations: "
+            f"missing={missing!r}"
+        )
 
 
 def _labels_from_existing_annotations(
@@ -161,8 +276,11 @@ def _labels_from_existing_annotations(
 
 
 def _push_chunk(
-    storage: StorageContext, project_id: int, content_hashes: list[bytes]
-) -> None:
+    storage: StorageContext,
+    project_id: int,
+    content_hashes: list[bytes],
+    preannotations: CocoPreannotations,
+) -> int:
     """Đẩy task rồi MỚI ghi nhận đã giao ảnh cho project.
 
     Thứ tự này quan trọng: đẩy hỏng thì không có gì được ghi, lần provision sau
@@ -191,9 +309,23 @@ def _push_chunk(
     # phải cách sửa: với cả hai dạng, log Label Studio cho thấy trình duyệt
     # không hề gửi request nào tới /dh-media/ — grid dừng trước đó, nên hình
     # dạng URL không phải nguyên nhân.
-    urls = [f"/dh-media/{value.hex()}" for value in content_hashes]
-    ls_push_tasks(labelstudio_config(storage.settings), project_id, urls)
+    tasks: list[dict[str, JsonValue]] = []
+    region_count = 0
+    for content_hash in content_hashes:
+        content_hex = content_hash.hex()
+        task_payload: dict[str, JsonValue] = {
+            "data": {"image": f"/dh-media/{content_hex}"}
+        }
+        results = preannotations.results_by_content_sha256.get(content_hex, [])
+        if results:
+            task_payload["predictions"] = [
+                {"model_version": "dataset-hub-active-coco", "result": results}
+            ]
+            region_count += len(results)
+        tasks.append(task_payload)
+    ls_push_tasks(labelstudio_config(storage.settings), project_id, tasks)
     storage.database.assign_labelstudio_project_assets(project_id, content_hashes)
+    return region_count
 
 
 def _ensure_webhook(storage: StorageContext, project_id: int) -> None:
@@ -266,20 +398,45 @@ def provision_labelstudio(
     pending = pending[: capacity * MAX_SHARDS_PER_CALL]
 
     pushed = 0
+    pushed_preannotations = 0
     created = 0
+    try:
+        preannotations = (
+            _load_coco_preannotations(storage, dataset_id, body.task, pending)
+            if pending
+            else CocoPreannotations([], [], {}, 0)
+        )
+        label_config = (
+            _resolve_label_config(
+                storage, dataset_id, body, preannotations.categories
+            )
+            if pending
+            else ""
+        )
+        _validate_preannotation_label_config(
+            label_config,
+            body.task,
+            preannotations.used_categories,
+            preannotations.region_count,
+        )
+    except CocoPreannotationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"cannot import existing COCO annotations into Label Studio: {error}",
+        ) from error
+
     try:
         # 1) Đổ tiếp vào phần cuối còn chỗ, trước khi mở phần mới.
         shard = storage.database.labelstudio_open_shard(dataset_id, body.task)
         if pending and shard is not None and int(shard["asset_count"]) < capacity:
             room = capacity - int(shard["asset_count"])
             chunk, pending = pending[:room], pending[room:]
-            _push_chunk(storage, int(shard["project_id"]), chunk)
+            pushed_preannotations += _push_chunk(
+                storage, int(shard["project_id"]), chunk, preannotations
+            )
             pushed += len(chunk)
 
-        # 2) Phần mới. label_config chỉ cần khi thật sự phải tạo project —
-        #    tính muộn để gọi provision trên bộ không còn ảnh mới không phải
-        #    đọc file nhãn cũ từ S3 một cách vô ích.
-        label_config = _resolve_label_config(storage, dataset_id, body) if pending else ""
+        # 2) Create additional shards after filling the last existing shard.
         while pending:
             chunk, pending = pending[:capacity], pending[capacity:]
             shard_index = storage.database.labelstudio_next_shard_index(dataset_id, body.task)
@@ -289,7 +446,9 @@ def provision_labelstudio(
                 project_id, dataset_id, body.task, created_by, shard_index, title
             )
             _ensure_webhook(storage, project_id)
-            _push_chunk(storage, project_id, chunk)
+            pushed_preannotations += _push_chunk(
+                storage, project_id, chunk, preannotations
+            )
             created += 1
             pushed += len(chunk)
     except LabelStudioClientError as error:
@@ -316,6 +475,7 @@ def provision_labelstudio(
         projects=[_summary(storage, row) for row in rows],
         created_project_count=created,
         pushed_asset_count=pushed,
+        pushed_preannotation_count=pushed_preannotations,
         has_more_unassigned=has_more,
     )
 

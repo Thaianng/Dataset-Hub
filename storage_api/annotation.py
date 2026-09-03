@@ -67,7 +67,13 @@ def commit_annotation(
     existing_set = database.annotation_set(request.annotation_set_id)
     if existing_set is not None:
         ensure_replay_matches(existing_set, request)
-        return AnnotationCommitResult(annotation_set=existing_set, replayed=True)
+        existing_metadata = database.annotation_set_metadata(request.annotation_set_id)
+        if existing_metadata is None:
+            raise RuntimeError(
+                "annotation set disappeared immediately after replay validation: "
+                f"annotation_set_id={str(request.annotation_set_id)!r}"
+            )
+        return AnnotationCommitResult(annotation_set=existing_metadata, replayed=True)
 
     # Kiểm từ vựng trước khi đọc byte: sai task/format thì không tốn một lượt
     # tải file nhãn nào.
@@ -99,7 +105,7 @@ def commit_annotation(
     # assets = danh sách client khai, không tự resolve lại.
     merged = False
     if request.supersedes is not None and request.annotation_format == "coco":
-        previous_set = database.annotation_set(request.supersedes)
+        previous_set = database.annotation_set_metadata(request.supersedes)
         if previous_set is None:
             raise NotFoundError(
                 f"superseded annotation set does not exist: "
@@ -177,7 +183,7 @@ def commit_annotation(
         assets,
         review_status,
     )
-    committed = database.annotation_set(request.annotation_set_id)
+    committed = database.annotation_set_metadata(request.annotation_set_id)
     if committed is None:
         raise RuntimeError(
             "annotation set disappeared immediately after commit: "

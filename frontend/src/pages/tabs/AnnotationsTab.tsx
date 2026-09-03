@@ -73,11 +73,9 @@ function groupAnnotationSets(items: AnnotationSetResponse[]): AnnotationTypeGrou
     const existing = grouped.get(key);
     if (existing) {
       existing.sets.push(item);
-      existing.assetCount = new Set(
-        existing.sets
-          .filter((annotationSet) => annotationSet.review_status === "accepted")
-          .flatMap((annotationSet) => annotationSet.assets),
-      ).size;
+      if (item.review_status === "accepted") {
+        existing.assetCount += item.asset_reference_count;
+      }
       return;
     }
     grouped.set(key, {
@@ -85,7 +83,7 @@ function groupAnnotationSets(items: AnnotationSetResponse[]): AnnotationTypeGrou
       task: item.task,
       annotationFormat: item.annotation_format,
       sets: [item],
-      assetCount: item.review_status === "accepted" ? new Set(item.assets).size : 0,
+      assetCount: item.review_status === "accepted" ? item.asset_reference_count : 0,
     });
   });
   return Array.from(grouped.values()).sort((left, right) => left.key.localeCompare(right.key));

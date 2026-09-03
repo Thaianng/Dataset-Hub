@@ -546,8 +546,8 @@ Label Studio chạy như một service trong `compose.yaml` (không phải insta
 ngoài) và **không giữ bản sao ảnh nào**: mỗi task trỏ tới
 đường dẫn cùng origin `/dh-media/<content_sha256>`; Label Studio gọi route
 `GET /v1/labelstudio/media/<content_sha256>` của storage-api và chuyển tiếp
-redirect 302 sang presigned URL S3 CAS sinh mới mỗi lần tải. Nhãn cũng không
-nhân đôi — Label Studio là nơi làm việc, Dataset Hub là nguồn sự thật về version.
+redirect 302 sang presigned URL S3 CAS sinh mới mỗi lần tải. Label Studio là
+nơi làm việc; Dataset Hub vẫn là nguồn sự thật về annotation và version.
 
 ### Mở không gian gán nhãn
 
@@ -572,6 +572,15 @@ phần cuối còn chỗ trước khi mở phần mới, nên không sinh ra m�
 `label_config` bỏ trống thì tự sinh: lớp nhãn lấy từ `labels` khai trong body,
 hoặc từ `categories` của file COCO đang active trong bộ (bộ đã qua prelabel thì
 không phải gõ lại), hoặc rơi về một nhãn mặc định.
+
+Nếu dataset đã có annotation COCO active ở trạng thái `accepted`, provision đọc
+tất cả artifact phù hợp và mang annotation theo từng ảnh sang Label Studio dưới
+dạng **prediction**: bbox thành `RectangleLabels`, polygon thành
+`PolygonLabels`. Người gán nhãn nhìn thấy gợi ý, sửa rồi Submit; task không bị
+đánh dấu hoàn thành chỉ vì có nhãn ban đầu. Tên/path ảnh trong COCO được resolve
+về `content_sha256`, nên nhãn vẫn gắn đúng ảnh khi tên trùng ở thư mục khác nhau.
+Reference mơ hồ, bbox sai kích thước, category thiếu hoặc segmentation dạng RLE
+đều làm provision trả `422` với nguyên nhân cụ thể thay vì bỏ nhãn âm thầm.
 
 **Chỉ task xuất được COCO mới đi qua cầu nối này**: `object-detection`,
 `zero-shot-object-detection` (RectangleLabels) và `image-segmentation`

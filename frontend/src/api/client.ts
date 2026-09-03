@@ -309,8 +309,9 @@ export function getDataset(datasetId: string): Promise<DatasetResponse> {
   return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}`);
 }
 
-// Xoá registry của dataset (annotation_sets, image_aliases, ingest_*, versions).
-// KHÔNG xoá blobs/images: content-addressed, có thể dataset khác đang dùng chung.
+// Xoá các project Label Studio đã ánh xạ rồi xoá registry của dataset
+// (annotation_sets, image_aliases, ingest_*, versions). KHÔNG xoá blobs/images
+// nếu dataset khác vẫn dùng chung nội dung content-addressed đó.
 // Không dùng request<T>() vì response là 204 No Content (không có JSON để parse),
 // nhưng vẫn phải tự gắn X-API-Key — thiếu nó luôn 401 dù key đã đăng nhập đúng
 // (bug thật đã xảy ra: request<T>() là nơi DUY NHẤT tự gắn header này).
@@ -350,8 +351,9 @@ export function restoreDataset(datasetId: string): Promise<DatasetResponse> {
   });
 }
 
-// Hoàn tất một dataset đã ở Trash: xoá thật + dọn blob mồ côi. Server tự kiểm
-// delete_at đã qua chưa (409 nếu chưa) — không tin frontend disable nút là đủ.
+// Hoàn tất một dataset đã ở Trash: xoá project Label Studio, registry và blob
+// mồ côi. Server tự kiểm delete_at đã qua chưa (409 nếu chưa) — không tin
+// frontend disable nút là đủ.
 export function purgeDataset(datasetId: string): Promise<PurgeResult> {
   return request<PurgeResult>(`/v1/datasets/${encodeURIComponent(datasetId)}/purge`, {
     method: "POST",

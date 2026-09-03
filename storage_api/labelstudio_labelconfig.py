@@ -49,8 +49,8 @@ def supported_tasks() -> list[str]:
 def build_label_config(task: str, labels: list[str] | None = None) -> str:
     """XML `label_config` cho một task. `labels` rỗng/None -> DEFAULT_LABELS.
 
-    `$image` là tên trường trong Task.data mà push_tasks() ghi vào (xem
-    labelstudio_client.push_tasks) — đổi một trong hai chỗ mà quên chỗ kia thì
+    `$image` là tên trường trong Task.data mà tầng provision ghi trước khi gọi
+    labelstudio_client.push_tasks — đổi một trong hai chỗ mà quên chỗ kia thì
     Label Studio hiện task trắng, không báo lỗi.
     """
     control_tag = _CONTROL_TAG_BY_TASK.get(task)

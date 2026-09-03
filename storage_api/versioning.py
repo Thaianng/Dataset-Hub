@@ -31,7 +31,7 @@ from storage_api.models import (
 from storage_api.s3 import S3Connector, safe_segment
 from storage_api.version_content import read_manifest
 
-MEMBER_CHUNK_SIZE = 200_000
+MEMBER_CHUNK_SIZE = 50_000
 ALIAS_LOOKUP_CHUNK_SIZE = 10_000
 
 
@@ -51,52 +51,58 @@ def build_dataset_state(
     dataset_id: UUID,
     members: pa.Table,
 ) -> pa.Table:
-    member_rows = members.select(
-        ["seq", "content_sha256", "split", "annotation_set_ids"]
-    ).to_pylist()
-    content_hashes = [bytes(row["content_sha256"]) for row in member_rows]
-    aliases = []
-    for offset in range(0, len(content_hashes), ALIAS_LOOKUP_CHUNK_SIZE):
-        aliases.extend(
-            database.aliases_by_content(
-                dataset_id,
-                content_hashes[offset : offset + ALIAS_LOOKUP_CHUNK_SIZE],
+    state_batches: list[pa.RecordBatch] = []
+    member_columns = ["seq", "content_sha256", "split", "annotation_set_ids"]
+    for member_batch in members.select(member_columns).to_batches(
+        max_chunksize=ALIAS_LOOKUP_CHUNK_SIZE
+    ):
+        member_rows = member_batch.to_pylist()
+        content_hashes = [bytes(row["content_sha256"]) for row in member_rows]
+        aliases = database.aliases_by_content(dataset_id, content_hashes)
+        alias_by_hash = {alias.content_sha256: alias for alias in aliases}
+        missing = [
+            value.hex()
+            for value in content_hashes
+            if value.hex() not in alias_by_hash
+        ]
+        if missing:
+            raise RuntimeError(
+                "cannot freeze a self-contained dataset state because aliases are missing: "
+                f"dataset_id={dataset_id}, missing_count={len(missing)}, sample={missing[:5]}"
             )
+
+        state_rows: list[dict[str, object]] = []
+        for row in member_rows:
+            content_hash = bytes(row["content_sha256"])
+            alias = alias_by_hash[content_hash.hex()]
+            state_rows.append(
+                {
+                    "dataset_id": str(dataset_id),
+                    "seq": int(row["seq"]),
+                    "content_sha256": content_hash,
+                    "split": row["split"],
+                    "annotation_set_ids": list(row["annotation_set_ids"]),
+                    "alias_id": str(alias.alias_id),
+                    "source_system": alias.source_system,
+                    "original_name": alias.original_name,
+                    "original_path": alias.original_path,
+                    "s3_bucket": alias.s3_bucket,
+                    "s3_key": alias.s3_key,
+                    "mime": alias.mime,
+                    "size_bytes": alias.size_bytes,
+                    "width": alias.width,
+                    "height": alias.height,
+                    "phash64": alias.phash64,
+                    "attrs_json": json.dumps(alias.attrs, sort_keys=True),
+                    "ingested_at": alias.ingested_at.isoformat(),
+                }
+            )
+        state_batches.extend(
+            pa.Table.from_pylist(
+                state_rows, schema=DATASET_STATE_ARROW_SCHEMA
+            ).to_batches()
         )
-    alias_by_hash = {alias.content_sha256: alias for alias in aliases}
-    missing = [value.hex() for value in content_hashes if value.hex() not in alias_by_hash]
-    if missing:
-        raise RuntimeError(
-            "cannot freeze a self-contained dataset state because aliases are missing: "
-            f"dataset_id={dataset_id}, missing_count={len(missing)}, sample={missing[:5]}"
-        )
-    state_rows: list[dict[str, object]] = []
-    for row in member_rows:
-        content_hash = bytes(row["content_sha256"])
-        alias = alias_by_hash[content_hash.hex()]
-        state_rows.append(
-            {
-                "dataset_id": str(dataset_id),
-                "seq": int(row["seq"]),
-                "content_sha256": content_hash,
-                "split": row["split"],
-                "annotation_set_ids": list(row["annotation_set_ids"]),
-                "alias_id": str(alias.alias_id),
-                "source_system": alias.source_system,
-                "original_name": alias.original_name,
-                "original_path": alias.original_path,
-                "s3_bucket": alias.s3_bucket,
-                "s3_key": alias.s3_key,
-                "mime": alias.mime,
-                "size_bytes": alias.size_bytes,
-                "width": alias.width,
-                "height": alias.height,
-                "phash64": alias.phash64,
-                "attrs_json": json.dumps(alias.attrs, sort_keys=True),
-                "ingested_at": alias.ingested_at.isoformat(),
-            }
-        )
-    return pa.Table.from_pylist(state_rows, schema=DATASET_STATE_ARROW_SCHEMA)
+    return pa.Table.from_batches(state_batches, schema=DATASET_STATE_ARROW_SCHEMA)
 
 
 def freeze_version(
@@ -149,10 +155,19 @@ def freeze_version(
     )
 
     state = build_dataset_state(database, request.dataset_id, artifacts.members_table)
+    manifest_document = artifacts.manifest_document
+    manifest_sha256 = artifacts.manifest_sha256
+    content_digest = artifacts.content_digest
+    member_count = artifacts.member_count
+    split_counts = artifacts.split_counts
+    del artifacts
+    pa.default_memory_pool().release_unused()
     members_snapshot_id = iceberg.write_dataset_state(str(request.dataset_id), state)
+    del state
+    pa.default_memory_pool().release_unused()
     tag = snapshot_tag(request.dataset_id, request.dataset_version)
     iceberg.tag_dataset_snapshot(members_snapshot_id, tag)
-    manifest = json.loads(artifacts.manifest_document)
+    manifest = json.loads(manifest_document)
     manifest["members_snapshot_id"] = members_snapshot_id
     manifest["snapshot_tag"] = tag
     manifest["created_at"] = datetime.now(UTC).isoformat()
@@ -168,11 +183,11 @@ def freeze_version(
         dataset_version=request.dataset_version,
         manifest_uri=manifest_uri,
         members_uri=members_uri,
-        manifest_sha256=artifacts.manifest_sha256,
-        content_digest=artifacts.content_digest,
-        member_count=artifacts.member_count,
+        manifest_sha256=manifest_sha256,
+        content_digest=content_digest,
+        member_count=member_count,
         seq_watermark=watermark,
-        split_counts=artifacts.split_counts,
+        split_counts=split_counts,
         selector=selector,
         created_by=request.created_by,
         dataset_id=request.dataset_id,
