@@ -1,0 +1,30 @@
+FROM cvat/server:v2.74.1
+USER root
+COPY --from=python:3.12-slim /usr/local/lib/python3.12/site-packages/pip /tmp/hub-build-tools/pip
+COPY cvat/cvat/apps/dataset_hub /opt/cvat/cvat/apps/dataset_hub
+RUN export PYTHONPATH=/tmp/hub-build-tools && \
+    python -c 'from importlib.metadata import distributions; print("\n".join("{}=={}".format(d.metadata["Name"], d.version) for d in distributions() if d.metadata["Name"].lower() not in {"typing_extensions", "pyarrow"}))' > /tmp/cvat-constraints.txt && \
+    python -m pip install --constraint /tmp/cvat-constraints.txt /opt/cvat/cvat/apps/dataset_hub && \
+    python -m pip check && rm -rf /tmp/hub-build-tools
+USER 1000:1000
+COPY --chown=django:django cvat/cvat/asgi.py /opt/cvat/cvat/asgi.py
+COPY --chown=django:django cvat/cvat/apps/iam/dataset_hub.py /opt/cvat/cvat/apps/iam/dataset_hub.py
+COPY --chown=django:django cvat/cvat/apps/iam/urls.py /opt/cvat/cvat/apps/iam/urls.py
+COPY --chown=django:django cvat/cvat/apps/iam/adapters.py /opt/cvat/cvat/apps/iam/adapters.py
+COPY --chown=django:django cvat/cvat/apps/engine/task.py /opt/cvat/cvat/apps/engine/task.py
+COPY --chown=django:django cvat/cvat/apps/engine/permissions.py /opt/cvat/cvat/apps/engine/permissions.py
+COPY --chown=django:django cvat/cvat/apps/iam/dataset_hub_permissions.py /opt/cvat/cvat/apps/iam/dataset_hub_permissions.py
+
+COPY --chown=django:django cvat/cvat/settings/production.py /opt/cvat/cvat/settings/production.py
+COPY --chown=django:django cvat/cvat/templates /home/django/templates
+COPY --chown=django:django cvat/cvat/apps/engine/views.py /opt/cvat/cvat/apps/engine/views.py
+COPY --chown=django:django cvat/cvat/apps/engine/media_extractors.py /opt/cvat/cvat/apps/engine/media_extractors.py
+COPY --chown=django:django cvat/utils/dataset_manifest/utils.py /opt/cvat/utils/dataset_manifest/utils.py
+COPY --chown=django:django cvat/cvat/utils/django_database/utils.py /opt/cvat/cvat/utils/django_database/utils.py
+COPY --chown=django:django cvat/cvat/apps/engine/admin.py /opt/cvat/cvat/apps/engine/admin.py
+COPY --chown=django:django cvat/cvat/apps/dataset_manager/task.py /opt/cvat/cvat/apps/dataset_manager/task.py
+COPY --chown=django:django cvat/cvat/apps/engine/serializers.py /opt/cvat/cvat/apps/engine/serializers.py
+
+COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
+COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py
+COPY --chown=django:django cvat/cvat/apps/iam/admin.py /opt/cvat/cvat/apps/iam/admin.py

@@ -2,8 +2,7 @@
 
 Từng có `ingest.py::maybe_auto_freeze` tự đóng băng `v1` khi mọi nguồn NiFi
 resolve xong. Nó gọi thẳng `freeze_version` nên bỏ qua cả ba thứ mà route
-`POST /v1/versions` dựng lên: dataset-version lock, checkpoint draft Label
-Studio, và kiểm prelabel đang chạy. Đường đó đã bỏ — test này giữ cho nó không
+`POST /v1/versions` dựng lên: dataset-version lock, checkpoint CVAT, và kiểm prelabel đang chạy. Đường đó đã bỏ — test này giữ cho nó không
 quay lại dưới một cái tên khác.
 """
 
@@ -64,7 +63,7 @@ def test_ingest_no_longer_creates_versions() -> None:
     [
         "try_acquire_dataset_version_lock",
         "active_prelabel_run_for_dataset",
-        "checkpoint_dataset_projects",
+        "checkpoint_cvat",
     ],
 )
 def test_freeze_route_keeps_every_guard(guard: str) -> None:

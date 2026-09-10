@@ -1,4 +1,4 @@
-.PHONY: up down logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
+.PHONY: up down build logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
 
 # Hardcode theo yêu cầu — secret THẬT, có quyền ghi vào bucket dùng chung với
 # hệ khác (Gitea backup, Loki...). Đừng commit file này lên remote công khai.
@@ -19,16 +19,16 @@ ADMIN_API_KEY         := dh_admin_DyYAdc8H_hl8-m7dCId4CLPfddzrnZtMzYzTwxnvM1I
 PYTHON := .venv/bin/python
 export PYTHONPATH := $(CURDIR)/cvat/cvat/apps/dataset_hub
 
-CVAT_COMPOSE := docker compose --env-file .state/cvat.env -f cvat/docker-compose.yml -f infra/cvat/compose.yaml
+CVAT_COMPOSE := docker compose --env-file .state/cvat.env -f cvat/docker-compose.yml -f cvat/docker-compose.override.yml
 
 up:
-	docker compose up -d --wait postgres
-	$(CVAT_COMPOSE) up -d
-	docker compose up -d --build --wait storage-api nifi
+	$(CVAT_COMPOSE) up -d --wait
+
+build:
+	$(CVAT_COMPOSE) build
 
 down:
 	$(CVAT_COMPOSE) down
-	docker compose down
 
 logs:
 	$(CVAT_COMPOSE) logs -f cvat_server cvat_ui
@@ -83,5 +83,4 @@ purge-landing:
 	$(PYTHON) -m dataset_hub_tools.purge_landing $(PURGE_ARGS)
 
 status:
-	docker compose ps
 	$(CVAT_COMPOSE) ps

@@ -12,12 +12,7 @@ import FreezeVersionDialog from "./FreezeVersionDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
 import RevertVersionDialog from "./RevertVersionDialog";
 
-function splitColor(split: string): string {
-  if (split.toLowerCase() === "train") return "#2f8cff";
-  if (split.toLowerCase() === "val" || split.toLowerCase() === "validation") return "#6f5cff";
-  if (split.toLowerCase() === "test") return "#3fbf86";
-  return "#f5c243";
-}
+
 
 export default function VersionsTab({
   dataset,
@@ -222,28 +217,6 @@ export default function VersionsTab({
 
                     {item.reviewed_at && <p className="empty-hint">{item.reviewed_by} · {new Date(item.reviewed_at).toLocaleString()}
                       {item.review_note && <> · {item.review_note}</>}</p>}
-                    <div className="version-splits">
-                      <div className="version-split-bar" aria-label="Phân bổ tập dữ liệu">
-                        {Object.entries(item.split_counts).map(([split, count]) => (
-                          <i
-                            key={split}
-                            style={{
-                              width: `${item.member_count === 0 ? 0 : (count / item.member_count) * 100}%`,
-                              background: splitColor(split),
-                            }}
-                          />
-                        ))}
-                      </div>
-                      <div className="version-split-labels">
-                        {Object.entries(item.split_counts).map(([split, count]) => (
-                          <span key={split}>
-                            <i style={{ background: splitColor(split) }} />
-                            {split} <strong>{count.toLocaleString()}</strong>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
                     <div className="version-card-footer">
                       <div><span>Ảnh</span><strong>{item.member_count.toLocaleString()}</strong></div>
                       <details className="hub-tab-technical">

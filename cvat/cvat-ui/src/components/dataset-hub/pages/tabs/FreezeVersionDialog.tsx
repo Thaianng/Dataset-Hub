@@ -35,9 +35,6 @@ export default function FreezeVersionDialog({
   // (deps.py::stamp_creator), ô này chỉ còn là hiển thị.
   // Rỗng = chưa tải xong /v1/me, chặn submit cho tới lúc đó.
   const createdBy = useCurrentUser()?.display_name ?? "";
-  const [train, setTrain] = useState(80);
-  const [val, setVal] = useState(10);
-  const [test, setTest] = useState(10);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
@@ -60,9 +57,8 @@ export default function FreezeVersionDialog({
     return () => { active = false; clearTimeout(timer); };
   }, [datasetId]);
 
-  const splitTotal = train + val + test;
   const synchronized = review !== null && review.tasks.every((task) => task.state === "synced");
-  const valid = datasetVersion.trim() !== "" && createdBy.trim() !== "" && splitTotal === 100 &&
+  const valid = datasetVersion.trim() !== "" && createdBy.trim() !== "" &&
     !reviewError && review !== null && dataset.n_assets > 0;
 
   async function handleSubmit() {
@@ -76,11 +72,11 @@ export default function FreezeVersionDialog({
         dataset_id: datasetId,
         created_by: createdBy.trim(),
         selector: { dataset_id: datasetId },
-        split: { train, val, test },
+        split: { train: 100, val: 0, test: 0 },
       });
       toast.success(
         "Đã tạo phiên bản — chờ admin duyệt",
-        `${datasetName} · ${datasetVersion.trim()} — split ${train}/${val}/${test}`,
+        `${datasetName} · ${datasetVersion.trim()}`,
       );
       onFrozen();
     } catch (err) {
@@ -135,78 +131,7 @@ export default function FreezeVersionDialog({
             <Input id="freeze-created-by" value={createdBy || "đang tải…"} readOnly disabled />
           </Field>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between">
-              <span className="text-[12.5px] font-semibold text-[var(--color-muted-foreground)]">
-                Phân bổ dữ liệu
-              </span>
-              <strong
-                className={
-                  splitTotal === 100
-                    ? "text-[13px] tabular-nums text-[var(--color-success)]"
-                    : "text-[13px] tabular-nums text-[var(--color-destructive)]"
-                }
-              >
-                {splitTotal}%
-              </strong>
-            </div>
 
-            {/* Thanh xem trước dùng token trạng thái thay vì mã màu gõ tay:
-                cùng ba màu này còn xuất hiện ở badge và biểu đồ khác. */}
-            <div
-              className="flex h-2 overflow-hidden rounded-full bg-[var(--color-surface-sunken)]"
-              aria-label={`Tổng phân bổ ${splitTotal}%`}
-            >
-              <i style={{ width: `${train}%`, background: "var(--color-info)" }} />
-              <i style={{ width: `${val}%`, background: "var(--color-frozen)" }} />
-              <i style={{ width: `${test}%`, background: "var(--color-success)" }} />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <Field label="Train %" htmlFor="freeze-train">
-                <Input
-                  id="freeze-train"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={train}
-                  onChange={(event) => setTrain(Number(event.target.value))}
-                  disabled={busy}
-                  className="tabular-nums"
-                />
-              </Field>
-              <Field label="Val %" htmlFor="freeze-val">
-                <Input
-                  id="freeze-val"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={val}
-                  onChange={(event) => setVal(Number(event.target.value))}
-                  disabled={busy}
-                  className="tabular-nums"
-                />
-              </Field>
-              <Field label="Test %" htmlFor="freeze-test">
-                <Input
-                  id="freeze-test"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={test}
-                  onChange={(event) => setTest(Number(event.target.value))}
-                  disabled={busy}
-                  className="tabular-nums"
-                />
-              </Field>
-            </div>
-
-            {splitTotal !== 100 && (
-              <p className="text-[12px] text-[var(--color-destructive)]">
-                Tổng train + val + test phải bằng 100%.
-              </p>
-            )}
-          </div>
         </div>
 
         {error && (

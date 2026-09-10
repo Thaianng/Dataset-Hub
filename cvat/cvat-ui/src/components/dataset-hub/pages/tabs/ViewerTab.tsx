@@ -14,22 +14,9 @@ import { LayoutGrid, Rows3, FileStack } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { ListSkeleton, Skeleton } from "../../components/ui/skeleton";
 
-const IMAGE_STATUS = { unlabeled: "Chưa gán nhãn", in_progress: "Đang làm", pending: "Chưa duyệt", accepted: "Đã duyệt" };
+const IMAGE_STATUS = { unlabeled: "Chưa có nhãn", labeled: "Có nhãn" };
 function ImageStatus({ summary }: { summary: ImageSummary | undefined }) {
   return <span className={`hub-image-status ${summary?.status ?? "loading"}`}>{summary ? IMAGE_STATUS[summary.status] : "Đang tải…"}</span>;
-}
-
-type SplitName = "train" | "val" | "test";
-
-const VERSION_SPLITS: Array<{ key: SplitName; label: string }> = [
-  { key: "train", label: "Train" },
-  { key: "val", label: "Val" },
-  { key: "test", label: "Test" },
-];
-
-function defaultVersionSplit(version: VersionResponse | undefined): SplitName | null {
-  if (!version) return null;
-  return VERSION_SPLITS.find((split) => (version.split_counts[split.key] ?? 0) > 0)?.key ?? null;
 }
 
 function formatBytes(value: number): string {
@@ -138,7 +125,6 @@ export default function ViewerTab({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [frozenNextCursor, setFrozenNextCursor] = useState<number | null>(null);
   const [frozenMemberCount, setFrozenMemberCount] = useState<number | null>(null);
-  const [frozenSplit, setFrozenSplit] = useState<SplitName | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Bảng để soát metadata, lưới để soát nội dung ảnh — hai việc khác nhau
@@ -172,6 +158,7 @@ export default function ViewerTab({
   useEffect(() => {
     let active = true;
     setSummaryError(null);
+    setSummaries({});
     async function loadSummaries(): Promise<void> {
       try {
         const chunks = Array.from({ length: Math.ceil(items.length / 60) }, (_, index) => items.slice(index * 60, (index + 1) * 60));
@@ -239,7 +226,6 @@ export default function ViewerTab({
       const response = await getVersionMembers(datasetId, versionContext.dataset_version, {
         cursor,
         limit: 60,
-        split: frozenSplit ?? undefined,
       });
       if (requestId !== loadRequestId.current) return;
       // Server đã dedup theo content_sha256 (DISTINCT ON) trước khi cắt
@@ -269,7 +255,7 @@ export default function ViewerTab({
       void runFrozenLoad(null, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId, versionContext.kind, versionContext.kind === "frozen" ? versionContext.dataset_version : null, frozenSplit]);
+  }, [datasetId, versionContext.kind, versionContext.kind === "frozen" ? versionContext.dataset_version : null]);
 
   useEffect(() => {
     if (!isLive || query.trim() || mime.trim() || sourceSystem.trim()) return;
@@ -315,16 +301,7 @@ export default function ViewerTab({
   const selectedVersion = versions.find(
     (version) => versionContext.kind === "frozen" && version.dataset_version === versionContext.dataset_version,
   );
-  const configuredSplitCount = frozenSplit === null
-    ? selectedVersion?.member_count ?? 0
-    : selectedVersion?.split_counts[frozenSplit] ?? 0;
-  const hasConfiguredSplits = selectedVersion !== undefined && defaultVersionSplit(selectedVersion) !== null;
-  const displayTotal = isLive ? totalRows : (frozenMemberCount ?? configuredSplitCount);
-
-  useEffect(() => {
-    if (!selectedVersion) return;
-    setFrozenSplit(defaultVersionSplit(selectedVersion));
-  }, [selectedVersion]);
+  const displayTotal = isLive ? totalRows : (frozenMemberCount ?? selectedVersion?.member_count ?? 0);
 
   // Bộ lọc chuyên sâu mặc định gập; tự mở nếu đang có giá trị, để người
   // dùng không mất dấu bộ lọc mình đã đặt.
@@ -351,9 +328,7 @@ export default function ViewerTab({
             value={isLive ? "live" : versionContext.dataset_version}
             onChange={(event) => {
               const value = event.target.value;
-              const nextVersion = versions.find((version) => version.dataset_version === value);
               if (value !== "live" && view === "documents") setView("table");
-              setFrozenSplit(defaultVersionSplit(nextVersion));
               onVersionContextChange(
                 value === "live" ? { kind: "live" } : { kind: "frozen", dataset_version: value },
               );
@@ -368,42 +343,6 @@ export default function ViewerTab({
           </select>
           <small>{displayTotal.toLocaleString()} ảnh</small>
         </div>
-        {isLive ? (
-          <div>
-            <span>Split (1)</span>
-            <strong>all</strong>
-            <small>{displayTotal.toLocaleString()} ảnh</small>
-          </div>
-        ) : hasConfiguredSplits ? (
-          <div className="dataset-split-config">
-            <span>Split</span>
-            <div className="dataset-split-picker" role="group" aria-label="Chọn split dữ liệu">
-              {VERSION_SPLITS.map((split) => {
-                const count = selectedVersion?.split_counts[split.key] ?? 0;
-                return (
-                  <button
-                    type="button"
-                    key={split.key}
-                    className={frozenSplit === split.key ? "active" : ""}
-                    onClick={() => setFrozenSplit(split.key)}
-                    disabled={count === 0}
-                    aria-pressed={frozenSplit === split.key}
-                  >
-                    <span>{split.label}</span>
-                    <small>{count.toLocaleString()}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <small>{displayTotal.toLocaleString()} ảnh</small>
-          </div>
-        ) : (
-          <div>
-            <span>Split</span>
-            <strong>all</strong>
-            <small>{displayTotal.toLocaleString()} ảnh</small>
-          </div>
-        )}
       </div>
 
       <div className="viewer-controls">
@@ -488,7 +427,7 @@ export default function ViewerTab({
 
       {searched && items.length === 0 && !error && (
         <div className="empty-state">
-          {isLive ? "Không tìm thấy ảnh nào cho dataset này." : `Split ${frozenSplit} không có ảnh.`}
+          {isLive ? "Không tìm thấy ảnh nào cho dataset này." : "Phiên bản này không có ảnh."}
         </div>
       )}
 

@@ -14,10 +14,6 @@ from storage_api.cvat_client import CVATError
 from storage_api.cvat_annotations import CVATAnnotationError
 from storage_api.errors import ConflictError
 from storage_api.iceberg import MAX_MEMBERS_IN_MEMORY
-from storage_api.labelstudio_sync import (
-    LabelStudioCheckpointError,
-    checkpoint_dataset_projects,
-)
 from storage_api.models import (
     AnnotationRowsResponse,
     FreezeVersionRequest,
@@ -99,16 +95,8 @@ def freeze(body: FreezeVersionRequest, request: Request) -> VersionResponse:
                     ),
                 )
             checkpoint_cvat(storage, body.dataset_id, body.created_by)
-            if not storage.database.cvat_tasks(body.dataset_id):
-                checkpoint_dataset_projects(
-                    storage.settings,
-                    storage.database,
-                    storage.s3,
-                    body.dataset_id,
-                    body.created_by,
-                )
             return freeze_version(storage.s3, storage.database, storage.iceberg, body)
-        except (LabelStudioCheckpointError, CVATError, CVATAnnotationError) as error:
+        except (CVATError, CVATAnnotationError) as error:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)
             ) from error

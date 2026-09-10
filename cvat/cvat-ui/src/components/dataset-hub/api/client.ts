@@ -153,7 +153,7 @@ async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Respo
 
 export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null; assignee_name: string | null; images: number; stage: string; state: string };
 export type WorkforcePage = { manager: boolean; can_annotate: boolean; current_user_id: number | null; candidates: { id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items: WorkforceJob[] };
-export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen: string | null; assigned: number; in_progress: number; pending: number; approved: number };
+export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen: string | null; assigned: number; in_progress: number; pending: number; approved: number; rejected: number; submitted_jobs: number; accepted_jobs: number; rejected_jobs: number; submissions: number; acceptances: number; rejections: number; accepted_images: number };
 export function getWorkforce(dataset: string, page: number, mine: boolean, person: number | null, status: string): Promise<WorkforcePage> {
   return request(`/v1/datasets/${dataset}/workforce/jobs?${new URLSearchParams({page: String(page), mine: String(mine), person: String(person ?? 0), status})}`);
 }

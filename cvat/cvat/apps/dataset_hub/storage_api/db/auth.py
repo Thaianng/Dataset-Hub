@@ -248,9 +248,17 @@ def update_user(
         raise ConflictError(f"user already exists: display_name={display_name!r}") from error
 
 
-def disable_user(pool: ConnectionPool, user_id: UUID) -> None:
+def disable_user(pool: ConnectionPool, user_id: UUID, recipient_id: UUID) -> None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            if user_id == recipient_id:
+                raise ConflictError("cannot transfer an account to itself")
+            recipient = cursor.execute(
+                "SELECT cvat_user_id FROM users WHERE user_id = %s AND is_admin AND disabled_at IS NULL FOR UPDATE",
+                (recipient_id,),
+            ).fetchone()
+            if recipient is None or recipient["cvat_user_id"] is None:
+                raise ConflictError("receiving admin must be active and linked to CVAT")
             current = cursor.execute(
                 "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
                 (user_id,),
@@ -265,6 +273,8 @@ def disable_user(pool: ConnectionPool, user_id: UUID) -> None:
                 ).fetchone()
                 if active_admins is None or active_admins["count"] <= 1:
                     raise ConflictError("cannot disable the last active admin")
+            cursor.execute("UPDATE datasets SET owner_id = %s WHERE owner_id = %s", (recipient_id, user_id))
+            cursor.execute("DELETE FROM dataset_members WHERE user_id = %s", (user_id,))
             cursor.execute(
                 """
                 UPDATE users
@@ -274,7 +284,7 @@ def disable_user(pool: ConnectionPool, user_id: UUID) -> None:
                 (user_id,),
             )
             if current["cvat_user_id"] is not None:
-                configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_active": False})
+                configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_active": False, "transfer_to": recipient["cvat_user_id"]})
 
 
 def user_can_read_blob(pool: ConnectionPool, content_sha256: bytes, user_id: UUID) -> bool:

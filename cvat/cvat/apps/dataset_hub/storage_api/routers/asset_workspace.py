@@ -137,13 +137,10 @@ def workspace_summary(dataset_id: UUID, body: WorkspaceSelection, request: Reque
         entries = labels[asset.content_sha256]
         counts = [len(entry.label["annotations"]) for entry in entries
                   if isinstance(entry.label, dict) and isinstance(entry.label.get("annotations"), list)]
-        working = any(entry.source_system == "cvat" and entry.review_status == "pending"
-            and descriptors[entry.annotation_set_id].metadata.get("cvat_stage") == "annotation"
-            and descriptors[entry.annotation_set_id].metadata.get("cvat_state") != "completed" for entry in entries)
+        label_count = sum(counts) if len(counts) == len(entries) else None
         summaries.append(ImageSummary(content_sha256=asset.content_sha256,
-            label_count=sum(counts) if len(counts) == len(entries) else None,
-            status=("in_progress" if working else "pending" if any(entry.review_status == "pending" for entry in entries) else "accepted")
-                if entries else ("in_progress" if asset.task_ids else "unlabeled")))
+            label_count=label_count,
+            status="labeled" if (label_count > 0 if label_count is not None else bool(entries)) else "unlabeled"))
     return summaries
 
 

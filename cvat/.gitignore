@@ -84,3 +84,6 @@ cvat-ui/dist
 
 # Local editable Dataset Hub package metadata.
 cvat/apps/dataset_hub/*.egg-info/
+
+# Generated Dataset Hub package output.
+cvat/apps/dataset_hub/build/

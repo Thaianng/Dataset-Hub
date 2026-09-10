@@ -797,7 +797,7 @@ export interface ImageLabels extends ImageRevision {
 export interface ImageSummary {
   content_sha256: string;
   label_count: number | null;
-  status: "unlabeled" | "in_progress" | "pending" | "accepted";
+  status: "unlabeled" | "labeled";
 }
 export interface ImageWorkspace {
   labels: ImageLabels[];

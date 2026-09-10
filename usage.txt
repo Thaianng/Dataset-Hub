@@ -20,11 +20,11 @@ Nếu dataset chưa tồn tại:
 export DATASET_ID="$(python -c 'import uuid; print(uuid.uuid4())')"
 
 dataset-hub-register \
-  --api-url "$DATASET_HUB_URL" \
-  --api-key "$DATASET_HUB_API_KEY" \
+  --api-url "http://10.0.12.222:8086" \
+  --api-key "dh_Y9AhO89M-1PghhwbkVDtHkDywkJHRp00isxTYmmwhy0" \
   --dataset-id "$DATASET_ID" \
   --slug "custom-samples" \
-  --pretty-name "Custom samples" \  --> Tên Dataset
+  --pretty-name "testabc" \
   --max-attempts 3
 
 Kiểm tra folder trước khi upload:

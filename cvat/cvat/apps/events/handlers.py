@@ -363,6 +363,22 @@ def handle_create(scope, instance, **kwargs):
     )
 
 
+def workflow_outcome(previous: Job, current: Job) -> str | None:
+    """Count workflow transitions, never ordinary saves or repeated PATCH requests."""
+    if (previous.stage, previous.state) == (current.stage, current.state):
+        return None
+    if current.stage == "acceptance" and current.state == "completed":
+        return "accepted"
+    if current.state == "rejected" and previous.state != "rejected":
+        return "rejected"
+    if previous.stage == "annotation" and (
+        current.stage == "validation" or (current.stage == "annotation" and current.state == "completed")
+    ):
+        if previous.state != "completed" or current.stage == "annotation":
+            return "submitted"
+    return None
+
+
 def handle_update(scope, instance, old_instance, **kwargs):
     oid = organization_id(instance)
     oslug = organization_slug(instance)
@@ -372,6 +388,19 @@ def handle_update(scope, instance, old_instance, **kwargs):
     uid = user_id(instance)
     uname = user_name(instance)
     uemail = user_email(instance)
+
+    if isinstance(instance, Job):
+        outcome = workflow_outcome(old_instance, instance)
+        if outcome is not None:
+            record_server_event(
+                scope=scope, request_info=request_info(), on_commit=True,
+                obj_name="workflow", obj_val=outcome, org_id=oid, org_slug=oslug,
+                project_id=pid, task_id=tid, job_id=jid, user_id=uid,
+                user_name=uname, user_email=uemail,
+                payload={"assignee_id": old_instance.assignee_id,
+                    "assignee_name": old_instance.assignee.username if old_instance.assignee_id else None,
+                    "frames": instance.segment.frame_count},
+            )
 
     old_serializer = get_cleaned_up_serializer(instance=old_instance)
     serializer = get_cleaned_up_serializer(instance=instance)

@@ -389,8 +389,8 @@ class DatabaseConnector:
     ) -> None:
         return db_auth.update_user(self._pool, user_id, display_name, is_admin, is_annotator)
 
-    def disable_user(self, user_id: UUID) -> None:
-        return db_auth.disable_user(self._pool, user_id)
+    def disable_user(self, user_id: UUID, recipient_id: UUID) -> None:
+        return db_auth.disable_user(self._pool, user_id, recipient_id)
 
     def user_can_read_blob(self, content_sha256: bytes, user_id: UUID) -> bool:
         return db_auth.user_can_read_blob(self._pool, content_sha256, user_id)

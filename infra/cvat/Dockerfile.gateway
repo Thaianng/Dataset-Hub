@@ -1,2 +1,0 @@
-FROM nginxinc/nginx-unprivileged:1.31.2-alpine3.23-slim
-COPY infra/cvat/api-nginx.conf /etc/nginx/conf.d/default.conf

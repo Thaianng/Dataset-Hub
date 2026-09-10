@@ -103,6 +103,7 @@ class HubAccountSerializer(serializers.Serializer):
 
 
 class HubAccountUpdateSerializer(serializers.Serializer):
+    transfer_to = serializers.IntegerField(required=False, min_value=1)
     is_active = serializers.BooleanField(required=False)
     is_admin = serializers.BooleanField(required=False)
 
@@ -116,6 +117,20 @@ def update_account(request: Request, user_id: int) -> Response:
     values = serializer.validated_data
     with transaction.atomic():
         user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
+        if values.get("is_active") is False:
+            from cvat.apps.engine.models import Project, Task, Job
+            from rest_framework.authtoken.models import Token
+
+            recipient_id = values.get("transfer_to")
+            if recipient_id is None or recipient_id == user_id:
+                raise serializers.ValidationError("Disabling an account requires a different receiving admin")
+            recipient = get_object_or_404(User.objects.select_for_update(), pk=recipient_id, is_active=True, is_superuser=True)
+            for model in (Project, Task):
+                model.objects.filter(owner_id=user_id).update(owner_id=recipient.pk)
+                model.objects.filter(assignee_id=user_id).update(assignee_id=recipient.pk)
+            Job.objects.filter(assignee_id=user_id).update(assignee_id=recipient.pk)
+            Token.objects.filter(user_id=user_id).delete()
+            user.groups.clear()
         if "is_active" in values:
             user.is_active = values["is_active"]
         if "is_admin" in values:

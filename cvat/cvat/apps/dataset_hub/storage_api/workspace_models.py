@@ -40,7 +40,7 @@ class ImageLabels(ImageRevision):
 class ImageSummary(BaseModel):
     content_sha256: Sha256Hex
     label_count: int | None
-    status: Literal["unlabeled", "in_progress", "pending", "accepted"]
+    status: Literal["unlabeled", "labeled"]
 
 
 class ImageEditTarget(BaseModel):

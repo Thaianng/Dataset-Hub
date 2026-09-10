@@ -33,7 +33,6 @@ from storage_api.routers import (
     assets,
     datasets,
     ingest,
-    labelstudio_bridge,
     pii_scan,
     prelabel,
     uploads,
@@ -135,21 +134,10 @@ if _cors_origins:
     )
 
 # Public infrastructure routes do not expose user data.
-#
-# /v1/labelstudio/webhook: Label Studio (server-to-server) không biết gửi
-# X-API-Key/X-Service-Key — tự verify bằng shared-secret riêng
-# (LABELSTUDIO_WEBHOOK_SECRET) bên trong route handler, xem
-# routers/labelstudio_bridge.py.
-# /v1/labelstudio/media: caller thật là Label Studio tải ảnh để hiển thị
-# trong Editor, không phải trình duyệt của 1 user — an toàn vì content_sha256
-# trong path không đoán/liệt kê được, và route chỉ redirect sang presigned
-# GET (không sửa/xoá gì), xem docstring route.
 PUBLIC_PATH_PREFIXES = (
     "/health",
     "/docs",
     "/openapi.json",
-    "/v1/labelstudio/webhook",
-    "/v1/labelstudio/media",
 )
 
 # Internal callers represent a trusted process rather than a user, so these
@@ -274,7 +262,6 @@ async def members_too_large_handler(
     )
 
 
-app.include_router(labelstudio_bridge.router)
 app.include_router(uploads.router)
 app.include_router(upload_sessions.router)
 app.include_router(ingest.router)

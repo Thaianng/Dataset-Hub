@@ -6,9 +6,6 @@ nội dung/alias → dataset version. Object store là **Viettel Cloud S3**
 mô phỏng dev. Mọi lời gọi từ code là S3 API chuẩn nên đổi sang provider khác là
 đổi cấu hình, không đổi dòng code nào — xem "Đổi sang S3 khác" bên dưới.
 
-[FLOWS.md](./FLOWS.md) liệt kê đầy đủ các luồng đang chạy — bốn đường ingest,
-bốn đường nhãn, version, vòng đời — và ánh xạ chúng sang tab giao diện.
-
 - Apache NiFi điều phối ingest từ nhiều nguồn, quản lý retry và backpressure.
 - Viettel Cloud S3 giữ byte qua S3 API — một bucket dùng chung với hệ khác
   trong tổ chức, tách bằng prefix `dataset-hub/` (xem "Bố cục object store").
@@ -20,7 +17,7 @@ bốn đường nhãn, version, vòng đời — và ánh xạ chúng sang tab g
   API token vẫn dùng cho các tích hợp; chỉ admin tạo tài khoản.
   Label Studio và Keycloak phục vụ project lịch sử còn tồn tại.
 
-Cấu trúc mã và cấu hình CVAT: [infra/cvat/README.md](infra/cvat/README.md).
+Cấu trúc mã và cấu hình CVAT: [cvat/hub-infra/README.md](cvat/hub-infra/README.md).
 
 NiFi chạy từ image chính thức `apache/nifi:2.10.0`; không cần clone source code
 NiFi. Chỉ cần clone khi sửa NiFi core hoặc tự viết processor/NAR riêng.
@@ -40,7 +37,7 @@ Các endpoint:
 - Label Studio lịch sử: `http://127.0.0.1:8085`
 - NiFi: `https://127.0.0.1:8443/nifi/` (`dataset-hub` / `dataset-hub-dev-password`)
 
-Credential NiFi trong `compose.yaml` là của môi trường development.
+Credential NiFi trong `cvat/docker-compose.override.yml` là của môi trường development.
 Cấu hình database/S3 của backend nằm trong file riêng được chọn bởi
 `CVAT_HUB_ENV_FILE`; các script vận hành vẫn lấy cấu hình từ `Makefile`.
 Giữ các giá trị này đồng bộ khi đổi môi trường và không công khai secret.
@@ -538,132 +535,9 @@ Uploader dừng trước pha nhãn nếu có ảnh bị quarantine. Chạy lại
 checkpoint và kiểm annotation set đã tồn tại; byte hoặc metadata khác cùng một
 `annotation_set_id` sẽ bị từ chối rõ ràng.
 
-## Gán nhãn trên Label Studio
+## Gán nhãn trên CVAT
 
-Label Studio chạy như một service trong `compose.yaml` (không phải instance
-ngoài) và **không giữ bản sao ảnh nào**: mỗi task trỏ tới
-đường dẫn cùng origin `/dh-media/<content_sha256>`; Label Studio gọi route
-`GET /v1/labelstudio/media/<content_sha256>` của storage-api và chuyển tiếp
-redirect 302 sang presigned URL S3 CAS sinh mới mỗi lần tải. Label Studio là
-nơi làm việc; Dataset Hub vẫn là nguồn sự thật về annotation và version.
-
-### Mở không gian gán nhãn
-
-```bash
-curl -X POST http://127.0.0.1:8001/v1/datasets/<dataset_id>/labelstudio/provision \
-  -H "X-API-Key: $ADMIN_API_KEY" -H 'Content-Type: application/json' \
-  -d '{"task": "object-detection", "labels": ["car", "person"]}'
-```
-
-Wizard tạo dataset trên UI tự gọi đúng endpoint này ở bước cuối, nên tạo bộ
-xong là mở Label Studio đã thấy bộ đó.
-
-Bộ được cắt thành nhiều **phần** (`LABELSTUDIO_MAX_TASKS_PER_PROJECT`, mặc định
-500 ảnh/phần), mỗi phần là một project riêng bên Label Studio. Lý do: một
-project vài chục nghìn task làm grid/filter chậm thấy rõ, và chia nhỏ cho phép
-nhiều annotator làm song song không giẫm chân nhau.
-
-Endpoint **idempotent theo ảnh**: chỉ ảnh chưa thuộc phần nào mới được đẩy đi
-(bảng `labelstudio_project_assets`). Thêm ảnh vào bộ rồi gọi lại sẽ đổ tiếp vào
-phần cuối còn chỗ trước khi mở phần mới, nên không sinh ra một dãy project 3 ảnh.
-
-`label_config` bỏ trống thì tự sinh: lớp nhãn lấy từ `labels` khai trong body,
-hoặc từ `categories` của file COCO đang active trong bộ (bộ đã qua prelabel thì
-không phải gõ lại), hoặc rơi về một nhãn mặc định.
-
-Nếu dataset đã có annotation COCO active ở trạng thái `accepted`, provision đọc
-tất cả artifact phù hợp và mang annotation theo từng ảnh sang Label Studio dưới
-dạng **prediction**: bbox thành `RectangleLabels`, polygon thành
-`PolygonLabels`. Người gán nhãn nhìn thấy gợi ý, sửa rồi Submit; task không bị
-đánh dấu hoàn thành chỉ vì có nhãn ban đầu. Tên/path ảnh trong COCO được resolve
-về `content_sha256`, nên nhãn vẫn gắn đúng ảnh khi tên trùng ở thư mục khác nhau.
-Reference mơ hồ, bbox sai kích thước, category thiếu hoặc segmentation dạng RLE
-đều làm provision trả `422` với nguyên nhân cụ thể thay vì bỏ nhãn âm thầm.
-
-**Chỉ task xuất được COCO mới đi qua cầu nối này**: `object-detection`,
-`zero-shot-object-detection` (RectangleLabels) và `image-segmentation`
-(PolygonLabels). `image-classification` bị từ chối kèm lý do — bộ chuyển đổi
-COCO của Label Studio không đọc `<Choices>`, đã kiểm chứng bằng export thật:
-gán nhãn xong vẫn trả `images: []`, `annotations: []`.
-
-### Đồng bộ nhãn tại checkpoint phiên bản dataset
-
-```
-annotator bấm Submit
-  -> webhook ANNOTATION_* tới POST /v1/labelstudio/webhook (chỉ ĐÁNH DẤU, ~ms)
-người dùng bấm "Đồng bộ và đóng băng" ở tab Phiên bản
-  -> khoá checkpoint theo dataset
-  -> export COCO một lần cho từng project có thay đổi
-  -> commit annotation revision -> freeze snapshot ảnh + split + nhãn
-```
-
-Webhook handler cố tình chỉ ghi một cột rồi trả về: webhook của Label Studio
-chạy **đồng bộ ngay trong request lưu annotation** (không có Redis trong compose
-này), nên mọi việc nặng ở đó là thời gian annotator ngồi chờ nút Submit.
-
-Webhook không tự tạo annotation revision và không có nút đồng bộ riêng từng
-project. Vì vậy nhiều lần Submit trong một đợt gán nhãn chỉ làm project ở trạng
-thái **có thay đổi chưa chốt**; version chỉ tăng tại checkpoint do người dùng
-chủ động tạo.
-
-Mỗi phần dùng `original_name = labelstudio-project-<id>.json` cố định, nên
-`commit_annotation()` tự suy ra `supersedes` trỏ về lần chốt trước **của chính
-phần đó**. Bộ cắt thành 5 phần thì có 5 chuỗi `v1 → v2 → v3` chạy song song,
-không phải một dãy version chung. Trong một checkpoint, chỉ các phần có thay
-đổi mới tăng revision; dataset version mới ghim tổ hợp revision của tất cả các
-phần thành một snapshot duy nhất. Tập ảnh của các phần rời nhau nên chúng không
-tranh chấp.
-
-Prelabel chỉ tạo annotation revision ở Live và không tự freeze dataset. Nếu một
-prelabel run còn hoạt động, API tạo phiên bản trả 409 để tránh snapshot giữa
-chừng. Hai checkpoint đồng thời trên cùng dataset cũng bị chặn bằng advisory
-lock để không thể chốt trùng revision.
-
-### Chi tiết đã kiểm chứng, đáng biết trước
-
-- Export dùng `download_all_tasks=false` — chỉ task đã có người đụng vào. Với
-  `true`, ảnh chưa gán nhãn lọt vào `images` với `width`/`height` = `null`, và
-  annotation set khai cả nghìn ảnh "có nhãn" mà thực ra rỗng.
-- Xoá box vẫn lan về Hub: annotator xoá hết box rồi Submit để lại annotation
-  `result: []`, ảnh đó **vẫn** nằm trong export nên merge COCO thấy nó ở file
-  mới và bỏ nhãn cũ đi.
-- URL webhook phải có hostname **có dấu chấm** — trường `url` của Webhook là
-  Django URLField và URLValidator từ chối hostname không TLD. `compose.yaml` vì
-  vậy đặt network alias `storage-api.internal` cho service storage-api.
-- Tiêu đề project bị giới hạn 50 ký tự; slug dài bị cắt, phần " · phần N" luôn
-  được giữ.
-- **`Task.data.image` dùng đường dẫn cùng origin của Label Studio**:
-  `/dh-media/<content_sha256>`. Frontend gán giá trị đó thẳng vào `img.src`,
-  nên trình duyệt tự dùng đúng hostname/protocol hiện tại dù deployment đổi IP
-  hoặc reverse proxy. Chỉ cần **một** cổng mở ra mạng: route `/dh-media/...`
-  (`label_studio/core/dataset_hub.py`) gọi ngược vào storage-api qua tên service
-  nội bộ rồi chuyển tiếp redirect sang presigned S3 — byte ảnh đi thẳng từ S3 về
-  máy annotator, không chảy qua Django.
-
-### Cho annotator ngồi máy khác
-
-Cổng 8085 (Label Studio) đã bind `0.0.0.0` — đó là cổng **duy nhất** cần mở;
-cổng 8001 của storage-api giữ nguyên `127.0.0.1`. Đặt trong `.env`:
-
-```bash
-LABELSTUDIO_PUBLIC_URL=http://<ip-máy-chủ>:8085
-```
-
-Giá trị này chỉ dùng cho link "Mở gán nhãn" trong UI Dataset Hub. URL ảnh trong
-task là đường dẫn cùng origin, vì vậy đổi IP/proxy hoặc deploy lại **không cần
-xóa dataset, project hay task**.
-
-**Qua reverse proxy HTTPS** (deployment hiện tại đi qua
-`https://p8085-….apps.uavx.vts-ai.space`): điền URL HTTPS của proxy để nút mở
-Label Studio dẫn đúng nơi. Route `/dh-media/...` vẫn tự dùng origin HTTPS hiện
-tại và redirect sang presigned S3 (`https://`); S3 cũng trả
-`Access-Control-Allow-Origin` cho cả `Origin: null` (giá trị trình duyệt gửi
-sau redirect cross-origin), nên thumbnail trong Data Manager — vốn đặt
-`crossOrigin="anonymous"` — cũng tải được.
-
-**Cảnh báo**: `AUTO_LOGIN_ENABLED=true` nghĩa là không có màn hình đăng nhập —
-ai vào được cổng 8085 là có toàn quyền. Chỉ dùng trong mạng nội bộ tin cậy,
-không phơi ra Internet.
+Xem [luồng CVAT](cvat/hub-infra/README.md#annotation-contract).
 
 ## Tải dataset về máy
 
@@ -808,7 +682,7 @@ là tương thích ngược. Danh tính duy nhất có giá trị là cái nằm
 ## Giao diện web
 
 Giao diện chạy trong CVAT tại `http://localhost:8086/datasets`; không cần
-khởi động Vite riêng. Xem cấu hình build/test ở [infra/cvat/README.md](infra/cvat/README.md).
+khởi động Vite riêng. Xem cấu hình build/test ở [cvat/hub-infra/README.md](cvat/hub-infra/README.md).
 
 | Trang | Làm gì |
 |---|---|
@@ -980,7 +854,7 @@ qua console/`vts_s3_manage.py` cho `dataset-hub/blobs/` và `dataset-hub/curated
   phần quanh nó: API key không có hạn dùng và không có đường xoay vòng — thu
   hồi một key nghĩa là vô hiệu hoá cả user (`users.disabled_at`); không có
   session, refresh token hay SSO cho chính Dataset Hub (Keycloak trong
-  `compose.yaml` chỉ phục vụ Label Studio).
+  `cvat/docker-compose.override.yml` chỉ phục vụ Label Studio).
 - **`visibility`/`gated` chưa được enforce.** Hai cột này lưu và hiển thị đúng
   (kể cả `restricted`/`confidential` theo checklist governance SRC-06), nhưng
   quyền đọc thật vẫn chỉ quyết định bởi owner/member/admin. Đặt một bộ thành

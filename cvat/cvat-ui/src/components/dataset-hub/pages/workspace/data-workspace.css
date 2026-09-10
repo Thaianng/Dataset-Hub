@@ -111,3 +111,5 @@
 .hub-label-table p { margin: 0; color: inherit; font-size: inherit; }
 .hub-label-table caption { padding: 8px; font-weight: 600; }
 .hub-label-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; margin-top: 12px; }
+
+.hub-image-status.labeled { color: #166534; background: #f0fdf4; }

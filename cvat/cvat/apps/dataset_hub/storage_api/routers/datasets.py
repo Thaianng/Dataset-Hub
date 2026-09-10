@@ -14,13 +14,6 @@ from storage_api.deps import (
 )
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.garbage import collect_orphan_blobs_among
-from storage_api.labelstudio_client import (
-    LabelStudioClientError,
-)
-from storage_api.labelstudio_client import (
-    delete_project as delete_labelstudio_project,
-)
-from storage_api.labelstudio_sync import labelstudio_config
 from storage_api.cvat_sync import delete_cvat_tasks
 from storage_api.cvat_client import CVATError
 from storage_api.models import (
@@ -135,30 +128,6 @@ def update_dataset(
     return describe_dataset(storage, dataset_id)
 
 
-def _delete_labelstudio_projects(storage: StorageContext, dataset_id: UUID) -> None:
-    failures: list[str] = []
-    config = labelstudio_config(storage.settings)
-    for row in storage.database.list_labelstudio_projects(dataset_id, None):
-        project_id = int(row["project_id"])
-        try:
-            delete_labelstudio_project(config, project_id)
-        except (LabelStudioClientError, CVATError) as error:
-            failures.append(f"project_id={project_id}: {error}")
-            logger.warning(
-                "không xoá được project Label Studio khi xoá dataset",
-                extra={
-                    "dataset_id": str(dataset_id),
-                    "labelstudio_project_id": project_id,
-                    "error": str(error),
-                },
-            )
-    if failures:
-        raise LabelStudioClientError(
-            "could not delete every Label Studio project for dataset: "
-            f"dataset_id={str(dataset_id)!r}, failures={failures!r}"
-        )
-
-
 def _hard_delete_and_gc(
     storage: StorageContext,
     dataset_id: UUID,
@@ -183,19 +152,15 @@ def _delete_registry_and_gc(
     audit_action: str,
     audit_metadata: dict[str, Any],
 ) -> dict[str, Any]:
-    """Delete Label Studio projects, audit, registry state, and orphan blobs.
+    """Delete CVAT tasks, audit, registry state, and orphan blobs.
 
     The helper is shared by direct deletion and Trash purge so both routes
     enforce the same external-cleanup invariant and ordering.
     """
-    # Delete external projects before the local mapping disappears. This is a
-    # hard invariant: a successful Dataset Hub deletion must not leave mapped
-    # Label Studio projects behind. If Label Studio is unavailable, keep the
-    # dataset so the same request can be retried safely.
+    # Delete CVAT tasks before removing their local mappings.
     try:
         delete_cvat_tasks(storage, dataset_id)
-        _delete_labelstudio_projects(storage, dataset_id)
-    except (LabelStudioClientError, CVATError) as error:
+    except CVATError as error:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=(

@@ -24,7 +24,6 @@ function ImageChanges({ item, before, after }: { item: VersionImageChange; befor
         <ImageCanvas item={item.image_after!} objects={newObjects} selected={selectedAfter} onSelect={setSelectedAfter} />}</section>
     </div>
     {item.image_changed && item.kind === "modified" && <Tag color="blue">Nội dung ảnh đã thay đổi</Tag>}
-    {item.split_before !== item.split_after && <p>Split: <b>{item.split_before ?? "—"}</b> → <b>{item.split_after ?? "—"}</b></p>}
     {supported ? <>
       <Space data-testid="version-label-change-counts"><Tag color="green">+{changes.filter((change) => change.kind === "added").length} thêm</Tag>
         <Tag color="red">−{changes.filter((change) => change.kind === "removed").length} xóa</Tag>
@@ -128,7 +127,7 @@ export default function CompareVersionsDialog({ datasetId, versionA, versionB, o
       <Tag color="green">+{page.added_count} ảnh</Tag><Tag color="red">−{page.removed_count} ảnh</Tag>
       <Tag color="blue">{page.replaced_count} ảnh thay nội dung</Tag>
       <Tag color="gold" data-testid="version-diff-label-total">{page.labels_changed_count} ảnh sửa nhãn</Tag>
-      <Tag data-testid="version-diff-metadata-total">{page.metadata_changed_count} ảnh đổi thuộc tính / split</Tag>
+      <Tag data-testid="version-diff-metadata-total">{page.metadata_changed_count} ảnh đổi thuộc tính</Tag>
       <span>{page.changed_count} tệp khác biệt · {page.labels_before} → {page.labels_after} nhãn toàn bộ dataset</span>
     </Space>}
     {loading && progress && <div data-testid="version-diff-progress"><span>Đang lập chỉ mục toàn bộ ảnh và nhãn · {progress.processed}/{progress.total}</span><Progress percent={progress.total ? Math.floor(progress.processed * 100 / progress.total) : 0} /></div>}
@@ -138,7 +137,7 @@ export default function CompareVersionsDialog({ datasetId, versionA, versionB, o
       <nav aria-label="Ảnh thay đổi giữa hai phiên bản">{items.map((item) => <button key={item.asset_id} type="button"
         data-testid={`version-diff-image-${item.image.content_sha256}`} aria-pressed={selected === item.asset_id}
         onClick={() => setSelected(item.asset_id)}><strong>{item.image.original_name}</strong>
-        <Tag color={item.kind === "added" ? "green" : item.kind === "removed" ? "red" : "gold"}>{item.kind === "added" ? "Thêm ảnh" : item.kind === "removed" ? "Xóa ảnh" : item.image_changed ? "Sửa ảnh" : item.labels_changed ? "Sửa nhãn" : item.split_before !== item.split_after ? `Đổi split: ${item.split_before ?? "—"} → ${item.split_after ?? "—"}` : "Sửa thuộc tính ảnh"}</Tag></button>)}
+        <Tag color={item.kind === "added" ? "green" : item.kind === "removed" ? "red" : "gold"}>{item.kind === "added" ? "Thêm ảnh" : item.kind === "removed" ? "Xóa ảnh" : item.image_changed ? "Sửa ảnh" : item.labels_changed ? "Sửa nhãn" : "Sửa thuộc tính ảnh"}</Tag></button>)}
         {page && page.changed_count > 30 && <Pagination size="small" simple current={offset / 30 + 1} total={page.changed_count} pageSize={30} showSizeChanger={false} disabled={loading} onChange={(number) => setOffset((number - 1) * 30)} />}
       </nav>
       <main>{activeItem ? <ImageChanges key={`${before}-${after}-${activeItem.image.content_sha256}`} item={activeItem} before={before ?? "Dataset rỗng"} after={after ?? "Bản đang làm"} /> :

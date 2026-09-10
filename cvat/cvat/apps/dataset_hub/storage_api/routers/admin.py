@@ -173,7 +173,7 @@ def delete_user(user_id: UUID, request: Request) -> None:
         )
     storage = context(request)
     try:
-        storage.database.disable_user(user_id)
+        storage.database.disable_user(user_id, admin.user_id)
     except CVATError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     except NotFoundError as error:
@@ -184,7 +184,7 @@ def delete_user(user_id: UUID, request: Request) -> None:
         admin.user_id,
         "user.disabled",
         None,
-        {"user_id": str(user_id)},
+        {"user_id": str(user_id), "transferred_to": str(admin.user_id)},
     )
 
 

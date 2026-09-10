@@ -167,6 +167,14 @@ class Activity(BaseModel):
     in_progress: int
     pending: int
     approved: int
+    rejected: int
+    submitted_jobs: int
+    accepted_jobs: int
+    rejected_jobs: int
+    submissions: int
+    acceptances: int
+    rejections: int
+    accepted_images: int
 
 
 class ActivityPage(BaseModel):
@@ -238,12 +246,31 @@ def activity(dataset_id: UUID, request: Request, days: Annotated[int, Query(ge=1
         counts = queryset.values("assignee_id", "assignee__username").annotate(assigned=Count("id"),
             in_progress=Count("id", filter=Q(stage="annotation", state="in progress")),
             pending=Count("id", filter=pending_review()),
-            approved=Count("id", filter=Q(stage="acceptance", state="completed")))
+            approved=Count("id", filter=Q(stage="acceptance", state="completed")),
+            rejected=Count("id", filter=Q(state="rejected")))
+        outcomes = event_query(dataset_id, """SELECT person AS user_id, argMax(name,last_event) AS name,
+            countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
+            countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
+            sum(accepted) AS acceptances, sum(rejected) AS rejections,
+            sumIf(frames,accepted > 0) AS accepted_images
+            FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
+                argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
+                max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
+                countIf(obj_val='accepted') AS accepted, countIf(obj_val='rejected') AS rejected,
+                maxIf(JSONExtractInt(payload,'frames'),obj_val='accepted') AS frames
+                FROM events WHERE task_id IN {tasks:Array(UInt64)}
+                AND timestamp >= now() - toIntervalDay({days:UInt32})
+                AND scope='update:job' AND obj_name='workflow' AND person > 0
+                AND ({manager:UInt8}=1 OR person={user:Int64}) GROUP BY person,job_id)
+            GROUP BY person""", {"tasks": task_ids, "days": days, "manager": int(manager), "user": user_id or -1})
+        performance = {row[0]: dict(zip(outcomes.column_names,row)) for row in outcomes.result_rows}
         totals = {row["assignee_id"]: row for row in counts}
         return ActivityPage(items=[Activity.model_validate({
             "user_id": person_id, "name": totals.get(person_id, {}).get("assignee__username", ""),
             "working_ms": 0, "changes": 0, "last_seen": None, **logs.get(person_id, {}),
-            **{key: totals.get(person_id, {}).get(key, 0) for key in ("assigned", "in_progress", "pending", "approved")}
-        }) for person_id in sorted(logs.keys() | totals.keys())])
+            **{key: totals.get(person_id, {}).get(key, 0) for key in ("assigned", "in_progress", "pending", "approved", "rejected")},
+            **{key: 0 for key in ("submitted_jobs", "accepted_jobs", "rejected_jobs", "submissions", "acceptances", "rejections", "accepted_images")},
+            **performance.get(person_id, {}),
+        }) for person_id in sorted(logs.keys() | totals.keys() | performance.keys())])
     except ClickHouseError as error:
         raise HTTPException(503, f"Activity statistics unavailable for dataset {dataset_id}: {error}") from error
