@@ -324,8 +324,9 @@ export interface CurrentUserResponse {
 
 // ── Quản trị user (admin) ────────────────────────────────────────────────────
 export interface UserCreateRequest {
-  username?: string;
-  password?: string;
+  is_annotator?: boolean;
+  username: string;
+  password: string;
   email?: string;
     display_name: string;
   is_admin?: boolean;
@@ -334,10 +335,11 @@ export interface UserCreateRequest {
 // api_key hiện ra ĐÚNG MỘT LẦN trong response này — không lưu lại được, backend
 // chỉ giữ hash (xem storage_api/models.py::UserCreateResponse).
 export interface UserCreateResponse {
+  is_annotator?: boolean;
   user_id: string;
   display_name: string;
   is_admin: boolean;
-  api_key: string;
+  api_key: string | null;
 }
 
 export type UserDatasetAccessRole = "owner" | "editor" | "viewer";
@@ -350,6 +352,7 @@ export interface UserDatasetAccessResponse {
 }
 
 export interface AdminUserResponse {
+  is_annotator?: boolean;
   user_id: string;
   display_name: string;
   is_admin: boolean;
@@ -361,6 +364,7 @@ export interface AdminUserResponse {
 }
 
 export interface UserUpdateRequest {
+  is_annotator?: boolean;
   display_name?: string;
   is_admin?: boolean;
 }

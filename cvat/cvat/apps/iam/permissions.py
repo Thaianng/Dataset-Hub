@@ -318,6 +318,21 @@ class PolicyEnforcer(BasePermission):
     def _check_permission(
         self, request: ExtendedRequest, view: ViewSet, obj
     ) -> tuple[bool, list[OpenPolicyAgentPermission]]:
+        from .dataset_hub_permissions import is_annotator
+        if is_annotator(request.user.pk):
+            if view.basename == "job" and request.method == "PATCH" and view.action == "partial_update":
+                if request.data.get("stage") not in {None, "annotation", "validation"}:
+                    raise PermissionDenied("Annotators may submit for review, but cannot approve jobs")
+                if obj is not None and obj.stage == "acceptance":
+                    raise PermissionDenied("Only a manager can change an acceptance-stage job")
+            if view.basename == "label" and view.action == "list" and not any(request.query_params.get(key) for key in ("job_id", "task_id")):
+                raise PermissionDenied("Specify an assigned job_id or task_id to read labels")
+        if view.basename == "job" and request.method == "PATCH" and view.action == "partial_update" and obj is not None:
+            from .dataset_hub_permissions import can_review_job
+            changes_workflow = "stage" in request.data or "state" in request.data
+            requires_review = request.data.get("stage") == "acceptance" or request.data.get("state") == "rejected" or obj.stage == "acceptance"
+            if changes_workflow and requires_review and not can_review_job(request.user.pk, obj):
+                raise PermissionDenied("Only a dataset manager can approve, request corrections, or reopen an accepted job")
         def _check_permissions():
             # DRF can send OPTIONS request. Internally it will try to get
             # information about serializers for PUT and POST requests (clone

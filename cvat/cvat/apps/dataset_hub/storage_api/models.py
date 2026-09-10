@@ -284,16 +284,14 @@ class UserCreateRequest(BaseModel):
     display_name: Identifier
     is_admin: bool = False
     is_annotator: bool = False
-    username: str | None = Field(default=None, min_length=1, max_length=150)
-    password: str | None = Field(default=None, min_length=8, max_length=256)
+    username: str = Field(min_length=1, max_length=150)
+    password: str = Field(min_length=8, max_length=256)
     email: str = ""
 
     @model_validator(mode="after")
     def require_credentials_pair(self) -> "UserCreateRequest":
         if self.is_admin and self.is_annotator:
             raise ValueError("An Annotator cannot be an Admin Hub")
-        if self.username is None or self.password is None:
-            raise ValueError("username and password must be supplied together")
         return self
 
 

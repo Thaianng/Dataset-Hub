@@ -17,7 +17,6 @@ import {
     BackArrowIcon, ClearIcon,
 } from 'icons';
 
-import CVATSigningInput, { CVATInputType } from 'components/signing-common/cvat-signing-input';
 import { CombinedState } from 'reducers';
 import { useAuthQuery, usePlugins } from 'utils/hooks';
 
@@ -58,7 +57,7 @@ function LoginFormComponent(props: Props): JSX.Element {
         <Col className='cvat-credentials-link'>
             <Text strong>
                 <Link to={{ pathname: '/auth/password/reset', search: resetSearch }}>
-                    Forgot password?
+                    Quên mật khẩu?
                 </Link>
             </Text>
         </Col>
@@ -103,10 +102,11 @@ function LoginFormComponent(props: Props): JSX.Element {
                 }
             </Row>
             <Col>
-                <Title level={2}> Sign in </Title>
+                <Title level={2}> Đăng nhập </Title>
             </Col>
             <Form
                 className={`cvat-login-form ${credential ? 'cvat-login-form-extended' : ''}`}
+                layout='vertical'
                 form={form}
                 onFinish={(loginData: LoginData) => {
                     onSubmit(loginData);
@@ -117,11 +117,10 @@ function LoginFormComponent(props: Props): JSX.Element {
                         <Form.Item
                             className='cvat-credentials-form-item'
                             name='credential'
+                            label='Email hoặc tên đăng nhập'
                         >
                             <Input
-                                autoComplete='credential'
-                                prefix={<Text>Email or username</Text>}
-                                className={credential ? 'cvat-input-floating-label-above' : 'cvat-input-floating-label'}
+                                autoComplete='username'
                                 suffix={credential && (
                                     <Icon
                                         component={ClearIcon}
@@ -143,18 +142,17 @@ function LoginFormComponent(props: Props): JSX.Element {
                                 <Form.Item
                                     className='cvat-credentials-form-item'
                                     name='password'
+                                    label='Mật khẩu'
                                     rules={[
                                         {
                                             required: true,
-                                            message: 'Please specify a password',
+                                            message: 'Vui lòng nhập mật khẩu',
                                         },
                                     ]}
                                 >
-                                    <CVATSigningInput
-                                        type={CVATInputType.PASSWORD}
+                                    <Input.Password
                                         id='password'
-                                        placeholder='Password'
-                                        autoComplete='password'
+                                        autoComplete='current-password'
                                     />
                                 </Form.Item>
                             )
@@ -168,7 +166,7 @@ function LoginFormComponent(props: Props): JSX.Element {
                                         disabled={!credential}
                                         htmlType='submit'
                                     >
-                                        Next
+                                        Đăng nhập
                                     </Button>
                                 </Form.Item>
                             )

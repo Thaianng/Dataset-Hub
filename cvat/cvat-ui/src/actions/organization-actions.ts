@@ -128,8 +128,13 @@ export const organizationActions = {
 };
 
 export function activateOrganizationAsync(): ThunkAction {
-    return async function (dispatch) {
+    return async function (dispatch, getState) {
         dispatch(organizationActions.activateOrganization());
+        if (getState().auth.user?.accountType === 'annotator') {
+            localStorage.removeItem('currentOrganization');
+            dispatch(organizationActions.activateOrganizationSuccess(null));
+            return;
+        }
         const curSlug = localStorage.getItem('currentOrganization');
 
         if (curSlug) {

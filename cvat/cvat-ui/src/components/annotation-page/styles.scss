@@ -86,8 +86,41 @@
         }
     }
 
+    .cvat-job-review-controls {
+        align-self: center;
+        flex-shrink: 0;
+        height: 28px;
+        line-height: normal;
+        white-space: nowrap;
+        margin: 0 4px;
+
+        .ant-space-item {
+            display: flex;
+            align-items: center;
+        }
+
+        .ant-tag {
+            margin: 0;
+            padding: 0 6px;
+            line-height: 22px;
+            font-size: 12px;
+        }
+
+        .ant-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 24px;
+            padding: 0 8px;
+            font-size: 12px;
+            line-height: 1;
+            box-shadow: none;
+        }
+    }
+
     .cvat-annotation-header-left-group {
         display: flex;
+        align-items: center;
 
         > .cvat-annotation-header-button.cvat-annotation-header-menu-button {
             width: $grid-unit-size * 9;

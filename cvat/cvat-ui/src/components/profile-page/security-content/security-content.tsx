@@ -20,7 +20,7 @@ function SecurityContent({ isPasswordChangeEnabled }: Props): JSX.Element {
     return (
         <div className='cvat-security-content'>
             {isPasswordChangeEnabled && <PasswordChangeCard />}
-            <Card title='API key Dataset Hub' data-testid='profile-hub-api-key'>
+            {user?.accountType !== 'annotator' && <Card title='API key Dataset Hub' data-testid='profile-hub-api-key'>
                 <Typography.Paragraph>
                     Dùng cho CLI upload, tải dữ liệu và truy cập Dataset Hub qua API.
                 </Typography.Paragraph>
@@ -30,14 +30,14 @@ function SecurityContent({ isPasswordChangeEnabled }: Props): JSX.Element {
                 </Typography.Paragraph>
                 {user?.isStaff && <Link to='/admin/users' className='ant-btn ant-btn-default' data-testid='profile-api-key-accounts'>Quản lý API key</Link>}
                 <Button href='/api/dataset-hub/v1/client/python' data-testid='profile-download-cli'>Tải CLI</Button>
-            </Card>
-            <details className='hub-profile-advanced' onToggle={(event) => setShowCvatTokens(event.currentTarget.open)}>
+            </Card>}
+            {user?.accountType !== 'annotator' && <details className='hub-profile-advanced' onToggle={(event) => setShowCvatTokens(event.currentTarget.open)}>
                 <summary data-testid='profile-cvat-tokens-toggle'>Nâng cao · Token API CVAT</summary>
                 <Typography.Paragraph type='secondary'>
                     Token này dùng cho tích hợp trực tiếp API CVAT. CLI Dataset Hub dùng API key ở mục bên trên.
                 </Typography.Paragraph>
                 {showCvatTokens && <ApiTokensCard />}
-            </details>
+            </details>}
         </div>
     );
 }

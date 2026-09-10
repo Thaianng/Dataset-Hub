@@ -88,12 +88,8 @@ def create_user(body: UserCreateRequest, request: Request) -> UserCreateResponse
     raw_key = "dh_" + secrets.token_urlsafe(32)
     new_user_id = uuid4()
     try:
-        if body.username is None:
-            storage.database.create_user(new_user_id, body.display_name, hash_api_key(raw_key), body.is_admin)
-        else:
-            assert body.password is not None
-            storage.database.create_password_user(new_user_id, body.display_name, hash_api_key(raw_key),
-                                                  body.is_admin, body.username, body.password, body.email, body.is_annotator)
+        storage.database.create_password_user(new_user_id, body.display_name, hash_api_key(raw_key),
+                                              body.is_admin, body.username, body.password, body.email, body.is_annotator)
     except ConflictError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except CVATRequestError as error:

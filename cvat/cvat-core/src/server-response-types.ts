@@ -118,6 +118,7 @@ export interface SerializedTask {
 }
 
 export interface SerializedJob {
+    can_review: boolean;
     assignee: SerializedUser | null;
     bug_tracker: string;
     data_chunk_size: number | null;

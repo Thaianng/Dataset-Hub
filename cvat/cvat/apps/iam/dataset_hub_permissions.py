@@ -105,11 +105,26 @@ def is_annotator(user_id: int) -> bool:
 def annotator_scope(permission_name: str, scope: str, user_id: int, object_id: int | None) -> bool:
     """Fail closed for features outside the assigned-job workspace."""
     if permission_name == "ServerPermission":
-        return scope in {"view", "list", "about", "annotation:formats", "plugins", "share"} and scope != "share"
+        return scope == "view"
     if permission_name == "UserPermission":
-        return scope == "list" or (object_id == user_id and scope in {"view", "update:personal_data", "update:email"})
+        return scope == "list" or (object_id in {None, user_id} and scope in {"view", "update:personal_data", "update:email"})
     if permission_name in {"TaskPermission", "JobPermission", "LabelPermission"}:
         return scope == "list"
     if permission_name == "EventsPermission":
         return scope == "send:events"
     return False
+
+
+def can_review_job(user_id: int, job) -> bool:
+    """Use dataset ownership for managed jobs and native ownership for other jobs."""
+    if is_annotator(user_id):
+        return False
+    roles = task_roles(user_id)
+    task = job.segment.task
+    if task.id in roles:
+        return roles[task.id] == "admin"
+    from django.contrib.auth import get_user_model
+    user = get_user_model().objects.get(pk=user_id)
+    return user.is_superuser or task.owner_id == user_id or (
+        task.project_id is not None and task.project.owner_id == user_id
+    )

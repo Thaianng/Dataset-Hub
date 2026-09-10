@@ -375,19 +375,19 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             loadFormats();
         }
 
-        if (organizationInitialized && !requestsInitialized && !requestsFetching) {
+        if (user.accountType !== 'annotator' && organizationInitialized && !requestsInitialized && !requestsFetching) {
             initRequests();
         }
 
-        if (!modelsInitialized && !modelsFetching) {
+        if (user.accountType !== 'annotator' && !modelsInitialized && !modelsFetching) {
             initModels();
         }
 
-        if (!invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
+        if (user.accountType !== 'annotator' && !invitationsInitialized && !invitationsFetching && history.location.pathname !== '/invitations') {
             initInvitations();
         }
 
-        if (user && user.isVerified && !growth.initialized && !growth.fetching) {
+        if (user && user.accountType !== 'annotator' && user.isVerified && !growth.initialized && !growth.fetching) {
             loadGrowthData();
             return;
         }
@@ -532,7 +532,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                 formatsInitialized &&
                 pluginsInitialized &&
                 organizationInitialized &&
-                modelsInitialized
+                (user?.accountType === 'annotator' || modelsInitialized)
             )
         );
 
@@ -553,6 +553,8 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                 <Layout.Content style={{ height: '100%', position: 'relative' }}>
                                     <ShortcutsDialog />
                                     <Switch>
+                                        {user.accountType === 'annotator' && !/^\/(jobs|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) &&
+                                            <Redirect to='/jobs' />}
                                         <Route path={['/datasets', '/admin/users', '/docs/data-dictionary']} component={DatasetHub} />
                                         <Route exact path='/auth/logout' component={LogoutComponent} />
                                         <Route exact path='/projects' component={ProjectsPageComponent} />
@@ -596,7 +598,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Redirect
                                             push
                                             to={{
-                                                pathname: queryParams.get('next') ?? '/datasets',
+                                                pathname: user.accountType === 'annotator' ? '/jobs' : queryParams.get('next') ?? '/datasets',
                                                 search: authParams ? new URLSearchParams(authParams).toString() : '',
                                             }}
                                         />
@@ -605,7 +607,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                     <ExportBackupModal />
                                     <ImportDatasetModal />
                                     <ImportBackupModal />
-                                    <InvitationWatcher />
+                                    {user.accountType !== 'annotator' && <InvitationWatcher />}
                                     <UploadFileStatusModal />
                                     <SelectCSUpdatingSchemeModal />
                                     <SelectOrganizationModal />

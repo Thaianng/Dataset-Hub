@@ -1029,6 +1029,16 @@ class JobReadListSerializer(serializers.ListSerializer):
 
 @extend_schema_serializer(deprecate_fields=["consensus_replicas"])
 class JobReadSerializer(serializers.ModelSerializer):
+    can_review = serializers.SerializerMethodField()
+
+    def get_can_review(self, obj: models.Job) -> bool:
+        from cvat.apps.iam.dataset_hub_permissions import can_review_job
+        request = self.context.get("request")
+        # Webhook snapshots have no acting user and carry no UI permissions.
+        if request is None:
+            return False
+        return can_review_job(request.user.pk, obj)
+
     task_id = serializers.ReadOnlyField(source="get_task_id")
     task_name = serializers.SerializerMethodField()
     project_id = serializers.ReadOnlyField(source="get_project_id", allow_null=True)
@@ -1074,6 +1084,7 @@ class JobReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Job
         fields = (
+            "can_review",
             "url",
             "id",
             "task_id",

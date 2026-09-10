@@ -175,7 +175,7 @@ function HeaderComponent(props: Props): JSX.Element {
     const isMounted = useIsMounted();
 
     useEffect(() => {
-        if (isMounted()) {
+        if (isMounted() && user.accountType !== 'annotator') {
             fetchOrganizations();
         }
     }, []);
@@ -284,8 +284,9 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const plugins = usePlugins((state: CombinedState) => state.plugins.components.header.userMenu.items, props);
 
-    const isDatasetHub = /^\/(datasets|admin\/users|profile|docs\/data-dictionary)/.test(location.pathname);
-    const workspaceHome = isDatasetHub ? '/datasets' : '/projects';
+    const annotator = user.accountType === 'annotator';
+    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|docs\/data-dictionary)/.test(location.pathname);
+    const workspaceHome = annotator ? '/jobs' : isDatasetHub ? '/datasets' : '/projects';
     const menuItems: [NonNullable<MenuProps['items']>[0], number][] = [];
     menuItems.push([{
         key: 'profile',
@@ -407,7 +408,7 @@ function HeaderComponent(props: Props): JSX.Element {
                     }}>
                     DHaA
                 </Button>
-                <Switch
+                {!annotator && <Switch
                     aria-label='Chuyển giữa Dataset Hub và DHaA Annotation'
                     checked={!isDatasetHub}
                     checkedChildren='DHaA'
@@ -415,8 +416,8 @@ function HeaderComponent(props: Props): JSX.Element {
                     data-testid='workspace-switch'
                     unCheckedChildren='HUB'
                     onChange={(checked: boolean): void => history.push(checked ? '/projects' : '/datasets')}
-                />
-                {isDatasetHub ? (
+                />}
+                {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs' onClick={() => history.push('/jobs')}>Việc của tôi</Button> : isDatasetHub ? (
                     <>
                         <Button type='link' className='cvat-header-button' data-testid='hub-trash' onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
                         <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>Tạo dataset</Button>
@@ -494,7 +495,7 @@ function HeaderComponent(props: Props): JSX.Element {
                     placement='bottomRight'
                     menu={{
                         items: menuItems.sort((menuItem1, menuItem2) => menuItem1[1] - menuItem2[1])
-                            .map((menuItem) => menuItem[0]),
+                            .map((menuItem) => menuItem[0]).filter((item) => !annotator || ['profile', 'logout'].includes(String(item?.key))),
                         triggerSubMenuAction: 'click',
                         className: 'cvat-header-menu',
                     }}

@@ -16,6 +16,7 @@ import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { saveAnnotationsAsync } from 'actions/annotation-actions';
 import { SaveIcon } from 'icons';
+import JobReviewButtons from './job-review-buttons';
 import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
 
@@ -32,6 +33,7 @@ registerComponentShortcuts(componentShortcuts);
 
 function SaveAnnotationsButton() {
     const dispatch = useDispatch();
+    const annotator = useSelector((state: CombinedState) => state.auth.user?.accountType === 'annotator');
     const { isSaving, keyMap, normKeyMap, taskId, filename } = useSelector((state: CombinedState) => ({
         filename: state.annotation.player.frame.filename,
         taskId: state.annotation.job.instance?.taskId,
@@ -63,8 +65,9 @@ function SaveAnnotationsButton() {
                     {isSaving ? 'Saving...' : 'Save'}
                 </Button>
             </CVATTooltip>
-            {taskId !== undefined && <CVATSyncBadge taskId={taskId} saving={isSaving} />}
-            {taskId !== undefined && <CVATImageHistory taskId={taskId} filename={filename} saving={isSaving} />}
+            <JobReviewButtons />
+            {!annotator && taskId !== undefined && <CVATSyncBadge taskId={taskId} saving={isSaving} />}
+            {!annotator && taskId !== undefined && <CVATImageHistory taskId={taskId} filename={filename} saving={isSaving} />}
         </>
     );
 }

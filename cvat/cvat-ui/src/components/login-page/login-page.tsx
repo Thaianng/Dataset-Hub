@@ -7,6 +7,8 @@ import React from 'react';
 import { RouteComponentProps, useHistory } from 'react-router';
 import { withRouter } from 'react-router-dom';
 import { Row, Col } from 'antd/lib/grid';
+import Radio from 'antd/lib/radio';
+import Typography from 'antd/lib/typography';
 
 import SigningLayout, { formSizes } from 'components/signing-common/signing-layout';
 import LoginForm, { LoginData } from './login-form';
@@ -22,6 +24,8 @@ interface LoginPageComponentProps {
 
 function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps): JSX.Element {
     const history = useHistory();
+    const target = new URLSearchParams(props.location.search).get('next');
+    const workspace = target && /^\/(jobs|tasks|projects)(\/|$)/.test(target) ? 'cvat' : 'hub';
     const {
         fetching, renderResetPassword, renderRegistrationComponent, renderBasicLoginComponent,
         hasEmailVerificationBeenSent, onLogin,
@@ -35,6 +39,20 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
             <Col {...formSizes.wrapper}>
                 <Row justify='center'>
                     <Col {...formSizes.form}>
+                        <div className='hub-login-panel' data-testid='login-panel'>
+                        <Radio.Group value={workspace} buttonStyle='solid' size='large'
+                            aria-label='Không gian đăng nhập' data-testid='login-workspace-switch'
+                            className='hub-login-workspace'
+                            onChange={(event) => history.replace({
+                                pathname: '/auth/login',
+                                search: new URLSearchParams({ next: event.target.value === 'cvat' ? '/jobs' : '/datasets' }).toString(),
+                            })}>
+                            <Radio.Button value='hub' data-testid='login-hub'>Dataset Hub</Radio.Button>
+                            <Radio.Button value='cvat' data-testid='login-cvat'>CVAT · Gán nhãn</Radio.Button>
+                        </Radio.Group>
+                        <Typography.Paragraph type='secondary'>
+                            {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' : 'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
+                        </Typography.Paragraph>
                         <LoginForm
                             fetching={fetching}
                             renderResetPassword={renderResetPassword}
@@ -44,6 +62,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                                 onLogin(loginData.credential, loginData.password);
                             }}
                         />
+                        </div>
                     </Col>
                 </Row>
             </Col>

@@ -4,13 +4,9 @@
 
 import './styles.scss';
 import React from 'react';
-import { useSelector } from 'react-redux';
-import { CombinedState } from 'reducers';
 import Layout from 'antd/lib/layout';
 import { Col, Row } from 'antd/lib/grid';
 import Title from 'antd/lib/typography/Title';
-import CVATLogo from 'components/common/cvat-logo';
-import SVGSigningBackground from '../../assets/signing-background.svg';
 
 interface SignInLayoutComponentProps {
     children: JSX.Element | JSX.Element[];
@@ -40,19 +36,18 @@ export const formSizes: FormSizes = {
         xxl: { span: 12 },
     },
     form: {
-        xs: { span: 14 },
-        sm: { span: 14 },
-        md: { span: 14 },
-        lg: { span: 14 },
-        xl: { span: 16 },
-        xxl: { span: 16 },
+        xs: { span: 24 },
+        sm: { span: 22 },
+        md: { span: 20 },
+        lg: { span: 18 },
+        xl: { span: 22 },
+        xxl: { span: 22 },
     },
 };
 
 function SignInLayout(props: SignInLayoutComponentProps): JSX.Element {
     const { children } = props;
     const { Content, Header } = Layout;
-    const subtitle = useSelector((state: CombinedState) => state.about.server.subtitle);
 
     const titleSizes = {
         xs: { span: 0 },
@@ -71,12 +66,11 @@ function SignInLayout(props: SignInLayoutComponentProps): JSX.Element {
         xxl: { span: 22 },
     };
     return (
-        <Layout>
-            <SVGSigningBackground className='cvat-signing-background' />
+        <Layout className='hub-signing-page'>
             <Header className='cvat-signing-header'>
                 <Row className='cvat-signing-header-logo-wrapper' justify='center' align='middle'>
                     <Col {...logoSizes}>
-                        <CVATLogo />
+                        <span className='hub-signing-brand'>Dataset Hub<span>DATA & ANNOTATION</span></span>
                     </Col>
                 </Row>
             </Header>
@@ -84,7 +78,9 @@ function SignInLayout(props: SignInLayoutComponentProps): JSX.Element {
                 <Content>
                     <Row justify='center' align='middle' style={{ height: '100%' }}>
                         <Col {...titleSizes} className='cvat-signing-title'>
-                            <Title>{subtitle}</Title>
+                            <span className='hub-signing-eyebrow'>DỮ LIỆU · PHIÊN BẢN · GÁN NHÃN</span>
+                            <Title data-testid='login-product-title'>Dataset Hub</Title>
+                            <p className='hub-signing-description'>Quản lý dữ liệu.<br />Cộng tác gán nhãn.<br />Kiểm soát từng phiên bản.</p>
                         </Col>
                         {children}
                     </Row>

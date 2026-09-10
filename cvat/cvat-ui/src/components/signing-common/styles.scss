@@ -345,3 +345,55 @@ $social-google-background: #4286f5;
         height: $grid-unit-size * 76;
     }
 }
+
+
+.hub-signing-page {
+    --login-primary: #c90032;
+    min-height: 100vh;
+    background: linear-gradient(115deg, #fff1f3 0%, #fff8f9 48%, #f6f7f9 48%);
+
+    .cvat-signing-header { position: relative; height: 88px; padding: 16px 0; }
+    .hub-signing-brand { display: block; line-height: 1.25; color: var(--login-primary); font-size: 22px; font-weight: 750; letter-spacing: -.5px; }
+    .hub-signing-brand > span { display: block; margin-top: 4px; font-size: 10px; letter-spacing: 2px; color: #667085; }
+    .cvat-signing-layout { min-height: calc(100vh - 88px); background: transparent; padding: 32px 40px 64px; }
+    .cvat-signing-title { padding: 24px; }
+    .cvat-signing-title h1.ant-typography { color: var(--login-primary); font-size: clamp(40px, 4vw, 64px); font-weight: 700; letter-spacing: -2px; }
+    .hub-signing-eyebrow { display: block; color: #9a2442; font-size: 12px; font-weight: 600; letter-spacing: 1.5px; margin-bottom: 20px; }
+    .hub-signing-description { color: #475467; font-size: 24px; line-height: 1.65; margin: 24px 0 0; }
+    .hub-login-panel { max-width: 520px; margin: 0 auto; padding: 32px; background: white; border: 1px solid #e5e7eb; border-radius: 20px; box-shadow: 0 16px 48px #34101c0a; }
+    .hub-login-workspace { display: flex; width: 100%; margin-bottom: 16px; }
+    .hub-login-workspace .ant-radio-button-wrapper { flex: 1; text-align: center; height: 44px; line-height: 42px; font-size: 14px; }
+    .hub-login-workspace .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) { background: var(--login-primary); border-color: var(--login-primary); color: white; }
+    .hub-login-workspace .ant-radio-button-wrapper-checked::before { background: var(--login-primary); }
+    .hub-login-panel > .ant-typography { color: #667085; font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+    .hub-login-panel .cvat-login-form-wrapper { padding: 0; height: auto; background: transparent; }
+    .hub-login-panel h2 { font-size: 28px; margin: 16px 0 24px; }
+    .hub-login-panel .cvat-login-form { height: auto; min-height: 240px; margin-top: 0; }
+    .hub-login-panel .cvat-credentials-form-item { height: auto; min-height: 78px; }
+    .hub-login-panel .cvat-login-form .ant-form-item:first-child { margin-bottom: 12px; }
+    .hub-login-panel .cvat-login-form .ant-form-item:last-child:not(.cvat-credentials-form-item) { position: static; margin-top: 24px; }
+    .hub-login-panel .cvat-credentials-action-button { height: 48px; width: 100%; font-size: 16px; border-radius: 8px; background: var(--login-primary); color: white; }
+    .hub-login-panel .cvat-credentials-action-button:hover { background: #a8002b !important; color: white !important; }
+    .hub-login-panel .cvat-credentials-link a { color: #9a2442; font-size: 14px; text-decoration-thickness: 1px; }
+    .hub-login-panel .ant-input-prefix .ant-typography { color: #667085; }
+    .hub-login-panel .ant-input { font-size: 16px; }
+}
+
+@media (max-width: 640px) {
+    .hub-signing-page {
+        background: #fff5f7;
+        .cvat-signing-layout { padding: 16px 16px 32px; }
+        .hub-login-panel { padding: 24px 20px; border-radius: 14px; }
+        .hub-login-workspace .ant-radio-button-wrapper { padding: 0 8px; font-size: 13px; }
+    }
+}
+
+#root:has(.hub-signing-page) { min-width: 0; }
+.hub-signing-page .hub-login-panel {
+    .cvat-credentials-form-item .ant-input-affix-wrapper { border: 1px solid #d0d5dd; border-radius: 8px; padding: 0 12px; box-shadow: none; }
+    .cvat-credentials-form-item .ant-input { padding: 10px 0 !important; line-height: 24px; }
+    .cvat-credentials-form-item .ant-input-affix-wrapper-focused { border-color: var(--login-primary); box-shadow: 0 0 0 2px #c9003214; }
+    .ant-form-item-label > label { color: #344054; font-size: 14px; }
+    .cvat-credentials-form-item.ant-form-item-has-error .ant-input-affix-wrapper { border-color: #d92d20; }
+    .hub-login-workspace .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled):hover { background: #a8002b; border-color: #a8002b; color: white; }
+}

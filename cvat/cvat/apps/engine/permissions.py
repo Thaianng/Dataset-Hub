@@ -1194,6 +1194,21 @@ class CommentPermission(OpenPolicyAgentPermission):
         UPDATE = "update"
         VIEW = "view"
 
+    def check_access(self) -> PermissionResult:
+        if is_annotator(self.user_id):
+            if self.scope == "list":
+                return PermissionResult(allow=True)
+            if self.obj is not None:
+                return PermissionResult(allow=self.obj.issue.job.assignee_id == self.user_id and
+                    (self.scope == "view" or self.obj.owner_id == self.user_id))
+            return PermissionResult(allow=self.scope.startswith("create@") and Issue.objects.filter(pk=self.issue_id, job__assignee_id=self.user_id).exists())
+        return super().check_access()
+
+    def filter(self, queryset):
+        if is_annotator(self.user_id):
+            return self.add_org_filter_proof(queryset.filter(issue__job__assignee_id=self.user_id))
+        return super().filter(queryset)
+
     @classmethod
     def create(
         cls,
@@ -1285,6 +1300,21 @@ class IssuePermission(OpenPolicyAgentPermission):
         DELETE = "delete"
         UPDATE = "update"
         VIEW = "view"
+
+    def check_access(self) -> PermissionResult:
+        if is_annotator(self.user_id):
+            if self.scope == "list":
+                return PermissionResult(allow=True)
+            if self.obj is not None:
+                return PermissionResult(allow=self.obj.job.assignee_id == self.user_id and
+                    (self.scope == "view" or self.obj.owner_id == self.user_id))
+            return PermissionResult(allow=self.scope.startswith("create@") and Job.objects.filter(pk=self.job_id, assignee_id=self.user_id).exists())
+        return super().check_access()
+
+    def filter(self, queryset):
+        if is_annotator(self.user_id):
+            return self.add_org_filter_proof(queryset.filter(job__assignee_id=self.user_id))
+        return super().filter(queryset)
 
     @classmethod
     def create(
@@ -1522,6 +1552,11 @@ class AnnotationGuidePermission(OpenPolicyAgentPermission):
         UPDATE = "update"
         DELETE = "delete"
         CREATE = "create"
+
+    def check_access(self) -> PermissionResult:
+        if is_annotator(self.user_id):
+            return PermissionResult(allow=self.scope == "view" and self.obj is not None and self.obj.target.is_job_staff(self.user_id))
+        return super().check_access()
 
     @classmethod
     def create(

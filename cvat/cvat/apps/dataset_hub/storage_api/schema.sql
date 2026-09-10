@@ -1945,3 +1945,9 @@ WHERE superseded_by IS NULL AND discarded_at IS NULL
 
 -- Account roles share the existing Hub identity and token lifecycle.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_annotator boolean NOT NULL DEFAULT false;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_exclusive_account_role') THEN
+        ALTER TABLE users ADD CONSTRAINT users_exclusive_account_role CHECK (NOT (is_admin AND is_annotator));
+    END IF;
+END $$;

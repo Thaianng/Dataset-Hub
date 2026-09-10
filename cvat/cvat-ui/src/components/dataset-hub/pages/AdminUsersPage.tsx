@@ -86,7 +86,8 @@ export default function AdminUsersPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState('user_hub');
+  const isAdmin = role === 'admin_hub';
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export default function AdminUsersPage() {
   const [usersError, setUsersError] = useState<string | null>(null);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editDisplayName, setEditDisplayName] = useState("");
-  const [editIsAdmin, setEditIsAdmin] = useState(false);
+  const [editRole, setEditRole] = useState('user_hub');
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
@@ -145,7 +146,7 @@ export default function AdminUsersPage() {
   }, []);
 
   useEffect(() => {
-    if (!created || created.is_admin) return;
+    if (!created || created.is_admin || created.is_annotator) return;
     let active = true;
     setDatasetsLoading(true);
     setDatasetsError(null);
@@ -176,6 +177,7 @@ export default function AdminUsersPage() {
         username: username.trim(), password, email: email.trim(),
         display_name: normalizedDisplayName,
         is_admin: isAdmin,
+        is_annotator: role === "annotator",
       });
       setCreating(false);
       setCreated(user);
@@ -191,7 +193,7 @@ export default function AdminUsersPage() {
       setUsername("");
       setPassword("");
       setEmail("");
-      setIsAdmin(false);
+      setRole("user_hub");
       void refreshUsers();
     } catch (err) {
       setError(errorMessage(err));
@@ -201,7 +203,7 @@ export default function AdminUsersPage() {
   }
 
   async function handleCopy(): Promise<void> {
-    if (!created) return;
+    if (!created?.api_key) return;
 
     setCopyError(null);
     try {
@@ -271,7 +273,7 @@ export default function AdminUsersPage() {
   function beginEditing(user: AdminUserResponse): void {
     setEditingUserId(user.user_id);
     setEditDisplayName(user.display_name);
-    setEditIsAdmin(user.is_admin);
+    setEditRole(user.is_annotator ? "annotator" : user.is_admin ? "admin_hub" : "user_hub");
     setDeleteTargetId(null);
     setUsersError(null);
   }
@@ -285,7 +287,8 @@ export default function AdminUsersPage() {
     try {
       const updated = await updateUser(userId, {
         display_name: normalizedDisplayName,
-        is_admin: editIsAdmin,
+        is_admin: editRole === "admin_hub",
+        is_annotator: editRole === "annotator",
       });
       setUsers((current) => current.map((user) => (user.user_id === userId ? updated : user)));
       setEditingUserId(null);
@@ -370,8 +373,9 @@ export default function AdminUsersPage() {
                             <input value={editDisplayName} onChange={(event) => setEditDisplayName(event.target.value)} autoFocus />
                           </label>
                           <label className="user-inline-admin">
-                            <input type="checkbox" checked={editIsAdmin} onChange={(event) => setEditIsAdmin(event.target.checked)} />
-                            Quyền admin
+                            <select aria-label="Loại tài khoản" data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(event.target.value)}>
+                              <option value="annotator">Annotator</option><option value="user_hub">User Hub</option><option value="admin_hub">Admin Hub</option>
+                            </select>
                           </label>
                         </div>
                       ) : (
@@ -379,7 +383,7 @@ export default function AdminUsersPage() {
                           <div>
                             <strong>{user.display_name}</strong>
                             {isCurrentUser && <span className="user-you-badge">Bạn</span>}
-                            {user.is_admin && <span className="user-admin-badge">Admin</span>}
+                            <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ? "Admin Hub" : "User Hub"}</span>
                             {!user.is_active && <span className="user-disabled-badge">Đã vô hiệu hoá</span>}
                           </div>
                           <code>{user.user_id}</code>
@@ -391,7 +395,7 @@ export default function AdminUsersPage() {
                       <div className="user-key-status">
                         <span>API key</span>
                         <strong className={user.is_active && user.has_api_key ? "active" : "revoked"}>
-                          <i />{user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
+                          <i />{user.is_annotator ? "Không áp dụng" : user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
                         </strong>
                       </div>
 
@@ -411,8 +415,7 @@ export default function AdminUsersPage() {
                         ) : (
                           <>
                             <button type="button" className="user-text-button" onClick={() => beginEditing(user)} disabled={!user.is_active}>Sửa</button>
-                            <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active}
-                              onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>
+                            <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active || user.is_annotator} onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>
                             {user.is_active && !user.has_password_login && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>Thiết lập đăng nhập</Button>}
                             <button type="button" className="user-text-button danger" onClick={() => { setDeleteTargetId(user.user_id); setEditingUserId(null); }} disabled={!user.is_active || isCurrentUser}>Xoá</button>
                           </>
@@ -461,7 +464,7 @@ export default function AdminUsersPage() {
           <Button href="/admin/" target="_blank" rel="noopener noreferrer" data-testid="accounts-technical-admin">Mở quản trị kỹ thuật CVAT</Button>
         </details>
 
-        <Modal title={created ? "Tài khoản đã tạo · lưu API key để dùng CLI" : "Tạo tài khoản"} open={creating || created !== null}
+        <Modal title={created ? "Tài khoản đã tạo" : "Tạo tài khoản"} open={creating || created !== null}
           onCancel={() => setCreating(false)} closable={!busy && !created} maskClosable={!busy && !created} keyboard={!busy && !created}
           footer={null} width={800} getContainer={false}>
         {!created && <div className="admin-users-grid">
@@ -470,7 +473,7 @@ export default function AdminUsersPage() {
               <span className="user-card-step">01</span>
               <div>
                 <h2>Thông tin người dùng</h2>
-                <p>Tạo một danh tính riêng cho người hoặc dịch vụ cần truy cập.</p>
+                <p>Chọn vai trò và thiết lập thông tin đăng nhập.</p>
               </div>
             </div>
 
@@ -489,44 +492,24 @@ export default function AdminUsersPage() {
 
             <label className="user-name-field"><span>Tên đăng nhập</span><input data-testid="account-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required disabled={busy} /></label>
             <label className="user-name-field"><span>Email</span><input data-testid="account-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" disabled={busy} /></label>
-            <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={busy} /><small>Tối thiểu 8 ký tự; tránh mật khẩu phổ biến, toàn số hoặc gần giống tên đăng nhập.</small></label>
+            <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={busy} /><small>Ít nhất 8 ký tự, không trùng tên đăng nhập.</small></label>
             <fieldset className="user-role-fieldset" disabled={busy}>
               <legend>Quyền hệ thống</legend>
-              <label className={`user-role-option${!isAdmin ? " active" : ""}`}>
-                <input
-                  type="radio"
-                  name="system-role"
-                  checked={!isAdmin}
-                  onChange={() => setIsAdmin(false)}
-                />
-                <span className="user-role-icon"><Icon name="users" /></span>
-                <span className="user-role-copy">
-                  <strong>Người dùng thường</strong>
-                  <small>Chỉ truy cập dataset được sở hữu hoặc chia sẻ.</small>
-                </span>
+              {[
+                { value: 'annotator', name: 'Annotator', detail: 'Chỉ vào CVAT, xem và gán nhãn các job được giao.' },
+                { value: 'user_hub', name: 'User Hub', detail: 'Quản lý dataset sở hữu hoặc được chia sẻ; có API key dùng CLI.' },
+                { value: 'admin_hub', name: 'Admin Hub', detail: 'Quản trị toàn hệ thống, tạo tài khoản và phân công công việc.' },
+              ].map((option) => <label key={option.value} className={`user-role-option${role === option.value ? ' active' : ''}`}>
+                <input type="radio" name="system-role" data-testid={`account-role-${option.value}`} checked={role === option.value} onChange={() => setRole(option.value)} />
+                <span className="user-role-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
                 <span className="user-role-check" aria-hidden="true"><Icon name="check" /></span>
-              </label>
-
-              <label className={`user-role-option danger${isAdmin ? " active" : ""}`}>
-                <input
-                  type="radio"
-                  name="system-role"
-                  checked={isAdmin}
-                  onChange={() => setIsAdmin(true)}
-                />
-                <span className="user-role-icon"><Icon name="lock" /></span>
-                <span className="user-role-copy">
-                  <strong>Quản trị viên</strong>
-                  <small>Xem và sửa mọi dataset, cấu hình và người dùng.</small>
-                </span>
-                <span className="user-role-check" aria-hidden="true"><Icon name="check" /></span>
-              </label>
+              </label>)}
             </fieldset>
 
             {error && <div className="user-form-error" role="alert">{error}</div>}
 
             <div className="user-create-actions">
-              <span>API token chỉ hiển thị một lần sau khi tạo.</span>
+              <span>{role === "annotator" ? "Giao job trong tab Nhân sự sau khi tạo tài khoản." : "API token chỉ hiển thị một lần sau khi tạo."}</span>
               <button
                 type="submit"
                 className="btn primary user-create-submit" data-testid="account-create-submit"
@@ -546,10 +529,10 @@ export default function AdminUsersPage() {
               <span className="user-success-icon"><Icon name="check" /></span>
               <div>
                 <h2>Tài khoản đã sẵn sàng</h2>
-                <p>Sao chép credential của <strong>{created.display_name}</strong> trước khi hoàn tất.</p>
+                <p><strong>{created.display_name}</strong> dùng chung một tài khoản đăng nhập.</p>
               </div>
               <span className={`user-role-badge${created.is_admin ? " admin" : ""}`}>
-                {created.is_admin ? "Administrator" : "Standard user"}
+                {created.is_annotator ? "Annotator" : created.is_admin ? "Admin Hub" : "User Hub"}
               </span>
             </header>
 
@@ -558,7 +541,7 @@ export default function AdminUsersPage() {
               <div><span>User ID</span><code>{created.user_id}</code></div>
             </div>
 
-            <div className="user-api-key-block">
+            {created.api_key && <div className="user-api-key-block">
               <div>
                 <span>API key · chỉ hiển thị lần này</span>
                 <Input.TextArea data-testid="account-created-api-key" aria-label="API key tài khoản mới" readOnly value={created.api_key} autoSize />
@@ -569,9 +552,10 @@ export default function AdminUsersPage() {
               </button>
             </div>
 
+            }
             {copyError && <div className="user-form-error" role="alert">{copyError}</div>}
 
-            <section className="user-access-grant">
+            {!created.is_annotator && <section className="user-access-grant">
               <header className="user-access-grant-heading">
                 <span className="user-card-step">02</span>
                 <div>
@@ -642,10 +626,12 @@ export default function AdminUsersPage() {
               )}
             </section>
 
+            }
+            {created.is_annotator && <Typography.Paragraph>Đăng nhập tại CVAT · Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
             <footer className="user-credential-footer">
-              <p><Icon name="lock" /> Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>
+              {created.api_key && <p><Icon name="lock" /> Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>}
               <button type="button" className="btn primary" data-testid="account-created-done" onClick={dismissCreatedUser}>
-                Tôi đã lưu key <Icon name="check" />
+                Hoàn tất <Icon name="check" />
               </button>
             </footer>
           </section>

@@ -125,7 +125,7 @@ def setup_password_login(pool: ConnectionPool, user_id: UUID, username: str, pas
     """Add CVAT credentials to an existing Hub identity without rotating its token."""
     with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         user = cursor.execute(
-            "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+            "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
             (user_id,),
         ).fetchone()
         if user is None:
@@ -166,7 +166,7 @@ def list_users(pool: ConnectionPool) -> list[AdminUserRow]:
                     u.is_admin,
                     u.is_annotator,
                     u.disabled_at IS NULL AS is_active,
-                    u.api_key_hash IS NOT NULL AS has_api_key,
+                    (u.api_key_hash IS NOT NULL AND NOT u.is_annotator) AS has_api_key,
                     u.cvat_user_id IS NOT NULL AS has_password_login,
                     u.created_at,
                     COALESCE(
@@ -209,20 +209,23 @@ def update_user(
         with pool.connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 current = cursor.execute(
-                    "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+                    "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
                     (user_id,),
                 ).fetchone()
                 if current is None:
                     raise NotFoundError(f"user does not exist: user_id={str(user_id)!r}")
                 if current["disabled_at"] is not None:
                     raise ConflictError(f"disabled user cannot be edited: user_id={str(user_id)!r}")
+                effective_admin = current["is_admin"] if is_admin is None else is_admin
+                effective_annotator = current["is_annotator"] if is_annotator is None else is_annotator
+                if effective_admin and effective_annotator:
+                    raise ConflictError("An Annotator cannot be an Admin Hub; supply both role fields")
                 if is_annotator:
                     owned = cursor.execute("SELECT dataset_id FROM datasets WHERE owner_id=%s LIMIT 1", (user_id,)).fetchone()
                     if owned is not None:
                         raise ConflictError("Transfer owned datasets before changing this account to Annotator")
                     if current["cvat_user_id"] is None:
                         raise ConflictError("Enable password login before changing this account to Annotator")
-                    cursor.execute("DELETE FROM dataset_members WHERE user_id=%s", (user_id,))
                 if current["is_admin"] and is_admin is False:
                     active_admins = cursor.execute(
                         "SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled_at IS NULL"
@@ -249,7 +252,7 @@ def disable_user(pool: ConnectionPool, user_id: UUID) -> None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             current = cursor.execute(
-                "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+                "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
                 (user_id,),
             ).fetchone()
             if current is None:

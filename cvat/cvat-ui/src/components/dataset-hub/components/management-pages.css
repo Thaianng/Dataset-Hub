@@ -42,9 +42,9 @@
 .hf-scope .hub-management-page .user-create-card > :is(.user-card-heading, .user-role-fieldset, .user-form-error, .user-create-actions) { grid-column: 1 / -1; }
 .hf-scope .hub-management-page .user-name-field { margin: 0; align-self: start; align-content: start; gap: 8px; }
 .hf-scope .hub-management-page .user-name-field input { min-height: 36px; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
-.hf-scope .hub-management-page .user-role-option { padding: 12px; border-radius: 8px; box-shadow: none; }
+.hf-scope .hub-management-page .user-role-option { grid-template-columns: minmax(0, 1fr) 20px; align-items: start; min-height: 112px; padding: 16px; border-radius: 10px; box-shadow: none; }
 .hf-scope .hub-management-page .user-role-copy small { font-size: 12px; }
-.hf-scope .hub-management-page .user-role-fieldset { margin: 0; }
+.hf-scope .hub-management-page .user-role-fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
 .hf-scope .hub-management-page .user-role-option.active { border-color: var(--color-primary); background: var(--color-primary-subtle); box-shadow: none; }
 .hf-scope .hub-management-page .user-create-actions { margin: 0; padding: 16px 0 0; background: var(--color-surface); }
 .hf-scope .hub-management-page .user-card-step { background: var(--color-primary-subtle); border-color: var(--color-primary-subtle-border); color: var(--color-primary); box-shadow: none; }
@@ -74,4 +74,13 @@
   .hf-scope .hub-management-page .user-create-card { grid-template-columns: 1fr; }
   .hf-scope .hub-management-page .trash-row-main { grid-template-columns: 1fr; }
   .hf-scope .hub-management-page .trash-row-main .user-row-actions { grid-column: 1; }
+}
+
+.hf-scope .hub-management-page .user-role-copy { min-width: 0; gap: 8px; }
+.hf-scope .hub-management-page .user-role-copy strong { font-size: 14px; }
+.hf-scope .hub-management-page .user-role-copy small { font-size: 13px; line-height: 1.5; }
+.hf-scope .hub-management-page .user-role-check { margin-top: 2px; }
+@media (max-width: 640px) {
+  .hf-scope .hub-management-page .user-role-fieldset { grid-template-columns: 1fr; }
+  .hf-scope .hub-management-page .user-role-option { min-height: 0; }
 }

@@ -43,7 +43,7 @@ function ProfilePageComponent(): JSX.Element {
         {
             key: 'security',
             icon: <LockOutlined />,
-            label: <Text data-testid='profile-security-tab' className='cvat-profile-page-menu-item-security'>Mật khẩu & API key</Text>,
+            label: <Text data-testid='profile-security-tab' className='cvat-profile-page-menu-item-security'>{user?.accountType === 'annotator' ? 'Mật khẩu' : 'Mật khẩu & API key'}</Text>,
         },
         {
             key: 'privacy-consent',

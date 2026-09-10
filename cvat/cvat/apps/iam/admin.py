@@ -19,13 +19,16 @@ class ProfileInline(admin.StackedInline):
 
 
 class CustomUserAdmin(UserAdmin):
-    def has_add_permission(self, request):
+    def has_add_permission(self, request) -> bool:
         return False
 
-    def has_change_permission(self, request, obj=None):
+    def has_change_permission(self, request, *objects: object) -> bool:
         return False
 
-    def has_delete_permission(self, request, obj=None):
+    def has_delete_permission(self, request, *objects: object) -> bool:
+        return False
+
+    def has_module_permission(self, request) -> bool:
         return False
 
     inlines = (ProfileInline,)
