@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+import { Alert, Button, Modal, Select, message } from "antd";
+import { applyWorkspaceUpdate, commitAnnotation, commitIngest, getWorkingState, listTasks, resumeWorkspaceUpdate, uploadDirect, validateAnnotation } from "../../api/client";
+import type { TaskInfo, WorkingState } from "../../api/types";
+import { FileImageOutlined, FileTextOutlined } from "@ant-design/icons";
+import { uuid4 } from "../../uuid";
+
+export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, onUpdated }: {
+  datasetId: string; removeHash: string | null; onClose: () => void; onUpdated: () => void;
+}) {
+  const [images, setImages] = useState<File[]>([]);
+  const [labels, setLabels] = useState<File | null>(null);
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
+  const [task, setTask] = useState("object-detection");
+  const [state, setState] = useState<WorkingState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.all([getWorkingState(datasetId), listTasks()]).then(([working, definitions]) => {
+      if (active) { setState(working); setTasks(definitions); }
+    }).catch((reason) => { if (active) setError(String(reason)); });
+    return () => { active = false; };
+  }, [datasetId]);
+
+  async function submit(): Promise<void> {
+    if (!state) return;
+    setBusy(true); setError(null);
+    try {
+      if (state.reverting_to?.startsWith("@update/")) {
+        await resumeWorkspaceUpdate(datasetId, state.reverting_to.slice(8));
+      } else {
+        for (let offset = 0; offset < images.length; offset += 20) {
+          setProgress(`Đang cập nhật ảnh ${offset + 1}–${Math.min(offset + 20, images.length)}/${images.length}`);
+          const landed = await uploadDirect(datasetId, "workspace-upload", images.slice(offset, offset + 20), false);
+          const report = await commitIngest({ dataset_id: datasetId, batch_id: uuid4(), source_system: "workspace-upload", items: landed.items.map(({ landing_key, original_name }) => ({ landing_key, original_name })) });
+          const failed = report.items.filter((item) => item.status === "quarantined");
+          if (failed.length) throw new Error(`Có ${failed.length} ảnh bị loại: ${failed.map((item) => item.error).join("; ")}. Các ảnh hợp lệ đã vào bản đang làm.`);
+        }
+        const identifiers: string[] = [];
+        if (labels) {
+          setProgress("Đang kiểm tra và cập nhật nhãn COCO");
+          const landed = await uploadDirect(datasetId, "workspace-upload", [labels], false);
+          const file = landed.items[0];
+          if (!file) throw new Error("Upload nhãn không trả về file đã lưu.");
+          const validation = await validateAnnotation({ dataset_id: datasetId, task, annotation_format: "coco", landing_key: file.landing_key, original_name: file.original_name });
+          if (!validation.supported || !validation.fits) throw new Error(`Nhãn không khớp ảnh: ${JSON.stringify(validation)}`);
+          const annotation = await commitAnnotation({ annotation_set_id: uuid4(), dataset_id: datasetId, task,
+            annotation_format: "coco", media_type: "application/json", source_system: "workspace-upload",
+            landing_key: file.landing_key, original_name: file.original_name, created_by: "workspace",
+            assets: validation.matched_hashes, metadata: {} });
+          identifiers.push(annotation.annotation_set_id);
+        }
+        setProgress("Đang áp dụng thay đổi và đồng bộ các task CVAT");
+        await applyWorkspaceUpdate(datasetId, { update_id: uuid4(), expected_generation: state.generation,
+          remove_hashes: removeHash ? [removeHash] : [], annotation_set_ids: identifiers });
+      }
+      message.success("Đã cập nhật bản đang làm; các phiên bản đã chốt giữ nguyên.");
+      onUpdated();
+    } catch (reason) {
+      setError(String(reason));
+      try { setState(await getWorkingState(datasetId)); }
+      catch (refreshError) { setError(`${String(reason)}. Không đọc được trạng thái cập nhật: ${String(refreshError)}`); }
+    } finally { setBusy(false); setProgress(""); }
+  }
+
+  const pending = state?.reverting_to?.startsWith("@update/");
+  return <Modal open width={640} className="hub-workspace-update-dialog" data-testid="workspace-update-dialog" title={removeHash ? "Xóa ảnh khỏi bản đang làm" : "Cập nhật ảnh và nhãn"} getContainer={false}
+    onCancel={onClose} closable={!busy} maskClosable={!busy}
+    footer={<><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" danger={removeHash !== null} loading={busy} data-testid="workspace-update-submit"
+      disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removeHash && !images.length && !labels)}
+      onClick={() => void submit()}>{pending ? "Tiếp tục cập nhật" : removeHash ? "Xóa khỏi bản đang làm" : "Áp dụng thay đổi"}</Button></>}>
+    <p className="hub-workspace-update-intro">Cập nhật bản đang làm. Các phiên bản đã chốt được giữ nguyên.</p>
+    {removeHash ? <Alert type="warning" showIcon message="Ảnh sẽ bị loại khỏi bản đang làm và các task CVAT. Các phiên bản cũ vẫn giữ ảnh và nhãn." /> :
+      <div className="hub-workspace-upload">
+        <section className="hub-workspace-upload-section"><h4><FileImageOutlined /> Ảnh</h4>
+        <label>Thêm ảnh hoặc thay thế ảnh cùng tên
+          <input type="file" multiple accept="image/*" data-testid="workspace-update-images" disabled={busy || !!pending}
+            onChange={(event) => setImages(Array.from(event.target.files ?? []))} /></label>
+        <small>Có thể chọn nhiều ảnh cùng lúc.</small></section>
+        <section className="hub-workspace-upload-section"><h4><FileTextOutlined /> Nhãn <small>Không bắt buộc</small></h4>
+        <label>File COCO (.json)
+          <input type="file" accept=".json" data-testid="workspace-update-labels" disabled={busy || !!pending}
+            onChange={(event) => setLabels(event.target.files?.[0] ?? null)} /></label>
+        <label>Tác vụ nhãn<Select aria-label="Tác vụ nhãn" data-testid="workspace-update-task" value={task} disabled={busy || !!pending}
+          onChange={setTask} options={tasks.map((entry) => ({ value: entry.task, label: entry.task }))} /></label>
+        <small>Chỉ cập nhật nhãn của các ảnh có trong file.</small></section>
+      </div>}
+    {pending && <Alert type="warning" message="Có cập nhật chưa hoàn tất. Tiếp tục để đồng bộ lại đúng dữ liệu đã nhận." />}
+    {progress && <p role="status">{progress}</p>}
+    {error && <Alert type="error" showIcon message="Chưa hoàn tất cập nhật" description={error} />}
+  </Modal>;
+}

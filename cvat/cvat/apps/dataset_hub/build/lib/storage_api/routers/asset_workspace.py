@@ -1,0 +1,200 @@
+"""Inspect the exact labels of an image without switching to task-level screens."""
+
+from collections import defaultdict
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict
+
+from storage_api.annotation_match import extract_references
+from storage_api.db.assets import resolve_reference_rows
+from storage_api.annotation_preview import parse_annotation_preview
+from storage_api.cvat_annotations import CVATDataMeta, frame_hash
+from storage_api.cvat_client import CVATError, configured_cvat
+from storage_api.db.annotations import AnnotationSetRow
+from storage_api.db.asset_workspace import WorkspaceAsset
+from storage_api.deps import Sha256Path, StorageContext, context, current_user, require_owner
+from storage_api.errors import AnnotationPreviewError, CursorValidationError, ObjectMissingError, ObjectTooLargeError
+from storage_api.models import AnnotationSetSearchRequest
+from storage_api.routers.versions import _annotation_set_from_snapshot, _require_version_by_dataset
+from storage_api.version_content import read_manifest
+from storage_api.workspace_models import ImageEditTarget, ImageLabels, ImageRevision, ImageSelection, ImageSummary, ImageWorkspace, WorkspaceSelection
+
+router = APIRouter()
+
+
+class FrozenImage(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    content_sha256: bytes
+    original_name: str
+    original_path: str | None
+    annotation_set_ids: list[str]
+
+
+def selected_assets(storage: StorageContext, dataset_id: UUID, body: WorkspaceSelection) -> tuple[list[WorkspaceAsset], dict[UUID, AnnotationSetRow]]:
+    if body.version is None:
+        assets = storage.database.workspace_assets(dataset_id, body.hashes)
+        descriptors: dict[UUID, AnnotationSetRow] = {}
+        for annotation_id in {value for asset in assets for value in asset.annotation_set_ids}:
+            row = storage.database.annotation_set_metadata(annotation_id)
+            if row is None:
+                raise HTTPException(409, f"Label revision disappeared: annotation_set_id={annotation_id}; refresh the image")
+            descriptors[annotation_id] = row
+    else:
+        version = _require_version_by_dataset(storage, dataset_id, body.version)
+        table = storage.iceberg.read_dataset_state_assets(str(dataset_id), int(version["members_snapshot_id"]), body.hashes)
+        members = [FrozenImage.model_validate(row) for row in table.to_pylist()]
+        assets = [WorkspaceAsset(content_sha256=row.content_sha256.hex(),
+            references=[row.original_name] + ([row.original_path] if row.original_path else []),
+            annotation_set_ids=[UUID(value) for value in row.annotation_set_ids], task_ids=[]) for row in members]
+        snapshot = read_manifest(storage.s3, str(version["manifest_uri"])).get("annotation_sets_snapshot")
+        if not isinstance(snapshot, dict):
+            raise HTTPException(422, "Version manifest has no annotation snapshot")
+        descriptors = {}
+        for annotation_id in {value for asset in assets for value in asset.annotation_set_ids}:
+            entry = snapshot.get(str(annotation_id))
+            if not isinstance(entry, dict):
+                raise HTTPException(422, f"Version manifest is missing annotation_set_id={annotation_id}")
+            descriptors[annotation_id] = _annotation_set_from_snapshot(annotation_id, entry)
+    missing = set(body.hashes) - {asset.content_sha256 for asset in assets}
+    if missing:
+        raise HTTPException(404, f"Images are not in the selected dataset/version: hashes={sorted(missing)}, version={body.version!r}")
+    return assets, descriptors
+
+
+def image_revision(row: AnnotationSetRow) -> ImageRevision:
+    return ImageRevision(annotation_set_id=row.annotation_set_id, task=row.task, source_system=row.source_system,
+        created_by=row.created_by, created_at=row.created_at, review_status=row.review_status)
+
+
+def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descriptors: dict[UUID, AnnotationSetRow], frozen_references: list[tuple[str | None, str, str]] | None) -> dict[str, list[ImageLabels]]:
+    result: dict[str, list[ImageLabels]] = {asset.content_sha256: [] for asset in assets}
+    linked: dict[UUID, list[WorkspaceAsset]] = defaultdict(list)
+    for asset in assets:
+        for annotation_id in asset.annotation_set_ids:
+            linked[annotation_id].append(asset)
+    try:
+        for annotation_id, members in linked.items():
+            row = descriptors[annotation_id]
+            references: dict[str, set[str]] = defaultdict(set)
+            for asset in members:
+                for reference in [asset.content_sha256, *asset.references]:
+                    references[reference].add(asset.content_sha256)
+            content = storage.s3.read_annotation_preview(row.s3_bucket, row.s3_key,
+                storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES")
+            if row.annotation_format == "coco" and row.source_system != "cvat":
+                names, reason, supported = extract_references(content, row.annotation_format, row.original_name)
+                if not supported:
+                    raise HTTPException(422, f"Cannot inspect imported COCO image references: {reason}")
+                if frozen_references is None:
+                    resolved, ambiguous, _ = storage.database.resolve_asset_references(row.dataset_id, names)
+                else:
+                    resolved, ambiguous = resolve_reference_rows(names, frozen_references)
+                if ambiguous:
+                    raise HTTPException(409, f"Ambiguous imported label references: annotation_set_id={annotation_id}, references={ambiguous}")
+                selected_hashes = {asset.content_sha256 for asset in members}
+                references = {name: {digest} for name, digest in resolved.items() if digest in selected_hashes}
+            preview = parse_annotation_preview(content, row.annotation_format, row.original_name, len(references) + 1, set(references))
+            found: set[str] = set()
+            for entry in preview.rows:
+                if entry.asset_reference not in references:
+                    continue
+                matches = references[entry.asset_reference]
+                if len(matches) != 1:
+                    raise HTTPException(409, f"Ambiguous image reference in labels: reference={entry.asset_reference!r}, annotation_set_id={annotation_id}")
+                content_hash = next(iter(matches))
+                found.add(content_hash)
+                result[content_hash].append(ImageLabels(**image_revision(row).model_dump(),
+                    annotation_format=row.annotation_format, label=entry.label))
+            missing = {asset.content_sha256 for asset in members} - found
+            if missing:
+                raise HTTPException(422, f"Stored labels do not contain the linked image references: annotation_set_id={annotation_id}, hashes={sorted(missing)}")
+    except AnnotationPreviewError as error:
+        raise HTTPException(422, str(error)) from error
+    except ObjectMissingError as error:
+        raise HTTPException(404, str(error)) from error
+    except ObjectTooLargeError as error:
+        raise HTTPException(413, str(error)) from error
+    return result
+
+
+def frozen_reference_rows(storage: StorageContext, dataset_id: UUID, version_name: str | None,
+                          descriptors: dict[UUID, AnnotationSetRow]) -> list[tuple[str | None, str, str]] | None:
+    if version_name is None or not any(row.annotation_format == "coco" and row.source_system != "cvat" for row in descriptors.values()):
+        return None
+    version = _require_version_by_dataset(storage, dataset_id, version_name)
+    return storage.iceberg.read_dataset_state_references(str(dataset_id), int(version["members_snapshot_id"]))
+
+
+@router.post("/v1/datasets/{dataset_id}/workspace/summary", response_model=list[ImageSummary])
+def workspace_summary(dataset_id: UUID, body: WorkspaceSelection, request: Request) -> list[ImageSummary]:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    assets, descriptors = selected_assets(storage, dataset_id, body)
+    labels = read_labels(storage, assets, descriptors, frozen_reference_rows(storage, dataset_id, body.version, descriptors))
+    summaries: list[ImageSummary] = []
+    for asset in assets:
+        entries = labels[asset.content_sha256]
+        counts = [len(entry.label["annotations"]) for entry in entries
+                  if isinstance(entry.label, dict) and isinstance(entry.label.get("annotations"), list)]
+        working = any(entry.source_system == "cvat" and entry.review_status == "pending"
+            and descriptors[entry.annotation_set_id].metadata.get("cvat_stage") == "annotation"
+            and descriptors[entry.annotation_set_id].metadata.get("cvat_state") != "completed" for entry in entries)
+        summaries.append(ImageSummary(content_sha256=asset.content_sha256,
+            label_count=sum(counts) if len(counts) == len(entries) else None,
+            status=("in_progress" if working else "pending" if any(entry.review_status == "pending" for entry in entries) else "accepted")
+                if entries else ("in_progress" if asset.task_ids else "unlabeled")))
+    return summaries
+
+
+def edit_targets(storage: StorageContext, dataset_id: UUID, asset: WorkspaceAsset) -> list[ImageEditTarget]:
+    targets: list[ImageEditTarget] = []
+    if not asset.task_ids:
+        return targets
+    client = configured_cvat()
+    try:
+        tasks = {row.task_id: row for row in storage.database.cvat_tasks(dataset_id)}
+        for task_id in asset.task_ids:
+            meta = CVATDataMeta.model_validate_json(client.request("GET", f"tasks/{task_id}/data/meta", None).content)
+            frames = [index for index, frame in enumerate(meta.frames) if frame_hash(frame.name) == asset.content_sha256]
+            if len(frames) != 1:
+                raise HTTPException(409, f"Cannot locate a unique CVAT frame: task_id={task_id}, hash={asset.content_sha256}")
+            frame = frames[0]
+            jobs = [job for job in client.jobs(task_id) if job.start_frame <= frame <= job.stop_frame]
+            if not jobs:
+                raise HTTPException(409, f"No CVAT job contains frame={frame}, task_id={task_id}")
+            for job in jobs:
+                targets.append(ImageEditTarget(task=tasks[task_id].task, task_id=task_id, job_id=job.id, frame=frame,
+                    url=f"/tasks/{task_id}/jobs/{job.id}?frame={frame}"))
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
+    return targets
+
+
+@router.post("/v1/datasets/{dataset_id}/workspace/images/{content_hash}", response_model=ImageWorkspace)
+def image_workspace(dataset_id: UUID, content_hash: Sha256Path, body: ImageSelection, request: Request) -> ImageWorkspace:
+    storage = context(request)
+    dataset = require_owner(storage, request, dataset_id, min_role="viewer")
+    assets, descriptors = selected_assets(storage, dataset_id, WorkspaceSelection(hashes=[content_hash], version=body.version))
+    user = current_user(request)
+    can_edit = body.version is None and body.revision is None and user is not None and storage.database.working_state(dataset_id).reverting_to is None and (
+        user.is_admin or dataset["owner_id"] == user.user_id or storage.database.dataset_member_role(dataset_id, user.user_id) == "editor")
+    if body.revision is not None:
+        if body.version is not None:
+            raise HTTPException(422, "Choose either an immutable version or a saved revision")
+        if not storage.database.annotation_contains_asset(dataset_id, body.revision, content_hash):
+            raise HTTPException(404, "The requested label revision does not belong to this dataset image")
+        row = storage.database.annotation_set_metadata(body.revision)
+        if row is None:
+            raise HTTPException(404, f"Label revision not found: annotation_set_id={body.revision}")
+        descriptors = {body.revision: row}
+        assets = [assets[0].model_copy(update={"annotation_set_ids": [body.revision]})]
+    try:
+        history = storage.database.search_annotation_sets(AnnotationSetSearchRequest(
+            dataset_id=dataset_id, asset_sha256=content_hash, limit=20, cursor=body.history_cursor)) if body.version is None else None
+    except CursorValidationError as error:
+        raise HTTPException(422, str(error)) from error
+    return ImageWorkspace(labels=read_labels(storage, assets, descriptors, frozen_reference_rows(storage, dataset_id, body.version, descriptors))[content_hash],
+        history=[image_revision(row) for row in history.items] if history is not None else [],
+        history_cursor=history.next_cursor if history is not None else None,
+        edit_targets=edit_targets(storage, dataset_id, assets[0]) if can_edit else [], can_edit=can_edit)

@@ -1,0 +1,43 @@
+import { test, expect } from '@playwright/test';
+
+test('managers see assignment and activity; workers only see their own jobs', async ({ browser }) => {
+    const admin = process.env.WORKFORCE_ADMIN_TOKEN;
+    const worker = process.env.WORKFORCE_WORKER_TOKEN;
+    const dataset = process.env.WORKFORCE_DATASET;
+    const job = process.env.WORKFORCE_JOB;
+    const workerId = process.env.WORKFORCE_WORKER_ID;
+    if (!admin || !worker || !dataset || !job || !workerId) throw new Error('Isolated workforce fixture is required');
+    const context = await browser.newContext({ extraHTTPHeaders: { Authorization: `Token ${admin}` } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(`/datasets/${dataset}?tab=members`);
+    await expect(page.getByTestId(`workforce-assignee-${job}`)).toBeVisible();
+    await expect(page.locator('[role="tab"][id$="-tab-members"]')).toBeVisible();
+    const loaded = page.waitForResponse((response) => response.url().includes('/workforce/activity?'));
+    await page.locator('[role="tab"][id$="-tab-activity"]').click();
+    const response = await loaded;
+    expect(response.ok()).toBe(true);
+    const activity = await response.json();
+    const person = activity.items.find((item: {user_id: number}) => item.user_id === Number(workerId));
+    expect(person.working_ms).toBe(120000);
+    expect(person.changes).toBe(3);
+    await expect(page.getByTestId(`workforce-person-activity-${workerId}`)).toBeVisible();
+    await page.screenshot({path:'/tmp/workforce-overview.png',fullPage:true});
+    await page.getByTestId(`workforce-person-activity-${workerId}`).click();
+    await expect(page.getByTestId('workforce-event-list')).toBeVisible();
+    await expect(page.getByTestId('workforce-event-list').locator('.ant-timeline-item')).toHaveCount(1);
+    await expect(page.locator('.ant-drawer-content-wrapper')).toHaveCSS('transform', 'none');
+    expect(errors).toEqual([]);
+    await page.screenshot({path:'/tmp/workforce-management.png',fullPage:true});
+    await context.close();
+
+    const workerContext = await browser.newContext({ extraHTTPHeaders: { Authorization: `Token ${worker}` } });
+    const workerPage = await workerContext.newPage();
+    await workerPage.goto(`/datasets/${dataset}?tab=members`);
+    await expect(workerPage.getByTestId(`workforce-open-${job}`)).toBeVisible();
+    await expect(workerPage.getByTestId(`workforce-assignee-${job}`)).toHaveCount(0);
+    await expect(workerPage.locator('[role="tab"][id$="-tab-members"]')).toHaveCount(0);
+    await expect(workerPage.getByTestId('workforce-scope')).toHaveCount(0);
+    await workerContext.close();
+});

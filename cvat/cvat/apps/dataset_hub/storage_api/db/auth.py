@@ -1,0 +1,320 @@
+"""Danh tính gọi API — user + API key.
+
+Tách khỏi datasets.py dù `users` nằm cùng migration file với `datasets`: đây
+là domain riêng (ai đang gọi), không phải metadata dataset. Không import
+FastAPI ở đây — cùng quy ước với mọi module db/*.py khác, raise exception
+thuần Python (storage_api/errors.py), tầng framework tự quyết định mã HTTP.
+"""
+
+from datetime import datetime
+from typing import Any, Literal, TypedDict
+from uuid import UUID
+
+from psycopg.errors import UniqueViolation
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
+from storage_api.errors import ConflictError, NotFoundError
+from storage_api.auth import CurrentUser
+from storage_api.cvat_client import configured_cvat, create_cvat_account
+
+
+def resolve_cvat_user(pool: ConnectionPool, cvat_user_id: int) -> CurrentUser | None:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                "SELECT user_id, display_name, is_admin FROM users WHERE cvat_user_id = %s AND disabled_at IS NULL",
+                (cvat_user_id,),
+            ).fetchone()
+    return CurrentUser(**row) if row is not None else None
+
+
+def link_cvat_user(pool: ConnectionPool, user_id: UUID, cvat_user_id: int) -> None:
+    """Bind identities explicitly without replacing existing API key hashes."""
+    try:
+        with pool.connection() as connection:
+            row = connection.execute(
+                """UPDATE users SET cvat_user_id = %s
+                WHERE user_id = %s AND disabled_at IS NULL
+                  AND (cvat_user_id IS NULL OR cvat_user_id = %s)
+                RETURNING is_admin""",
+                (cvat_user_id, user_id, cvat_user_id),
+            ).fetchone()
+            if row is None:
+                raise ConflictError(f"Hub account is disabled or already linked: user_id={user_id}")
+            configured_cvat().request("PATCH", f"dataset-hub/accounts/{cvat_user_id}", {"is_admin": row[0]})
+    except UniqueViolation as error:
+        raise ConflictError(f"CVAT identity is already linked: cvat_user_id={cvat_user_id}") from error
+
+
+class UserDatasetAccessRow(TypedDict):
+    dataset_id: UUID
+    slug: str
+    pretty_name: str
+    access_role: Literal["owner", "editor", "viewer"]
+
+
+class AdminUserRow(TypedDict):
+    user_id: UUID
+    display_name: str
+    is_admin: bool
+    is_annotator: bool
+    is_active: bool
+    has_api_key: bool
+    has_password_login: bool
+    created_at: datetime
+    datasets: list[UserDatasetAccessRow]
+
+
+def resolve_api_key(pool: ConnectionPool, key_hash: bytes) -> dict[str, Any] | None:
+    """None nếu key sai, user không tồn tại, hoặc bị disable — caller (auth.py
+    middleware) quyết định trả 401, hàm này không raise. So khớp bằng hash
+    (sha256, không phải bcrypt/argon2): key sinh ngẫu nhiên entropy cao qua
+    secrets.token_urlsafe(), không cần hash chậm để chống brute-force offline
+    như mật khẩu người tự chọn."""
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                """
+                SELECT user_id, display_name, is_admin
+                FROM users
+                WHERE api_key_hash = %s AND disabled_at IS NULL
+                """,
+                (key_hash,),
+            ).fetchone()
+
+
+def create_user(
+    pool: ConnectionPool, user_id: UUID, display_name: str, api_key_hash: bytes, is_admin: bool
+) -> None:
+    create_linked_user(pool, user_id, display_name, api_key_hash, is_admin, None)
+
+
+def rotate_api_key(pool: ConnectionPool, user_id: UUID, key_hash: bytes) -> CurrentUser:
+    """Replace only the API credential of an active identity."""
+    with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        row = cursor.execute(
+            "UPDATE users SET api_key_hash=%s WHERE user_id=%s AND disabled_at IS NULL "
+            "RETURNING user_id,display_name,is_admin", (key_hash, user_id),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError(f"Active account not found: user_id={user_id}")
+    return CurrentUser(**row)
+
+
+def create_linked_user(
+    pool: ConnectionPool, user_id: UUID, display_name: str, api_key_hash: bytes,
+    is_admin: bool, cvat_user_id: int | None,
+) -> None:
+    try:
+        with pool.connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO users (user_id, display_name, api_key_hash, is_admin, cvat_user_id)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (user_id, display_name, api_key_hash, is_admin, cvat_user_id),
+            )
+    except UniqueViolation as error:
+        raise ConflictError(
+            f"user already exists: display_name={display_name!r}"
+        ) from error
+
+
+def setup_password_login(pool: ConnectionPool, user_id: UUID, username: str, password: str, email: str) -> None:
+    """Add CVAT credentials to an existing Hub identity without rotating its token."""
+    with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        user = cursor.execute(
+            "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+            (user_id,),
+        ).fetchone()
+        if user is None:
+            raise NotFoundError(f"Hub user does not exist: user_id={user_id}")
+        if user["disabled_at"] is not None:
+            raise ConflictError(f"Cannot enable login for a disabled Hub user: user_id={user_id}")
+        if user["cvat_user_id"] is not None:
+            raise ConflictError(f"Password login is already configured: user_id={user_id}")
+        cvat_user_id = create_cvat_account(username, password, email, user["is_admin"])
+        cursor.execute("UPDATE users SET cvat_user_id = %s WHERE user_id = %s", (cvat_user_id, user_id))
+
+
+def create_password_user(
+    pool: ConnectionPool, user_id: UUID, display_name: str, api_key_hash: bytes,
+    is_admin: bool, username: str, password: str, email: str, is_annotator: bool,
+) -> None:
+    """Reserve the unique Hub identity before creating the CVAT password account."""
+    try:
+        with pool.connection() as connection:
+            connection.execute(
+                "INSERT INTO users (user_id, display_name, api_key_hash, is_admin, is_annotator) VALUES (%s, %s, %s, %s, %s)",
+                (user_id, display_name, None if is_annotator else api_key_hash, is_admin, is_annotator),
+            )
+            cvat_user_id = create_cvat_account(username, password, email, is_admin)
+            connection.execute("UPDATE users SET cvat_user_id = %s WHERE user_id = %s", (cvat_user_id, user_id))
+    except UniqueViolation as error:
+        raise ConflictError(f"Tên hiển thị đã tồn tại: {display_name!r}. Tên của tài khoản đã vô hiệu hoá cũng được giữ lại; hãy chọn tên hiển thị khác.") from error
+
+
+def list_users(pool: ConnectionPool) -> list[AdminUserRow]:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                """
+                SELECT
+                    u.user_id,
+                    u.display_name,
+                    u.is_admin,
+                    u.is_annotator,
+                    u.disabled_at IS NULL AS is_active,
+                    u.api_key_hash IS NOT NULL AS has_api_key,
+                    u.cvat_user_id IS NOT NULL AS has_password_login,
+                    u.created_at,
+                    COALESCE(
+                        jsonb_agg(
+                            jsonb_build_object(
+                                'dataset_id', access.dataset_id,
+                                'slug', access.slug,
+                                'pretty_name', access.pretty_name,
+                                'access_role', access.access_role
+                            ) ORDER BY access.pretty_name
+                        ) FILTER (WHERE access.dataset_id IS NOT NULL),
+                        '[]'::jsonb
+                    ) AS datasets
+                FROM users u
+                LEFT JOIN LATERAL (
+                    SELECT d.dataset_id, d.slug, d.pretty_name, 'owner'::text AS access_role
+                    FROM datasets d
+                    WHERE d.owner_id = u.user_id
+                    UNION
+                    SELECT d.dataset_id, d.slug, d.pretty_name, m.role AS access_role
+                    FROM dataset_members m
+                    JOIN datasets d ON d.dataset_id = m.dataset_id
+                    WHERE m.user_id = u.user_id AND d.owner_id <> u.user_id
+                ) access ON TRUE
+                GROUP BY u.user_id
+                ORDER BY u.disabled_at NULLS FIRST, u.created_at DESC, u.display_name
+                """
+            ).fetchall()
+    return rows
+
+
+def update_user(
+    pool: ConnectionPool,
+    user_id: UUID,
+    display_name: str | None,
+    is_admin: bool | None,
+    is_annotator: bool | None,
+) -> None:
+    try:
+        with pool.connection() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                current = cursor.execute(
+                    "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+                    (user_id,),
+                ).fetchone()
+                if current is None:
+                    raise NotFoundError(f"user does not exist: user_id={str(user_id)!r}")
+                if current["disabled_at"] is not None:
+                    raise ConflictError(f"disabled user cannot be edited: user_id={str(user_id)!r}")
+                if is_annotator:
+                    owned = cursor.execute("SELECT dataset_id FROM datasets WHERE owner_id=%s LIMIT 1", (user_id,)).fetchone()
+                    if owned is not None:
+                        raise ConflictError("Transfer owned datasets before changing this account to Annotator")
+                    if current["cvat_user_id"] is None:
+                        raise ConflictError("Enable password login before changing this account to Annotator")
+                    cursor.execute("DELETE FROM dataset_members WHERE user_id=%s", (user_id,))
+                if current["is_admin"] and is_admin is False:
+                    active_admins = cursor.execute(
+                        "SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled_at IS NULL"
+                    ).fetchone()
+                    if active_admins is None or active_admins["count"] <= 1:
+                        raise ConflictError("cannot remove admin access from the last active admin")
+                cursor.execute(
+                    """
+                    UPDATE users
+                    SET display_name = COALESCE(%s, display_name),
+                        is_admin = COALESCE(%s, is_admin),
+                        is_annotator = COALESCE(%s, is_annotator)
+                    WHERE user_id = %s
+                    """,
+                    (display_name, is_admin, is_annotator, user_id),
+                )
+                if current["cvat_user_id"] is not None and is_admin is not None:
+                    configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_admin": is_admin})
+    except UniqueViolation as error:
+        raise ConflictError(f"user already exists: display_name={display_name!r}") from error
+
+
+def disable_user(pool: ConnectionPool, user_id: UUID) -> None:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            current = cursor.execute(
+                "SELECT is_admin, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+                (user_id,),
+            ).fetchone()
+            if current is None:
+                raise NotFoundError(f"user does not exist: user_id={str(user_id)!r}")
+            if current["disabled_at"] is not None:
+                raise ConflictError(f"user is already disabled: user_id={str(user_id)!r}")
+            if current["is_admin"]:
+                active_admins = cursor.execute(
+                    "SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled_at IS NULL"
+                ).fetchone()
+                if active_admins is None or active_admins["count"] <= 1:
+                    raise ConflictError("cannot disable the last active admin")
+            cursor.execute(
+                """
+                UPDATE users
+                SET disabled_at = clock_timestamp(), api_key_hash = NULL
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            if current["cvat_user_id"] is not None:
+                configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_active": False})
+
+
+def user_can_read_blob(pool: ConnectionPool, content_sha256: bytes, user_id: UUID) -> bool:
+    """Allow blob reads through any active dataset the user can access.
+
+    CAS blobs can be referenced by several datasets, so access is granted when
+    at least one live alias belongs to a dataset owned by or shared with the
+    user. Superseded aliases must not preserve access to retired content.
+    """
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM image_aliases a
+                JOIN datasets d ON d.dataset_id = a.dataset_id
+                WHERE a.content_sha256 = %s
+                  AND (
+                      d.owner_id = %s
+                      OR EXISTS (
+                          SELECT 1
+                          FROM dataset_members m
+                          WHERE m.dataset_id = d.dataset_id
+                            AND m.user_id = %s
+                      )
+                  )
+                  AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+            )
+            """,
+            (content_sha256, user_id, user_id),
+        ).fetchone()
+    return bool(row[0]) if row is not None else False
+
+
+def is_annotator(pool: ConnectionPool, user_id: UUID) -> bool:
+    with pool.connection() as connection:
+        row = connection.execute("SELECT is_annotator FROM users WHERE user_id=%s", (user_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"Account does not exist: user_id={user_id}")
+    return row[0]
+
+
+def annotator_ids(pool: ConnectionPool) -> list[int]:
+    with pool.connection() as connection:
+        rows = connection.execute("SELECT cvat_user_id FROM users WHERE is_annotator AND disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()
+    return [row[0] for row in rows]

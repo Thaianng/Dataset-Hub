@@ -1,0 +1,21 @@
+.hub-documents { border: 1px solid var(--border-color, #e5e7eb); border-radius: 12px; padding: 24px; background: var(--card-bg, #fff); }
+.hub-documents-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.hub-documents-heading h3 { margin: 12px 0 4px; font-size: 20px; overflow-wrap: anywhere; }
+.hub-documents-heading p { color: var(--text-secondary, #5f6672); margin: 0; overflow-wrap: anywhere; }
+.hub-documents-heading .ant-input-search { max-width: 360px; }
+.hub-document-list { display: grid; gap: 8px; }
+.hub-document-row { display: flex; align-items: center; gap: 16px; text-align: left; width: 100%; border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; background: transparent; padding: 16px; cursor: pointer; }
+.hub-document-row:hover, .hub-document-page:hover { background: var(--bg-secondary, #f8fafc); }
+.hub-document-icon { padding: 12px; background: var(--bg-secondary, #f8fafc); border-radius: 8px; }
+.hub-document-name { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.hub-document-name small { color: var(--text-secondary, #5f6672); }
+.hub-document-count { white-space: nowrap; }
+.hub-document-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
+.hub-document-page { padding: 12px; background: transparent; border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; cursor: pointer; text-align: left; min-width: 0; display: grid; gap: 8px; }
+.hub-document-page > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary, #5f6672); font-size: 12px; }
+.hub-document-sheet { aspect-ratio: 3 / 4; background: var(--bg-secondary, #f1f3f5); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.hub-document-sheet img { width: 100%; height: 100%; object-fit: contain; }
+.hub-document-row:focus-visible, .hub-document-page:focus-visible { outline: 2px solid var(--primary, #e4003b); outline-offset: 3px; }
+.hub-documents-pagination { display: flex; gap: 16px; align-items: center; justify-content: flex-end; margin-top: 24px; flex-wrap: wrap; }
+.hub-documents-loading { padding: 64px; display: flex; justify-content: center; gap: 12px; }
+@media (max-width: 600px) { .hub-documents { padding: 16px; } .hub-documents-heading { align-items: stretch; flex-direction: column; } .hub-document-row { gap: 8px; padding: 12px; } .hub-document-pages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }

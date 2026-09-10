@@ -1,0 +1,181 @@
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap");
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css" source(none);
+@source "../";
+
+
+
+@theme {
+  
+  --color-background: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f4f4f5;
+  --color-foreground: #1f1f1f;
+  --color-muted-foreground: #5f6368;
+  --color-border: #e5e5e5;
+  --color-border-strong: #d4d4d4;
+
+  
+  --color-brand-red: #d80030;
+  --color-primary: #d80030;
+  --color-primary-hover: #b00028;
+  --color-primary-active: #8f0020;
+  --color-on-primary: #ffffff;
+  --color-primary-subtle: #fff1f3;
+  --color-primary-subtle-border: #fecdd3;
+
+  
+  --color-success: #15803d;         
+  --color-success-subtle: #f0fdf4;
+  --color-info: #0e7490;            
+  --color-info-subtle: #ecfeff;
+  --color-warning: #b45309;         
+  --color-warning-subtle: #fffbeb;
+  --color-frozen: #6d28d9;          
+  --color-frozen-subtle: #f5f3ff;
+  --color-neutral: #566373;         
+  --color-neutral-subtle: #f1f5f9;
+  --color-destructive: #9f1239;     
+  --color-destructive-subtle: #fff1f2;
+
+  
+  --font-sans: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+
+  
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
+
+  
+  --spacing-row: 44px;              
+  --spacing-topbar: 64px;
+  
+  
+  --spacing-sidebar: 168px;
+
+  
+  --z-sticky: 20;      
+  --z-dropdown: 40;
+  --z-session: 60;     
+  --z-dialog: 80;      
+  --z-lightbox: 90;    
+  --z-toast: 100;      
+}
+
+
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    color-scheme: light;
+    
+    scroll-padding-top: calc(var(--spacing-topbar) + 12px);
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  
+  input[type="checkbox"],
+  input[type="radio"] {
+    
+    width: 24px;
+    height: 24px;
+    
+    flex: 0 0 24px;
+    min-width: 24px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  
+  :focus-visible {
+    outline: 2px solid var(--color-brand-red);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  ::selection {
+    background: var(--color-primary-subtle);
+    color: var(--color-primary-active);
+  }
+
+  
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-strong);
+    border: 2px solid var(--color-background);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+}
+
+
+
+@layer utilities {
+  @keyframes dh-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes dh-dialog-in {
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes dh-shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+
+  @keyframes dh-toast-in {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .dh-animate-fade { animation: dh-fade-in 150ms ease-out; }
+  .dh-animate-dialog { animation: dh-dialog-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .dh-animate-toast { animation: dh-toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+  
+  .dh-skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-sunken) 25%,
+      #e4e9f0 50%,
+      var(--color-surface-sunken) 75%
+    );
+    background-size: 200% 100%;
+    animation: dh-shimmer 1.4s ease-in-out infinite;
+    border-radius: var(--radius-sm);
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

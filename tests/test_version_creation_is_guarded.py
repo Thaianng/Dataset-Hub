@@ -18,7 +18,7 @@ import pytest
 from storage_api import ingest
 from storage_api.routers import versions
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent / "cvat/cvat/apps/dataset_hub"
 
 # freeze_version ghi thẳng dataset_versions + Iceberg. Chỉ hai chỗ được gọi nó:
 # route đã bọc đủ hàng rào, và chính module định nghĩa nó.

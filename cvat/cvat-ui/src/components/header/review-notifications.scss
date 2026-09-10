@@ -1,0 +1,21 @@
+.hub-notifications-bell.ant-btn { width: 44px; height: 44px; margin-right: 12px; border-radius: 12px; }
+.hub-notifications-bell .anticon-bell { font-size: 22px; color: #ffffff; }
+.hub-notifications-bell .ant-badge-count { background: #ffffff; color: #b00028; box-shadow: 0 0 0 2px #b00028; }
+.hub-review-popover .ant-popover-inner { border-radius: 16px; padding: 0; overflow: hidden; }
+.hub-review-notifications { width: min(400px, calc(100vw - 40px)); color: #20242c; }
+.hub-review-notifications-heading { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px; border-bottom: 1px solid #eef0f3; }
+.hub-review-notifications-heading strong { font-size: 16px; }
+.hub-review-notifications-heading p { margin: 4px 0 0; font-size: 12px; color: #687383; }
+.hub-review-notifications-list { max-height: 430px; overflow-y: auto; }
+.hub-review-notification { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px 20px; border: 0; border-bottom: 1px solid #f0f1f4; background: white; cursor: pointer; }
+.hub-review-notification:hover, .hub-review-notification:focus-visible { background: #fff2f5; }
+.hub-review-notification:focus-visible { outline: 2px solid #e4003b; outline-offset: -2px; }
+.hub-review-notification-icon { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 10px; background: #fff0f3; color: #e4003b; font-size: 18px; }
+.hub-review-notification-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hub-review-notification-copy strong, .hub-review-notification-copy span { overflow-wrap: anywhere; }
+.hub-review-notification-copy small { color: #687383; }
+.hub-review-notifications .ant-pagination { padding: 12px; text-align: center; }
+.hub-review-notifications > .ant-spin { display: block; padding: 30px; }
+
+.cvat-brand-header .hub-notifications-bell.ant-btn:hover, .cvat-brand-header .hub-notifications-bell.ant-btn:focus-visible { background: rgba(255, 255, 255, 0.16); }
+.hub-review-notifications { font-family: 'Be Vietnam Pro', Inter, sans-serif; line-height: 1.5; }

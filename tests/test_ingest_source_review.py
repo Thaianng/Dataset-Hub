@@ -38,7 +38,7 @@ from storage_api.models import (
     IngestSourceResponse,
 )
 
-SCHEMA = (Path(__file__).resolve().parent.parent / "storage_api" / "schema.sql").read_text()
+SCHEMA = (Path(__file__).resolve().parent.parent / "cvat/cvat/apps/dataset_hub/storage_api" / "schema.sql").read_text()
 
 
 # ── Hạ tầng giả: ghi lại SQL + tham số, không cần database thật ──────────────
@@ -446,7 +446,7 @@ def test_nifi_no_longer_derives_the_filename_itself() -> None:
     95,6 GB .tar.zst. Sửa ở Python vì EL không có parser URL, và landing.py
     trong repo này đã ghi rằng ifElse lồng nhau viết sai HAI LẦN mà NiFi im
     lặng in phần sai ra làm literal."""
-    flow = Path(__file__).resolve().parent.parent / "scripts" / "nifi_bootstrap" / "pull_sources.py"
+    flow = Path(__file__).resolve().parent.parent / "cvat/cvat/apps/dataset_hub/dataset_hub_tools" / "nifi_bootstrap" / "pull_sources.py"
     # Bỏ dòng comment trước khi tìm: chính lời giải thích vì sao biểu thức cũ
     # bị bỏ có nhắc lại nó, và đó là thứ đáng giữ chứ không phải thứ đáng bắt.
     code = "\n".join(
@@ -461,7 +461,7 @@ def test_archive_suffixes_match_nifi_routes() -> None:
     """ARCHIVE_SUFFIXES quyết định derive_filename() có coi một tên là "đã đủ
     dùng" hay không; các nhánh endsWith trong landing.py quyết định archive có
     được bung. Lệch nhau nghĩa là một archive hợp lệ bị commit như 1 ảnh."""
-    landing = Path(__file__).resolve().parent.parent / "scripts" / "nifi_bootstrap" / "landing.py"
+    landing = Path(__file__).resolve().parent.parent / "cvat/cvat/apps/dataset_hub/dataset_hub_tools" / "nifi_bootstrap" / "landing.py"
     routed = set(re.findall(r"endsWith\('(\.[a-z.]+)'\)", landing.read_text()))
     missing = routed - set(sources.ARCHIVE_SUFFIXES)
     assert not missing, f"landing.py bung {missing} nhưng sources.py không biết"

@@ -1,0 +1,209 @@
+// Copyright (C) CVAT.ai Corporation
+// SPDX-License-Identifier: MIT
+
+export interface GridCell {
+    index: number;
+    row: number;
+    column: number;
+    height: number;
+    width: number;
+}
+export interface TableGrid {
+    cells: GridCell[];
+    rows: number;
+    columns: number;
+}
+interface ParsedGrid {
+    template: HTMLTemplateElement;
+    table: HTMLTableElement;
+    grid: TableGrid;
+    elements: Map<number, HTMLTableCellElement>;
+}
+
+function parseGrid(html: string, tableIndex: number): ParsedGrid {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const tables = Array.from(template.content.querySelectorAll('table'));
+    const table = tables[tableIndex];
+    if (!table || tables.some((entry) => entry.querySelector('table'))) {
+        throw new Error('Cần một bảng không lồng nhau để chỉnh sửa cấu trúc.');
+    }
+    const allCells = Array.from(template.content.querySelectorAll('th, td'));
+    const indexes = new Map(allCells.map((cell, index) => [cell, index]));
+    const elements = new Map<number, HTMLTableCellElement>();
+    const rows = Array.from(table.rows);
+    if (!rows.length || rows.length > 1000) throw new Error('Bảng phải có từ 1 đến 1000 hàng.');
+    const occupied: boolean[][] = rows.map(() => []);
+    const cells: GridCell[] = [];
+    rows.forEach((row, r) => {
+        let column = 0;
+        Array.from(row.cells).forEach((cell) => {
+            while (occupied[r][column]) column++;
+            const sectionEnd = rows.findIndex((other, i) => i > r && other.parentElement !== row.parentElement);
+            const end = sectionEnd < 0 ? rows.length : sectionEnd;
+            const height = cell.rowSpan === 0 ? end - r : cell.rowSpan;
+            const width = cell.colSpan;
+            if (r + height > end || column + width > 200) {
+                throw new Error('Ô gộp vượt phạm vi nhóm hàng hoặc bảng vượt 200 cột. Kiểm tra HTML gốc.');
+            }
+            for (let y = r; y < r + height; y++) {
+                for (let x = column; x < column + width; x++) {
+                    if (occupied[y][x]) throw new Error('Các ô gộp đang chồng lên nhau. Kiểm tra HTML gốc.');
+                    occupied[y][x] = true;
+                }
+            }
+            const index = indexes.get(cell);
+            if (index === undefined) throw new Error('Không xác định được ô bảng.');
+            cells.push({ index, row: r, column, height, width });
+            elements.set(index, cell);
+            column += width;
+        });
+    });
+    const columns = Math.max(...occupied.map((row) => row.length));
+    if (!columns || occupied.some((row) => Array.from({ length: columns }, (_, x) => row[x]).some((value) => !value))) {
+        throw new Error('Bảng có vị trí thiếu ô. Hoàn thiện cấu trúc trong HTML gốc trước khi sửa.');
+    }
+    return { template, table, elements, grid: { cells, rows: rows.length, columns } };
+}
+
+export function tableGrid(html: string, tableIndex: number): TableGrid {
+    return parseGrid(html, tableIndex).grid;
+}
+
+function element(parsed: ParsedGrid, cell: GridCell): HTMLTableCellElement {
+    const result = parsed.elements.get(cell.index);
+    if (!result) throw new Error('Ô đã thay đổi. Chọn lại ô cần sửa.');
+    return result;
+}
+
+function finish(parsed: ParsedGrid, tableIndex: number): string {
+    const html = parsed.template.innerHTML;
+    tableGrid(html, tableIndex);
+    return html;
+}
+
+function insertCell(parsed: ParsedGrid, row: number, column: number, cell: HTMLTableCellElement): void {
+    const following = parsed.grid.cells.find((entry) => entry.row === row && entry.column > column);
+    parsed.table.rows[row].insertBefore(cell, following ? element(parsed, following) : null);
+}
+
+export function insertTableRow(html: string, tableIndex: number, at: number): string {
+    const parsed = parseGrid(html, tableIndex);
+    if (at < 0 || at > parsed.grid.rows) throw new Error('Vị trí chèn hàng không hợp lệ.');
+    const reference = parsed.table.rows[Math.min(at, parsed.grid.rows - 1)];
+    const crossing = parsed.grid.cells.filter((cell) => cell.row < at && cell.row + cell.height > at &&
+        element(parsed, cell).parentElement?.parentElement === reference.parentElement);
+    crossing.forEach((cell) => { element(parsed, cell).rowSpan = cell.height + 1; });
+    // Normalize open-ended rowspans so insertion has explicit, predictable coverage.
+    parsed.grid.cells.filter((cell) => element(parsed, cell).rowSpan === 0).forEach((cell) => {
+        element(parsed, cell).rowSpan = cell.height;
+    });
+    const row = document.createElement('tr');
+    reference.parentElement?.insertBefore(row, at === parsed.grid.rows ? reference.nextSibling : reference);
+    for (let column = 0; column < parsed.grid.columns; column++) {
+        if (!crossing.some((cell) => cell.column <= column && cell.column + cell.width > column)) {
+            row.appendChild(document.createElement(reference.parentElement?.localName === 'thead' ? 'th' : 'td'));
+        }
+    }
+    return finish(parsed, tableIndex);
+}
+
+export function deleteTableRow(html: string, tableIndex: number, at: number): string {
+    const parsed = parseGrid(html, tableIndex);
+    if (parsed.grid.rows === 1) throw new Error('Không thể xóa hàng cuối cùng. Có thể xóa nội dung ô.');
+    if (at < 0 || at >= parsed.grid.rows) throw new Error('Hàng cần xóa không tồn tại.');
+    parsed.grid.cells.forEach((cell) => {
+        if (cell.row < at && cell.row + cell.height > at) element(parsed, cell).rowSpan = cell.height - 1;
+        if (cell.row === at && cell.height > 1) {
+            const node = element(parsed, cell);
+            node.rowSpan = cell.height - 1;
+            insertCell(parsed, at + 1, cell.column, node);
+        }
+    });
+    parsed.table.deleteRow(at);
+    return finish(parsed, tableIndex);
+}
+
+export function insertTableColumn(html: string, tableIndex: number, at: number): string {
+    const parsed = parseGrid(html, tableIndex);
+    if (at < 0 || at > parsed.grid.columns) throw new Error('Vị trí chèn cột không hợp lệ.');
+    const crossing = parsed.grid.cells.filter((cell) => cell.column < at && cell.column + cell.width > at);
+    crossing.forEach((cell) => { element(parsed, cell).colSpan = cell.width + 1; });
+    for (let row = 0; row < parsed.grid.rows; row++) {
+        if (!crossing.some((cell) => cell.row <= row && cell.row + cell.height > row)) {
+            const reference = parsed.grid.cells.find((cell) => cell.row === row);
+            const newCell = document.createElement(reference && element(parsed, reference).localName === 'th' ? 'th' : 'td');
+            // Insertion occurs before the existing cell at the boundary.
+            const following = parsed.grid.cells.find((cell) => cell.row === row && cell.column >= at);
+            parsed.table.rows[row].insertBefore(newCell, following ? element(parsed, following) : null);
+        }
+    }
+    return finish(parsed, tableIndex);
+}
+
+export function deleteTableColumn(html: string, tableIndex: number, at: number): string {
+    const parsed = parseGrid(html, tableIndex);
+    if (parsed.grid.columns === 1) throw new Error('Không thể xóa cột cuối cùng. Có thể xóa nội dung ô.');
+    if (at < 0 || at >= parsed.grid.columns) throw new Error('Cột cần xóa không tồn tại.');
+    parsed.grid.cells.filter((cell) => cell.column <= at && cell.column + cell.width > at).forEach((cell) => {
+        if (cell.width > 1) element(parsed, cell).colSpan = cell.width - 1;
+        else element(parsed, cell).remove();
+    });
+    return finish(parsed, tableIndex);
+}
+
+export function splitTableCell(html: string, tableIndex: number, index: number): string {
+    const parsed = parseGrid(html, tableIndex);
+    const cell = parsed.grid.cells.find((entry) => entry.index === index);
+    if (!cell) throw new Error('Chọn một ô để tách.');
+    const node = element(parsed, cell);
+    node.removeAttribute('rowspan'); node.removeAttribute('colspan');
+    for (let row = cell.row; row < cell.row + cell.height; row++) {
+        for (let column = cell.column; column < cell.column + cell.width; column++) {
+            if (row !== cell.row || column !== cell.column) {
+                insertCell(parsed, row, column, document.createElement(node.localName === 'th' ? 'th' : 'td'));
+            }
+        }
+    }
+    return finish(parsed, tableIndex);
+}
+
+export function mergeTableCells(html: string, tableIndex: number, selection: number[]): string {
+    const parsed = parseGrid(html, tableIndex);
+    const cells = parsed.grid.cells.filter((cell) => selection.includes(cell.index));
+    if (cells.length < 2) throw new Error('Chọn ít nhất hai ô liền nhau để gộp.');
+    const top = Math.min(...cells.map((cell) => cell.row));
+    const left = Math.min(...cells.map((cell) => cell.column));
+    const bottom = Math.max(...cells.map((cell) => cell.row + cell.height));
+    const right = Math.max(...cells.map((cell) => cell.column + cell.width));
+    if (cells.reduce((sum, cell) => sum + cell.height * cell.width, 0) !== (bottom - top) * (right - left)) {
+        throw new Error('Các ô được chọn phải tạo thành một hình chữ nhật đầy đủ.');
+    }
+    const first = cells.find((cell) => cell.row === top && cell.column === left);
+    if (!first) throw new Error('Không xác định được ô đầu vùng gộp.');
+    const node = element(parsed, first);
+    if (cells.some((cell) => element(parsed, cell).parentElement?.parentElement !== node.parentElement?.parentElement)) {
+        throw new Error('Không thể gộp ô giữa phần tiêu đề và thân bảng.');
+    }
+    cells.filter((cell) => cell !== first).forEach((cell) => {
+        const other = element(parsed, cell);
+        if (other.childNodes.length) {
+            if (node.childNodes.length) node.appendChild(document.createElement('br'));
+            node.append(...Array.from(other.childNodes));
+        }
+        other.remove();
+    });
+    node.rowSpan = bottom - top; node.colSpan = right - left;
+    return finish(parsed, tableIndex);
+}
+
+export function rectangularSelection(grid: TableGrid, first: number, last: number): number[] {
+    const start = grid.cells.find((cell) => cell.index === first);
+    const end = grid.cells.find((cell) => cell.index === last);
+    if (!start || !end) return [last];
+    const top = Math.min(start.row, end.row); const left = Math.min(start.column, end.column);
+    const bottom = Math.max(start.row + start.height, end.row + end.height);
+    const right = Math.max(start.column + start.width, end.column + end.width);
+    return grid.cells.filter((cell) => cell.row >= top && cell.column >= left &&
+        cell.row + cell.height <= bottom && cell.column + cell.width <= right).map((cell) => cell.index);
+}

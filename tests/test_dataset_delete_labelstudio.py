@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 
+from storage_api.db.cvat import CVATTaskRow
 from storage_api.labelstudio_client import (
     LabelStudioClientError,
     LabelStudioConfig,
@@ -16,6 +17,18 @@ from storage_api.routers import datasets
 class FakeDatabase:
     def __init__(self, events: list[str]) -> None:
         self.events = events
+
+    def cvat_tasks(self, dataset_id: UUID) -> list[CVATTaskRow]:
+        return []
+
+    def cvat_project(self, dataset_id: UUID) -> None:
+        return None
+
+    def try_acquire_dataset_version_lock(self, dataset_id: UUID) -> object:
+        return object()
+
+    def release_dataset_version_lock(self, lock: object, dataset_id: UUID) -> None:
+        pass
 
     def list_labelstudio_projects(
         self, dataset_id: UUID, task: str | None

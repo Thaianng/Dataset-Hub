@@ -97,7 +97,7 @@ với chính lý do tách hai bảng nêu ở T3.
       `vtsai-datalake` dùng chung và `PutBucketCors` ghi đè toàn bộ cấu hình
       CORS — cùng loại rủi ro đã tránh ở lifecycle (kiểm chứng: bucket hiện
       `NoSuchCORSConfiguration`). Byte đi qua tiến trình API nên đường này chỉ
-      hợp cỡ UI; nạp hàng loạt vẫn dùng `scripts/upload_dataset.py`.
+      hợp cỡ UI; nạp hàng loạt vẫn dùng `cvat/cvat/apps/dataset_hub/dataset_hub_tools/upload_dataset.py`.
 - [x] `GET /v1/datasets/{id}/versions` — tra version theo UUID.
       `/v1/versions/{name}` cũ **không dùng được** cho slug kiểu
       `vtsai/road-signs`: dấu `/` dù đã encode `%2F` vẫn bị Starlette tách
@@ -108,10 +108,10 @@ với chính lý do tách hai bảng nêu ở T3.
       quy ước client. `require_dataset()` trong `storage_api/app.py` chặn
       `/v1/uploads/presign` và `/v1/annotations/presign` nếu `dataset_id` chưa
       đăng ký — áp dụng cho MỌI client (CLI, UI, NiFi), không phải điều kiện
-      riêng của từng bên. `scripts/register_dataset.py` đăng ký idempotent
+      riêng của từng bên. `cvat/cvat/apps/dataset_hub/dataset_hub_tools/register_dataset.py` đăng ký idempotent
       (get-or-create, kiểm mismatch khi chạy lại). `upload_dataset()` gọi
       `require_dataset` trước khi tốn công upload byte nào.
-      `storage_client/annotation_uploader.py` gọi `POST
+      `cvat/cvat/apps/dataset_hub/storage_client/annotation_uploader.py` gọi `POST
       /v1/annotations/validate` sau khi landing, trước khi commit — **cùng
       endpoint** UI wizard gọi, nên hai đường không thể lệch kết quả đối chiếu.
       Khi đối chiếu được (`supported=true`), `assets` gửi lên commit là

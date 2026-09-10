@@ -1,4 +1,6 @@
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 *.pyc
 .state/
 .env
@@ -7,3 +9,7 @@ labelstudio/*
 eval_dataset/
 .artifact-sratch
 .claude
+.agents/
+.impeccable/
+.state/
+.venv/

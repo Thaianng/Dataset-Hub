@@ -1,0 +1,35 @@
+import { test, expect } from "@playwright/test";
+
+test("Data Studio supports guided search and actionable SQL errors", async ({ page }) => {
+  const username = process.env.CVAT_E2E_USERNAME;
+  const password = process.env.CVAT_E2E_PASSWORD;
+  const datasetId = process.env.CVAT_E2E_DATASET_ID;
+  if (!username || !password || !datasetId) throw new Error("CVAT_E2E_USERNAME, CVAT_E2E_PASSWORD and CVAT_E2E_DATASET_ID are required");
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/auth/login?next=/datasets");
+  await page.locator("#credential").fill(username);
+  await page.locator("#password").fill(password);
+  await page.locator('button[type="submit"]').click();
+  await expect(page).toHaveURL((url) => url.pathname === "/datasets", { timeout: 15_000 });
+  await page.goto(`/datasets/${datasetId}?tab=studio`);
+  await expect(page.getByTestId("studio-search-form")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("studio-search-category").fill("paragraph");
+  const guidedResponse = page.waitForResponse((response) => response.url().includes("/studio/query") && response.request().method() === "POST");
+  await page.getByTestId("studio-search-run").click();
+  expect((await guidedResponse).ok()).toBe(true);
+  await expect(page.locator(".studio-generated-sql pre")).toContainText("WHERE category = 'paragraph'");
+  await expect(page.getByTestId("studio-error")).not.toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("studio-search-text").fill("giấy xuất kho");
+  const contentResponse = page.waitForResponse((response) => response.url().includes("/studio/query") && response.request().method() === "POST");
+  await page.getByTestId("studio-search-run").click();
+  expect((await contentResponse).ok()).toBe(true);
+  await expect(page.locator(".studio-generated-sql pre")).toContainText("text ILIKE '%giấy xuất kho%'");
+  await page.getByRole("tab", { name: "SQL nâng cao" }).click();
+  await page.getByTestId("studio-sql-editor").fill("SELECT paragraph FROM data LIMIT 10;");
+  const invalidResponse = page.waitForResponse((response) => response.url().includes("/studio/query") && response.status() === 422);
+  await page.getByTestId("studio-run").click();
+  await invalidResponse;
+  await expect(page.getByTestId("studio-error")).toContainText("WHERE category = 'paragraph'", { timeout: 15_000 });
+  expect(pageErrors).toEqual([]);
+});

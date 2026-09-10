@@ -1,0 +1,75 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { test, expect } from "@playwright/test";
+
+test("URL archive selection previews Custom labels and imports only chosen files", async ({ page }) => {
+  test.skip(process.env.CVAT_ARCHIVE_REVIEW_TEST !== "1", "Requires live NiFi fixture");
+  test.setTimeout(180000);
+  page.setDefaultTimeout(15000);
+  const credentials = JSON.parse(readFileSync(new URL("../../../../.state/cvat-bootstrap.json", import.meta.url), "utf8"));
+  await page.goto("/auth/login?next=/datasets");
+  await page.locator("#credential").fill(credentials.username);
+  await page.locator("#password").fill(credentials.password);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.getByTestId("hub-create-dataset")).toBeVisible();
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "csrftoken");
+  if (!csrf) throw new Error("No CSRF cookie");
+  const headers = { "X-CSRFToken": csrf.value };
+  const datasetId = randomUUID();
+  writeFileSync("/work/.state/archive-browser-dataset.json", JSON.stringify({ dataset_id: datasetId }));
+  const hub = `/api/dataset-hub/v1/datasets/${datasetId}`;
+  const created = await page.request.post("/api/dataset-hub/v1/datasets", { headers, data: {
+    dataset_id: datasetId, slug: `archive-browser-${datasetId}`, pretty_name: "Archive browser test",
+  } });
+  expect(created.status()).toBe(201);
+  await page.goto(`/datasets/${datasetId}?tab=sources`);
+  await page.getByTestId("archive-url").fill("http://hub-archive-fixture:9099/custom.zip");
+  await page.getByTestId("archive-download").click();
+  let reviewId = "";
+  await expect.poll(async () => {
+    const response = await page.request.get(`${hub}/archive-reviews`);
+    expect(response.status()).toBe(200);
+    const reviews = await response.json();
+    if (reviews[0]?.status === "failed") throw new Error(reviews[0].error);
+    reviewId = reviews[0]?.review_id ?? "";
+    return reviews[0]?.status;
+  }, { timeout: 120000, intervals: [2000] }).toBe("review");
+  expect((await (await page.request.get(hub)).json()).n_assets).toBe(0);
+  await page.getByTestId(`archive-review-open-${reviewId}`).click();
+  await expect(page.getByTestId("archive-role-sample")).not.toHaveClass(/ant-select-disabled/);
+  await page.getByTestId("archive-role-sample").locator(".ant-select-selector").click();
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [data-testid="archive-option-data"]').click();
+  await expect(page.getByTestId("archive-role-sample")).not.toHaveClass(/ant-select-disabled/);
+  await page.getByTestId("archive-entry-sample").click();
+  await page.getByTestId("archive-role-sample/alpha.labels.json").locator(".ant-select-selector").click();
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [data-testid="archive-option-label"]').click();
+  await page.getByTestId("archive-entry-sample/alpha_page_0001.png").click();
+  await expect.poll(() => page.locator(".hub-archive-preview-image").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(80);
+  await page.locator('.ant-modal-close').click();
+  await page.getByTestId("archive-entry-sample/alpha.labels.json").click();
+  await expect(page.locator(".hub-archive-preview-text")).toContainText("Custom review");
+  await page.locator('.ant-modal-close').click();
+  await page.getByTestId("archive-label-format").locator(".ant-select-selector").click();
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [data-testid="archive-option-custom"]').click();
+  await page.screenshot({ path: "/work/.state/archive-review-browser.png", animations: "disabled" });
+  await page.getByTestId("archive-import").click();
+  await expect.poll(async () => {
+    const rows = await (await page.request.get(`${hub}/archive-reviews`)).json();
+    if (rows[0].status === "failed") throw new Error(rows[0].error);
+    return rows[0].status;
+  }, { timeout: 60000 }).toBe("done");
+  const dataset = await (await page.request.get(hub)).json();
+  expect(dataset.n_assets).toBe(1);
+  expect(dataset.n_labeled_assets).toBe(1);
+  const assetsResponse = await page.request.post("/api/dataset-hub/v1/assets/search", { headers, data: { dataset_id: datasetId } });
+  expect(assetsResponse.status()).toBe(200);
+  const assets = (await assetsResponse.json()).items;
+  expect(assets).toHaveLength(1);
+  expect(assets[0].attrs.custom_source).toMatchObject({ relative_path: "sample/alpha_page_0001.png", page_index: 0, page_count: 2 });
+  const workspaceResponse = await page.request.post(`${hub}/workspace/images/${assets[0].content_sha256}`, { headers, data: { version: null, revision: null, history_cursor: null } });
+  expect(workspaceResponse.status()).toBe(200);
+  const annotations = (await workspaceResponse.json()).labels[0].label.annotations;
+  expect(annotations).toHaveLength(1);
+  expect(annotations[0].bbox).toEqual([8, 6, 56, 42]);
+  expect(annotations[0].text).toBe("<table><tr><td>Custom review</td></tr></table>");
+});

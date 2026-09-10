@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-SCHEMA = (Path(__file__).resolve().parent.parent / "storage_api" / "schema.sql").read_text(
+SCHEMA = (Path(__file__).resolve().parent.parent / "cvat/cvat/apps/dataset_hub/storage_api" / "schema.sql").read_text(
     encoding="utf-8"
 )
 

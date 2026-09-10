@@ -1,0 +1,12 @@
+.hub-workforce { display: grid; gap: 20px; min-width: 0; }
+.detail-page .detail-body.hub-workforce-body { grid-template-columns: var(--spacing-sidebar, 192px) minmax(0, 1fr); padding-right: 24px; }
+.workforce-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.workforce-metric { display: flex; align-items: center; gap: 12px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
+.workforce-metric strong { margin-left: auto; font-size: 24px; }
+.workforce-metric > .anticon { color: #c9003b; }
+.workforce-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+.workforce-toolbar .ant-select { min-width: 180px; }
+.workforce-secondary { color: #667085; font-size: 13px; overflow-wrap: anywhere; }
+.workforce-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 900px) { .workforce-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 500px) { .workforce-metrics { grid-template-columns: 1fr; } .workforce-toolbar .ant-select { width: 100%; } }

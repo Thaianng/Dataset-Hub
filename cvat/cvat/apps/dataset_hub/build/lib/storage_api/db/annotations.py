@@ -1,0 +1,515 @@
+"""Annotation sets."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import cast
+from uuid import UUID
+
+from psycopg.errors import UniqueViolation
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+from pydantic import JsonValue
+
+from storage_api.cursor import (
+    AnnotationCursor,
+    decode_annotation_cursor,
+    encode_annotation_cursor,
+)
+from storage_api.errors import ConflictError, NotFoundError
+from storage_api.models import AnnotationCommitRequest, AnnotationSetSearchRequest
+
+# "Active" = không có annotation_set nào khác trỏ `supersedes` về nó. Dùng
+# lặp lại ở _member_statement() (db_versioning.py), search_annotation_sets()
+# và active_sibling_annotation_set() bên dưới — rút thành 1 hằng số để sửa 1
+# chỗ không quên chỗ kia, thay vì viết SQL fragment này độc lập nhiều nơi.
+ACTIVE_ANNOTATION_SET_CONDITION = (
+    "{alias}.discarded_at IS NULL AND "
+    "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
+    "WHERE newer.supersedes = {alias}.annotation_set_id) "
+    "AND ({alias}.source_system <> 'idp-prelabel' OR NOT EXISTS ("
+    "SELECT 1 FROM annotation_sets newer_prelabel "
+    "WHERE newer_prelabel.dataset_id = {alias}.dataset_id "
+    "AND newer_prelabel.task = {alias}.task "
+    "AND newer_prelabel.annotation_format = {alias}.annotation_format "
+    "AND newer_prelabel.source_system = {alias}.source_system "
+    "AND newer_prelabel.created_at > {alias}.created_at)) "
+    "AND ({alias}.source_system <> 'cvat' OR NOT ({alias}.metadata ? 'cvat_job_id') OR NOT EXISTS ("
+    "SELECT 1 FROM annotation_sets newer_cvat "
+    "WHERE newer_cvat.dataset_id = {alias}.dataset_id "
+    "AND newer_cvat.task = {alias}.task "
+    "AND newer_cvat.source_system = 'cvat' "
+    "AND newer_cvat.metadata->'cvat_job_id' = {alias}.metadata->'cvat_job_id' "
+    "AND (newer_cvat.created_at, newer_cvat.annotation_set_id) > "
+    "({alias}.created_at, {alias}.annotation_set_id)))"
+)
+USABLE_ANNOTATION_SET_CONDITION = (
+    "{alias}.review_status = 'accepted' AND " + ACTIVE_ANNOTATION_SET_CONDITION
+)
+
+
+@dataclass(frozen=True)
+class AnnotationSetRow:
+    annotation_set_id: UUID
+    dataset_id: UUID
+    content_sha256: str
+    task: str
+    annotation_format: str
+    media_type: str
+    source_system: str
+    original_name: str
+    original_path: str | None
+    landing_key: str
+    created_by: str
+    metadata: dict[str, JsonValue]
+    supersedes: UUID | None
+    review_status: str
+    reviewed_by: str | None
+    reviewed_at: datetime | None
+    asset_reference_count: int
+    assets: list[str]
+    created_at: datetime
+    s3_bucket: str
+    s3_key: str
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class AnnotationSetPage:
+    items: list[AnnotationSetRow]
+    next_cursor: str | None
+
+
+def annotation_set_from_row(row: Mapping[str, object]) -> AnnotationSetRow:
+    return AnnotationSetRow(
+        annotation_set_id=cast(UUID, row["annotation_set_id"]),
+        dataset_id=cast(UUID, row["dataset_id"]),
+        content_sha256=str(row["content_sha256"]),
+        task=str(row["task"]),
+        annotation_format=str(row["annotation_format"]),
+        media_type=str(row["media_type"]),
+        source_system=str(row["source_system"]),
+        original_name=str(row["original_name"]),
+        original_path=None if row["original_path"] is None else str(row["original_path"]),
+        landing_key=str(row["landing_key"]),
+        created_by=str(row["created_by"]),
+        metadata=cast(dict[str, JsonValue], row["metadata"]),
+        supersedes=cast(UUID | None, row["supersedes"]),
+        review_status=str(row["review_status"]),
+        reviewed_by=None if row["reviewed_by"] is None else str(row["reviewed_by"]),
+        reviewed_at=cast(datetime | None, row["reviewed_at"]),
+        asset_reference_count=int(cast(int, row["asset_reference_count"])),
+        assets=[str(value) for value in cast(list[object], row["assets"])],
+        created_at=cast(datetime, row["created_at"]),
+        s3_bucket=str(row["s3_bucket"]),
+        s3_key=str(row["s3_key"]),
+        size_bytes=int(cast(int, row["size_bytes"])),
+    )
+
+
+def active_sibling_annotation_set(
+    pool: ConnectionPool, dataset_id: UUID, task: str, original_name: str
+) -> UUID | None:
+    """1 annotation_set ĐANG ACTIVE (chưa bị supersede) cùng dataset_id +
+    task + original_name, nếu có — dùng để tự động suy ra `supersedes`
+    khi client nộp nhãn trùng tên mà không tự khai. Cùng điều kiện
+    "active" đã dùng ở dataset_readiness/_member_statement (NOT EXISTS
+    annotation_sets newer trỏ supersedes về nó).
+    """
+    with pool.connection() as connection:
+        row = connection.execute(
+            f"""
+            SELECT s.annotation_set_id
+            FROM annotation_sets s
+            WHERE s.dataset_id = %s AND s.task = %s AND s.original_name = %s
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            ORDER BY s.created_at DESC
+            LIMIT 1
+            """,
+            (dataset_id, task, original_name),
+        ).fetchone()
+    return None if row is None else cast(UUID, row[0])
+
+
+def latest_coco_annotation_set_location(
+    pool: ConnectionPool, dataset_id: UUID, task: str
+) -> tuple[str, str] | None:
+    """(bucket, key) của file COCO active mới nhất cho (dataset, task), nếu có.
+
+    Dùng để GỢI Ý danh sách lớp nhãn khi tạo project Label Studio: bộ đã có
+    nhãn (upload tay hoặc prelabel sinh ra) thì lấy luôn `categories` của nó
+    thay vì bắt người dùng gõ lại. Trả về vị trí object chứ không trả nội dung
+    — module db/ không đọc S3.
+    """
+    with pool.connection() as connection:
+        row = connection.execute(
+            f"""
+            SELECT b.s3_bucket, b.s3_key
+            FROM annotation_sets s
+            JOIN blobs b ON b.content_sha256 = s.content_sha256
+            WHERE s.dataset_id = %s AND s.task = %s AND s.annotation_format = 'coco'
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            ORDER BY s.created_at DESC
+            LIMIT 1
+            """,
+            (dataset_id, task),
+        ).fetchone()
+    return None if row is None else (str(row[0]), str(row[1]))
+
+
+def active_coco_annotation_set_locations(
+    pool: ConnectionPool, dataset_id: UUID, task: str
+) -> list[tuple[str, str]]:
+    """Return every accepted active COCO artifact for a dataset task."""
+    with pool.connection() as connection:
+        rows = connection.execute(
+            f"""
+            SELECT b.s3_bucket, b.s3_key
+            FROM annotation_sets s
+            JOIN blobs b ON b.content_sha256 = s.content_sha256
+            WHERE s.dataset_id = %s AND s.task = %s AND s.annotation_format = 'coco'
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            ORDER BY s.created_at, s.annotation_set_id
+            """,
+            (dataset_id, task),
+        ).fetchall()
+    return [(str(row[0]), str(row[1])) for row in rows]
+
+
+def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationSetRow | None:
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                """
+                SELECT s.annotation_set_id, s.dataset_id,
+                       encode(s.content_sha256, 'hex') AS content_sha256,
+                       s.task, s.annotation_format, s.media_type, s.source_system,
+                       s.original_name, s.original_path, s.landing_key,
+                       s.created_by, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
+                       s.asset_reference_count, s.created_at,
+                       b.s3_bucket, b.s3_key, b.size_bytes,
+                       coalesce(
+                           (SELECT array_agg(encode(a.content_sha256, 'hex')
+                                             ORDER BY a.asset_index)
+                            FROM annotation_set_assets a
+                            WHERE a.annotation_set_id = s.annotation_set_id),
+                           ARRAY[]::text[]
+                       ) AS assets
+                FROM annotation_sets s
+                JOIN blobs b ON b.content_sha256 = s.content_sha256
+                WHERE s.annotation_set_id = %s AND b.kind = 'annotation'
+                """,
+                (annotation_set_id,),
+            ).fetchone()
+    if row is None:
+        return None
+    return annotation_set_from_row(row)
+
+
+def annotation_set_metadata(
+    pool: ConnectionPool, annotation_set_id: UUID
+) -> AnnotationSetRow | None:
+    """Load one annotation descriptor without its potentially huge asset list."""
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute(
+                """
+                SELECT s.annotation_set_id, s.dataset_id,
+                       encode(s.content_sha256, 'hex') AS content_sha256,
+                       s.task, s.annotation_format, s.media_type, s.source_system,
+                       s.original_name, s.original_path, s.landing_key,
+                       s.created_by, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
+                       s.asset_reference_count, s.created_at,
+                       b.s3_bucket, b.s3_key, b.size_bytes,
+                       ARRAY[]::text[] AS assets
+                FROM annotation_sets s
+                JOIN blobs b ON b.content_sha256 = s.content_sha256
+                WHERE s.annotation_set_id = %s AND b.kind = 'annotation'
+                """,
+                (annotation_set_id,),
+            ).fetchone()
+    if row is None:
+        return None
+    return annotation_set_from_row(row)
+
+
+def annotation_sets_snapshot(
+    pool: ConnectionPool, annotation_set_ids: list[UUID]
+) -> dict[str, dict[str, JsonValue]]:
+    """Build compact immutable metadata stored in a frozen manifest.
+
+    Per-asset membership already lives in the Iceberg ``annotation_set_ids``
+    column. Repeating every hash here makes a million-image manifest hundreds
+    of megabytes without adding information needed to read the snapshot.
+    """
+    if not annotation_set_ids:
+        return {}
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                """
+                SELECT s.annotation_set_id, s.dataset_id,
+                       encode(s.content_sha256, 'hex') AS content_sha256,
+                       s.task, s.annotation_format, s.media_type, s.source_system,
+                       s.original_name, s.original_path, s.landing_key,
+                       s.created_by, s.created_at, s.metadata, s.supersedes,
+                       s.review_status, s.reviewed_by, s.reviewed_at,
+                       s.asset_reference_count, b.s3_bucket, b.s3_key, b.size_bytes
+                FROM annotation_sets s
+                JOIN blobs b ON b.content_sha256 = s.content_sha256
+                WHERE s.annotation_set_id = ANY(%s) AND b.kind = 'annotation'
+                """,
+                (annotation_set_ids,),
+            ).fetchall()
+    return {
+        str(row["annotation_set_id"]): {
+            "dataset_id": str(row["dataset_id"]),
+            "content_sha256": row["content_sha256"],
+            "task": row["task"],
+            "annotation_format": row["annotation_format"],
+            "media_type": row["media_type"],
+            "source_system": row["source_system"],
+            "created_by": row["created_by"],
+            "created_at": row["created_at"].isoformat(),
+            "asset_reference_count": row["asset_reference_count"],
+            "original_name": row["original_name"],
+            "original_path": row["original_path"],
+            "landing_key": row["landing_key"],
+            "metadata": row["metadata"],
+            "supersedes": None if row["supersedes"] is None else str(row["supersedes"]),
+            "review_status": row["review_status"],
+            "reviewed_by": row["reviewed_by"],
+            "reviewed_at": None if row["reviewed_at"] is None else row["reviewed_at"].isoformat(),
+            "s3_bucket": row["s3_bucket"],
+            "s3_key": row["s3_key"],
+            "size_bytes": row["size_bytes"],
+        }
+        for row in rows
+    }
+
+
+def search_annotation_sets(
+    pool: ConnectionPool,
+    request: AnnotationSetSearchRequest,
+) -> AnnotationSetPage:
+    conditions = ["s.dataset_id = %s", "b.status = 'active'"]
+    parameters: list[object] = [request.dataset_id]
+    if request.task is not None:
+        conditions.append("s.task = %s")
+        parameters.append(request.task)
+    if request.annotation_format is not None:
+        conditions.append("s.annotation_format = %s")
+        parameters.append(request.annotation_format)
+    if request.source_system is not None:
+        conditions.append("s.source_system = %s")
+        parameters.append(request.source_system)
+    if request.asset_sha256 is not None:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM annotation_set_assets linked "
+            "WHERE linked.annotation_set_id = s.annotation_set_id "
+            "AND linked.content_sha256 = %s)"
+        )
+        parameters.append(bytes.fromhex(request.asset_sha256))
+    if request.metadata_contains is not None:
+        conditions.append("s.metadata @> %s")
+        parameters.append(Jsonb(request.metadata_contains))
+    if request.active_only:
+        conditions.append(ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s"))
+    if request.cursor is not None:
+        cursor = decode_annotation_cursor(request.cursor)
+        conditions.append("(s.created_at, s.annotation_set_id) < (%s, %s)")
+        parameters.extend([cursor.created_at, cursor.annotation_set_id])
+    parameters.append(request.limit + 1)
+    statement = f"""
+        SELECT s.annotation_set_id, s.dataset_id,
+               encode(s.content_sha256, 'hex') AS content_sha256,
+               s.task, s.annotation_format, s.media_type, s.source_system,
+               s.original_name, s.original_path, s.landing_key,
+               s.created_by, s.metadata, s.supersedes,
+               s.review_status, s.reviewed_by, s.reviewed_at,
+               s.asset_reference_count, s.created_at,
+               b.s3_bucket, b.s3_key, b.size_bytes,
+               ARRAY[]::text[] AS assets
+        FROM annotation_sets s
+        JOIN blobs b ON b.content_sha256 = s.content_sha256
+        WHERE {' AND '.join(conditions)} AND b.kind = 'annotation'
+        ORDER BY s.created_at DESC, s.annotation_set_id DESC
+        LIMIT %s
+    """
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(statement, parameters).fetchall()
+    items = [annotation_set_from_row(row) for row in rows[: request.limit]]
+    next_cursor = None
+    if len(rows) > request.limit and items:
+        last = items[-1]
+        next_cursor = encode_annotation_cursor(
+            AnnotationCursor(
+                created_at=last.created_at,
+                annotation_set_id=last.annotation_set_id,
+            )
+        )
+    return AnnotationSetPage(items=items, next_cursor=next_cursor)
+
+
+def active_annotation_asset_count(
+    pool: ConnectionPool,
+    dataset_id: UUID,
+    task: str,
+    annotation_format: str,
+) -> int:
+    with pool.connection() as connection:
+        row = connection.execute(
+            f"""
+            SELECT count(DISTINCT linked.content_sha256)
+            FROM annotation_sets s
+            JOIN annotation_set_assets linked
+              ON linked.annotation_set_id = s.annotation_set_id
+            JOIN blobs b ON b.content_sha256 = linked.content_sha256
+            WHERE s.dataset_id = %s
+              AND s.task = %s
+              AND s.annotation_format = %s
+              AND b.status = 'active'
+              AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
+              AND EXISTS (
+                  SELECT 1
+                  FROM image_aliases alias
+                  WHERE alias.dataset_id = s.dataset_id
+                    AND alias.content_sha256 = linked.content_sha256
+                    AND alias.superseded_by IS NULL AND alias.discarded_at IS NULL
+              )
+            """,
+            (dataset_id, task, annotation_format),
+        ).fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+def commit_annotation_set(
+    pool: ConnectionPool,
+    request: AnnotationCommitRequest,
+    content_sha256: bytes,
+    s3_bucket: str,
+    s3_key: str,
+    size_bytes: int,
+    assets: list[bytes],
+    review_status: str,
+) -> None:
+    try:
+        with pool.connection() as connection:
+            if request.supersedes is not None:
+                previous = connection.execute(
+                    """
+                    SELECT dataset_id, task
+                    FROM annotation_sets
+                    WHERE annotation_set_id = %s
+                    """,
+                    (request.supersedes,),
+                ).fetchone()
+                if previous is None:
+                    raise NotFoundError(
+                        "superseded annotation set does not exist: "
+                        f"annotation_set_id={str(request.supersedes)!r}"
+                    )
+                if previous[0] != request.dataset_id or str(previous[1]) != request.task:
+                    raise ConflictError(
+                        "superseded annotation set must belong to the same dataset and task: "
+                        f"supersedes={str(request.supersedes)!r}, "
+                        f"dataset_id={str(request.dataset_id)!r}, task={request.task!r}"
+                    )
+
+            connection.execute(
+                """
+                INSERT INTO blobs (
+                    content_sha256, kind, s3_bucket, s3_key,
+                    size_bytes, mime, status, ingest_date
+                ) VALUES (%s, 'annotation', %s, %s, %s, %s,
+                          'active', CURRENT_DATE)
+                ON CONFLICT (content_sha256) DO NOTHING
+                """,
+                (content_sha256, s3_bucket, s3_key, size_bytes, request.media_type),
+            )
+            kind_row = connection.execute(
+                "SELECT kind FROM blobs WHERE content_sha256 = %s",
+                (content_sha256,),
+            ).fetchone()
+            if kind_row is None or str(kind_row[0]) != "annotation":
+                raise ConflictError(
+                    "annotation bytes collide with a blob registered under another kind: "
+                    f"content_sha256={content_sha256.hex()!r}"
+                )
+
+            connection.execute(
+                """
+                INSERT INTO annotation_sets (
+                    annotation_set_id, dataset_id, content_sha256,
+                    task, schema_version, annotation_format, media_type,
+                    source_system, original_name,
+                    original_path, landing_key, created_by, metadata,
+                    supersedes, review_status, record_count, asset_reference_count
+                ) VALUES (%s, %s, %s, %s, NULL, %s, %s, %s, %s,
+                          %s, %s, %s, %s, %s, %s, 0, %s)
+                """,
+                (
+                    request.annotation_set_id,
+                    request.dataset_id,
+                    content_sha256,
+                    request.task,
+                    request.annotation_format,
+                    request.media_type,
+                    request.source_system,
+                    request.original_name,
+                    request.original_path,
+                    request.landing_key,
+                    request.created_by,
+                    Jsonb(request.metadata),
+                    request.supersedes,
+                    review_status,
+                    len(assets),
+                ),
+            )
+            if assets:
+                with connection.cursor() as cursor:
+                    cursor.executemany(
+                        """
+                        INSERT INTO annotation_set_assets (
+                            annotation_set_id, asset_index, content_sha256
+                        ) VALUES (%s, %s, %s)
+                        """,
+                        [
+                            (request.annotation_set_id, asset_index, content_hash)
+                            for asset_index, content_hash in enumerate(assets)
+                        ],
+                    )
+    except UniqueViolation as error:
+        raise ConflictError(
+            "annotation set ID or landing key is already registered: "
+            f"annotation_set_id={str(request.annotation_set_id)!r}, "
+            f"dataset_id={str(request.dataset_id)!r}, landing_key={request.landing_key!r}, "
+            f"constraint={error.diag.constraint_name!r}"
+        ) from error
+
+
+def review_annotation_set(
+    pool: ConnectionPool,
+    annotation_set_id: UUID,
+    decision: str,
+    reviewed_by: str,
+) -> AnnotationSetRow | None:
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE annotation_sets
+            SET review_status = %s,
+                reviewed_by = %s,
+                reviewed_at = clock_timestamp()
+            WHERE annotation_set_id = %s
+            RETURNING annotation_set_id
+            """,
+            (decision, reviewed_by, annotation_set_id),
+        ).fetchone()
+    if row is None:
+        return None
+    return annotation_set_metadata(pool, annotation_set_id)

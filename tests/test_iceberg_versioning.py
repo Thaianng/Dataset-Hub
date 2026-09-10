@@ -288,3 +288,26 @@ def test_effective_prelabel_uses_latest_set() -> None:
     assert effective_annotation_set_ids(snapshot) == {new_id}
     table = dataset_state(DATASET_ID, 3, new_id, "train")
     assert version_annotation_stats(table, {new_id}) == (3, 1)
+
+
+def test_concurrent_dataset_commits_keep_both_partitions(connector: IcebergConnector) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    start = Barrier(2)
+    annotation_id = "00000000-0000-0000-0000-000000000063"
+
+    def write(dataset_id: str) -> tuple[str, int]:
+        state = dataset_state(dataset_id, 50, annotation_id, "train")
+        start.wait(timeout=10)
+        snapshot_id = connector.write_dataset_state(dataset_id, state)
+        connector.tag_dataset_snapshot(snapshot_id, f"concurrent-{dataset_id}")
+        return dataset_id, snapshot_id
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(write, [DATASET_ID, OTHER_DATASET_ID]))
+    latest = connector.dataset_state_table().current_snapshot()
+    assert latest is not None
+    for dataset_id, snapshot_id in results:
+        assert connector.read_dataset_state(dataset_id, snapshot_id, 100).num_rows == 50
+        assert connector.read_dataset_state(dataset_id, latest.snapshot_id, 100).num_rows == 50

@@ -28,7 +28,6 @@ from storage_api.models import (
     IngestSourceCreateRequest,
     PdfSplitRequest,
     PrelabelRunCreateRequest,
-    RestoreVersionRequest,
 )
 from storage_api.routers import (
     admin,
@@ -76,10 +75,6 @@ def freeze_body() -> FreezeVersionRequest:
     )
 
 
-def restore_body() -> RestoreVersionRequest:
-    return RestoreVersionRequest(dataset_version="v1.0.0-restored", created_by="client-tu-khai")
-
-
 def annotation_body() -> AnnotationCommitRequest:
     return AnnotationCommitRequest(
         annotation_set_id=uuid4(),
@@ -117,7 +112,7 @@ def pdf_body() -> PdfSplitRequest:
     )
 
 
-BODIES = (freeze_body, restore_body, annotation_body, source_body, prelabel_body, pdf_body)
+BODIES = (freeze_body, annotation_body, source_body, prelabel_body, pdf_body)
 
 
 @pytest.mark.parametrize("build", BODIES, ids=lambda build: build.__name__)

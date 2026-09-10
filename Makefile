@@ -1,4 +1,4 @@
-.PHONY: up down logs smoke status register-local-dataset bootstrap-nifi bootstrap-keycloak bootstrap-labelstudio upload purge-landing apply-lifecycle
+.PHONY: up down logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
 
 # Hardcode theo yêu cầu — secret THẬT, có quyền ghi vào bucket dùng chung với
 # hệ khác (Gitea backup, Loki...). Đừng commit file này lên remote công khai.
@@ -16,28 +16,25 @@ S3_REGION      := us-east-1
 INTERNAL_SERVICE_KEY := bhJ4WAoab-IzfbzD6KOAvz7YQmLSKqwuNrIhCKnfU9k
 ADMIN_API_KEY         := dh_admin_DyYAdc8H_hl8-m7dCId4CLPfddzrnZtMzYzTwxnvM1I
 
-# Keycloak (IdP cho Label Studio, xem compose.yaml service `keycloak`). Đổi
-# KEYCLOAK_CLIENT_SECRET và KEYCLOAK_SERVICE_PASSWORD trước khi dùng ngoài
-# dev — export cùng KEYCLOAK_CLIENT_SECRET trong shell trước `docker compose
-# up` để labelstudio service (compose.yaml) nhận đúng giá trị này.
-KEYCLOAK_ADMIN_PASSWORD  := dev-password
-KEYCLOAK_CLIENT_SECRET   := dev-labelstudio-client-secret
-KEYCLOAK_SERVICE_PASSWORD := dev-service-password
+PYTHON := .venv/bin/python
+export PYTHONPATH := $(CURDIR)/cvat/cvat/apps/dataset_hub
+
+CVAT_COMPOSE := docker compose --env-file .state/cvat.env -f cvat/docker-compose.yml -f infra/cvat/compose.yaml
 
 up:
-	docker compose up -d --build --wait
-	$(MAKE) bootstrap-labelstudio
-	$(MAKE) register-local-dataset
-	$(MAKE) bootstrap-nifi
+	docker compose up -d --wait postgres
+	$(CVAT_COMPOSE) up -d
+	docker compose up -d --build --wait storage-api nifi
 
 down:
+	$(CVAT_COMPOSE) down
 	docker compose down
 
 logs:
-	docker compose logs -f storage-api postgres keycloak labelstudio nifi
+	$(CVAT_COMPOSE) logs -f cvat_server cvat_ui
 
 register-local-dataset:
-	python3 -m scripts.register_dataset \
+	$(PYTHON) -m dataset_hub_tools.register_dataset \
 		--dataset-id 00000000-0000-4000-8000-000000000001 \
 		--slug local/development \
 		--pretty-name "Local Development" \
@@ -46,7 +43,7 @@ register-local-dataset:
 		--max-attempts 5
 
 bootstrap-nifi:
-	python3 -m scripts.bootstrap_nifi \
+	$(PYTHON) -m dataset_hub_tools.bootstrap_nifi \
 		--url https://127.0.0.1:8443/nifi-api \
 		--username dataset-hub \
 		--password dataset-hub-dev-password \
@@ -59,28 +56,11 @@ bootstrap-nifi:
 		--api-key $(ADMIN_API_KEY) \
 		--max-attempts 5
 
-# Create the service user used by AUTO_LOGIN_ENABLED. `make up` invokes this
-# idempotent target after Label Studio is healthy; it remains callable directly.
-bootstrap-labelstudio:
-	docker compose exec -T labelstudio \
-		python3 /label-studio/label_studio/manage.py bootstrap_service_user
-
-# Chỉ cần khi bật lại SSO (AUTO_LOGIN_ENABLED=false trong compose.yaml).
-bootstrap-keycloak:
-	python3 -m scripts.bootstrap_keycloak \
-		--keycloak-url http://127.0.0.1:8080 \
-		--admin-username admin \
-		--admin-password $(KEYCLOAK_ADMIN_PASSWORD) \
-		--client-secret $(KEYCLOAK_CLIENT_SECRET) \
-		--labelstudio-url http://127.0.0.1:8085 \
-		--service-password $(KEYCLOAK_SERVICE_PASSWORD) \
-		--max-attempts 30
-
 smoke:
-	STORAGE_API_KEY=$(ADMIN_API_KEY) INTERNAL_SERVICE_KEY=$(INTERNAL_SERVICE_KEY) python3 scripts/smoke_and_benchmark.py
+	STORAGE_API_KEY=$(ADMIN_API_KEY) INTERNAL_SERVICE_KEY=$(INTERNAL_SERVICE_KEY) $(PYTHON) -m dataset_hub_tools.smoke_and_benchmark
 
 upload:
-	python3 -m scripts.upload_images $(UPLOAD_ARGS)
+	$(PYTHON) -m dataset_hub_tools.upload_images $(UPLOAD_ARGS)
 
 # Chạy tay, không tự động — vtsai-datalake là bucket dùng chung, xem
 # infra/viettel/apply_lifecycle.py. Không --apply thì chỉ in ra để xem trước.
@@ -100,7 +80,8 @@ purge-landing:
 	S3_REGION=$(S3_REGION) \
 	S3_ACCESS_KEY_ID=$(S3_ACCESS_KEY) \
 	S3_SECRET_ACCESS_KEY=$(S3_SECRET_KEY) \
-	python3 -m scripts.purge_landing $(PURGE_ARGS)
+	$(PYTHON) -m dataset_hub_tools.purge_landing $(PURGE_ARGS)
 
 status:
 	docker compose ps
+	$(CVAT_COMPOSE) ps

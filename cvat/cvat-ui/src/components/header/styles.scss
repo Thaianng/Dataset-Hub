@@ -1,0 +1,272 @@
+// Copyright (C) 2020-2022 Intel Corporation
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import url('https://fonts.googleapis.com/css2?family=Michroma&display=swap');
+@import 'base';
+
+.cvat-header.ant-layout-header {
+    display: flex;
+    padding-left: 0;
+    padding-right: 0;
+    line-height: 0;
+    height: $header-height;
+    background: $header-color;
+    justify-content: space-between;
+}
+
+.ant-btn.ant-btn-link.cvat-header-button {
+    color: $text-color;
+    margin-right: $grid-unit-size;
+
+    &:hover {
+        color: $text-color;
+    }
+}
+
+.cvat-logo-icon {
+    width: max-content;
+    height: $grid-unit-size * 4;
+    max-width: $grid-unit-size * 16;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    img {
+        object-fit: contain;
+        max-width: 100%;
+        max-height: 100%;
+    }
+}
+
+.cvat-left-header {
+    .ant-btn.cvat-header-button {
+        opacity: 0.7;
+
+        &.cvat-active-header-button {
+            font-weight: bold;
+            opacity: 1;
+        }
+    }
+
+    .cvat-logo-icon {
+        margin: 0 $grid-unit-size * 2;
+    }
+
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+.cvat-brand-header.ant-layout-header {
+    background: #b00028;
+    border-bottom: 3px solid #d80030;
+    box-shadow: 0 1px 4px rgba(88, 0, 20, 0.18);
+    font-family: 'Be Vietnam Pro', Inter, ui-sans-serif, system-ui, sans-serif;
+
+    .ant-btn.ant-btn-link.cvat-header-button {
+        color: #ffffff;
+        border-radius: 6px;
+        opacity: 0.84;
+
+        &:hover,
+        &:focus-visible {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.16);
+            opacity: 1;
+        }
+    }
+
+    .cvat-left-header .ant-btn.cvat-header-button.cvat-active-header-button {
+        opacity: 1;
+    }
+
+    [data-testid='hub-home'] {
+        margin-right: $grid-unit-size * 2;
+        font-family: 'Michroma', 'Be Vietnam Pro', sans-serif;
+        font-size: 12px;
+        font-weight: 400;
+        letter-spacing: 0.01em;
+    }
+
+    .cvat-workspace-switch.ant-switch {
+        min-width: 52px;
+        margin: 0 $grid-unit-size * 2 0 (-$grid-unit-size);
+        background: rgba(80, 0, 20, 0.72);
+        font-family: 'Michroma', sans-serif;
+
+        &.ant-switch-checked {
+            background: #ffffff;
+
+            .ant-switch-inner,
+            .ant-switch-inner-checked,
+            .ant-switch-inner-unchecked {
+                color: #a00025 !important;
+            }
+        }
+
+        .ant-switch-inner {
+            color: rgba(255, 255, 255, 0.92);
+            font-size: 8px;
+            line-height: 20px;
+        }
+
+        &:focus-visible {
+            outline: 2px solid #ffffff;
+            outline-offset: 2px;
+        }
+    }
+
+    [data-testid='hub-create-dataset'].ant-btn-primary {
+        border-color: #ffffff;
+        background: #ffffff;
+        color: #b00028;
+        font-weight: 700;
+
+        &:hover,
+        &:focus-visible {
+            border-color: #fff1f3;
+            background: #fff1f3;
+            color: #8f0020;
+        }
+    }
+
+    .cvat-right-header,
+    .cvat-header-menu-user-dropdown,
+    .cvat-header-menu-user-dropdown .anticon,
+    .cvat-header-menu-user-dropdown .cvat-header-menu-user-dropdown-organization {
+        color: #ffffff;
+    }
+
+    .cvat-header-menu-user-dropdown {
+        margin-right: $grid-unit-size * 2;
+    }
+
+    .cvat-header-user-trigger {
+        display: inline-flex;
+        min-height: 40px;
+        align-items: center;
+        gap: 9px;
+        padding: 4px 10px 4px 5px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        transition: background 140ms ease, border-color 140ms ease;
+
+        &:hover,
+        &:focus-visible {
+            border-color: rgba(255, 255, 255, 0.45);
+            background: rgba(255, 255, 255, 0.18);
+        }
+    }
+
+    .cvat-header-user-avatar {
+        display: inline-grid;
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
+        place-items: center;
+        border-radius: 50%;
+        background: #ffffff;
+        color: #a00025;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .cvat-header-user-copy {
+        display: grid;
+        min-width: 0;
+        gap: 1px;
+        line-height: 1.2;
+    }
+
+    .cvat-header-menu-user-dropdown-user,
+    .cvat-header-menu-user-dropdown-organization {
+        display: block;
+        max-width: 160px;
+        overflow: hidden;
+        color: #ffffff;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .cvat-header-menu-user-dropdown-user {
+        font-size: 13px;
+    }
+
+    .cvat-header-menu-user-dropdown-organization {
+        color: rgba(255, 255, 255, 0.76);
+        font-size: 10px;
+    }
+
+    .cvat-header-menu-user-dropdown .anticon.cvat-header-dropdown-icon {
+        margin-left: 1px;
+        padding: 0;
+        font-size: 11px;
+    }
+}
+
+.cvat-right-header {
+    width: 50%;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+
+    > a.ant-btn {
+        span[role='img'] {
+            font-size: 24px;
+            line-height: 24px;
+        }
+    }
+}
+
+.cvat-header-menu-user-dropdown {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+
+    .anticon.cvat-header-dropdown-icon {
+        &.anticon-caret-down {
+            font-size: 12px;
+        }
+
+        font-size: 20px;
+        padding: $grid-unit-size;
+    }
+
+    .cvat-header-menu-user-dropdown-organization {
+        font-size: 10px;
+    }
+
+    > div:nth-child(2) {
+        max-width: $grid-unit-size * 15;
+        height: $grid-unit-size * 5;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        align-items: center;
+    }
+}
+
+.cvat-header-menu {
+    width: $grid-unit-size * 24;
+}
+
+.cvat-header-menu-active-organization-item {
+    ::after {
+        content: ' \2713';
+        float: right;
+        margin-left: $grid-unit-size;
+    }
+
+    font-weight: bold;
+}
+
+.cvat-shortcuts-modal-window-table {
+    .ant-table {
+        max-height: $grid-unit-size * 70;
+        overflow-y: auto;
+    }
+}

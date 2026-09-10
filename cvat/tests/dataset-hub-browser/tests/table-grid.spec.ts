@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { test, expect } from '@playwright/test';
+
+test('table structure operations preserve a rectangular grid, spans and content', async ({ page }) => {
+  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid.ts', import.meta.url), 'utf8'));
+  const results = await page.evaluate(async (code) => {
+    const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid');
+    URL.revokeObjectURL(moduleUrl);
+    const base = '<table><tbody><tr><td rowspan="2">A</td><td>B</td><td>C</td></tr><tr><td colspan="2">D</td></tr><tr><td>E</td><td>F</td><td>G</td></tr></tbody></table>';
+    const dims = (html: string): number[] => { const grid = model.tableGrid(html, 0); return [grid.rows, grid.columns]; };
+    const texts = (html: string): string[] => {
+      const template = document.createElement('template'); template.innerHTML = html;
+      return Array.from(template.content.querySelectorAll('td,th'), (cell) => cell.textContent || '');
+    };
+    const insertedRow = model.insertTableRow(base, 0, 1);
+    const insertedColumn = model.insertTableColumn(base, 0, 2);
+    const deleteAnchorRow = model.deleteTableRow(base, 0, 0);
+    const deleteCoveredRow = model.deleteTableRow(base, 0, 1);
+    const merged = model.mergeTableCells(base, 0, [1, 2]);
+    const split = model.splitTableCell(base, 0, 0);
+    const header = '<table><thead><tr><th colspan="2">Header</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr></tbody></table>';
+    const rejected: boolean[] = [];
+    for (const operation of [() => model.mergeTableCells(base, 0, [0, 2]),
+      () => model.mergeTableCells(header, 0, [0, 1, 2]),
+      () => model.deleteTableRow('<table><tr><td>A</td></tr></table>', 0, 0),
+      () => model.deleteTableColumn('<table><tr><td>A</td></tr></table>', 0, 0)]) {
+      try { operation(); rejected.push(false); } catch { rejected.push(true); }
+    }
+    const openSpan = '<table><tbody><tr><td rowspan="0">A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>';
+    return {
+      base: dims(base), insertedRow: dims(insertedRow), insertedColumn: dims(insertedColumn),
+      deleteAnchorRow: dims(deleteAnchorRow), carriedContent: texts(deleteAnchorRow).includes('A'),
+      deleteCoveredRow: dims(deleteCoveredRow), deleteColumn: dims(model.deleteTableColumn(base, 0, 1)),
+      merged: dims(merged), mergedText: texts(merged), split: dims(split), splitText: texts(split),
+      headerInsertion: dims(model.insertTableRow(header, 0, 1)),
+      appendRow: dims(model.insertTableRow(base, 0, 3)), appendColumn: dims(model.insertTableColumn(base, 0, 3)),
+      zeroSpan: dims(model.insertTableRow(openSpan, 0, 1)), rejected,
+    };
+  }, source);
+  expect(results).toEqual({ base: [3,3], insertedRow: [4,3], insertedColumn: [3,4],
+    deleteAnchorRow: [2,3], carriedContent: true, deleteCoveredRow: [2,3], deleteColumn: [3,2],
+    merged: [3,3], mergedText: ['A','BC','D','E','F','G'], split: [3,3], splitText: ['A','B','C','','D','E','F','G'],
+    headerInsertion: [3,2], appendRow: [4,3], appendColumn: [3,4], zeroSpan: [3,2], rejected: [true,true,true,true] });
+});
+
+
+test('cell editing preserves identity when footer markup precedes body markup', async ({ page }) => {
+  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model.ts', import.meta.url), 'utf8'));
+  const result = await page.evaluate(async (code) => {
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const model = await import(url) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model');
+    URL.revokeObjectURL(url);
+    const html = '<table><tfoot><tr><td>Footer</td></tr></tfoot><tbody><tr><td>Body</td></tr></tbody></table>';
+    const first = model.readTables(html)[0].rows[0][0];
+    const edited = model.updateTableCells(html, { [first.index]: 'Updated body' });
+    const template = document.createElement('template'); template.innerHTML = edited;
+    return { first: first.text, body: template.content.querySelector('tbody')?.textContent, footer: template.content.querySelector('tfoot')?.textContent };
+  }, source);
+  expect(result).toEqual({ first: 'Body', body: 'Updated body', footer: 'Footer' });
+});

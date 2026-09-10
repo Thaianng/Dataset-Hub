@@ -1,4 +1,4 @@
-# Dataset Hub storage slice
+# Dataset Hub
 
 Stack lưu trữ ảnh theo [VERSIONING.md](./VERSIONING.md): landing → CAS → bảng
 nội dung/alias → dataset version. Object store là **Viettel Cloud S3**
@@ -16,9 +16,11 @@ bốn đường nhãn, version, vòng đời — và ánh xạ chúng sang tab g
 - Storage API hash, probe, khử trùng, copy vào CAS và trả lời truy vấn.
 - Giao diện web React duyệt bộ dữ liệu, ảnh, nhãn và phiên bản — tab **Viewer**
   ở màn chi tiết gọi thẳng `/v1/assets/search`, không cache riêng.
-- Label Studio là nơi gán nhãn; **Keycloak chỉ làm OIDC cho Label Studio**, nó
-  KHÔNG xác thực cho Dataset Hub. Danh tính của Dataset Hub là `X-API-Key` —
-  `storage_api/` không có một dòng OIDC/JWT nào.
+- CVAT phục vụ giao diện Hub, đăng nhập username/mật khẩu và gán nhãn.
+  API token vẫn dùng cho các tích hợp; chỉ admin tạo tài khoản.
+  Label Studio và Keycloak phục vụ project lịch sử còn tồn tại.
+
+Cấu trúc mã và cấu hình CVAT: [infra/cvat/README.md](infra/cvat/README.md).
 
 NiFi chạy từ image chính thức `apache/nifi:2.10.0`; không cần clone source code
 NiFi. Chỉ cần clone khi sửa NiFi core hoặc tự viết processor/NAR riêng.
@@ -30,22 +32,18 @@ make up
 make smoke
 ```
 
-`make up` dựng stack (Postgres → Keycloak → Label Studio → Storage API → NiFi),
-bootstrap user service của Label Studio và flow NiFi (đều idempotent — chạy được
-cả trên cụm đang chạy). Các endpoint:
+`make up` khởi động các dịch vụ dữ liệu, CVAT và gateway API tương thích.
+Các endpoint:
 
-- Storage API và OpenAPI: `http://127.0.0.1:8001/docs`
-- Giao diện web: `http://localhost:5173` (xem "Giao diện web")
-- Label Studio: `http://127.0.0.1:8085`
+- Giao diện Hub và CVAT: `http://localhost:8086/datasets`
+- API tương thích: `http://127.0.0.1:8001/v1/`; schema tại `/openapi.json`
+- Label Studio lịch sử: `http://127.0.0.1:8085`
 - NiFi: `https://127.0.0.1:8443/nifi/` (`dataset-hub` / `dataset-hub-dev-password`)
 
-Credential NiFi trong `compose.yaml` là của môi trường development, không dùng
-cho production. **Credential Viettel Cloud S3 hardcode thẳng trong
-`compose.yaml` và `Makefile`** (`S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`,
-`S3_ACCESS_KEY`/`S3_SECRET_KEY`) — đây là secret thật, có quyền ghi vào bucket
-dùng chung với hệ khác trong tổ chức (Gitea backup, Loki...). Không commit hai
-file này lên remote công khai hay chia sẻ ngoài team. Đổi key: sửa trực tiếp ở
-hai chỗ đó, không có biến môi trường hay `.env` trung gian nào nữa.
+Credential NiFi trong `compose.yaml` là của môi trường development.
+Cấu hình database/S3 của backend nằm trong file riêng được chọn bởi
+`CVAT_HUB_ENV_FILE`; các script vận hành vẫn lấy cấu hình từ `Makefile`.
+Giữ các giá trị này đồng bộ khi đổi môi trường và không công khai secret.
 
 **Một access key duy nhất, chỉ thao tác được trên `vtsai-datalake`.** Khác với
 thiết kế MinIO trước đây (root riêng, IAM user riêng chỉ có quyền đọc/ghi
@@ -174,7 +172,7 @@ Storage API dày hơn.
 **Không có nhánh folder cục bộ.** NiFi chạy trong container nên chỉ đọc được
 thư mục của chính container đó; đưa file của người dùng vào đấy cần một tiến
 trình bridge `docker cp` chạy trên máy họ — mà tiến trình đó đã đụng được vào
-file rồi, gọi thẳng `scripts/upload_images.py` là xong. Nhánh này từng tồn tại
+file rồi, gọi thẳng `cvat/cvat/apps/dataset_hub/dataset_hub_tools/upload_images.py` là xong. Nhánh này từng tồn tại
 và đã bị gỡ; `make bootstrap-nifi` tự xoá nó khỏi cụm đã bootstrap trước đó.
 
 **Mọi item nguồn đều kết thúc ở một trạng thái, không có đường rơi im lặng.**
@@ -433,7 +431,7 @@ cùng ID và identity fields sẽ trả registry row hiện có; nếu metadata 
 khác, nó dừng với lỗi rõ ràng thay vì ghi đè.
 
 ```bash
-python -m scripts.register_dataset \
+python -m dataset_hub_tools.register_dataset \
   --dataset-id 00000000-0000-4000-8000-000000000001 \
   --slug local/development \
   --pretty-name "Local Development" \
@@ -444,7 +442,7 @@ python -m scripts.register_dataset \
 
 ```bash
 mkdir -p .state
-python -m scripts.upload_images \
+python -m dataset_hub_tools.upload_images \
   --source /path/to/images \
   --dataset-id 00000000-0000-4000-8000-000000000001 \
   --source-system manual-upload \
@@ -473,7 +471,7 @@ Parquet hoặc định dạng riêng đều dùng cùng luồng. Server không c
 parse payload.
 
 ```bash
-python -m scripts.upload_annotation \
+python -m dataset_hub_tools.upload_annotation \
   --file /path/to/instances.json \
   --dataset-id 00000000-0000-4000-8000-000000000001 \
   --task object-detection \
@@ -521,7 +519,7 @@ là relative path dưới `--images`, còn `path` là relative path dưới `--l
 ```
 
 ```bash
-python -m scripts.upload_dataset \
+python -m dataset_hub_tools.upload_dataset \
   --images /data/images \
   --labels /data/labels \
   --manifest /data/upload-manifest.json \
@@ -673,7 +671,7 @@ Kéo ảnh + nhãn gốc của một dataset xuống thư mục local. Bỏ `--d
 để lấy dữ liệu sống hiện tại; truyền vào để lấy đúng snapshot đã đóng băng:
 
 ```bash
-python -m scripts.download_dataset \
+python -m dataset_hub_tools.download_dataset \
   --dataset-id 00000000-0000-4000-8000-000000000001 \
   --output /data/export \
   --dataset-version v1 \
@@ -760,7 +758,7 @@ Dual-auth là chỗ CLI và NiFi gặp nhau trên cùng một route: gửi servi
 đi đường tin cậy, gửi API key thì phải qua `require_owner` như mọi user khác.
 Hai route presign TỪNG là service-only nên `make upload --api-key ...` luôn 401
 ở bước xin chỗ đổ byte, trong khi `/v1/ingest/commit` ngay sau đó lại qua được —
-`tests/test_api_auth_paths.py` giờ quét mọi path mà `storage_client/` gọi và bắt
+`tests/test_api_auth_paths.py` giờ quét mọi path mà `cvat/cvat/apps/dataset_hub/storage_client/` gọi và bắt
 đỏ nếu có cái nào rơi lại vào nhóm chỉ nhận service key.
 
 Quyền trên từng bộ: `datasets.owner_id` (toàn quyền) + `dataset_members`
@@ -809,11 +807,8 @@ là tương thích ngược. Danh tính duy nhất có giá trị là cái nằm
 
 ## Giao diện web
 
-```bash
-cd frontend && npm install && npm run dev     # proxy /v1 sang 127.0.0.1:8001
-```
-
-Vite bind IPv6 nên mở bằng `http://localhost:5173`, không phải `127.0.0.1`.
+Giao diện chạy trong CVAT tại `http://localhost:8086/datasets`; không cần
+khởi động Vite riêng. Xem cấu hình build/test ở [infra/cvat/README.md](infra/cvat/README.md).
 
 | Trang | Làm gì |
 |---|---|
@@ -894,8 +889,8 @@ Hai script bảo trì, **dry-run mặc định**, chạy tay chứ không nằm 
 request. Thêm `--apply` mới xoá thật:
 
 ```bash
-docker compose exec -T storage-api python - < scripts/collect_garbage.py
-docker compose exec -T storage-api python - < scripts/maintain_iceberg.py
+docker exec -i cvat_server python - < cvat/cvat/apps/dataset_hub/dataset_hub_tools/collect_garbage.py
+docker exec -i cvat_server python - < cvat/cvat/apps/dataset_hub/dataset_hub_tools/maintain_iceberg.py
 ```
 
 `collect_garbage.py` nhận thêm `--grace-hours N` để hạ grace **cho riêng lần
@@ -970,7 +965,7 @@ qua console/`vts_s3_manage.py` cho `dataset-hub/blobs/` và `dataset-hub/curated
   instance API, không phải sửa kiến trúc.
 - **Batch commit là đồng bộ.** Một request commit 1.000 ảnh giữ kết nối tới khi
   xong. NiFi bin 128 item; uploader mặc định 250.
-- **Xoá dataset để lại nội dung mồ côi — dọn bằng `scripts/collect_garbage.py`.**
+- **Xoá dataset để lại nội dung mồ côi — dọn bằng `cvat/cvat/apps/dataset_hub/dataset_hub_tools/collect_garbage.py`.**
   `delete_dataset()` cố ý KHÔNG đụng `blobs`/`images`: CAS là content-addressed,
   một nội dung có thể đang được dataset khác alias tới, nên xoá theo dataset là
   sai. Việc đếm lại tham chiếu nằm ở GC chạy tay, xem "Thu gom rác" bên dưới.

@@ -1,0 +1,52 @@
+import { Route, Switch } from "react-router-dom";
+import { ConfigProvider } from "antd";
+import "./styles/theme.css";
+import "./index.css";
+import ApiKeyGate from "./components/ApiKeyGate";
+import { ToastProvider } from "./components/ui/toast";
+import AdminUsersPage from "./pages/AdminUsersPage";
+import DataDictionaryPage from "./pages/DataDictionaryPage";
+import DatasetListPage from "./pages/DatasetListPage";
+import DatasetDetailPage from "./pages/DatasetDetailPage";
+import NewDatasetPage from "./pages/NewDatasetPage";
+import TrashPage from "./pages/TrashPage";
+
+function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`hf-scope ${className ?? ""}`}>
+      {children}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ConfigProvider
+      theme={{
+        token: {
+          colorPrimary: "#d80030",
+          fontFamily: '"Be Vietnam Pro", Inter, ui-sans-serif, system-ui, sans-serif',
+        },
+      }}
+    >
+      <div className="dataset-hub-page" style={{ height: "100%", overflow: "auto" }}><ToastProvider>
+        <ApiKeyGate>
+          <Switch>
+            <Route exact path="/"><Page className="catalog-page"><DatasetListPage /></Page></Route>
+            <Route exact path="/datasets"><Page className="catalog-page"><DatasetListPage /></Page></Route>
+            {/* Đặt TRƯỚC route :slug, nếu không "new"/"trash" sẽ bị bắt như một dataset_id */}
+            <Route exact path="/datasets/new"><Page className="catalog-page"><NewDatasetPage /></Page></Route>
+            <Route exact path="/datasets/trash"><Page className="catalog-page"><TrashPage /></Page></Route>
+            {/* Không tự kiểm is_admin ở route này — trang tự gọi GET, backend trả
+                403 nếu không phải admin. Link dẫn tới đây chỉ hiện cho admin
+                (Header.tsx/DatasetListPage.tsx qua useCurrentUser()), nhưng gõ
+                thẳng URL vẫn phải bị chặn đúng ở backend, không phải ở route. */}
+            <Route exact path="/admin/users"><Page className="catalog-page"><AdminUsersPage /></Page></Route>
+            <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
+            <Route path="/datasets/:slug"><Page className="detail-page"><DatasetDetailPage /></Page></Route>
+          </Switch>
+        </ApiKeyGate>
+      </ToastProvider></div>
+    </ConfigProvider>
+  );
+}

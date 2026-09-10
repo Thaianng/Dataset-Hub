@@ -1,0 +1,127 @@
+"""Read current synchronization progress without triggering annotation writes."""
+
+from dataclasses import asdict
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict
+
+from storage_api.cvat_client import CVATError, configured_cvat
+from storage_api.cvat_sync import task_revision
+from storage_api.db.cvat import CVATTaskRow
+from storage_api.deps import context, require_owner
+from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
+from storage_api.models import AliasItem
+from storage_api.cvat_annotations import CVATShape, coco_to_shapes
+from storage_api.cvat_revert import prepare_tasks
+from storage_api.cvat_content import content_attributes
+from storage_api.routers.asset_workspace import image_workspace
+from storage_api.workspace_models import ImageSelection
+
+router = APIRouter()
+
+
+class HistoryShapes(BaseModel):
+    frame: int
+    shapes: list[CVATShape]
+
+
+@router.get("/v1/cvat/tasks/{task_id}/history-shapes", response_model=HistoryShapes, response_model_exclude_none=True)
+def history_shapes(task_id: int, name: str, revision: UUID, request: Request) -> HistoryShapes:
+    """Convert an immutable image revision for local editing without writing to CVAT."""
+    item = history_image(task_id, name, request)
+    if item is None:
+        raise HTTPException(404, "CVAT task is not linked to Dataset Hub")
+    storage = context(request)
+    require_owner(storage, request, item.dataset_id, min_role="editor")
+    rows = [row for row in storage.database.cvat_tasks(item.dataset_id) if row.task_id == task_id]
+    workspace = image_workspace(item.dataset_id, item.content_sha256,
+        ImageSelection(version=None, revision=revision, history_cursor=None), request)
+    if any(entry.task != rows[0].task for entry in workspace.labels):
+        raise HTTPException(422, "This revision belongs to a different annotation task")
+    try:
+        plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
+        labels = configured_cvat().labels(task_id)
+        shapes = coco_to_shapes(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
+            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels))
+        frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == item.content_sha256]
+        if len(frames) != 1:
+            raise HTTPException(409, "Cannot locate a unique frame for this image")
+        return HistoryShapes(frame=frames[0], shapes=[CVATShape.model_validate(shape) for shape in shapes])
+    except CVATAnnotationError as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
+
+
+@router.get("/v1/cvat/tasks/{task_id}/history-image", response_model=AliasItem | None)
+def history_image(task_id: int, name: str, request: Request) -> AliasItem | None:
+    """Resolve a task-owned image for the existing read-only revision viewer."""
+    storage = context(request)
+    dataset_id = storage.database.cvat_task_dataset(task_id)
+    if dataset_id is None:
+        return None
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    try:
+        digest = bytes.fromhex(frame_hash(name))
+    except CVATAnnotationError as error:
+        raise HTTPException(422, str(error)) from error
+    if digest not in storage.database.cvat_task_assets(task_id):
+        raise HTTPException(404, "Image does not belong to this CVAT task")
+    rows = storage.database.aliases_by_content(dataset_id, [digest])
+    if not rows:
+        raise HTTPException(404, "The Hub image linked to this CVAT task was not found")
+    row = rows[0]
+    return AliasItem(**asdict(row), url=storage.s3.presign_preview_get(row.s3_bucket, row.s3_key))
+
+
+class SyncStatus(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    task_id: int
+    state: Literal["pending", "synced", "error"]
+    error: str | None
+    approved_jobs: int
+    total_jobs: int
+
+
+class ReviewSummary(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    managed: bool
+    total_images: int
+    reviewed_images: int
+    pending_images: int
+    tasks: list[SyncStatus]
+
+
+def status(row: CVATTaskRow) -> SyncStatus:
+    client = configured_cvat()
+    try:
+        task = client.task(row.task_id)
+        jobs = client.jobs(row.task_id)
+        state = "error" if row.sync_error else "synced" if row.sync_revision == task_revision(task, jobs) else "pending"
+        return SyncStatus(task_id=row.task_id, state=state, error=row.sync_error,
+            approved_jobs=sum(job.stage == "acceptance" and job.state == "completed" for job in jobs), total_jobs=len(jobs))
+    except CVATError as error:
+        return SyncStatus(task_id=row.task_id, state="error", error=str(error), approved_jobs=0, total_jobs=0)
+
+
+@router.get("/v1/cvat/tasks/{task_id}/sync", response_model=SyncStatus | None)
+def task_status(task_id: int, request: Request) -> SyncStatus | None:
+    storage = context(request)
+    dataset_id = storage.database.cvat_task_dataset(task_id)
+    if dataset_id is None:
+        return None
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    rows = [row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task_id]
+    return status(rows[0]) if rows else None
+
+
+@router.get("/v1/datasets/{dataset_id}/cvat/review-summary", response_model=ReviewSummary)
+def review_summary(dataset_id: UUID, request: Request) -> ReviewSummary:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    rows = storage.database.cvat_tasks(dataset_id)
+    total, reviewed = storage.database.cvat_review_counts(dataset_id)
+    return ReviewSummary(managed=bool(rows), total_images=total, reviewed_images=reviewed,
+        pending_images=total-reviewed, tasks=[status(row) for row in rows if row.ready])

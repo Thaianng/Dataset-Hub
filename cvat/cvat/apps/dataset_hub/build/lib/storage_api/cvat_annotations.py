@@ -1,0 +1,243 @@
+"""Exchange image bounding boxes and polygons between Hub COCO and CVAT."""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue
+
+from storage_api.coco_to_labelstudio import CocoDocument
+
+
+class CVATAnnotationError(ValueError):
+    """An annotation cannot be represented without dropping information."""
+
+
+class CVATFrame(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    name: str
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
+class CVATDataMeta(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    frames: list[CVATFrame]
+    deleted_frames: list[int]
+
+
+class CVATShape(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    id: int | None = None
+    type: str
+    frame: int = Field(ge=0)
+    label_id: int
+    points: list[FiniteFloat]
+    rotation: FiniteFloat = 0
+    group: int = Field(default=0, ge=0)
+    occluded: bool = False
+    outside: bool = False
+    z_order: int = 0
+    attributes: list[dict[str, JsonValue]]
+
+
+class CVATAnnotations(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    version: int
+    shapes: list[CVATShape]
+    tags: list[dict[str, JsonValue]]
+    tracks: list[dict[str, JsonValue]]
+
+
+def frame_hash(name: str) -> str:
+    value = PurePosixPath(name).stem
+    if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
+        raise CVATAnnotationError(f"CVAT frame has no Hub content identity: name={name!r}")
+    return value
+
+
+def coco_to_shapes(
+    documents: list[CocoDocument], references: dict[str, str],
+    frames: list[CVATFrame], labels: dict[str, int], task: str, content_attributes: dict[str, int],
+) -> list[dict[str, JsonValue]]:
+    positions = {frame_hash(frame.name): index for index, frame in enumerate(frames)}
+    shapes: list[dict[str, JsonValue]] = []
+    group = max((geometry.group for document in documents for annotation in document.annotations
+                 for geometry in (annotation.cvat_geometry or [])), default=0)
+    for document in documents:
+        images = {image.id: image.file_name for image in document.images}
+        categories = {category.id: category.name for category in document.categories}
+        for annotation in document.annotations:
+            if annotation.image_id not in images or annotation.category_id not in categories:
+                raise CVATAnnotationError(f"COCO annotation has an unknown image or category: id={annotation.id}")
+            content_hash = references.get(images[annotation.image_id])
+            if content_hash not in positions:
+                continue
+            category = categories[annotation.category_id]
+            if category not in labels:
+                raise CVATAnnotationError(f"CVAT task lacks category: {category!r}")
+            frame = positions[content_hash]
+            attributes: list[dict[str, JsonValue]] = []
+            if annotation.text is not None:
+                if category not in content_attributes:
+                    raise CVATAnnotationError(f"CVAT label lacks content attribute: {category!r}")
+                if len(annotation.text) > 4096:
+                    raise CVATAnnotationError(f"CVAT content exceeds 4096 characters: annotation_id={annotation.id}")
+                attributes = [{"spec_id": content_attributes[category], "value": annotation.text}]
+            if annotation.cvat_geometry is not None:
+                if not annotation.cvat_geometry:
+                    raise CVATAnnotationError(f"Empty native geometry: annotation_id={annotation.id}")
+                for geometry in annotation.cvat_geometry:
+                    restored = CVATShape.model_validate({
+                        **geometry.model_dump(), "frame": frame,
+                        "label_id": labels[category], "attributes": attributes,
+                    })
+                    shape_geometry(restored.model_copy(update={"attributes": []}), frames[frame])
+                    shapes.append({**geometry.model_dump(mode="json"), "frame": frame,
+                                   "label_id": labels[category], "attributes": attributes, "source": "auto"})
+                continue
+            points_list: list[list[float]]
+            shape_type: Literal["rectangle", "polygon"]
+            if task in {"object-detection", "zero-shot-object-detection"}:
+                if annotation.bbox is None:
+                    raise CVATAnnotationError(f"COCO annotation lacks bbox: id={annotation.id}")
+                x, y, width, height = annotation.bbox
+                if width <= 0 or height <= 0:
+                    raise CVATAnnotationError(f"COCO bbox is empty: id={annotation.id}")
+                points_list = [[x, y, x + width, y + height]]
+                shape_type = "rectangle"
+            elif task == "image-segmentation":
+                if not isinstance(annotation.segmentation, list) or not annotation.segmentation:
+                    raise CVATAnnotationError(f"COCO segmentation requires polygons; RLE is not supported: id={annotation.id}")
+                points_list = annotation.segmentation
+                shape_type = "polygon"
+            else:
+                raise CVATAnnotationError(f"Unsupported COCO task: {task!r}")
+            group += 1
+            for points in points_list:
+                if len(points) % 2 or (shape_type == "polygon" and len(points) < 6):
+                    raise CVATAnnotationError(f"COCO polygon is invalid: id={annotation.id}")
+                if any(x < 0 or x > frames[frame].width for x in points[::2]) or any(y < 0 or y > frames[frame].height for y in points[1::2]):
+                    raise CVATAnnotationError(f"COCO geometry exceeds frame bounds: id={annotation.id}")
+                shapes.append({"type": shape_type, "frame": frame, "label_id": labels[category], "points": points, "group": group if len(points_list) > 1 else 0, "occluded": False, "outside": False, "z_order": 0, "attributes": attributes, "source": "auto"})
+    return shapes
+
+
+def annotations_to_coco(
+    annotations: CVATAnnotations, meta: CVATDataMeta, labels: dict[int, str],
+    active_hashes: set[str], content_attributes: dict[int, int],
+) -> tuple[bytes, list[str]]:
+    if annotations.tags or annotations.tracks:
+        raise CVATAnnotationError("COCO checkpoint currently accepts image shapes, not tags or video tracks")
+    images: list[dict[str, JsonValue]] = []
+    keep: set[int] = set()
+    hashes: list[str] = []
+    for index, frame in enumerate(meta.frames):
+        content_hash = frame_hash(frame.name)
+        if index in meta.deleted_frames or content_hash not in active_hashes:
+            continue
+        keep.add(index)
+        hashes.append(content_hash)
+        images.append({"id": index, "file_name": content_hash, "width": frame.width, "height": frame.height})
+    converted: list[dict[str, JsonValue]] = []
+    original_groups: dict[tuple[int, int], list[CVATShape]] = {}
+    for shape in annotations.shapes:
+        if shape.group:
+            original_groups.setdefault((shape.frame, shape.group), []).append(shape)
+    native_groups = {key for key, members in original_groups.items()
+                     if any(member.type != "polygon" for member in members)
+                     or len({member.label_id for member in members}) > 1
+                     or any(member.attributes != members[0].attributes for member in members)}
+    grouped: dict[tuple[int, int], list[CVATShape]] = {}
+    for index, shape in enumerate(annotations.shapes):
+        key = (shape.frame, shape.group if shape.group and (shape.frame, shape.group) not in native_groups else -index - 1)
+        grouped.setdefault(key, []).append(shape)
+    for shapes in grouped.values():
+        first = shapes[0]
+        if first.frame not in keep:
+            continue
+        if len(shapes) > 1 and (any(shape.type != "polygon" for shape in shapes) or len({shape.label_id for shape in shapes}) != 1):
+            raise CVATAnnotationError("COCO groups must contain polygons of one category on one frame")
+        if first.label_id not in labels:
+            raise CVATAnnotationError(f"Unknown CVAT label: label_id={first.label_id}")
+        texts: set[str] = set()
+        for shape in shapes:
+            for attribute in shape.attributes:
+                if attribute.get("spec_id") != content_attributes.get(shape.label_id) or not isinstance(attribute.get("value"), str):
+                    raise CVATAnnotationError(f"Unsupported CVAT attribute: label_id={shape.label_id}, attribute={attribute}")
+                texts.add(attribute["value"])
+        if len(texts) > 1:
+            raise CVATAnnotationError("Grouped polygons have conflicting content values")
+        geometries = [shape_geometry(shape.model_copy(update={"attributes": []}), meta.frames[shape.frame]) for shape in shapes]
+        left = min(item.left for item in geometries)
+        top = min(item.top for item in geometries)
+        right = max(item.right for item in geometries)
+        bottom = max(item.bottom for item in geometries)
+        converted.append({
+            "id": len(converted) + 1, "image_id": first.frame, "category_id": first.label_id,
+            "cvat_shape_ids": sorted(shape.id for shape in shapes if shape.id is not None),
+            **({"bbox": [left, top, right - left, bottom - top]} if right > left and bottom > top else {}),
+            **({"cvat_geometry": [shape.model_dump(mode="json", include={"type", "points", "rotation", "group", "occluded", "outside", "z_order"}) for shape in shapes]}
+               if any(shape.type not in {"rectangle", "polygon"} or shape.rotation or shape.occluded or shape.outside or shape.z_order or ((shape.frame, shape.group) in native_groups) for shape in shapes) else {}),
+            "segmentation": [polygon for item in geometries for polygon in item.polygons],
+            "area": sum(item.area for item in geometries), "iscrowd": 0,
+            **({"text": next(iter(texts))} if texts else {}),
+        })
+    document = {"images": images, "annotations": converted, "categories": [{"id": key, "name": value} for key, value in sorted(labels.items())]}
+    return json.dumps(document, separators=(",", ":"), sort_keys=True).encode(), hashes
+
+
+@dataclass(frozen=True)
+class CocoGeometry:
+    left: float
+    top: float
+    right: float
+    bottom: float
+    area: float
+    polygons: list[list[float]]
+
+
+def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
+    if shape.attributes:
+        raise CVATAnnotationError(f"Unmapped CVAT attributes: frame={shape.frame}")
+    points = shape.points
+    if shape.type == "rectangle" and len(points) == 4:
+        left, top, right, bottom = points
+        polygons: list[list[float]] = []
+        area = (right - left) * (bottom - top)
+    elif shape.type == "polygon" and len(points) >= 6 and len(points) % 2 == 0:
+        xs, ys = points[::2], points[1::2]
+        left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
+        polygons = [points]
+        area = abs(sum(xs[i] * ys[(i + 1) % len(xs)] - xs[(i + 1) % len(xs)] * ys[i] for i in range(len(xs)))) / 2
+    elif shape.type == "ellipse" and len(points) == 4:
+        cx, cy, rx, ry = points
+        radius_x, radius_y = abs(rx - cx), abs(ry - cy)
+        left, top, right, bottom = cx - radius_x, cy - radius_y, cx + radius_x, cy + radius_y
+        polygons = []
+        area = math.pi * radius_x * radius_y
+    elif ((shape.type == "cuboid" and len(points) == 16)
+          or (shape.type == "polyline" and len(points) >= 4 and len(points) % 2 == 0)
+          or (shape.type == "points" and len(points) >= 2 and len(points) % 2 == 0)):
+        left, top, right, bottom = min(points[::2]), min(points[1::2]), max(points[::2]), max(points[1::2])
+        polygons = []
+        area = 0
+    elif shape.type == "mask" and len(points) >= 5:
+        left, top, x_end, y_end = points[-4:]
+        right, bottom = x_end + 1, y_end + 1
+        runs = points[:-4]
+        if any(value < 0 or not value.is_integer() for value in points) or sum(runs) != (right - left) * (bottom - top):
+            raise CVATAnnotationError(f"Invalid CVAT mask run lengths or bounds: frame={shape.frame}")
+        polygons = []
+        area = sum(runs[1::2])
+    else:
+        raise CVATAnnotationError(f"Unsupported CVAT shape: type={shape.type}, frame={shape.frame}")
+    if ((shape.type in {"rectangle", "polygon"} and (left < 0 or top < 0 or right > frame.width or bottom > frame.height))
+            or right < left or bottom < top
+            or (shape.type in {"rectangle", "polygon", "ellipse", "mask"} and area <= 0)):
+        raise CVATAnnotationError(f"CVAT geometry is empty or exceeds frame bounds: frame={shape.frame}")
+    return CocoGeometry(left, top, right, bottom, area, polygons)

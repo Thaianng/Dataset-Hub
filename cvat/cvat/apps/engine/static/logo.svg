@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" role="img" aria-labelledby="title desc">
+    <title id="title">DHaA</title>
+    <desc id="desc">DHaA — Dataset Hub and Annotation</desc>
+    <g fill="#ffffff" font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+        <text x="320" y="91" font-size="86" font-weight="900" letter-spacing="-4">DHaA</text>
+        <text x="320" y="139" font-size="25" font-weight="700" letter-spacing="4">DATASET HUB &amp; ANNOTATION</text>
+    </g>
+</svg>

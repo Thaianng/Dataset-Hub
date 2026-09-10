@@ -1,0 +1,31 @@
+import { readFileSync } from "node:fs";
+import { test, expect } from "@playwright/test";
+
+test("existing HTML table edits are visible alongside split changes", async ({ page }) => {
+  test.skip(process.env.CVAT_TABLE_DIFF_DATASET === undefined, "Requires existing versioned table dataset");
+  const credentials = JSON.parse(readFileSync(new URL("../../../../.state/cvat-bootstrap.json", import.meta.url), "utf8"));
+  await page.goto("/auth/login?next=/datasets");
+  await page.locator("#credential").fill(credentials.username);
+  await page.locator("#password").fill(credentials.password);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.getByTestId("hub-create-dataset")).toBeVisible();
+  await page.goto(`/datasets/${process.env.CVAT_TABLE_DIFF_DATASET}?tab=versions`);
+  await page.getByTestId("version-select-test1").press("Space");
+  await page.getByTestId("version-select-v1.0.0").press("Space");
+  await page.getByTestId("version-compare-open").click();
+  await expect(page.getByTestId("version-diff-label-total")).toContainText("1 ảnh sửa nhãn");
+  await expect(page.getByTestId("version-diff-metadata-total")).toContainText("21 ảnh đổi thuộc tính / split");
+  await expect(page.getByTestId("version-label-change-counts")).toContainText("1 sửa");
+  const before = page.getByTestId("version-label-content-before").getByTestId("image-label-table");
+  const after = page.getByTestId("version-label-content-after").getByTestId("image-label-table");
+  await expect(before.locator("table")).toBeVisible();
+  await expect(after.locator("table")).toBeVisible();
+  const oldHtml = await before.innerHTML();
+  const newHtml = await after.innerHTML();
+  expect(oldHtml).not.toBe(newHtml);
+  await page.getByTestId("version-label-content-0").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "../../../.state/table-version-diff.png", animations: "disabled" });
+  await page.getByTestId("version-diff-swap").click();
+  await expect(before).toHaveJSProperty("innerHTML", newHtml);
+  await expect(after).toHaveJSProperty("innerHTML", oldHtml);
+});

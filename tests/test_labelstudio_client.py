@@ -23,7 +23,6 @@ from storage_api.labelstudio_client import (
     get_access_token,
     get_project_status,
     is_project_complete,
-    IMPORT_BATCH_TASKS,
     push_tasks,
 )
 
@@ -134,15 +133,16 @@ class TestPushTasks:
         timeout_seconds = 30. Chia lô giữ mỗi request ở mức vài MB, và khiến
         một lần retry chỉ lặp lại đúng lô đó thay vì cả cục.
         """
-        total = IMPORT_BATCH_TASKS * 2 + 3
+        batch_size = 500
+        total = batch_size * 2 + 3
         tasks: list[dict[str, object]] = [
             {"data": {"image": f"/dh-media/{index:064x}"}} for index in range(total)
         ]
-        with patch("storage_api.labelstudio_client.requests.post") as post:
+        with patch("storage_api.labelstudio_client.IMPORT_BATCH_TASKS", batch_size), patch("storage_api.labelstudio_client.requests.post") as post:
             post.side_effect = [
                 _response(200, {"access": "access-xyz"}),
-                _response(201, {"task_count": IMPORT_BATCH_TASKS}),
-                _response(201, {"task_count": IMPORT_BATCH_TASKS}),
+                _response(201, {"task_count": batch_size}),
+                _response(201, {"task_count": batch_size}),
                 _response(201, {"task_count": 3}),
             ]
             result = push_tasks(CONFIG, project_id=7, tasks=tasks)
@@ -151,8 +151,8 @@ class TestPushTasks:
         assert post.call_count == 4
         import_calls = post.call_args_list[1:]
         assert [len(call.kwargs["json"]) for call in import_calls] == [
-            IMPORT_BATCH_TASKS,
-            IMPORT_BATCH_TASKS,
+            batch_size,
+            batch_size,
             3,
         ]
         # task_count phải CỘNG DỒN, không phải lấy của lô cuối — lấy lô cuối thì

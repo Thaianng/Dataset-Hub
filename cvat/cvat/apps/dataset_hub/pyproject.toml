@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cvat-dataset-hub"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.141.1",
+    "httpx==0.28.1",
+    "ijson==3.5.1",
+    "PyYAML>=6.0.2,<7",
+    "pillow>=11.0,<13",
+    "psycopg[binary,pool]==3.3.4",
+    "pydantic==2.13.4",
+    "pypdfium2>=5.13,<6",
+    "pyiceberg==0.11.1",
+    # Keep S3 writes compatible with the Hub's existing object store.
+    "pyarrow==21.0.0",
+    "sqlalchemy>=2.0,<3",
+    "sqlglot==30.18.0",
+    "python-multipart==0.0.20",
+]
+
+[tool.setuptools.packages.find]
+include = ["storage_api*", "storage_client*", "dataset_hub_tools*"]
+
+[tool.setuptools.package-data]
+storage_api = ["schema.sql", "client_dist/*.whl"]

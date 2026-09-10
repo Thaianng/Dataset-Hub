@@ -12,7 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 IDP_ROOT = ROOT / "IDP-Prelabel-Pipeline"
 
-for path in (ROOT, IDP_ROOT):
+HUB_ROOT = ROOT / "cvat" / "cvat" / "apps" / "dataset_hub"
+
+for path in (ROOT, IDP_ROOT, HUB_ROOT):
     path_str = str(path)
     if path_str not in sys.path:
         sys.path.insert(0, path_str)

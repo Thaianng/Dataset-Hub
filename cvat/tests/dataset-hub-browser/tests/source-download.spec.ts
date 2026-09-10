@@ -1,0 +1,40 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { test, expect } from "@playwright/test";
+
+test("source wizard starts downloading and reviews files only after extraction", async ({ page }) => {
+  test.skip(process.env.CVAT_ARCHIVE_REVIEW_TEST !== "1", "Requires live NiFi fixture");
+  test.setTimeout(150000);
+  page.setDefaultTimeout(15000);
+  const credentials = JSON.parse(readFileSync(new URL("../../../../.state/cvat-bootstrap.json", import.meta.url), "utf8"));
+  await page.goto("/auth/login?next=/datasets");
+  await page.locator("#credential").fill(credentials.username);
+  await page.locator("#password").fill(credentials.password);
+  await page.locator('button[type="submit"]').click();
+  await page.getByTestId("hub-create-dataset").click();
+  await page.getByTestId("dataset-new-name").fill(`Source wizard ${randomUUID()}`);
+  await page.getByTestId("dataset-new-next").click();
+  await page.getByTestId("dataset-new-create").click();
+  await page.getByTestId("dataset-pick-link").click();
+  await page.getByTestId("dataset-source-kind").selectOption("http");
+  await page.getByTestId("dataset-source-uri").fill("http://hub-archive-fixture:9099/review.zip");
+  const registered = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/sources"));
+  await page.getByTestId("dataset-source-download").click();
+  const response = await registered;
+  expect(response.status()).toBe(201);
+  expect(response.request().postDataJSON().auto_start).toBe(true);
+  const source = await response.json();
+  writeFileSync("/work/.state/preselect-test-dataset.json", JSON.stringify({dataset_id: source.dataset_id}));
+  await expect(page).toHaveURL(new RegExp(`/datasets/${source.dataset_id}\\?tab=sources$`));
+  await expect.poll(async () => {
+    const result = await page.request.get(`/api/dataset-hub/v1/datasets/${source.dataset_id}/archive-reviews`);
+    expect(result.status()).toBe(200);
+    const reviews = await result.json();
+    if (reviews[0]?.status === "failed") throw new Error(reviews[0].error);
+    return reviews[0]?.status;
+  }, { timeout: 120000, intervals: [2000] }).toBe("review");
+  await page.locator('[data-testid^="archive-review-open-"]').click();
+  await expect(page.getByTestId("archive-role-images")).toBeVisible();
+  const dataset = await (await page.request.get(`/api/dataset-hub/v1/datasets/${source.dataset_id}`)).json();
+  expect(dataset.n_assets).toBe(0);
+});

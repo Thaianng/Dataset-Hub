@@ -1,0 +1,46 @@
+username: huypq49
+pass: Dataset@123
+api_key: dh_Y9AhO89M-1PghhwbkVDtHkDywkJHRp00isxTYmmwhy0
+
+main dataset web: https://p8086-yjb4oybkhsixf5qiqxz4qjshle.apps.uavx.vts-ai.space/datasets
+
+Ở góc trái, phần tài khoản, tải Dataset Hub CLI về
+Chạy lệnh: 
+python -m pip install ./dataset_hub_cli-0.1.2-py3-none-any.whl
+
+Hoặc tải bằng terminal:
+export DATASET_HUB_URL="http://10.0.12.222:8086"
+export DATASET_HUB_API_KEY="api_key"
+
+curl --fail --location --remote-header-name \
+  -H "X-API-Key: $DATASET_HUB_API_KEY" \
+  "$DATASET_HUB_URL/v1/client/python"
+
+Nếu dataset chưa tồn tại:
+export DATASET_ID="$(python -c 'import uuid; print(uuid.uuid4())')"
+
+dataset-hub-register \
+  --api-url "$DATASET_HUB_URL" \
+  --api-key "$DATASET_HUB_API_KEY" \
+  --dataset-id "$DATASET_ID" \
+  --slug "custom-samples" \
+  --pretty-name "Custom samples" \  --> Tên Dataset
+  --max-attempts 3
+
+Kiểm tra folder trước khi upload:
+
+dataset-hub \
+  --api-url "$DATASET_HUB_URL" \
+  --dataset-id "$DATASET_ID" \
+  update \
+  --label-format custom \
+  --samples ./example \  --> Path đến folder (bên trong chứa nhiều folder sample)
+  --dry-run
+
+Upload thật:
+dataset-hub \
+  --api-url "$DATASET_HUB_URL" \
+  --dataset-id "$DATASET_ID" \
+  update \
+  --label-format custom \
+  --samples ./example

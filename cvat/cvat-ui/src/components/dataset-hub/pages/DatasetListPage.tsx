@@ -1,0 +1,347 @@
+import { useEffect, useMemo, useState } from "react";
+import "../components/hf/hf-list.css";
+import { Icon, type IconName } from "../components/hf/icons";
+import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
+import FilterSidebar, { type FilterGroup } from "../components/hf/FilterSidebar";
+import { ApiError, listTasks, searchDatasets } from "../api/client";
+import type {
+  DatasetResponse,
+  DatasetSearchRequest,
+  DatasetStatus,
+  Readiness,
+  SizeBucket,
+  TaskInfo,
+  Visibility,
+} from "../api/types";
+import {
+  DATASET_STATUS,
+  LANGUAGES,
+  LICENSES,
+  MODALITIES,
+  READINESS,
+  SIZE_BUCKETS,
+  VISIBILITY,
+  toggle,
+} from "../vocab";
+
+const CATEGORY_COLOR: Record<string, string> = {
+  Multimodal: "var(--orange)",
+  "Computer Vision": "var(--blue)",
+  "Natural Language Processing": "var(--red)",
+};
+
+const TASK_ICON: Record<string, IconName> = {
+  "object-detection": "bbox",
+  "zero-shot-object-detection": "bbox",
+  "image-segmentation": "image",
+  "image-classification": "image",
+  "image-to-image": "image",
+  "image-feature-extraction": "image",
+  "depth-estimation": "layers",
+  "video-classification": "video",
+  "image-text-to-text": "spark",
+  "visual-question-answering": "camera",
+  "visual-document-retrieval": "doc",
+  "table-question-answering": "table",
+  summarization: "doc",
+  "token-classification": "bbox",
+  "zero-shot-classification": "spark",
+  "zero-shot-image-classification": "bbox",
+  "fill-mask": "bbox",
+};
+
+interface Filters {
+  modalities: string[];
+  formats: string[];
+  sizeBuckets: SizeBucket[];
+  tasks: string[];
+  languages: string[];
+  readiness: Readiness[];
+  status: DatasetStatus | null;
+  license: string | null;
+  visibility: Visibility | null;
+  syntheticOnly: boolean;
+}
+
+const EMPTY_FILTERS: Filters = {
+  modalities: [],
+  formats: [],
+  sizeBuckets: [],
+  tasks: [],
+  languages: [],
+  readiness: [],
+  status: null,
+  license: null,
+  visibility: null,
+  syntheticOnly: false,
+};
+
+function toRequest(filters: Filters, query: string): DatasetSearchRequest {
+  // Chỉ gửi field có giá trị: backend coi null là "không lọc", còn mảng rỗng
+  // vẫn là một điều kiện nên gửi lên sẽ loại sạch kết quả.
+  return {
+    query: query.trim() || null,
+    modalities: filters.modalities.length ? filters.modalities : null,
+    formats: filters.formats.length ? filters.formats : null,
+    size_buckets: filters.sizeBuckets.length ? filters.sizeBuckets : null,
+    task_categories: filters.tasks.length ? filters.tasks : null,
+    languages: filters.languages.length ? filters.languages : null,
+    readiness: filters.readiness.length ? filters.readiness : null,
+    status: filters.status,
+    license: filters.license,
+    visibility: filters.visibility,
+    is_synthetic: filters.syntheticOnly ? true : null,
+    limit: 200,
+  } as DatasetSearchRequest;
+}
+
+export default function DatasetListPage() {
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [query, setQuery] = useState("");
+  const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
+  const [total, setTotal] = useState(0);
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listTasks()
+      .then((response) => {
+        setTasks(response);
+        setTasksError(null);
+      })
+      .catch((err) =>
+        setTasksError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
+      );
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    searchDatasets(toRequest(filters, query))
+      .then((response) => {
+        if (cancelled) return;
+        setDatasets(response.items);
+        setTotal(response.total);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, query]);
+
+  // Danh sách format lấy từ chính từ vựng backend, không hardcode ở UI.
+  const allFormats = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const task of tasks) {
+      for (const format of task.formats) seen.set(format.annotation_format, format.label);
+    }
+    return [...seen.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [tasks]);
+
+  const activeCount =
+    filters.modalities.length +
+    filters.formats.length +
+    filters.sizeBuckets.length +
+    filters.tasks.length +
+    filters.languages.length +
+    filters.readiness.length +
+    (filters.status ? 1 : 0) +
+    (filters.license ? 1 : 0) +
+    (filters.visibility ? 1 : 0) +
+    (filters.syntheticOnly ? 1 : 0);
+
+  // Ánh xạ task -> category để popover Tasks chia mục; danh sách task lấy
+  // từ backend nên không hardcode được ở đây.
+  const taskCategory = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const t of tasks) map[t.task] = t.category;
+    return map;
+  }, [tasks]);
+
+  const filterGroups: FilterGroup[] = [
+    {
+      id: "modalities",
+      label: "Kiểu dữ liệu",
+      mode: "multi",
+      selected: filters.modalities,
+      onToggle: (k) => setFilters({ ...filters, modalities: toggle(filters.modalities, k) }),
+      options: MODALITIES.map((o) => ({ key: o.key, label: o.label, icon: o.icon, color: o.color })),
+      hint: "Suy ra từ dữ liệu thật, không phải khai báo.",
+    },
+    {
+      id: "readiness",
+      label: "Tình trạng",
+      mode: "multi",
+      selected: filters.readiness,
+      onToggle: (k) =>
+        setFilters({ ...filters, readiness: toggle(filters.readiness, k as Readiness) }),
+      options: READINESS.map((o) => ({
+        key: o.key,
+        label: o.label,
+        icon: o.icon,
+        color: o.color,
+        hint: o.hint,
+      })),
+      hint: "Bậc thang tính từ dữ liệu: có ảnh chưa → có nhãn chưa → duyệt hết chưa.",
+    },
+    {
+      id: "tasks",
+      label: "Task",
+      mode: "multi",
+      searchable: true,
+      groupBy: taskCategory,
+      selected: filters.tasks,
+      onToggle: (k) => setFilters({ ...filters, tasks: toggle(filters.tasks, k) }),
+      options: tasks.map((t) => ({
+        key: t.task,
+        label: t.label,
+        icon: TASK_ICON[t.task] ?? "text",
+        color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
+        hint: `Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
+      })),
+      hint: tasksError !== null ? `Không tải được /v1/tasks: ${tasksError}` : undefined,
+    },
+    {
+      id: "size",
+      label: "Kích thước",
+      mode: "multi",
+      selected: filters.sizeBuckets,
+      onToggle: (k) =>
+        setFilters({ ...filters, sizeBuckets: toggle(filters.sizeBuckets, k as SizeBucket) }),
+      options: SIZE_BUCKETS.map((b) => ({ key: b, label: b })),
+    },
+    {
+      id: "formats",
+      label: "Định dạng nhãn",
+      mode: "multi",
+      selected: filters.formats,
+      onToggle: (k) => setFilters({ ...filters, formats: toggle(filters.formats, k) }),
+      options: allFormats.map(([key, label]) => ({ key, label: key, icon: "json", hint: label })),
+    },
+    {
+      id: "status",
+      label: "Vòng đời",
+      mode: "single",
+      selected: filters.status ? [filters.status] : [],
+      onToggle: (k) =>
+        setFilters({ ...filters, status: filters.status === k ? null : (k as DatasetStatus) }),
+      options: DATASET_STATUS.map((o) => ({ key: o.key, label: o.label })),
+    },
+    {
+      // "Chỉ synthetic" là cờ boolean riêng nhưng người dùng nghĩ về nó cùng
+      // nhóm phân loại nhạy cảm, nên gộp chung một menu thay vì tách nút lẻ.
+      id: "visibility",
+      label: "Nhạy cảm",
+      mode: "multi",
+      selected: [
+        ...(filters.visibility ? [filters.visibility] : []),
+        ...(filters.syntheticOnly ? ["__synthetic"] : []),
+      ],
+      onToggle: (k) => {
+        if (k === "__synthetic") {
+          setFilters({ ...filters, syntheticOnly: !filters.syntheticOnly });
+          return;
+        }
+        setFilters({ ...filters, visibility: filters.visibility === k ? null : (k as Visibility) });
+      },
+      options: [
+        ...VISIBILITY.map((o) => ({ key: o.key, label: o.label })),
+        { key: "__synthetic", label: "Chỉ synthetic" },
+      ],
+    },
+    {
+      id: "languages",
+      label: "Ngôn ngữ",
+      mode: "multi",
+      selected: filters.languages,
+      onToggle: (k) => setFilters({ ...filters, languages: toggle(filters.languages, k) }),
+      options: LANGUAGES.map((o) => ({ key: o.key, label: o.label, icon: "globe", color: "#60a5fa" })),
+    },
+    {
+      id: "license",
+      label: "License",
+      mode: "single",
+      selected: filters.license ? [filters.license] : [],
+      onToggle: (k) =>
+        setFilters({ ...filters, license: filters.license === k ? null : k }),
+      options: LICENSES.map((l) => ({ key: l, label: l })),
+    },
+  ];
+
+  return (
+    <>
+
+      <div className="catalog-layout">
+        {/* Bố cục hai cột kiểu HF: nhóm bộ lọc ở cột trái, danh sách bên
+            phải. Sidebar dựng bằng chính filterGroups đang có, nên không
+            phải khai báo lại bộ lọc lần thứ hai. */}
+        <FilterSidebar
+          groups={filterGroups}
+          activeCount={activeCount}
+          onClear={() => setFilters(EMPTY_FILTERS)}
+        />
+
+        <main className="main catalog-main">
+          <section className="catalog-hero">
+            <h1>
+              Kho dữ liệu
+              <span className="catalog-total">{total.toLocaleString("vi-VN")}</span>
+            </h1>
+            <label className="search catalog-search">
+              <Icon name="search" />
+              <input
+                placeholder="Tìm theo tên, slug hoặc chủ sở hữu…"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} aria-label="Xoá tìm kiếm">
+                  ×
+                </button>
+              )}
+            </label>
+          </section>
+
+          {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
+
+          <div className="cards catalog-cards">
+            {/* Ba trạng thái loại trừ nhau. Trước đây bảng vẫn được vẽ
+                khi rỗng nên người dùng thấy header cột lơ lửng dưới thông
+                báo "không tìm thấy". */}
+            {loading && datasets.length === 0 ? (
+              <DatasetListSkeleton />
+            ) : datasets.length === 0 && !error ? (
+              <div className="catalog-empty">
+                <span><Icon name="search" /></span>
+                <strong>Không tìm thấy dataset</strong>
+                <p>Thử thay đổi từ khoá hoặc xoá bớt bộ lọc đang chọn.</p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setFilters(EMPTY_FILTERS);
+                    setQuery("");
+                  }}
+                >
+                  Đặt lại bộ lọc
+                </button>
+              </div>
+            ) : (
+              <DatasetList datasets={datasets} />
+            )}
+          </div>
+
+        </main>
+      </div>
+    </>
+  );
+}

@@ -90,7 +90,7 @@ def cli_request_paths() -> set[str]:
     cũng được kiểm.
     """
     paths: set[str] = set()
-    for source_file in sorted(Path(__file__).resolve().parent.parent.glob("storage_client/*.py")):
+    for source_file in sorted(Path(__file__).resolve().parent.parent.glob("cvat/cvat/apps/dataset_hub/storage_client/*.py")):
         tree = ast.parse(source_file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
