@@ -19,6 +19,7 @@ import { SaveIcon } from 'icons';
 import JobReviewButtons from './job-review-buttons';
 import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
+import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
 
 const componentShortcuts = {
     SAVE_JOB: {
@@ -33,6 +34,7 @@ registerComponentShortcuts(componentShortcuts);
 
 function SaveAnnotationsButton() {
     const dispatch = useDispatch();
+    const cacheSession = useSelector((state: CombinedState) => `${state.auth.user?.id}:${state.annotation.job.instance?.id}`);
     const annotator = useSelector((state: CombinedState) => state.auth.user?.accountType === 'annotator');
     const { isSaving, keyMap, normKeyMap, taskId, filename } = useSelector((state: CombinedState) => ({
         filename: state.annotation.player.frame.filename,
@@ -66,8 +68,12 @@ function SaveAnnotationsButton() {
                 </Button>
             </CVATTooltip>
             <JobReviewButtons />
-            {!annotator && taskId !== undefined && <CVATSyncBadge taskId={taskId} saving={isSaving} />}
-            {!annotator && taskId !== undefined && <CVATImageHistory taskId={taskId} filename={filename} saving={isSaving} />}
+            {!annotator && taskId !== undefined && (
+                <HubQueryProvider key={cacheSession}>
+                    <CVATSyncBadge taskId={taskId} saving={isSaving} />
+                    <CVATImageHistory key={filename} taskId={taskId} filename={filename} saving={isSaving} />
+                </HubQueryProvider>
+            )}
         </>
     );
 }

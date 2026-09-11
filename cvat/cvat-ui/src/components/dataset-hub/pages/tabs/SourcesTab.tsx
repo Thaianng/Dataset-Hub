@@ -1,3 +1,5 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import ArchiveReviews from "./ArchiveReviews";
 import UploadSessions from "./UploadSessions";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
@@ -125,42 +127,33 @@ function displayLocator(locator: string): string {
 }
 
 /** Track remote downloads and select archive contents after extraction. */
-export default function SourcesTab({
-  datasetId,
-  onPendingChange,
-}: {
-  datasetId: string;
-  // Huy hiệu "chờ duyệt" sống ở DatasetDetailPage (nó vẽ thanh tab), nhưng chỉ
-  // tab này biết khi nào con số đổi. Không báo ngược thì bỏ nguồn cuối cùng
-  // rồi đứng nguyên đây sẽ thấy huy hiệu vẫn đếm một nguồn không còn tồn tại.
-  onPendingChange?: (count: number) => void;
-}) {
-  const [sources, setSources] = useState<IngestSourceResponse[]>([]);
+export default function SourcesTab({ datasetId }: { datasetId: string }) {
+  const client = useQueryClient();
+  const user = useCurrentUser();
+  const sourcesKey = ["dataset", user?.user_id, datasetId, "sources"];
+  // DatasetDetailPage owns polling; this observer shares its response and badge.
+  const sourcesQuery = useQuery({
+    queryKey: sourcesKey,
+    queryFn: ({ signal }) => listSources(datasetId, signal),
+  });
+  const sources = sourcesQuery.data ?? [];
+  function setSources(update: (previous: IngestSourceResponse[]) => IngestSourceResponse[]): void {
+    client.setQueryData<IngestSourceResponse[]>(sourcesKey, (previous) => update(previous ?? []));
+  }
   const [openId, setOpenId] = useState<string | null>(null);
   const [page, setPage] = useState<IngestSourceItemsResponse | null>(null);
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState<ItemFilter>("all");
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const loading = sourcesQuery.isPending;
+  const [actionError, setError] = useState<string | null>(null);
   const itemsRequestId = useRef(0);
 
-  function loadSources() {
-    listSources(datasetId)
-      .then((rows) => {
-        setSources(rows);
-        setError(null);
-        onPendingChange?.(rows.filter((row) => row.status === "pending").length);
-      })
-      .catch((err) => setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)))
-      .finally(() => setLoading(false));
+  const error = actionError ?? sourcesQuery.error?.message ?? null;
+  function loadSources(): void {
+    setError(null);
+    void client.invalidateQueries({ queryKey: sourcesKey });
   }
-
-  useEffect(() => {
-    setLoading(true);
-    loadSources();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
 
   // Chỉ poll khi CÓ nguồn đang chạy. Nguồn 'pending' đứng yên chờ người bấm,
   // và một tick vào giữa lúc đang tick chọn sẽ ghi đè bằng bản chụp cũ hơn.
@@ -178,7 +171,6 @@ export default function SourcesTab({
   useEffect(() => {
     if (!isPolling) return;
     const timer = window.setInterval(() => {
-      loadSources();
       if (openId !== null && openSourceIsPolling && !busy) {
         void refreshItems(openId, offset, filter);
       }
@@ -261,11 +253,11 @@ export default function SourcesTab({
     setError(null);
     try {
       await discardSource(datasetId, sourceId);
+      await client.cancelQueries({ queryKey: sourcesKey });
       setOpenId(null);
       setPage(null);
       setSources((previous) => {
         const next = previous.filter((item) => item.source_id !== sourceId);
-        onPendingChange?.(next.filter((row) => row.status === "pending").length);
         return next;
       });
     } catch (err) {
@@ -280,9 +272,9 @@ export default function SourcesTab({
     setError(null);
     try {
       const updated = await startSource(datasetId, sourceId);
+      await client.cancelQueries({ queryKey: sourcesKey });
       setSources((previous) => {
         const next = previous.map((item) => (item.source_id === sourceId ? updated : item));
-        onPendingChange?.(next.filter((row) => row.status === "pending").length);
         return next;
       });
       await loadItems(sourceId, offset, filter);

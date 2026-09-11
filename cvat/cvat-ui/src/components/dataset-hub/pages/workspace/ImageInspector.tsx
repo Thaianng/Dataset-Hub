@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Empty, Modal, Spin, Tabs, Tag } from "antd";
 import { EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
-import type { AliasItem, ImageWorkspace, VersionResponse } from "../../api/types";
+import type { AliasItem, VersionResponse } from "../../api/types";
 import ImageCanvas from "./ImageCanvas";
 import LabelContent from "./LabelContent";
 import ImageLabelHistory from "./ImageLabelHistory";
@@ -16,57 +18,47 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
 }) {
   const [removing, setRemoving] = useState(false);
   const [version, setVersion] = useState<string | null>(initialVersion);
-  const [data, setData] = useState<ImageWorkspace | null>(null);
-  const [objects, setObjects] = useState<LabelObject[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState("labels");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [actionError, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [reviewing, setReviewing] = useState(false);
 
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const scope = ["dataset", user?.user_id, datasetId];
+  const workspaceQuery = useQuery({
+    queryKey: [...scope, "image-workspace", item.content_sha256, version],
+    queryFn: ({ signal }) => getImageWorkspace(datasetId, item.content_sha256, version, null, null, signal),
+    enabled: tab === "labels",
+    staleTime: version === null ? 0 : 30_000,
+    gcTime: version === null ? 0 : 120_000,
+    refetchInterval: version === null ? 5000 : false,
+  });
+  const data = workspaceQuery.isError ? undefined : workspaceQuery.data;
+  const objects = useMemo(() => labelObjects(data?.labels ?? []), [data]);
+  const previousObjects = useRef<LabelObject[]>([]);
+  const error = actionError ?? workspaceQuery.error?.message;
+  const loading = workspaceQuery.isFetching;
   useEffect(() => {
-    if (tab !== "labels") return;
-    let active = true;
-    let running = false;
-    let knownObjects: LabelObject[] = [];
-    setLoading(true); setError(null); setData(null); setObjects([]); setSelected(null);
-    async function load(): Promise<void> {
-      if (running) return;
-      running = true;
-      try {
-        const response = await getImageWorkspace(datasetId, item.content_sha256, version, null, null);
-        const parsed = labelObjects(response.labels);
-        if (active) {
-          const previousObjects = knownObjects;
-          setSelected((previousKey) => {
-            if (parsed.some((object) => object.key === previousKey)) return previousKey;
-            const previousObject = previousObjects.find((object) => object.key === previousKey);
-            return previousObject?.identity ? parsed.find((object) => object.identity === previousObject.identity)?.key ?? null : null;
-          });
-          knownObjects = parsed;
-          setData(response);
-          setObjects(parsed); setError(null);
-        }
-      } catch (reason) { if (active) setError(String(reason)); }
-      finally { running = false; if (active) setLoading(false); }
-    }
-    void load();
-    const timer = version === null && tab === "labels" ? window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 5000) : null;
-    return () => { active = false; if (timer !== null) window.clearInterval(timer); };
-  }, [datasetId, item.content_sha256, version, tab, refresh]);
-
-  useEffect(() => {
-    const reload = (): void => { if (version === null && tab === "labels") setRefresh((value) => value + 1); };
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [version, tab]);
+    const previous = previousObjects.current;
+    setSelected((key) => {
+      if (objects.some((object) => object.key === key)) return key;
+      const identity = previous.find((object) => object.key === key)?.identity;
+      return identity ? objects.find((object) => object.identity === identity)?.key ?? null : null;
+    });
+    previousObjects.current = objects;
+  }, [objects]);
+  useEffect(() => { setSelected(null); setError(null); }, [datasetId, item.content_sha256, version]);
+  function refreshImage(): void {
+    setError(null);
+    setRefresh((value) => value + 1);
+    void client.invalidateQueries({ queryKey: scope });
+  }
 
   async function reviewImported(id: string, decision: "accepted" | "rejected"): Promise<void> {
     setReviewing(true); setError(null);
-    try { await reviewAnnotationSet(id, decision); setRefresh((value) => value + 1); }
+    try { await reviewAnnotationSet(id, decision); refreshImage(); onUpdated(); }
     catch (reason) { setError(String(reason)); }
     finally { setReviewing(false); }
   }
@@ -83,7 +75,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
         {tab === "labels" && <label className="hub-image-version">Phiên bản
           <select aria-label="Phiên bản nhãn" data-testid="image-view-version" value={version ?? ""}
             onChange={(event) => {
-              setData(null); setObjects([]); setSelected(null);
+              setSelected(null);
               setVersion(event.target.value || null);
             }}>
             <option value="">Bản đang làm</option>
@@ -92,7 +84,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
         </label>}</div>
       <div>
         {tab === "labels" && data?.can_edit && <Button danger data-testid="image-remove" onClick={() => setRemoving(true)}>Xóa ảnh</Button>}
-        <Button icon={<ReloadOutlined />} data-testid="image-refresh" onClick={() => setRefresh((value) => value + 1)} loading={tab === "labels" && loading}>Làm mới</Button>
+        <Button icon={<ReloadOutlined />} data-testid="image-refresh" onClick={refreshImage} loading={tab === "labels" && loading}>Làm mới</Button>
         {tab === "labels" && data?.can_edit && data.edit_targets.map((target) => <Button key={target.job_id} type="primary" icon={<EditOutlined />}
           data-testid={`image-edit-${target.job_id}`} href={target.url} target="_blank" rel="noopener noreferrer">
           Chỉnh sửa{data.edit_targets.length > 1 ? ` · ${target.task}` : ""}</Button>)}

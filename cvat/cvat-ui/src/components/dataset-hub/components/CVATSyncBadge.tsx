@@ -1,28 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Tooltip } from "antd";
 import { CheckCircleOutlined, ExclamationCircleOutlined, SyncOutlined } from "@ant-design/icons";
 import { getCVATSyncStatus } from "../api/client";
-import type { CVATSyncStatus } from "../api/types";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSelector } from "react-redux";
+import type { CombinedState } from "reducers";
 
 export default function CVATSyncBadge({ taskId, saving }: { taskId: number; saving: boolean }) {
-  const [status, setStatus] = useState<CVATSyncStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const userId = useSelector((state: CombinedState) => state.auth.user?.id);
+  const client = useQueryClient();
+  const previousSaving = useRef(saving);
+  const statusQuery = useQuery({
+    queryKey: ["cvat", userId, taskId, "sync"],
+    queryFn: ({ signal }) => getCVATSyncStatus(taskId, signal),
+    enabled: userId !== undefined,
+    staleTime: 3000,
+    refetchInterval: (query) => saving || query.state.status === "error" ||
+      (query.state.data && query.state.data.state !== "synced") ? 3000 : 30_000,
+  });
+  const status = statusQuery.data;
+  const error = statusQuery.error?.message;
   useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async (): Promise<void> => {
-      try {
-        const result = await getCVATSyncStatus(taskId);
-        if (active) { setStatus(result); setError(null); }
-      } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : String(reason));
-      } finally {
-        if (active) timer = setTimeout(() => void refresh(), 3000);
-      }
-    };
-    void refresh();
-    return () => { active = false; clearTimeout(timer); };
-  }, [taskId, saving]);
+    if (previousSaving.current !== saving) {
+      previousSaving.current = saving;
+      void client.invalidateQueries({ queryKey: ["cvat", userId, taskId] });
+    }
+  }, [saving, client, userId, taskId]);
   if (!status && !error) return null;
   const failure = error || status?.error;
   const synced = !saving && status?.state === "synced";

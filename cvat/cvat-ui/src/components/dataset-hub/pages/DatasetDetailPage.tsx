@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDatasetSources } from "../api/useDatasetQueries";
+import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../api/useCurrentUser";
 import { Link, useParams, useHistory, useLocation } from "react-router-dom";
 import {
-  ApiError,
   getDataset,
   getDatasetVersionStats,
-  listSources,
 } from "../api/client";
-import type { DatasetResponse, VersionStatsResponse } from "../api/types";
+import type { DatasetResponse } from "../api/types";
 import {
   DATASET_STATUS_BY_KEY,
   GATED_BY_KEY,
@@ -38,12 +39,6 @@ type TabKey =
   | "activity"
   | "members"
   | "info";
-
-interface LoadedVersionStats {
-  datasetId: string;
-  datasetVersion: string;
-  stats: VersionStatsResponse;
-}
 
 // Annotation results belong to the labeling workspace, not release management.
 const TAB_GROUPS: { title: string; items: { key: TabKey; label: string; icon: IconName; iconColor: string }[] }[] = [
@@ -133,129 +128,42 @@ export default function DatasetDetailPage() {
     });
   }
 
-  const [dataset, setDataset] = useState<DatasetResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const userId = useCurrentUser()?.user_id;
+  const datasetQuery = useQuery({
+    queryKey: ["dataset", userId, datasetId],
+    queryFn: ({ signal }) => getDataset(datasetId, signal),
+    refetchInterval: 30_000,
+  });
+  const dataset = datasetQuery.isError ? undefined : datasetQuery.data;
+  const error = datasetQuery.error?.message;
+  const loading = datasetQuery.isPending;
   const [downloading, setDownloading] = useState(false);
-  const [loadedVersionStats, setLoadedVersionStats] = useState<LoadedVersionStats | null>(null);
-  const [versionStatsLoading, setVersionStatsLoading] = useState(false);
-  const [versionStatsError, setVersionStatsError] = useState<string | null>(null);
+  const versionStatsQuery = useQuery({
+    queryKey: ["dataset", userId, datasetId, "version-stats", selectedVersionName],
+    enabled: selectedVersionName !== null,
+    queryFn: ({ signal }) => {
+      if (selectedVersionName === null) throw new Error("A version is required to load version statistics");
+      return getDatasetVersionStats(datasetId, selectedVersionName, signal);
+    },
+  });
+  const versionStatsLoading = versionStatsQuery.isFetching;
   // Số nguồn đang chờ người duyệt. Đây là thứ DUY NHẤT báo cho người dùng biết
   // có dữ liệu đang nằm im chờ họ: nguồn 'pending' không tự kéo, nên nếu không
   // hiện ở đâu cả thì một bộ vừa dán link xong trông y hệt một bộ rỗng. Cần
   // nhất cho nguồn NHÃN mà pha 2 Hugging Face tự đăng ký sau khi ảnh kéo xong
   // — lúc đó người dùng đã rời wizard từ lâu.
-  const [pendingSources, setPendingSources] = useState(0);
-  const [pendingSourcesError, setPendingSourcesError] = useState<string | null>(null);
-  const pendingSourcesRequestId = useRef(0);
+  const sourcesQuery = useDatasetSources(datasetId);
+  const pendingSources = sourcesQuery.data?.filter((source) => source.status === "pending").length ?? 0;
+  const pendingSourcesError = sourcesQuery.error?.message ?? null;
 
   const refreshDataset = useCallback(() => {
-    if (!datasetId) return;
-    getDataset(datasetId)
-      .then(setDataset)
-      .catch((err) => setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)));
-  }, [datasetId]);
+    void queryClient.invalidateQueries({ queryKey: ["dataset", userId, datasetId] });
+  }, [datasetId, userId, queryClient]);
 
-  useEffect(() => {
-    if (!datasetId) return;
-    let cancelled = false;
-    setLoading(true);
-    getDataset(datasetId)
-      .then((response) => {
-        if (!cancelled) setDataset(response);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [datasetId]);
-
-  function refreshPendingSources() {
-    if (!datasetId) return;
-    const requestId = ++pendingSourcesRequestId.current;
-    listSources(datasetId)
-      .then((rows) => {
-        if (requestId !== pendingSourcesRequestId.current) return;
-        setPendingSources(rows.filter((row) => row.status === "pending").length);
-        setPendingSourcesError(null);
-      })
-      .catch((err) => {
-        if (requestId !== pendingSourcesRequestId.current) return;
-        setPendingSourcesError(
-          err instanceof ApiError ? `${err.status}: ${err.message}` : String(err),
-        );
-      });
+  function setDataset(updated: DatasetResponse): void {
+    queryClient.setQueryData(["dataset", userId, updated.dataset_id], updated);
   }
-
-
-  useEffect(() => {
-    if (!datasetId) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") {
-        refreshPendingSources();
-      }
-    };
-    refreshPendingSources();
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      pendingSourcesRequestId.current += 1;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
-
-  useEffect(() => {
-    if (!datasetId || selectedVersionName === null) {
-      setVersionStatsLoading(false);
-      setVersionStatsError(null);
-      return;
-    }
-    let cancelled = false;
-    setVersionStatsLoading(true);
-    setVersionStatsError(null);
-    getDatasetVersionStats(datasetId, selectedVersionName)
-      .then((response) => {
-        if (!cancelled) {
-          setLoadedVersionStats({
-            datasetId,
-            datasetVersion: selectedVersionName,
-            stats: response,
-          });
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setVersionStatsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setVersionStatsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [datasetId, selectedVersionName]);
-
-  useEffect(() => {
-    if (!datasetId) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") refreshDataset();
-    };
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [datasetId, refreshDataset]);
 
   if (loading) {
     return (
@@ -282,11 +190,7 @@ export default function DatasetDetailPage() {
   const readiness = READINESS_BY_KEY.get(dataset.readiness);
   const sensitivity = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
   const isSnapshot = versionContext.kind === "frozen";
-  const matchingVersionStats = isSnapshot
-    && loadedVersionStats?.datasetId === dataset.dataset_id
-    && loadedVersionStats.datasetVersion === versionContext.dataset_version
-    ? loadedVersionStats.stats
-    : null;
+  const matchingVersionStats = isSnapshot && !versionStatsQuery.isError ? versionStatsQuery.data : null;
   const displayedAssets = isSnapshot
     ? matchingVersionStats?.member_count ?? null
     : dataset.n_assets;
@@ -306,7 +210,8 @@ export default function DatasetDetailPage() {
   const repositoryName = slugParts[slugParts.length - 1];
 
   return (
-    <div className="detail-shell">
+    <div className="detail-shell" aria-busy={datasetQuery.isFetching}>
+      {versionStatsQuery.isError && <div className="error-banner" role="alert">Không tải được thống kê phiên bản: {versionStatsQuery.error.message}</div>}
       <header className="detail-header">
         <div className="detail-header-inner">
           {/* Ba tầng dọc (dòng repo → mô tả → hàng facet) chiếm 196px trước
@@ -460,10 +365,6 @@ export default function DatasetDetailPage() {
           {tab === "sources" && (
             <SourcesTab
               datasetId={dataset.dataset_id}
-              onPendingChange={(count) => {
-                setPendingSources(count);
-                setPendingSourcesError(null);
-              }}
             />
           )}
           {tab === "activity" && <ActivityTab datasetId={dataset.dataset_id} />}

@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { useState } from "react";
 import { Alert, Button, Empty, Modal, Progress, Select, Table, Tabs, Tag, Tooltip } from "antd";
 import { ReloadOutlined, UserOutlined, TeamOutlined, ClockCircleOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { assignWorkforceJob, getWorkforce, getWorkforceActivity, submitWorkforceJob } from "../../api/client";
-import type { WorkforceActivity, WorkforceJob, WorkforcePage } from "../../api/client";
+import type { WorkforceActivity, WorkforceJob } from "../../api/client";
 import MembersTab from "./MembersTab";
 import WorkforceActivityDetail from "./WorkforceActivityDetail";
 import "./workforce.css";
@@ -27,40 +29,39 @@ export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.
   const [mine, setMine] = useState(false);
   const [person, setPerson] = useState<number | null>(null);
   const [status, setStatus] = useState("all");
-  const [data, setData] = useState<WorkforcePage | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const [actionError, setError] = useState<string | null>(null);
   const [days, setDays] = useState(7);
   const [performanceView, setPerformanceView] = useState("period");
-  const [activity, setActivity] = useState<WorkforceActivity[]>([]);
-  const [activityError, setActivityError] = useState<string | null>(null);
-  const [activityLoading, setActivityLoading] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<WorkforceActivity | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setError(null);
-    getWorkforce(datasetId, page, mine, person, status).then((result) => { if (active) setData(result); })
-      .catch((reason) => { if (active) setError(String(reason)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [datasetId, page, mine, person, status, refresh]);
-
-  useEffect(() => {
-    if (tab !== "activity") return;
-    let active = true;
-    setActivityLoading(true); setActivityError(null);
-    getWorkforceActivity(datasetId, days).then((result) => { if (active) setActivity(result.items); })
-      .catch((reason) => { if (active) setActivityError(String(reason)); })
-      .finally(() => { if (active) setActivityLoading(false); });
-    return () => { active = false; };
-  }, [datasetId, tab, days, refresh]);
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const scope = ["dataset", user?.user_id, datasetId];
+  const jobsQuery = useQuery({
+    queryKey: [...scope, "workforce", page, mine, person, status],
+    queryFn: () => getWorkforce(datasetId, page, mine, person, status),
+    refetchInterval: 30_000,
+  });
+  const activityQuery = useQuery({
+    queryKey: [...scope, "workforce-activity", days],
+    queryFn: () => getWorkforceActivity(datasetId, days),
+    enabled: tab === "activity",
+  });
+  const data = jobsQuery.data;
+  const error = actionError ?? jobsQuery.error?.message;
+  const loading = jobsQuery.isFetching;
+  const activity = activityQuery.data?.items ?? [];
+  const activityError = activityQuery.error?.message;
+  const activityLoading = activityQuery.isFetching;
+  function refresh(): void {
+    setError(null);
+    void client.invalidateQueries({ queryKey: scope });
+  }
 
   async function assign(job: number, user: number | null): Promise<void> {
     setBusy(job); setError(null);
-    try { await assignWorkforceJob(datasetId, job, user); setRefresh((value) => value + 1); }
+    try { await assignWorkforceJob(datasetId, job, user); refresh(); }
     catch (reason) { setError(String(reason)); }
     finally { setBusy(null); }
   }
@@ -69,7 +70,7 @@ export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.
     Modal.confirm({ title: `Gửi duyệt job #${job.id}?`, content: "Hãy Save trong màn gán nhãn trước. Job sẽ được chuyển sang chờ kiểm tra.",
       okText: "Gửi duyệt", cancelText: "Hủy", onOk: async () => {
         setBusy(job.id); setError(null);
-        try { await submitWorkforceJob(datasetId, job.id); setRefresh((value) => value + 1); }
+        try { await submitWorkforceJob(datasetId, job.id); refresh(); }
         catch (reason) { setError(String(reason)); throw reason; }
         finally { setBusy(null); }
       } });
@@ -80,8 +81,8 @@ export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.
     {selectedPerson && <WorkforceActivityDetail key={selectedPerson.user_id} datasetId={datasetId} person={selectedPerson} days={days} onClose={() => setSelectedPerson(null)} />}
     <DatasetTabHeader title={manager ? "Nhân sự & phân công" : "Việc của tôi"}
       description={manager ? "Giao việc, theo dõi tiến độ và hoạt động gán nhãn." : "Các job được giao cho bạn trong dataset này."}
-      actions={<Button icon={<ReloadOutlined />} loading={loading || activityLoading} data-testid="workforce-refresh" onClick={() => setRefresh((value) => value+1)}>Làm mới</Button>} />
-    <Tabs activeKey={tab} onChange={(value) => { setTab(value); setRefresh((current) => current+1); }}>
+      actions={<Button icon={<ReloadOutlined />} loading={loading || activityLoading} data-testid="workforce-refresh" onClick={() => refresh()}>Làm mới</Button>} />
+    <Tabs activeKey={tab} onChange={setTab}>
       <Tabs.TabPane key="jobs" tab={<span><UserOutlined /> {manager ? "Phân công" : "Việc của tôi"}</span>}>
         <div className="workforce-metrics">
           {[{label: "Job", value: data?.total, icon: <TeamOutlined />}, {label: "Chưa giao", value: data?.unassigned, icon: <UserOutlined />},

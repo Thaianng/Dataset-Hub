@@ -10,6 +10,7 @@ import DatasetListPage from "./pages/DatasetListPage";
 import DatasetDetailPage from "./pages/DatasetDetailPage";
 import NewDatasetPage from "./pages/NewDatasetPage";
 import TrashPage from "./pages/TrashPage";
+import HubQueryProvider from "./api/HubQueryProvider";
 
 function Page({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
@@ -30,7 +31,7 @@ export default function App() {
       }}
     >
       <div className="dataset-hub-page" style={{ height: "100%", overflow: "auto" }}><ToastProvider>
-        <ApiKeyGate>
+        <HubQueryProvider><ApiKeyGate>
           <Switch>
             <Route exact path="/"><Page className="catalog-page"><DatasetListPage /></Page></Route>
             <Route exact path="/datasets"><Page className="catalog-page"><DatasetListPage /></Page></Route>
@@ -45,7 +46,7 @@ export default function App() {
             <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
             <Route path="/datasets/:slug"><Page className="detail-page"><DatasetDetailPage /></Page></Route>
           </Switch>
-        </ApiKeyGate>
+        </ApiKeyGate></HubQueryProvider>
       </ToastProvider></div>
     </ConfigProvider>
   );

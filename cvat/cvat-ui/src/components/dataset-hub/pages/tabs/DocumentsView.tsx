@@ -1,3 +1,5 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import { useEffect, useState } from "react";
 import { Alert, Button, Empty, Input, Spin } from "antd";
 import { ArrowLeft, FileStack, ChevronRight } from "lucide-react";
@@ -25,32 +27,38 @@ export default function DocumentsView({ datasetId, versions, onAssignment, onUpd
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState("");
   const [history, setHistory] = useState<string[]>([]);
-  const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<DocumentItem | null>(null);
-  const [pages, setPages] = useState<AliasItem[]>([]);
   const [offset, setOffset] = useState(0);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [inspector, setInspector] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
   useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true); setError(null); setPages([]); setInspector(null);
-    const timer = window.setTimeout(() => {
-      const work = selected
-        ? getDocumentPages(datasetId, selected.document_id, offset, controller.signal).then((result) => {
-          setPages(result.items); setNextOffset(result.next_offset);
-        })
-        : listDocuments(datasetId, query, cursor, controller.signal).then((result) => {
-          setDocuments(result.items); setNextCursor(result.next_cursor);
-        });
-      void work.catch((reason) => { if (!controller.signal.aborted) setError(String(reason)); })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    }, 200);
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [datasetId, selected, query, cursor, offset, refresh]);
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 200);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const documentsQuery = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "documents", debouncedQuery, cursor],
+    queryFn: ({ signal }) => listDocuments(datasetId, debouncedQuery, cursor, signal),
+    enabled: selected === null,
+  });
+  const pagesQuery = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "document-pages", selected?.document_id, offset],
+    queryFn: ({ signal }) => getDocumentPages(datasetId, selected!.document_id, offset, signal),
+    enabled: selected !== null,
+  });
+  const documents = documentsQuery.data?.items ?? [];
+  const nextCursor = documentsQuery.data?.next_cursor ?? null;
+  const pages = pagesQuery.data?.items ?? [];
+  const nextOffset = pagesQuery.data?.next_offset ?? null;
+  const activeQuery = selected ? pagesQuery : documentsQuery;
+  const loading = activeQuery.isPending;
+  const error = activeQuery.error?.message;
+  useEffect(() => setInspector(null), [selected, offset, cursor, debouncedQuery]);
+  function refresh(): void {
+    setInspector(null);
+    void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId] });
+  }
   return <section className="hub-documents" aria-label="Tài liệu nhiều trang" data-testid="documents-view">
     <div className="hub-documents-heading">
       {selected ? <div><Button icon={<ArrowLeft size={16} />} data-testid="documents-back" onClick={() => { setSelected(null); setOffset(0); }}>Tất cả tài liệu</Button>
@@ -59,7 +67,7 @@ export default function DocumentsView({ datasetId, versions, onAssignment, onUpd
       {!selected && <Input.Search aria-label="Tìm tài liệu" data-testid="documents-search" placeholder="Tìm theo tên hoặc thư mục…" value={query}
         onChange={(event) => { setQuery(event.target.value); setCursor(""); setHistory([]); }} />}
     </div>
-    {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => setRefresh((value) => value + 1)}>Thử lại</Button>} />}
+    {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => refresh()}>Thử lại</Button>} />}
     {loading ? <div className="hub-documents-loading" role="status"><Spin /> Đang tải…</div> : selected ? <>
       {pages.length === 0 ? <Empty description="Tài liệu không còn trang trong bản đang làm." /> :
         <div className="hub-document-pages">{pages.map((item, index) => <PageCard key={item.alias_id} item={item} onOpen={() => setInspector(index)} />)}</div>}
@@ -74,12 +82,13 @@ export default function DocumentsView({ datasetId, versions, onAssignment, onUpd
           <span className="hub-document-name"><strong>{item.document_id.split("/").pop()}</strong><small>{item.sample_path}</small></span>
           <span className="hub-document-count">{item.page_count} trang</span><ChevronRight size={18} aria-hidden="true" />
         </button>)}</div>}
-      <div className="hub-documents-pagination"><Button disabled={!history.length} onClick={() => { setCursor(history[history.length - 1]); setHistory(history.slice(0, -1)); }}>Trang trước</Button>
-        <Button disabled={!nextCursor} onClick={() => { if (nextCursor) { setHistory([...history, cursor]); setCursor(nextCursor); } }}>Trang sau</Button></div>
+      <div className="hub-documents-pagination"><Button data-testid="documents-first" disabled={!cursor} onClick={() => { setCursor(""); setHistory([]); }}>Về đầu</Button>
+        <Button disabled={!history.length} onClick={() => { setCursor(history[history.length - 1]); setHistory(history.slice(0, -1)); }}>Trang trước</Button>
+        <Button disabled={!nextCursor} onClick={() => { if (nextCursor) { setHistory([...history, cursor].slice(-30)); setCursor(nextCursor); } }}>Trang sau</Button></div>
     </>}
     {inspector !== null && pages[inspector] && <ImageInspector datasetId={datasetId} item={pages[inspector]} version={null} versions={versions}
       onClose={() => setInspector(null)} onPrevious={inspector > 0 ? () => setInspector(inspector - 1) : null}
       onNext={inspector < pages.length - 1 ? () => setInspector(inspector + 1) : null} onAssignment={onAssignment}
-      onUpdated={() => { setRefresh((value) => value + 1); onUpdated(); }} />}
+      onUpdated={() => { refresh(); onUpdated(); }} />}
   </section>;
 }

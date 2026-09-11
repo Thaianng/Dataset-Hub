@@ -1,6 +1,8 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../api/useCurrentUser";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import "../components/hf/hf-list.css";
 import { ApiError, restoreDataset, searchDatasets } from "../api/client";
 import type { DatasetResponse } from "../api/types";
@@ -18,22 +20,25 @@ function formatDate(value: string): string {
 }
 
 export default function TrashPage() {
-  const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const trashQuery = useQuery({
+    queryKey: ["hub", user?.user_id, "trash"],
+    queryFn: ({ signal }) => searchDatasets({ include_trashed: true, limit: 200, offset: 0 }, signal),
+    staleTime: 0,
+  });
+  const datasets = trashQuery.isError ? [] : trashQuery.data?.items ?? [];
+  const loading = trashQuery.isPending;
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? trashQuery.error?.message;
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [purging, setPurging] = useState<DatasetResponse | null>(null);
 
   function reload(): void {
-    setLoading(true);
     setError(null);
-    searchDatasets({ include_trashed: true, limit: 200, offset: 0 })
-      .then((response) => setDatasets(response.items))
-      .catch((err: unknown) => setError(errorMessage(err)))
-      .finally(() => setLoading(false));
+    void client.invalidateQueries({ queryKey: ["hub", user?.user_id] });
+    void client.invalidateQueries({ queryKey: ["dataset", user?.user_id] });
   }
-
-  useEffect(reload, []);
 
   async function handleRestore(datasetId: string): Promise<void> {
     setRestoringId(datasetId);

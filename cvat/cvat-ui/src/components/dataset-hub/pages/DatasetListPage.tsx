@@ -1,16 +1,16 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCurrentUser } from "../api/useCurrentUser";
 import { useEffect, useMemo, useState } from "react";
 import "../components/hf/hf-list.css";
 import { Icon, type IconName } from "../components/hf/icons";
 import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
 import FilterSidebar, { type FilterGroup } from "../components/hf/FilterSidebar";
-import { ApiError, listTasks, searchDatasets } from "../api/client";
+import { listTasks, searchDatasets } from "../api/client";
 import type {
-  DatasetResponse,
   DatasetSearchRequest,
   DatasetStatus,
   Readiness,
   SizeBucket,
-  TaskInfo,
   Visibility,
 } from "../api/types";
 import {
@@ -98,45 +98,29 @@ function toRequest(filters: Filters, query: string): DatasetSearchRequest {
 export default function DatasetListPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [query, setQuery] = useState("");
-  const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
-  const [total, setTotal] = useState(0);
-  const [tasks, setTasks] = useState<TaskInfo[]>([]);
-  const [tasksError, setTasksError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
+  const user = useCurrentUser();
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
   useEffect(() => {
-    listTasks()
-      .then((response) => {
-        setTasks(response);
-        setTasksError(null);
-      })
-      .catch((err) =>
-        setTasksError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
-      );
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    searchDatasets(toRequest(filters, query))
-      .then((response) => {
-        if (cancelled) return;
-        setDatasets(response.items);
-        setTotal(response.total);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [filters, query]);
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const tasksQuery = useQuery({
+    queryKey: ["hub", user?.user_id, "tasks"],
+    queryFn: () => listTasks(),
+  });
+  const request = toRequest(filters, debouncedQuery);
+  const datasetsQuery = useQuery({
+    queryKey: ["hub", user?.user_id, "catalog", request],
+    queryFn: ({ signal }) => searchDatasets(request, signal),
+    // Catalog mutations also happen outside this route.
+    staleTime: 0,
+  });
+  const datasets = datasetsQuery.data?.items ?? [];
+  const total = datasetsQuery.data?.total ?? 0;
+  const tasks = tasksQuery.data ?? [];
+  const tasksError = tasksQuery.error?.message;
+  const error = datasetsQuery.error?.message;
+  const loading = datasetsQuery.isFetching;
 
   // Danh sách format lấy từ chính từ vựng backend, không hardcode ở UI.
   const allFormats = useMemo(() => {

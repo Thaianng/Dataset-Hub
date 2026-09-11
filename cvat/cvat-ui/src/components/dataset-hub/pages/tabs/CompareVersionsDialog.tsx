@@ -1,7 +1,8 @@
+import { useDatasetVersions } from "../../api/useDatasetQueries";
 import { useEffect, useState } from "react";
 import { Alert, Button, Empty, Modal, Space, Spin, Tag, Progress, Pagination } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
-import { startVersionComparison, getVersionComparison, retryVersionComparison, listDatasetVersions } from "../../api/client";
+import { startVersionComparison, getVersionComparison, retryVersionComparison } from "../../api/client";
 import type { ComparisonTicket, ComparisonProgress, VersionImageChange, VersionImageChanges } from "../../api/types";
 import LabelContent from "../workspace/LabelContent";
 import ImageCanvas from "../workspace/ImageCanvas";
@@ -51,15 +52,9 @@ export default function CompareVersionsDialog({ datasetId, versionA, versionB, o
   datasetId: string; versionA: string | null; versionB: string | null; onClose: () => void;
 }) {
   const [order, setOrder] = useState<[string | null, string | null]>([versionA, versionB]);
-  const [versions, setVersions] = useState<string[]>([]);
-  const [versionsError, setVersionsError] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    listDatasetVersions(datasetId).then((entries) => {
-      if (active) setVersions(entries.map((entry) => entry.dataset_version));
-    }).catch((reason: Error) => { if (active) setVersionsError(reason.message); });
-    return () => { active = false; };
-  }, [datasetId]);
+  const versionsQuery = useDatasetVersions(datasetId);
+  const versions = versionsQuery.data?.map((entry) => entry.dataset_version) ?? [];
+  const versionsError = versionsQuery.error?.message;
   const [ticket, setTicket] = useState<ComparisonTicket | null>(null);
   const [progress, setProgress] = useState<ComparisonProgress | null>(null);
   const [refresh, setRefresh] = useState(0);

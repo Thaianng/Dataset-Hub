@@ -1053,17 +1053,18 @@ export function getJobAsync({
             const frameData = isAudio ? null : await job.frames.get(frameNumber);
             const jobMeta = await cvat.frames.getMeta('job', job.id);
             const frameNumbers = await job.frames.frameNumbers();
-            if (frameData) {
-                try {
-                    await frameData.data();
-                } catch (_error) {
-                    // do nothing, user will be notified when data request is done
-                }
-            }
-
-            await job.annotations.clear({ reload: true });
-
-            const issues = await job.issues();
+            // These requests share frame metadata, but do not depend on decoded pixels.
+            // Settle every request before failing so a late annotation load cannot race a retry.
+            const [imageResult, annotationsResult, issuesResult] = await Promise.allSettled([
+                frameData ? frameData.data() : Promise.resolve(null),
+                job.annotations.clear({ reload: true }),
+                job.issues(),
+            ]);
+            if (annotationsResult.status === 'rejected') throw annotationsResult.reason;
+            if (issuesResult.status === 'rejected') throw issuesResult.reason;
+            // Image failures are reported by the normal frame request after initialization.
+            void imageResult;
+            const issues = issuesResult.value;
             const colors = [...cvat.enums.colors];
 
             let groundTruthJobFramesMeta = null;

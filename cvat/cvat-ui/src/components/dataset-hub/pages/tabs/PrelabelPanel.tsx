@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   ApiError,
   cancelPrelabelRun,
-  getPrelabelRun,
   listPrelabelRuns,
   startPrelabelRun,
 } from "../../api/client";
@@ -29,50 +29,35 @@ function isActive(run: PrelabelRunResponse | null): boolean {
 
 export default function PrelabelPanel({ datasetId }: { datasetId: string }) {
   const currentUser = useCurrentUser();
-  const [run, setRun] = useState<PrelabelRunResponse | null>(null);
+  const client = useQueryClient();
+  const scope = ["dataset", currentUser?.user_id, datasetId];
+  const runsQuery = useQuery({
+    queryKey: [...scope, "prelabel-runs"],
+    queryFn: ({ signal }) => listPrelabelRuns(datasetId, signal),
+    refetchInterval: (query) => query.state.data?.some(isActive) ? 3000 : 30_000,
+  });
+  const run = runsQuery.data?.find(isActive) ?? runsQuery.data?.[0] ?? null;
+  async function updateRun(next: PrelabelRunResponse): Promise<void> {
+    await client.cancelQueries({ queryKey: [...scope, "prelabel-runs"] });
+    client.setQueryData<PrelabelRunResponse[]>([...scope, "prelabel-runs"], (previous) =>
+      [next, ...(previous ?? []).filter((entry) => entry.run_id !== next.run_id)]);
+    await client.invalidateQueries({ queryKey: scope });
+  }
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const error = actionError ?? runsQuery.error?.message;
   const active = isActive(run);
   const progress = run && run.n_total > 0
     ? Math.round(((run.n_done + run.n_failed) / run.n_total) * 100)
     : 0;
-
-  useEffect(() => {
-    let cancelled = false;
-    listPrelabelRuns(datasetId)
-      .then((runs) => {
-        if (cancelled) return;
-        const activeRun = runs.find((item) => isActive(item));
-        setRun(activeRun ?? runs[0] ?? null);
-      })
-      .catch((caught) => {
-        if (!cancelled) setError(errorText(caught));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [datasetId]);
-
-  useEffect(() => {
-    if (!run || !isActive(run)) return;
-    const timer = window.setInterval(() => {
-      getPrelabelRun(run.run_id)
-        .then((next) => {
-          setRun(next);
-          setError(null);
-        })
-        .catch((caught) => setError(errorText(caught)));
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [run]);
 
   function start(): void {
     if (!currentUser) return;
     setStarting(true);
     setError(null);
     startPrelabelRun(datasetId, currentUser.display_name)
-      .then(setRun)
+      .then(updateRun)
       .catch((caught) => setError(errorText(caught)))
       .finally(() => setStarting(false));
   }
@@ -82,7 +67,7 @@ export default function PrelabelPanel({ datasetId }: { datasetId: string }) {
     setCancelling(true);
     setError(null);
     cancelPrelabelRun(run.run_id)
-      .then(setRun)
+      .then(updateRun)
       .catch((caught) => setError(errorText(caught)))
       .finally(() => setCancelling(false));
   }
@@ -98,7 +83,7 @@ export default function PrelabelPanel({ datasetId }: { datasetId: string }) {
           type="button"
           className={`btn annotation-prelabel-start${active ? " active" : ""}`}
           onClick={start}
-          disabled={starting || active || !currentUser}
+          disabled={starting || runsQuery.isPending || runsQuery.isError || active || !currentUser}
         >
           <Icon name="spark" />
           {starting ? "Đang khởi tạo…" : active ? "Prelabel đang chạy" : "Chạy Prelabel"}

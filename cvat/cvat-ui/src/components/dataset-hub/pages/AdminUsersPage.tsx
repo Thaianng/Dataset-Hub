@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import { useEffect, useState, type FormEvent } from "react";
@@ -37,7 +38,7 @@ function formatCreatedAt(value: string): string {
 }
 
 async function loadAllDatasets(): Promise<DatasetResponse[]> {
-  const firstPage = await searchDatasets({ limit: 500, offset: 0 });
+  const firstPage = await searchDatasets({ limit: 500, offset: 0 }, undefined);
   if (firstPage.items.length >= firstPage.total) return firstPage.items;
 
   const offsets = Array.from(
@@ -45,7 +46,7 @@ async function loadAllDatasets(): Promise<DatasetResponse[]> {
     (_, index) => firstPage.items.length + index * 500,
   );
   const pages = await Promise.all(
-    offsets.map((offset) => searchDatasets({ limit: 500, offset })),
+    offsets.map((offset) => searchDatasets({ limit: 500, offset }, undefined)),
   );
   return [firstPage, ...pages].flatMap((page) => page.items);
 }
@@ -98,10 +99,18 @@ export default function AdminUsersPage() {
   const [keyError, setKeyError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const [users, setUsers] = useState<AdminUserResponse[]>([]);
+  const client = useQueryClient();
+  const usersKey = ["hub", currentUser?.user_id, "admin-users"];
+  const usersQuery = useQuery({
+    queryKey: usersKey,
+    queryFn: ({ signal }) => listUsers(signal),
+    staleTime: 5000,
+  });
+  const users = usersQuery.isError ? [] : usersQuery.data ?? [];
   const [loginTarget, setLoginTarget] = useState<AdminUserResponse | null>(null);
-  const [usersLoading, setUsersLoading] = useState(true);
-  const [usersError, setUsersError] = useState<string | null>(null);
+  const usersLoading = usersQuery.isPending;
+  const [usersActionError, setUsersError] = useState<string | null>(null);
+  const usersError = usersActionError ?? usersQuery.error?.message;
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editDisplayName, setEditDisplayName] = useState("");
   const [editRole, setEditRole] = useState('user_hub');
@@ -119,31 +128,10 @@ export default function AdminUsersPage() {
 
   async function refreshUsers(): Promise<void> {
     setUsersError(null);
-    try {
-      setUsers(await listUsers());
-    } catch (err) {
-      setUsersError(errorMessage(err));
-    } finally {
-      setUsersLoading(false);
-    }
+    await client.invalidateQueries({ queryKey: ["current-user"] });
+    await client.invalidateQueries({ queryKey: usersKey });
+    await client.invalidateQueries({ queryKey: ["dataset", currentUser?.user_id] });
   }
-
-  useEffect(() => {
-    let active = true;
-    listUsers()
-      .then((response) => {
-        if (active) setUsers(response);
-      })
-      .catch((err: unknown) => {
-        if (active) setUsersError(errorMessage(err));
-      })
-      .finally(() => {
-        if (active) setUsersLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!created || created.is_admin || created.is_annotator) return;
@@ -285,12 +273,12 @@ export default function AdminUsersPage() {
     setSavingUserId(userId);
     setUsersError(null);
     try {
-      const updated = await updateUser(userId, {
+      await updateUser(userId, {
         display_name: normalizedDisplayName,
         is_admin: editRole === "admin_hub",
         is_annotator: editRole === "annotator",
       });
-      setUsers((current) => current.map((user) => (user.user_id === userId ? updated : user)));
+      await refreshUsers();
       setEditingUserId(null);
     } catch (err) {
       setUsersError(errorMessage(err));
@@ -305,7 +293,7 @@ export default function AdminUsersPage() {
     try {
       await deleteUser(userId);
       setDeleteTargetId(null);
-      setUsers((current) => current.filter((user) => user.user_id !== userId));
+      await refreshUsers();
     } catch (err) {
       setUsersError(errorMessage(err));
     } finally {

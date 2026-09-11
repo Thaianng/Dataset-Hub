@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Empty, Input, InputNumber, Select, Spin } from "antd";
 import { Code2, Download, Play, Search, Table2 } from "lucide-react";
-import { listDatasetVersions, queryDataStudio } from "../../api/client";
+import { queryDataStudio } from "../../api/client";
+import { useDatasetVersions } from "../../api/useDatasetQueries";
 import type { StudioResult } from "../../api/client";
-import type { AliasItem, VersionResponse } from "../../api/types";
+import type { AliasItem } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
 import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
@@ -53,8 +54,9 @@ export default function DataStudioTab({ datasetId, versionContext, onVersionCont
   onAssignment: () => void; onUpdated: () => void;
 }): JSX.Element {
   const version = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
-  const [versions, setVersions] = useState<VersionResponse[]>([]);
-  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const versionsQuery = useDatasetVersions(datasetId);
+  const versions = versionsQuery.data ?? [];
+  const versionsError = versionsQuery.error?.message;
   const [draft, setDraft] = useState(DEFAULT_SQL);
   const [mode, setMode] = useState<StudioMode>("simple");
   const [form, setForm] = useState<SearchForm>(DEFAULT_FORM);
@@ -64,12 +66,6 @@ export default function DataStudioTab({ datasetId, versionContext, onVersionCont
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<AliasItem | null>(null);
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => {
-    let active = true;
-    listDatasetVersions(datasetId).then((items) => { if (active) { setVersions(items); setVersionsError(null); } })
-      .catch((reason) => { if (active) setVersionsError(String(reason)); });
-    return () => { active = false; };
-  }, [datasetId]);
   useEffect(() => {
     const abort = new AbortController(); controller.current = abort;
     let timer: number | undefined;

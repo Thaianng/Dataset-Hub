@@ -1,6 +1,8 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { Alert, Button, Form, Input, Modal, Select } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ApiError,
   getDatasetAuditLog,
@@ -8,7 +10,7 @@ import {
   removeDatasetMember,
   upsertDatasetMember,
 } from "../../api/client";
-import type { AuditLogEntry, DatasetMemberResponse, DatasetRole } from "../../api/types";
+import type { DatasetRole } from "../../api/types";
 import { Icon } from "../../components/hf/icons";
 
 const AUDIT_ACTION_LABEL: Record<string, string> = {
@@ -61,52 +63,34 @@ function formatAuditValue(value: unknown): string {
  * lý nút Sửa/Xoá dataset.
  */
 export default function MembersTab({ datasetId }: { datasetId: string }) {
-  const [members, setMembers] = useState<DatasetMemberResponse[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<DatasetRole>("viewer");
   const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[] | null>(null);
-  const [auditError, setAuditError] = useState<string | null>(null);
-  // Chỉ owner/admin có quyền xem audit-log (cùng quyền quản lý member) — 403
-  // với editor/viewer là hành vi mong đợi, không phải lỗi cần báo đỏ.
-  const [auditForbidden, setAuditForbidden] = useState(false);
-
-  function load() {
-    listDatasetMembers(datasetId)
-      .then((response) => {
-        setMembers(response);
-        setLoadError(null);
-      })
-      .catch((err: unknown) => {
-        setLoadError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      });
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const scope = ["dataset", user?.user_id, datasetId];
+  const membersQuery = useQuery({
+    queryKey: [...scope, "members"],
+    queryFn: ({ signal }) => listDatasetMembers(datasetId, signal),
+    staleTime: 5000,
+  });
+  const auditQuery = useQuery({
+    queryKey: [...scope, "audit-log", 50, 0],
+    queryFn: ({ signal }) => getDatasetAuditLog(datasetId, 50, 0, signal),
+    staleTime: 5000,
+  });
+  const members = membersQuery.isError ? null : membersQuery.data ?? null;
+  const loadError = membersQuery.error?.message ?? null;
+  const auditForbidden = auditQuery.error instanceof ApiError && auditQuery.error.status === 403;
+  const auditEntries = auditQuery.isError ? null : auditQuery.data?.items ?? null;
+  const auditError = auditForbidden ? null : auditQuery.error?.message ?? null;
+  function refreshAccess(): void {
+    void client.invalidateQueries({ queryKey: ["current-user"] });
+    void client.invalidateQueries({ queryKey: scope });
+    void client.invalidateQueries({ queryKey: ["hub", user?.user_id] });
   }
-
-  function loadAudit() {
-    getDatasetAuditLog(datasetId)
-      .then((response) => {
-        setAuditEntries(response.items);
-        setAuditForbidden(false);
-        setAuditError(null);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 403) {
-          setAuditForbidden(true);
-          setAuditError(null);
-          return;
-        }
-        setAuditError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      });
-  }
-
-  useEffect(() => {
-    load();
-    loadAudit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
 
   async function handleAdd() {
     if (!displayName.trim()) return;
@@ -117,8 +101,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
       setInviting(false);
       setDisplayName("");
       setRole("viewer");
-      load();
-      loadAudit();
+      refreshAccess();
     } catch (err) {
       setActionError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     } finally {
@@ -132,8 +115,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
     if (!target) return;
     try {
       await upsertDatasetMember(datasetId, { display_name: target.display_name, role: nextRole });
-      load();
-      loadAudit();
+      refreshAccess();
     } catch (err) {
       setActionError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     }
@@ -143,8 +125,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
     setActionError(null);
     try {
       await removeDatasetMember(datasetId, userId);
-      load();
-      loadAudit();
+      refreshAccess();
     } catch (err) {
       setActionError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     }

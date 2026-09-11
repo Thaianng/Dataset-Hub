@@ -1,8 +1,11 @@
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
 import DocumentsView from "./DocumentsView";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { ApiError, getVersionMembers, listDatasetVersions, searchAssets, getWorkspaceSummary, getWorkingState } from "../../api/client";
-import type { AliasItem, SearchRequest, VersionResponse, ImageSummary, WorkingState } from "../../api/types";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { getVersionMembers, searchAssets, getWorkspaceSummary } from "../../api/client";
+import type { AliasItem, ImageSummary } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
 import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
@@ -111,22 +114,11 @@ export default function ViewerTab({
 }) {
   const [updating, setUpdating] = useState(false);
   const [workingDiff, setWorkingDiff] = useState(false);
-  const [working, setWorking] = useState<WorkingState | null>(null);
-  useEffect(() => {
-    let active = true;
-    getWorkingState(datasetId).then((value) => { if (active) setWorking(value); })
-      .catch((reason) => { if (active) setError(String(reason)); });
-    return () => { active = false; };
-  }, [datasetId, updating]);
-  const [items, setItems] = useState<AliasItem[]>([]);
+  const workingQuery = useDatasetWorkingState(datasetId);
+  const working = workingQuery.data;
   const [query, setQuery] = useState("");
   const [mime, setMime] = useState("");
   const [sourceSystem, setSourceSystem] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [frozenNextCursor, setFrozenNextCursor] = useState<number | null>(null);
-  const [frozenMemberCount, setFrozenMemberCount] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // Bảng để soát metadata, lưới để soát nội dung ảnh — hai việc khác nhau
   // nên để người dùng chọn, ghi nhớ trong phiên qua localStorage.
   const [view, setView] = useState<"table" | "grid" | "documents">(() => {
@@ -136,8 +128,6 @@ export default function ViewerTab({
       return "table";
     }
   });
-  const [summaries, setSummaries] = useState<Record<string, ImageSummary>>({});
-  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
 
@@ -148,154 +138,72 @@ export default function ViewerTab({
       // Chế độ riêng tư / chặn site data: bỏ qua, chỉ mất ghi nhớ.
     }
   }, [view]);
-  const [searched, setSearched] = useState(false);
-  const [versions, setVersions] = useState<VersionResponse[]>([]);
-  const [versionsError, setVersionsError] = useState<string | null>(null);
-  const loadRequestId = useRef(0);
-
+  const versionsQuery = useDatasetVersions(datasetId);
+  const versions = versionsQuery.data ?? [];
+  const versionsError = versionsQuery.error?.message;
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const [search, setSearch] = useState({ query: "", mime: "", sourceSystem: "" });
   const isLive = versionContext.kind === "live";
   const versionName = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
-  useEffect(() => {
-    let active = true;
-    setSummaryError(null);
-    setSummaries({});
-    async function loadSummaries(): Promise<void> {
-      try {
-        const chunks = Array.from({ length: Math.ceil(items.length / 60) }, (_, index) => items.slice(index * 60, (index + 1) * 60));
-        const rows = (await Promise.all(chunks.map((chunk) => getWorkspaceSummary(datasetId, chunk.map((item) => item.content_sha256), versionName)))).flat();
-        if (active) setSummaries(Object.fromEntries(rows.map((row) => [row.content_sha256, row])));
-      } catch (reason) { if (active) setSummaryError(String(reason)); }
-    }
-    void loadSummaries();
-    return () => { active = false; };
-  }, [datasetId, items, versionName]);
+  const liveQuery = useInfiniteQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "assets", search],
+    queryFn: ({ pageParam, signal }) => searchAssets({
+      dataset_id: datasetId, query: search.query, mime: search.mime || null,
+      source_system: search.sourceSystem || null, limit: 60, cursor: pageParam,
+    }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    maxPages: 3,
+    enabled: isLive && view !== "documents",
+    refetchInterval: 30_000,
+  });
+  const frozenQuery = useInfiniteQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "members", versionName],
+    queryFn: ({ pageParam, signal }) => getVersionMembers(datasetId, versionName!, { cursor: pageParam, limit: 60 }, signal),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    maxPages: 3,
+    enabled: !isLive && view !== "documents",
+  });
+  const items = useMemo(() => isLive
+    ? uniqueAssets(liveQuery.data?.pages.flatMap((page) => page.items) ?? [])
+    : frozenQuery.data?.pages.flatMap((page) => page.items) ?? [],
+  [isLive, liveQuery.data, frozenQuery.data]);
+  const activeQuery = isLive ? liveQuery : frozenQuery;
+  const loading = activeQuery.isFetching;
+  const searched = activeQuery.isSuccess;
+  const error = activeQuery.error?.message ?? workingQuery.error?.message;
+  const nextCursor = liveQuery.hasNextPage;
+  const frozenNextCursor = frozenQuery.hasNextPage ? 1 : null;
+  const frozenMemberCount = frozenQuery.data?.pages[0]?.member_count;
+  function refreshAssets(): void {
+    void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId] });
+  }
+  const hashes = items.map((item) => item.content_sha256);
+  const summariesQuery = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "image-summaries", versionName, hashes],
+    queryFn: async ({ signal }): Promise<Record<string, ImageSummary>> => {
+      const chunks = Array.from({ length: Math.ceil(hashes.length / 60) }, (_, index) => hashes.slice(index * 60, (index + 1) * 60));
+      const rows = (await Promise.all(chunks.map((chunk) => getWorkspaceSummary(datasetId, chunk, versionName, signal)))).flat();
+      return Object.fromEntries(rows.map((row) => [row.content_sha256, row]));
+    },
+    enabled: hashes.length > 0 && view !== "documents",
+    refetchInterval: isLive ? 30_000 : false,
+  });
+  const summaries = summariesQuery.data ?? {};
+  const summaryError = summariesQuery.error?.message;
   const filteredItems = statusFilter ? items.filter((item) => summaries[item.content_sha256]?.status === statusFilter) : items;
   const selectedIndex = filteredItems.findIndex((item) => item.content_sha256 === selectedHash);
   const lightboxIndex = selectedIndex < 0 ? null : selectedIndex;
   function setLightboxIndex(index: number | null): void { setSelectedHash(index === null ? null : filteredItems[index].content_sha256); }
-  useEffect(() => { setSelectedHash(null); setSummaries({}); }, [datasetId, versionName]);
+  useEffect(() => { setSelectedHash(null); }, [datasetId, versionName]);
 
 
 
-  useEffect(() => {
-    listDatasetVersions(datasetId)
-      .then((rows) => {
-        setVersions(rows);
-        setVersionsError(null);
-      })
-      .catch((err) =>
-        setVersionsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
-      );
-  }, [datasetId]);
-
-  async function runLiveSearch(cursor: string | null, append: boolean) {
-    const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError(null);
-    const body: SearchRequest = {
-      dataset_id: datasetId,
-      query: query.trim(),
-      mime: mime.trim() || null,
-      source_system: sourceSystem.trim() || null,
-      limit: 60,
-      cursor,
-    };
-    try {
-      const response = await searchAssets(body);
-      if (requestId !== loadRequestId.current) return;
-      setItems((previous) =>
-        uniqueAssets(append ? [...previous, ...response.items] : response.items),
-      );
-      setNextCursor(response.next_cursor);
-      setSearched(true);
-    } catch (err) {
-      if (requestId !== loadRequestId.current) return;
-      const message = err instanceof ApiError ? `${err.status}: ${err.message}` : String(err);
-      setError(message);
-    } finally {
-      if (requestId === loadRequestId.current) setLoading(false);
-    }
-  }
-
-  async function runFrozenLoad(cursor: number | null, append: boolean) {
-    if (versionContext.kind !== "frozen") return;
-    const requestId = ++loadRequestId.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await getVersionMembers(datasetId, versionContext.dataset_version, {
-        cursor,
-        limit: 60,
-      });
-      if (requestId !== loadRequestId.current) return;
-      // Server đã dedup theo content_sha256 (DISTINCT ON) trước khi cắt
-      // trang — không chạy uniqueAssets() ở đây, dedup lại lần nữa ở client
-      // có thể làm một trang trông như thiếu item so với limit.
-      setItems((previous) => (append ? [...previous, ...response.items] : response.items));
-      setFrozenNextCursor(response.next_cursor);
-      setFrozenMemberCount(response.member_count);
-      setSearched(true);
-    } catch (err) {
-      if (requestId !== loadRequestId.current) return;
-      const message = err instanceof ApiError ? `${err.status}: ${err.message}` : String(err);
-      setError(message);
-    } finally {
-      if (requestId === loadRequestId.current) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    setItems([]);
-    setSearched(false);
-    setError(null);
-    setFrozenMemberCount(null);
-    if (versionContext.kind === "live") {
-      void runLiveSearch(null, false);
-    } else {
-      void runFrozenLoad(null, false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId, versionContext.kind, versionContext.kind === "frozen" ? versionContext.dataset_version : null]);
-
-  useEffect(() => {
-    if (!isLive || query.trim() || mime.trim() || sourceSystem.trim()) return;
-    const refresh = () => {
-      if (document.visibilityState !== "visible") return;
-      const requestId = ++loadRequestId.current;
-      searchAssets({
-        dataset_id: datasetId,
-        query: "",
-        mime: null,
-        source_system: null,
-        limit: 60,
-        cursor: null,
-      })
-        .then((response) => {
-          if (requestId !== loadRequestId.current) return;
-          setItems(uniqueAssets(response.items));
-          setNextCursor(response.next_cursor);
-          setSearched(true);
-          setError(null);
-        })
-        .catch((err) => {
-          if (requestId !== loadRequestId.current) return;
-          setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-        })
-        .finally(() => {
-          if (requestId === loadRequestId.current) setLoading(false);
-        });
-    };
-    const timer = window.setInterval(refresh, 30000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [datasetId, isLive, mime, query, sourceSystem]);
-
-  function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent): void {
     event.preventDefault();
-    if (isLive) void runLiveSearch(null, false);
+    setSearch({ query: query.trim(), mime: mime.trim(), sourceSystem: sourceSystem.trim() });
   }
 
   const selectedVersion = versions.find(
@@ -317,7 +225,7 @@ export default function ViewerTab({
         <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh phiên bản</Button>
       </div>}
       {updating && <UpdateDatasetDialog datasetId={datasetId} removeHash={null} onClose={() => setUpdating(false)}
-        onUpdated={() => { setUpdating(false); void runLiveSearch(null, false); onUpdated(); }} />}
+        onUpdated={() => { setUpdating(false); refreshAssets(); onUpdated(); }} />}
       {workingDiff && working && <CompareVersionsDialog datasetId={datasetId} versionA={working.base_version} versionB={null} onClose={() => setWorkingDiff(false)} />}
       <div className="viewer-bar">
       <div className="dataset-viewer-config">
@@ -504,16 +412,24 @@ export default function ViewerTab({
         </div>
       )}
 
+      {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
+        <div className="viewer-load-more">
+          <span>Hiển thị tối đa 180 ảnh mỗi lượt.</span>
+          <button className="btn" data-testid="viewer-return-first" disabled={loading} onClick={() => {
+            void client.resetQueries({ queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" : "members"] });
+          }}>Về đầu danh sách</button>
+        </div>
+      )}
       {isLive && nextCursor && (
         <div className="load-more-row">
-          <button className="btn" onClick={() => runLiveSearch(nextCursor, true)} disabled={loading}>
+          <button className="btn" data-testid="viewer-live-next" onClick={() => void liveQuery.fetchNextPage()} disabled={loading}>
             {loading ? "Đang tải..." : "Xem thêm"}
           </button>
         </div>
       )}
       {!isLive && frozenNextCursor != null && (
         <div className="load-more-row">
-          <button className="btn" onClick={() => runFrozenLoad(frozenNextCursor, true)} disabled={loading}>
+          <button className="btn" data-testid="viewer-frozen-next" onClick={() => void frozenQuery.fetchNextPage()} disabled={loading}>
             {loading ? "Đang tải..." : "Xem thêm"}
           </button>
         </div>
@@ -524,7 +440,7 @@ export default function ViewerTab({
         datasetId={datasetId} item={filteredItems[lightboxIndex]} version={versionName} versions={versions}
         onClose={() => setLightboxIndex(null)} onPrevious={lightboxIndex > 0 ? () => setLightboxIndex(lightboxIndex - 1) : null}
         onNext={lightboxIndex < filteredItems.length - 1 ? () => setLightboxIndex(lightboxIndex + 1) : null}
-        onAssignment={onAssignment} onUpdated={() => { void runLiveSearch(null, false); onUpdated(); }} />}
+        onAssignment={onAssignment} onUpdated={() => { refreshAssets(); onUpdated(); }} />}
 
       </>}
     </section>

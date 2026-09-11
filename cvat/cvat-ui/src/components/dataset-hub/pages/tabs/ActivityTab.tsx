@@ -1,6 +1,8 @@
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { useEffect, useState } from "react";
-import { ApiError, getDatasetActivity } from "../../api/client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { getDatasetActivity } from "../../api/client";
 import type { ActivityItem } from "../../api/types";
 import { Icon, type IconName } from "../../components/hf/icons";
 
@@ -29,29 +31,16 @@ const KIND_CONFIG: Record<ActivityItem["kind"], { icon: IconName; label: string;
 };
 
 export default function ActivityTab({ datasetId }: { datasetId: string }) {
-  const [items, setItems] = useState<ActivityItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  function load(offset: number, append: boolean) {
-    setLoading(true);
-    setError(null);
-    getDatasetActivity(datasetId, { limit: PAGE_SIZE, offset })
-      .then((response) => {
-        setItems((previous) => (append ? [...previous, ...response.items] : response.items));
-        setTotal(response.total);
-      })
-      .catch((err) => {
-        setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      })
-      .finally(() => setLoading(false));
-  }
-
-  useEffect(() => {
-    load(0, false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
+  const user = useCurrentUser();
+  const [offset, setOffset] = useState(0);
+  const activityQuery = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "activity", offset],
+    queryFn: () => getDatasetActivity(datasetId, { limit: PAGE_SIZE, offset }),
+  });
+  const items = activityQuery.data?.items ?? [];
+  const total = activityQuery.data?.total ?? 0;
+  const loading = activityQuery.isFetching;
+  const error = activityQuery.error?.message;
 
   return (
     <div className="activity-panel">
@@ -84,11 +73,12 @@ export default function ActivityTab({ datasetId }: { datasetId: string }) {
               );
             })}
           </ul>
-          {items.length < total && (
+          {(offset > 0 || offset + items.length < total) && (
             <div className="activity-load-more">
-              <span>Đang hiển thị {items.length} / {total.toLocaleString()} sự kiện</span>
-              <button className="btn" onClick={() => load(items.length, true)} disabled={loading}>
-                {loading ? "Đang tải…" : "Xem thêm"}
+              <span>Đang hiển thị {offset + 1}–{offset + items.length} / {total.toLocaleString()} sự kiện</span>
+              <button className="btn" data-testid="activity-previous" onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))} disabled={loading || offset === 0}>Trang trước</button>
+              <button className="btn" data-testid="activity-next" onClick={() => setOffset(offset + PAGE_SIZE)} disabled={loading || offset + items.length >= total}>
+                {loading ? "Đang tải…" : "Trang sau"}
               </button>
             </div>
           )}

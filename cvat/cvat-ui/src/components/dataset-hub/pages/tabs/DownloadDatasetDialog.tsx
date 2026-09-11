@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { ApiError, listDatasetVersions } from "../../api/client";
-import type { DatasetResponse, VersionResponse } from "../../api/types";
+import { useState } from "react";
+import { useDatasetVersions } from "../../api/useDatasetQueries";
+import type { DatasetResponse } from "../../api/types";
 import type { VersionContext } from "../versionContext";
 import { Icon } from "../../components/hf/icons";
 import { Button } from "../../components/ui/button";
@@ -34,23 +34,13 @@ export default function DownloadDatasetDialog({
   const [tab, setTab] = useState<Tab>("cli");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const [versions, setVersions] = useState<VersionResponse[]>([]);
-  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const versionsQuery = useDatasetVersions(dataset.dataset_id);
+  const versions = versionsQuery.data ?? [];
+  const versionsError = versionsQuery.error?.message;
   const [selectedVersion, setSelectedVersion] = useState<string>(
     initialVersionContext.kind === "frozen" ? initialVersionContext.dataset_version : "",
   );
   const apiUrl = window.location.origin;
-
-  useEffect(() => {
-    listDatasetVersions(dataset.dataset_id)
-      .then((rows) => {
-        setVersions(rows);
-        setVersionsError(null);
-      })
-      .catch((err) =>
-        setVersionsError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err)),
-      );
-  }, [dataset.dataset_id]);
 
   const slugPath = dataset.slug.replace(/\//g, "-");
   const outputDir = selectedVersion ? `./${slugPath}-${selectedVersion}` : `./${slugPath}`;

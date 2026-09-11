@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { imageHistoryOptions } from "../api/imageQueries";
+import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Alert, Button, Popover, Spin } from "antd";
 import { HistoryOutlined, DownOutlined, LoadingOutlined } from "@ant-design/icons";
@@ -6,8 +8,7 @@ import { Job, ShapeType, Source } from "cvat-core-wrapper";
 import { getCVATStore } from "cvat-store";
 import type { CombinedState } from "reducers";
 import { AnnotationActionTypes, fetchAnnotationsAsync } from "actions/annotation-actions";
-import { getCVATHistoryImage, getCVATHistoryShapes, getImageWorkspace } from "../api/client";
-import type { AliasItem, ImageRevision } from "../api/types";
+import { getCVATHistoryImage, getCVATHistoryShapes } from "../api/client";
 
 type Collection = Awaited<ReturnType<Job['annotations']['export']>>;
 
@@ -19,13 +20,31 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
   taskId: number; filename: string; saving: boolean;
 }): JSX.Element {
   const dispatch = useDispatch();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const preview = useSelector((state: CombinedState) => state.annotation.historyPreview);
   const [open, setOpen] = useState(false);
-  const [item, setItem] = useState<AliasItem | null>(null);
-  const [history, setHistory] = useState<ImageRevision[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [listing, setListing] = useState(false);
+  const [actionError, setError] = useState<string | null>(null);
+  const client = useQueryClient();
+  const userId = useSelector((state: CombinedState) => state.auth.user?.id);
+  const scope = ["cvat", userId, taskId];
+  const imageQuery = useQuery({
+    queryKey: [...scope, "history-image", filename],
+    queryFn: ({ signal }) => getCVATHistoryImage(taskId, filename, signal),
+    enabled: open && !saving,
+  });
+  const item = imageQuery.data;
+  const historyQuery = useInfiniteQuery({
+    ...imageHistoryOptions(scope, item?.dataset_id ?? "", item?.content_sha256 ?? ""),
+    enabled: open && !!item && !saving,
+  });
+  const history = historyQuery.data?.pages.flatMap((page) => page.history) ?? [];
+  const cursor = historyQuery.hasNextPage;
+  const listing = imageQuery.isFetching || historyQuery.isFetching;
+  const error = actionError ?? imageQuery.error?.message ?? historyQuery.error?.message;
 
   async function restoreCurrent(): Promise<void> {
     const state = getCVATStore().getState() as CombinedState;
@@ -35,27 +54,15 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     dispatch({ type: AnnotationActionTypes.SET_HISTORY_PREVIEW, payload: { preview: { loading: true, revision: "" } } });
     try {
       await job.annotations.clear({ reload: true });
+      if (!mounted.current) return;
       dispatch(fetchAnnotationsAsync());
       dispatch({ type: AnnotationActionTypes.SET_HISTORY_PREVIEW, payload: { preview: null } });
       setOpen(false);
     } catch (reason) {
+      if (!mounted.current) return;
       dispatch({ type: AnnotationActionTypes.SET_HISTORY_PREVIEW, payload: { preview } });
       setError(`Không tải được bản đã lưu từ CVAT: ${String(reason)}`);
     }
-  }
-
-  async function listHistory(nextCursor: string | null): Promise<void> {
-    setListing(true); setError(null);
-    if (!nextCursor) { setHistory([]); setCursor(null); }
-    try {
-      const image = await getCVATHistoryImage(taskId, filename);
-      setItem(image);
-      if (!image) { setHistory([]); setCursor(null); return; }
-      const result = await getImageWorkspace(image.dataset_id, image.content_sha256, null, null, nextCursor);
-      setHistory((entries) => nextCursor ? [...entries, ...result.history] : result.history);
-      setCursor(result.history_cursor);
-    } catch (reason) { setError(String(reason)); }
-    finally { setListing(false); }
   }
 
   async function selectRevision(revision: string): Promise<void> {
@@ -77,22 +84,28 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     try {
       original = await job.annotations.export();
       if (original.tracks.length || original.intervals.length) throw new Error("Lịch sử ảnh chưa hỗ trợ job có track hoặc dữ liệu âm thanh.");
-      const result = await getCVATHistoryShapes(taskId, filename, revision);
+      const result = await client.fetchQuery({
+        queryKey: [...scope, "history-shapes", filename, revision],
+        queryFn: ({ signal }) => getCVATHistoryShapes(taskId, filename, revision, signal),
+      });
       if (result.frame !== frame) throw new Error("Ảnh hiện tại không khớp lần lưu đã chọn. Mở lại lịch sử.");
       const replacement: Collection = { tags: [], tracks: [], intervals: [], shapes: result.shapes.map((shape) => {
         const type = Object.values(ShapeType).find((value) => value === shape.type);
         if (!type || shape.frame !== frame || !shape.points.every(Number.isFinite)) throw new Error("Hình học của lần lưu không hợp lệ.");
-        return { ...shape, type, source: Source.MANUAL, elements: [] };
+        return { ...shape, points: [...shape.points], attributes: shape.attributes.map((attribute) => ({ ...attribute })), type, source: Source.MANUAL, elements: [] };
       }) };
       const current = getCVATStore().getState() as CombinedState;
       if (current.annotation.job.instance !== job || current.annotation.player.frame.number !== frame) throw new Error("Job hoặc ảnh đã thay đổi trong khi tải lịch sử.");
       if (JSON.stringify(await job.annotations.export()) !== JSON.stringify(original)) throw new Error("Nhãn đã thay đổi trong khi tải. Chọn lại lần lưu.");
       replaced = true;
       await job.annotations.commit(replacement, frameCollection(original, frame), frame);
+      if (!mounted.current) return;
       dispatch(fetchAnnotationsAsync());
       dispatch({ type: AnnotationActionTypes.SET_HISTORY_PREVIEW, payload: { preview: { loading: false, revision } } });
       setOpen(false);
     } catch (reason) {
+      // Disposing a job cancels its cached requests; do not update the next job's UI.
+      if (!mounted.current) return;
       if (replaced && original) {
         await job.annotations.clear({ reload: false, from: frame, to: frame, delTrackKeyframesOnly: false });
         await job.annotations.import(frameCollection(original, frame));
@@ -119,12 +132,15 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     </div>
     {listing && <Spin size="small" />}
     {!listing && !history.length && !error && <p>{item ? "Ảnh chưa có lần lưu nhãn." : "Task chưa liên kết với Dataset Hub."}</p>}
-    {cursor && <Button type="link" disabled={listing} onClick={() => void listHistory(cursor)}>Lần lưu cũ hơn</Button>}
+    {historyQuery.data?.pageParams[0] && <Button type="link" data-testid="cvat-history-first" disabled={listing} onClick={() => {
+      void client.resetQueries({ queryKey: [...scope, "image-history", item?.content_sha256] });
+    }}>Về lần lưu mới nhất</Button>}
+    {cursor && <Button type="link" disabled={listing} onClick={() => void historyQuery.fetchNextPage()}>Lần lưu cũ hơn</Button>}
     {preview && <p style={{ fontSize: 12 }}>Save để lưu job và tiếp tục chuyển ảnh. Auto-save đang tạm dừng.</p>}
   </div>;
   return <>
     <Popover trigger="click" placement="bottomLeft" open={open} content={content} onOpenChange={(value) => {
-      setOpen(value); if (value) void listHistory(null);
+      setOpen(value);
     }}>
       <button type="button" data-testid="cvat-image-history-open" disabled={!filename || saving || preview?.loading}
         aria-expanded={open} style={{ display: "inline-flex", alignItems: "center", alignSelf: "center", gap: 6,

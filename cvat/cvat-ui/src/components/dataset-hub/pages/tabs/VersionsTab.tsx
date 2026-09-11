@@ -5,8 +5,8 @@ import { useCurrentUser } from "../../api/useCurrentUser";
 import VersionReleaseActions from "./VersionReleaseActions";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { useEffect, useState } from "react";
-import { ApiError, listDatasetVersions, getWorkingState } from "../../api/client";
-import type { DatasetResponse, VersionResponse, WorkingState } from "../../api/types";
+import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
+import type { DatasetResponse } from "../../api/types";
 import { Icon } from "../../components/hf/icons";
 import FreezeVersionDialog from "./FreezeVersionDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
@@ -32,31 +32,22 @@ export default function VersionsTab({
   const user = useCurrentUser();
   const location = useLocation();
   const reviewTarget = new URLSearchParams(location.search).get("review");
-  const [items, setItems] = useState<VersionResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const versionsQuery = useDatasetVersions(datasetId);
+  const workingQuery = useDatasetWorkingState(datasetId);
+  const items = versionsQuery.data ?? [];
+  const loading = versionsQuery.isPending || workingQuery.isPending;
+  const error = versionsQuery.error?.message ?? workingQuery.error?.message;
   const [freezing, setFreezing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [comparing, setComparing] = useState<[string, string] | null>(null);
-  const [working, setWorking] = useState<WorkingState | null>(null);
+  const working = workingQuery.data;
   const canRevert = user?.is_admin === true || user?.display_name === dataset.owner;
   const [restoring, setRestoring] = useState<string | null>(null);
 
   function load() {
-    setLoading(true);
-    setError(null);
-    Promise.all([listDatasetVersions(datasetId), getWorkingState(datasetId)])
-      .then(([response, state]) => { setItems(response); setWorking(state); })
-      .catch((err) => {
-        setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
-      })
-      .finally(() => setLoading(false));
+    void versionsQuery.refetch();
+    void workingQuery.refetch();
   }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetId]);
 
   useEffect(() => {
     if (!loading && reviewTarget) {

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { ApiError, listUploadSessions } from "../../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { listUploadSessions } from "../../api/client";
 import type { UploadSessionResponse } from "../../api/types";
 import { Icon } from "../../components/hf/icons";
 
@@ -28,32 +29,15 @@ const STATUS: Record<UploadSessionResponse["status"], string> = {
 };
 
 export default function UploadSessions({ datasetId }: { datasetId: string }): JSX.Element | null {
-  const [sessions, setSessions] = useState<UploadSessionResponse[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    let timer: number | null = null;
-    const load = async (): Promise<void> => {
-      try {
-        const rows = await listUploadSessions(datasetId);
-        if (!active) return;
-        setSessions(rows);
-        setError(null);
-        if (rows.some((row) => row.status === "scanning" || row.status === "uploading")) {
-          timer = window.setTimeout(() => void load(), 3000);
-        }
-      } catch (caught) {
-        if (!active) return;
-        setError(caught instanceof ApiError ? `${caught.status}: ${caught.message}` : String(caught));
-      }
-    };
-    void load();
-    return () => {
-      active = false;
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }, [datasetId]);
+  const user = useCurrentUser();
+  const sessionsQuery = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "upload-sessions"],
+    queryFn: ({ signal }) => listUploadSessions(datasetId, signal),
+    refetchInterval: (query) => query.state.data?.some((row) =>
+      row.status === "scanning" || row.status === "uploading") ? 3000 : 30_000,
+  });
+  const sessions = sessionsQuery.data ?? [];
+  const error = sessionsQuery.error?.message ?? null;
 
   if (sessions.length === 0 && error === null) return null;
   return (

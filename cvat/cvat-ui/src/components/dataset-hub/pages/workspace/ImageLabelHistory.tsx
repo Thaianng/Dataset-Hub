@@ -1,7 +1,9 @@
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import { imageHistoryOptions, imageRevisionOptions } from "../../api/imageQueries";
 import { useEffect, useState } from "react";
 import { Alert, Button, Empty, Spin, Tag } from "antd";
 import { SwapOutlined } from "@ant-design/icons";
-import { getImageWorkspace } from "../../api/client";
 import type { AliasItem, ImageLabels, ImageRevision } from "../../api/types";
 import ImageCanvas from "./ImageCanvas";
 import { compareLabels, isRecord, labelObjects, type LabelObject } from "./labelObjects";
@@ -23,55 +25,44 @@ function revisionObjects(labels: ImageLabels[]): LabelObject[] {
 }
 
 export default function ImageLabelHistory({ datasetId, item }: { datasetId: string; item: AliasItem }) {
-  const [history, setHistory] = useState<ImageRevision[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
   const [before, setBefore] = useState("");
   const [after, setAfter] = useState("");
-  const [pair, setPair] = useState<{ before: LabelObject[]; after: LabelObject[] } | null>(null);
   const [selectedBefore, setSelectedBefore] = useState<string | null>(null);
   const [selectedAfter, setSelectedAfter] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [compareError, setCompareError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [comparing, setComparing] = useState(false);
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const scope = ["dataset", user?.user_id, datasetId];
+  const historyQuery = useInfiniteQuery(imageHistoryOptions(scope, datasetId, item.content_sha256));
+  const history = historyQuery.data?.pages.flatMap((page) => page.history) ?? [];
+  const cursor = historyQuery.hasNextPage;
+  const loading = historyQuery.isFetching;
+  const error = historyQuery.error?.message;
+  const beforeQuery = useQuery({
+    ...imageRevisionOptions(scope, datasetId, item.content_sha256, before),
+    enabled: before !== "",
+    select: revisionObjects,
+  });
+  const afterQuery = useQuery({
+    ...imageRevisionOptions(scope, datasetId, item.content_sha256, after),
+    enabled: after !== "",
+    select: revisionObjects,
+  });
+  const comparing = beforeQuery.isFetching || afterQuery.isFetching;
+  const compareError = beforeQuery.error?.message ?? afterQuery.error?.message;
+  const pair = afterQuery.isSuccess && (!before || beforeQuery.isSuccess)
+    ? { before: beforeQuery.data ?? [], after: afterQuery.data } : null;
 
   useEffect(() => {
-    let active = true;
-    getImageWorkspace(datasetId, item.content_sha256, null, null, null).then((response) => {
-      if (!active) return;
-      setHistory(response.history); setCursor(response.history_cursor);
-      const latest = response.history[0]?.annotation_set_id ?? "";
-      setAfter(latest); setBefore(previousRevision(response.history, latest));
-    }).catch((reason) => { if (active) setError(String(reason)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [datasetId, item.content_sha256]);
-
-  useEffect(() => {
-    let active = true;
-    setPair(null); setCompareError(null); setSelectedBefore(null); setSelectedAfter(null);
-    if (!after) return () => { active = false; };
-    setComparing(true);
-    Promise.all([
-      before ? getImageWorkspace(datasetId, item.content_sha256, null, before, null) : Promise.resolve(null),
-      getImageWorkspace(datasetId, item.content_sha256, null, after, null),
-    ]).then(([oldRevision, newRevision]) => {
-      const parsed = { before: oldRevision ? revisionObjects(oldRevision.labels) : [], after: revisionObjects(newRevision.labels) };
-      if (active) setPair(parsed);
-    }).catch((reason) => { if (active) setCompareError(String(reason)); })
-      .finally(() => { if (active) setComparing(false); });
-    return () => { active = false; };
-  }, [datasetId, item.content_sha256, before, after]);
-
-  async function moreHistory(): Promise<void> {
-    if (!cursor) return;
-    setLoading(true); setError(null);
-    try {
-      const response = await getImageWorkspace(datasetId, item.content_sha256, null, null, cursor);
-      setHistory((entries) => [...entries, ...response.history]); setCursor(response.history_cursor);
-    } catch (reason) { setError(String(reason)); }
-    finally { setLoading(false); }
-  }
+    const entries = historyQuery.data?.pages.flatMap((page) => page.history) ?? [];
+    if (entries.length && !entries.some((entry) => entry.annotation_set_id === after)) {
+      const latest = entries[0].annotation_set_id;
+      setAfter(latest);
+      setBefore(previousRevision(entries, latest));
+    } else if (before && !entries.some((entry) => entry.annotation_set_id === before)) {
+      setBefore("");
+    }
+  }, [historyQuery.data, after, before]);
+  useEffect(() => { setSelectedBefore(null); setSelectedAfter(null); }, [before, after]);
 
   const afterEntry = history.find((entry) => entry.annotation_set_id === after);
   const beforeEntry = history.find((entry) => entry.annotation_set_id === before);
@@ -104,9 +95,12 @@ export default function ImageLabelHistory({ datasetId, item }: { datasetId: stri
       </select>
       {beforeEntry && <p className="hub-history-actor">Ghi nhận bởi {beforeEntry.created_by} · {beforeEntry.source_system}</p>}
       <div className="hub-history-actions">
+        {historyQuery.data?.pageParams[0] && <Button size="small" data-testid="image-history-first" disabled={loading} onClick={() => {
+          void client.resetQueries({ queryKey: [...scope, "image-history", item.content_sha256] });
+        }}>Về lần lưu mới nhất</Button>}
         <Button size="small" icon={<SwapOutlined />} data-testid="image-history-swap" disabled={!before || !after || comparing}
           onClick={() => { setBefore(after); setAfter(before); }}>Đảo chiều</Button>
-        {cursor && <Button size="small" data-testid="image-history-more" loading={loading} onClick={() => void moreHistory()}>Tải lần lưu cũ hơn</Button>}
+        {cursor && <Button size="small" data-testid="image-history-more" loading={loading} onClick={() => void historyQuery.fetchNextPage()}>Tải lần lưu cũ hơn</Button>}
       </div>
       {!before && after && <p className="hub-history-hint">Đang xem một lần lưu. Chọn thêm một mốc cùng tác vụ để xem thay đổi.</p>}
       {compareError && <Alert type="error" message="Không đọc được lần lưu nhãn" description={compareError} />}

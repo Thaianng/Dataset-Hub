@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import { useHistory } from "react-router-dom";
 import { Alert, Button, Empty, Form, InputNumber, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import { ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
@@ -11,37 +13,40 @@ import "./labeling-tab.css";
 /** CVAT is the labeling subsystem; Dataset Hub owns datasets and versions. */
 export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   const history = useHistory();
-  const [tasks, setTasks] = useState<CVATTask[]>([]);
+  const user = useCurrentUser();
+  const client = useQueryClient();
+  const tasksKey = ["dataset", user?.user_id, dataset.dataset_id, "cvat-tasks"];
+  const tasksQuery = useQuery({
+    queryKey: tasksKey,
+    queryFn: ({ signal }) => listCVATTasks(dataset.dataset_id, signal),
+    refetchInterval: (query) => query.state.data?.some((task) => !task.ready) ? 2000 : 30_000,
+  });
+  const tasks = tasksQuery.data ?? [];
   const [configure, setConfigure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const hasUploadingTask = tasks.some((task) => !task.ready);
   const projectId = tasks[0]?.project_id;
-  const refresh = useCallback(async (): Promise<void> => {
-    try {
-      setTasks(await listCVATTasks(dataset.dataset_id));
-      setError(null);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }, [dataset.dataset_id]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  async function refresh(): Promise<void> {
+    setError(null);
+    await client.invalidateQueries({ queryKey: tasksKey });
+  }
   useEffect(() => {
     if (!hasUploadingTask) {
       setNotice(null);
-      return undefined;
     }
-    const timer = window.setInterval(() => { void refresh(); }, 2000);
-    return () => window.clearInterval(timer);
-  }, [hasUploadingTask, refresh]);
+  }, [hasUploadingTask]);
 
   async function provision(values: { task: string; labels: string[]; capacity: number }): Promise<void> {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      setTasks(await provisionCVAT(dataset.dataset_id, values));
+      const provisionedTasks = await provisionCVAT(dataset.dataset_id, values);
+      await client.cancelQueries({ queryKey: tasksKey });
+      client.setQueryData(tasksKey, provisionedTasks);
+      await client.invalidateQueries({ queryKey: ["dataset", user?.user_id, dataset.dataset_id] });
       setConfigure(false);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 409 && reason.message.includes("active annotation or version operation")) {
@@ -73,8 +78,9 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
         </Space>
       </div>
       {notice && <Alert type="info" message={notice} showIcon data-testid="cvat-operation-notice" />}
+      {tasksQuery.error && <Alert type="error" message={tasksQuery.error.message} showIcon />}
       {error && !configure && <Alert type="error" message={error} showIcon />}
-      <Table<CVATTask> size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Giao ảnh để bắt đầu gán nhãn." /> }} columns={[
+      <Table<CVATTask> loading={tasksQuery.isPending} size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Giao ảnh để bắt đầu gán nhãn." /> }} columns={[
         { title: "Task", dataIndex: "title", key: "title", render: (title: string, row) => <div className="hub-labeling-task"><strong>Task #{row.task_id}</strong><span title={title}>{title}</span></div> },
         { title: "Trạng thái", key: "ready", render: (_, row) => <div className="hub-labeling-status"><Tag color={row.ready ? "green" : "orange"}>{row.ready ? "Sẵn sàng" : "Đang tải ảnh"}</Tag>{row.ready && <CVATSyncBadge taskId={row.task_id} saving={false} />}</div> },
         { title: "", key: "open", width: 90, render: (_, row) => <Button href={`/tasks/${row.task_id}`} onClick={(event) => { event.preventDefault(); history.push(`/tasks/${row.task_id}`); }} icon={<ExportOutlined />} disabled={!row.ready} data-testid={`cvat-open-${row.task_id}`}>Mở</Button> },

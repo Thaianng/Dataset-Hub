@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { getCurrentUser } from "./client";
 import type { CurrentUserResponse } from "./types";
 
@@ -8,22 +8,14 @@ import type { CurrentUserResponse } from "./types";
  * tải hoặc lỗi (vd key sai) — ẩn link trong lúc chưa chắc thay vì hiện rồi
  * người dùng bấm vào bị 403.
  */
+export function useCurrentUserQuery(): UseQueryResult<CurrentUserResponse, Error> {
+  return useQuery({
+    queryKey: ["current-user"],
+    queryFn: ({ signal }) => getCurrentUser(signal),
+  });
+}
+
 export function useCurrentUser(): CurrentUserResponse | undefined {
-  const [user, setUser] = useState<CurrentUserResponse | undefined>(undefined);
-
-  useEffect(() => {
-    let active = true;
-    getCurrentUser()
-      .then((response) => {
-        if (active) setUser(response);
-      })
-      .catch(() => {
-        if (active) setUser(undefined);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return user;
+  const query = useCurrentUserQuery();
+  return query.isError ? undefined : query.data;
 }

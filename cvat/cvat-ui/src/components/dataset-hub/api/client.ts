@@ -118,10 +118,12 @@ export function getStoredApiKey(): string | null {
 
 export function setStoredApiKey(key: string): void {
   localStorage.setItem(API_KEY_STORAGE_KEY, key);
+  window.dispatchEvent(new Event("dataset-hub-credentials-changed"));
 }
 
 export function clearStoredApiKey(): void {
   localStorage.removeItem(API_KEY_STORAGE_KEY);
+  window.dispatchEvent(new Event("dataset-hub-credentials-changed"));
 }
 
 function wait(milliseconds: number): Promise<void> {
@@ -131,6 +133,7 @@ function wait(milliseconds: number): Promise<void> {
 async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Response> {
   let lastError: Error = new TypeError(`GET request was not attempted: path=${path}`);
   for (let attempt = 0; attempt <= GET_RETRY_DELAYS_MS.length; attempt += 1) {
+    init.signal?.throwIfAborted();
     try {
       const response = await hubFetch(path, init);
       if (!RETRYABLE_HTTP_STATUSES.has(response.status) || attempt === GET_RETRY_DELAYS_MS.length) {
@@ -227,8 +230,8 @@ export function listTasks(): Promise<TaskInfo[]> {
 }
 
 // ── Danh tính người dùng hiện tại ────────────────────────────────────────────
-export function getCurrentUser(): Promise<CurrentUserResponse> {
-  return request<CurrentUserResponse>("/v1/me");
+export function getCurrentUser(signal: AbortSignal): Promise<CurrentUserResponse> {
+  return request<CurrentUserResponse>("/v1/me", { signal });
 }
 
 // ── Quản trị user (admin) ────────────────────────────────────────────────────
@@ -241,8 +244,8 @@ export function createUser(body: UserCreateRequest): Promise<UserCreateResponse>
   });
 }
 
-export function listUsers(): Promise<AdminUserResponse[]> {
-  return request<AdminUserResponse[]>("/v1/admin/users");
+export function listUsers(signal: AbortSignal): Promise<AdminUserResponse[]> {
+  return request<AdminUserResponse[]>("/v1/admin/users", { signal });
 }
 
 export function rotateUserApiKey(userId: string): Promise<UserCreateResponse> {
@@ -281,9 +284,10 @@ export async function deleteUser(userId: string): Promise<void> {
 // Chỉ owner của dataset hoặc admin mới gọi PUT/DELETE thành công — editor bị
 // 403 dù editor đi qua mọi route sửa dataset khác (xem
 // storage_api/routers/datasets.py::_require_owner_or_admin).
-export function listDatasetMembers(datasetId: string): Promise<DatasetMemberResponse[]> {
+export function listDatasetMembers(datasetId: string, signal: AbortSignal): Promise<DatasetMemberResponse[]> {
   return request<DatasetMemberResponse[]>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/members`,
+    { signal },
   );
 }
 
@@ -314,11 +318,13 @@ export async function removeDatasetMember(datasetId: string, userId: string): Pr
 // quản lý member (log này lộ ai có quyền gì trên dataset).
 export function getDatasetAuditLog(
   datasetId: string,
-  limit = 50,
-  offset = 0,
+  limit: number,
+  offset: number,
+  signal: AbortSignal,
 ): Promise<AuditLogResponse> {
   return request<AuditLogResponse>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/audit-log?limit=${limit}&offset=${offset}`,
+    { signal },
   );
 }
 
@@ -352,8 +358,9 @@ export function reviewPublishRequest(
 }
 
 // ── Registry bộ dữ liệu ──────────────────────────────────────────────────────
-export function searchDatasets(body: DatasetSearchRequest): Promise<DatasetSearchResponse> {
+export function searchDatasets(body: DatasetSearchRequest, signal: AbortSignal | undefined): Promise<DatasetSearchResponse> {
   return request<DatasetSearchResponse>("/v1/datasets/search", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -366,8 +373,8 @@ export function createDataset(body: DatasetCreateRequest): Promise<DatasetRespon
   });
 }
 
-export function getDataset(datasetId: string): Promise<DatasetResponse> {
-  return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}`);
+export function getDataset(datasetId: string, signal: AbortSignal): Promise<DatasetResponse> {
+  return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}`, { signal });
 }
 
 // Xoá các project Label Studio đã ánh xạ rồi xoá registry của dataset
@@ -492,9 +499,9 @@ export function registerSource(
   );
 }
 
-export function listSources(datasetId: string): Promise<IngestSourceResponse[]> {
+export function listSources(datasetId: string, signal: AbortSignal): Promise<IngestSourceResponse[]> {
   return request<IngestSourceResponse[]>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/sources`,
+    `/v1/datasets/${encodeURIComponent(datasetId)}/sources`, { signal },
   );
 }
 
@@ -569,9 +576,10 @@ export function startPrelabelRun(
   );
 }
 
-export function listPrelabelRuns(datasetId: string): Promise<PrelabelRunResponse[]> {
+export function listPrelabelRuns(datasetId: string, signal: AbortSignal): Promise<PrelabelRunResponse[]> {
   return request<PrelabelRunResponse[]>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/prelabel/runs`,
+    { signal },
   );
 }
 
@@ -652,8 +660,9 @@ export function commitAnnotation(body: Record<string, unknown>): Promise<{
 }
 
 // Đã nối API thật — /v1/assets/search tồn tại trong storage_api/app.py.
-export function searchAssets(body: SearchRequest): Promise<SearchResponse> {
+export function searchAssets(body: SearchRequest, signal: AbortSignal): Promise<SearchResponse> {
   return request<SearchResponse>("/v1/assets/search", {
+    signal,
     method: "POST",
     body: JSON.stringify(body),
   });
@@ -718,9 +727,11 @@ export function listDatasetVersions(datasetId: string): Promise<VersionResponse[
 export function getDatasetVersionStats(
   datasetId: string,
   datasetVersion: string,
+  signal: AbortSignal,
 ): Promise<VersionStatsResponse> {
   return request<VersionStatsResponse>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(datasetVersion)}/stats`,
+    { signal },
   );
 }
 
@@ -802,7 +813,8 @@ export function compareVersionImages(datasetId: string, before: string | null, a
 export function getVersionMembers(
   datasetId: string,
   datasetVersion: string,
-  params: { cursor?: number | null; limit?: number; split?: "train" | "val" | "test" } = {},
+  params: { cursor?: number | null; limit?: number; split?: "train" | "val" | "test" },
+  signal: AbortSignal,
 ): Promise<VersionMembersResponse> {
   const query = new URLSearchParams();
   if (params.cursor != null) query.set("cursor", String(params.cursor));
@@ -812,6 +824,7 @@ export function getVersionMembers(
   return request<VersionMembersResponse>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(datasetVersion)}/members` +
       (qs ? `?${qs}` : ""),
+    { signal },
   );
 }
 
@@ -882,16 +895,16 @@ export function getLabelStudioProjectStatus(
 
 export { ApiError };
 
-export function listCVATTasks(datasetId: string): Promise<import("./types").CVATTask[]> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/tasks`);
+export function listCVATTasks(datasetId: string, signal: AbortSignal): Promise<import("./types").CVATTask[]> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/tasks`, { signal });
 }
 
-export function getCVATSyncStatus(taskId: number): Promise<import("./types").CVATSyncStatus | null> {
-  return request(`/v1/cvat/tasks/${taskId}/sync`);
+export function getCVATSyncStatus(taskId: number, signal: AbortSignal): Promise<import("./types").CVATSyncStatus | null> {
+  return request(`/v1/cvat/tasks/${taskId}/sync`, { signal });
 }
 
-export function getCVATHistoryImage(taskId: number, name: string): Promise<import("./types").AliasItem | null> {
-  return request(`/v1/cvat/tasks/${taskId}/history-image?name=${encodeURIComponent(name)}`);
+export function getCVATHistoryImage(taskId: number, name: string, signal: AbortSignal): Promise<import("./types").AliasItem | null> {
+  return request(`/v1/cvat/tasks/${taskId}/history-image?name=${encodeURIComponent(name)}`, { signal });
 }
 
 export type HistoryShape = {
@@ -900,8 +913,8 @@ export type HistoryShape = {
   attributes: { spec_id: number; value: string }[];
 };
 
-export function getCVATHistoryShapes(taskId: number, name: string, revision: string): Promise<{ frame: number; shapes: HistoryShape[] }> {
-  return request(`/v1/cvat/tasks/${taskId}/history-shapes?name=${encodeURIComponent(name)}&revision=${encodeURIComponent(revision)}`);
+export function getCVATHistoryShapes(taskId: number, name: string, revision: string, signal: AbortSignal): Promise<{ frame: number; shapes: HistoryShape[] }> {
+  return request(`/v1/cvat/tasks/${taskId}/history-shapes?name=${encodeURIComponent(name)}&revision=${encodeURIComponent(revision)}`, { signal });
 }
 
 export function getCVATReviewSummary(datasetId: string): Promise<import("./types").CVATReviewSummary> {
@@ -933,14 +946,14 @@ export async function getPendingVersionReviews(offset: number): Promise<{ total:
   return response;
 }
 
-export function getWorkspaceSummary(datasetId: string, hashes: string[], version: string | null): Promise<import("./types").ImageSummary[]> {
-  return request(`/v1/datasets/${datasetId}/workspace/summary`, { method: "POST", body: JSON.stringify({ hashes, version }) });
+export function getWorkspaceSummary(datasetId: string, hashes: string[], version: string | null, signal: AbortSignal): Promise<import("./types").ImageSummary[]> {
+  return request(`/v1/datasets/${datasetId}/workspace/summary`, { method: "POST", body: JSON.stringify({ hashes, version }), signal });
 }
 
 export function getImageWorkspace(datasetId: string, hash: string, version: string | null, revision: string | null,
-  historyCursor: string | null): Promise<import("./types").ImageWorkspace> {
+  historyCursor: string | null, signal: AbortSignal): Promise<import("./types").ImageWorkspace> {
   return request(`/v1/datasets/${datasetId}/workspace/images/${hash}`, {
-    method: "POST", body: JSON.stringify({ version, revision, history_cursor: historyCursor }),
+    method: "POST", body: JSON.stringify({ version, revision, history_cursor: historyCursor }), signal,
   });
 }
 
@@ -977,8 +990,8 @@ export function archiveReviewRequest<T>(datasetId: string, suffix: string, init:
   return request<T>(`/v1/datasets/${datasetId}/archive-reviews${suffix}`, init);
 }
 
-export function listUploadSessions(datasetId: string): Promise<UploadSessionResponse[]> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/upload-sessions`, {});
+export function listUploadSessions(datasetId: string, signal: AbortSignal): Promise<UploadSessionResponse[]> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/upload-sessions`, { signal });
 }
 
 export interface DocumentItem { document_id: string; sample_path: string; page_count: number }
