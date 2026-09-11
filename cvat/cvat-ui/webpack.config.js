@@ -246,6 +246,10 @@ module.exports = (env, argv = {}) => {
                         to  : 'assets/[name][ext]',
                     },
                     {
+                        from: 'src/assets/fonts/*',
+                        to  : 'assets/fonts/[name][ext]',
+                    },
+                    {
                         from: 'plugins/**/assets/*.(onnx|js|png)',
                         to  : 'assets/[name][ext]',
                     },
