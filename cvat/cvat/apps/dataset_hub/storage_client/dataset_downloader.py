@@ -14,10 +14,13 @@ một version cũ vẫn luôn tải được qua endpoint search sống.
 """
 
 import logging
+import hashlib
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -41,24 +44,29 @@ class DownloadSummary:
 
 
 def _iter_pages(
-    connector: StorageApiConnector, path: str, dataset_id: UUID
-) -> list[dict[str, object]]:
-    """Gộp mọi trang của một endpoint /search theo cursor thành một list phẳng."""
-    items: list[dict[str, object]] = []
+    connector: StorageApiConnector,
+    path: str,
+    dataset_id: UUID,
+    filters: dict[str, object],
+) -> Iterator[dict[str, object]]:
+    """Yield search pages lazily so presigned URLs do not expire in a large download."""
     cursor: str | None = None
     while True:
-        payload: dict[str, object] = {"dataset_id": str(dataset_id), "limit": SEARCH_PAGE_SIZE}
+        payload: dict[str, object] = {
+            "dataset_id": str(dataset_id), "limit": SEARCH_PAGE_SIZE, **filters,
+        }
         if cursor is not None:
             payload["cursor"] = cursor
         response = connector.post(path, payload)
         page_items = response.get("items")
         if not isinstance(page_items, list):
             raise RuntimeError(f"{path} response has no items list: response={response!r}")
-        items.extend(item for item in page_items if isinstance(item, dict))
+        for item in page_items:
+            if isinstance(item, dict):
+                yield item
         cursor = response.get("next_cursor")
         if not isinstance(cursor, str):
             break
-    return items
 
 
 def _resolve_version(
@@ -78,10 +86,9 @@ def _resolve_version(
 
 def _iter_version_members(
     connector: StorageApiConnector, dataset_id: UUID, dataset_version: str
-) -> list[dict[str, object]]:
+) -> Iterator[dict[str, object]]:
     """Read every frozen member page through the UUID-safe endpoint."""
     encoded_version = urllib.parse.quote(dataset_version, safe="")
-    items: list[dict[str, object]] = []
     cursor: int | None = None
     while True:
         query = f"?limit={MEMBERS_PAGE_SIZE}" + (f"&cursor={cursor}" if cursor is not None else "")
@@ -91,28 +98,75 @@ def _iter_version_members(
         page_items = response.get("items")
         if not isinstance(page_items, list):
             raise RuntimeError(f"version members response has no items list: response={response!r}")
-        items.extend(item for item in page_items if isinstance(item, dict))
+        for item in page_items:
+            if isinstance(item, dict):
+                yield item
         cursor = response.get("next_cursor")
         if not isinstance(cursor, int):
             break
-    return items
 
 
-def _download_to_file(url: str, destination: Path, max_attempts: int) -> None:
+def _safe_destination(root: Path, relative_path: str) -> Path:
+    destination = (root / relative_path).resolve()
+    resolved_root = root.resolve()
+    if not destination.is_relative_to(resolved_root):
+        raise RuntimeError(
+            f"download path escapes output directory: root={resolved_root}, path={relative_path!r}"
+        )
+    return destination
+
+
+def _download_to_file(
+    url: str, destination: Path, expected_sha256: str, max_attempts: int,
+) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(f".{destination.name}.part")
     last_error: Exception | None = None
     for attempt in range(1, max_attempts + 1):
         try:
+            digest = hashlib.sha256()
             with urllib.request.urlopen(url, timeout=120) as response:
-                destination.write_bytes(response.read())
+                with temporary.open("wb") as output:
+                    while chunk := response.read(1024 * 1024):
+                        output.write(chunk)
+                        digest.update(chunk)
+            actual_sha256 = digest.hexdigest()
+            if expected_sha256 and actual_sha256 != expected_sha256:
+                raise RuntimeError(
+                    "download checksum mismatch: "
+                    f"destination={destination}, expected={expected_sha256}, actual={actual_sha256}"
+                )
+            os.replace(temporary, destination)
             return
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, RuntimeError, urllib.error.URLError, TimeoutError) as error:
             last_error = error
+            temporary.unlink(missing_ok=True)
             logger.warning(
                 "download failed and will be retried",
                 extra={"attempt": attempt, "attempts": max_attempts, "destination": str(destination)},
             )
     raise RuntimeError(f"download exhausted retries: destination={destination}") from last_error
+
+
+DownloadTask = tuple[str, Path, str]
+
+
+def _download_tasks(tasks: Iterable[DownloadTask], concurrency: int, max_attempts: int) -> int:
+    pending: set[Future[None]] = set()
+    submitted = 0
+    with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="dataset-download") as executor:
+        for url, destination, expected_sha256 in tasks:
+            pending.add(executor.submit(
+                _download_to_file, url, destination, expected_sha256, max_attempts,
+            ))
+            submitted += 1
+            if len(pending) >= concurrency * 2:
+                completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    future.result()
+        for future in pending:
+            future.result()
+    return submitted
 
 
 def download_dataset(
@@ -130,71 +184,73 @@ def download_dataset(
     images_dir = output_dir / "images"
     annotations_dir = output_dir / "annotations"
 
-    image_tasks: list[tuple[str, Path]]
     annotation_set_ids: set[str] | None
     if dataset_version is None:
-        image_items = _iter_pages(connector, "/v1/assets/search", dataset_id)
+        image_items = _iter_pages(connector, "/v1/assets/search", dataset_id, {})
         # original_path giữ cấu trúc thư mục lúc nộp (vd "train/cls0/img0.png")
         # — tải về đúng cấu trúc đó thay vì đổ phẳng, để khớp lại được với
         # nhãn COCO ghi đường dẫn tương đối.
-        image_tasks = []
-        for item in image_items:
-            url = item.get("url")
-            original_path = item.get("original_path") or item.get("original_name")
-            if not isinstance(url, str) or not isinstance(original_path, str):
-                raise RuntimeError(f"malformed asset item: item={item!r}")
-            image_tasks.append((url, images_dir / original_path))
-        annotation_set_ids = None  # None = giữ mọi annotation set, không lọc
+
+        def working_image_tasks() -> Iterator[DownloadTask]:
+            for item in image_items:
+                url = item.get("url")
+                original_path = item.get("original_path") or item.get("original_name")
+                content_sha256 = item.get("content_sha256")
+                if not isinstance(url, str) or not isinstance(original_path, str) or not isinstance(content_sha256, str):
+                    raise RuntimeError(f"malformed asset item: item={item!r}")
+                yield url, _safe_destination(images_dir, original_path), content_sha256
+        image_tasks = working_image_tasks()
+        annotation_set_ids = None
     else:
         _resolve_version(connector, dataset_id, dataset_version)
-        member_items = _iter_version_members(connector, dataset_id, dataset_version)
-        image_tasks = []
         annotation_set_ids = set()
-        for item in member_items:
+        member_items = _iter_version_members(connector, dataset_id, dataset_version)
+
+        def version_image_tasks() -> Iterator[DownloadTask]:
+            for item in member_items:
+                url = item.get("url")
+                original_path = item.get("original_path") or item.get("original_name")
+                content_sha256 = item.get("content_sha256")
+                if not isinstance(url, str) or not isinstance(original_path, str) or not isinstance(content_sha256, str):
+                    raise RuntimeError(f"malformed version member item: item={item!r}")
+                for set_id in item.get("annotation_set_ids") or []:
+                    if isinstance(set_id, str):
+                        annotation_set_ids.add(set_id)
+                yield url, _safe_destination(images_dir, original_path), content_sha256
+        image_tasks = version_image_tasks()
+
+    n_images = _download_tasks(image_tasks, concurrency, max_attempts)
+
+    annotation_items = _iter_pages(
+        connector,
+        "/v1/annotation-sets/search",
+        dataset_id,
+        {"active_only": dataset_version is None},
+    )
+
+    def annotation_tasks() -> Iterator[DownloadTask]:
+        for item in annotation_items:
+            annotation_set_id = item.get("annotation_set_id")
+            if annotation_set_ids is not None and annotation_set_id not in annotation_set_ids:
+                continue
             url = item.get("url")
-            original_path = item.get("original_path") or item.get("original_name")
-            if not isinstance(url, str) or not isinstance(original_path, str):
-                raise RuntimeError(f"malformed version member item: item={item!r}")
-            image_tasks.append((url, images_dir / original_path))
-            for set_id in item.get("annotation_set_ids") or []:
-                if isinstance(set_id, str):
-                    annotation_set_ids.add(set_id)
+            original_name = item.get("original_name")
+            content_sha256 = item.get("content_sha256")
+            if not isinstance(annotation_set_id, str) or not isinstance(url, str) or not isinstance(original_name, str) or not isinstance(content_sha256, str):
+                raise RuntimeError(f"malformed annotation set item: item={item!r}")
+            yield (
+                url,
+                _safe_destination(annotations_dir, f"{annotation_set_id}__{Path(original_name).name}"),
+                content_sha256,
+            )
 
-    # Annotation set không bị xoá vật lý khi supersede (chỉ đổi trạng thái),
-    # nên set đóng băng trong một version cũ luôn tải được qua search sống —
-    # chỉ cần lọc lại đúng ID mà members của version đó tham chiếu.
-    annotation_items = _iter_pages(connector, "/v1/annotation-sets/search", dataset_id)
-    annotation_tasks: list[tuple[str, Path]] = []
-    for item in annotation_items:
-        annotation_set_id = item.get("annotation_set_id")
-        if annotation_set_ids is not None and annotation_set_id not in annotation_set_ids:
-            continue
-        url = item.get("url")
-        original_name = item.get("original_name")
-        if not isinstance(url, str) or not isinstance(original_name, str):
-            raise RuntimeError(f"malformed annotation set item: item={item!r}")
-        # Tiền tố bằng annotation_set_id: hai annotation set khác nhau có thể
-        # trùng original_name (vd hai lần nộp "annotations.json" khác batch).
-        annotation_tasks.append(
-            (url, annotations_dir / f"{annotation_set_id}__{original_name}")
-        )
-
-    all_tasks = image_tasks + annotation_tasks
-    if all_tasks:
-        workers = min(concurrency, len(all_tasks))
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="dataset-download") as executor:
-            futures = [
-                executor.submit(_download_to_file, url, destination, max_attempts)
-                for url, destination in all_tasks
-            ]
-            for future in futures:
-                future.result()
+    n_annotation_sets = _download_tasks(annotation_tasks(), concurrency, max_attempts)
 
     return DownloadSummary(
         dataset_id=dataset_id,
         dataset_version=dataset_version,
-        n_images=len(image_tasks),
-        n_annotation_sets=len(annotation_tasks),
+        n_images=n_images,
+        n_annotation_sets=n_annotation_sets,
         images_dir=images_dir,
         annotations_dir=annotations_dir,
     )

@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.4**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.5**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.4-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.5-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.4-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.5-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -416,3 +416,71 @@ Với luồng sử dụng hiện tại:
 - Dùng Custom cho OCR, layout, KIE, nội dung HTML của bảng và tài liệu nhiều trang.
 - Dùng YOLO TXT qua wizard ingest URL/archive trên UI.
 
+## 13. Download dataset
+
+Tải bản đang làm về thư mục mặc định `dataset-<dataset-id>`:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  download
+```
+
+Chọn thư mục đích:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  download \
+  --output ./downloaded-dataset
+```
+
+Tải đúng một phiên bản đã đóng băng:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  download \
+  --version "v1.0.0" \
+  --output ./dataset-v1
+```
+
+Kết quả có cấu trúc:
+
+```text
+downloaded-dataset/
+├── images/
+│   └── <giữ nguyên cấu trúc đường dẫn khi upload>
+└── annotations/
+    └── <annotation-set-id>__<tên-file-nhãn-gốc>
+```
+
+Tiền tố annotation set ID tránh ghi đè khi nhiều lần nộp nhãn dùng cùng một
+tên file. Khi tải version, CLI chỉ lấy ảnh và annotation set thuộc snapshot đã
+đóng băng của version đó. Khi tải bản đang làm, CLI chỉ lấy bộ nhãn đang active,
+không kéo toàn bộ lịch sử nhãn đã bị thay thế.
+
+CLI đọc dữ liệu theo từng trang, chỉ giữ một lượng tác vụ giới hạn trong bộ nhớ,
+ghi file theo luồng và kiểm tra SHA-256 trước khi đổi file tạm thành file kết
+quả. Vì vậy download dataset lớn không phải nạp danh sách một triệu file hoặc
+toàn bộ nội dung của từng file vào RAM.
+
+Mặc định download dùng 16 kết nối song song và thử lại tối đa 5 lần. Có thể
+điều chỉnh khi cần:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  download \
+  --output ./downloaded-dataset \
+  --concurrency 8 \
+  --max-attempts 5
+```

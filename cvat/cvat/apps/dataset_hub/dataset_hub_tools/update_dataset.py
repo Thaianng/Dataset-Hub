@@ -35,7 +35,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 4096 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.4-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.5-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict
 
 from storage_client.api import StorageApiConnector
 from storage_client.annotation_uploader import upload_annotation
+from storage_client.dataset_downloader import download_dataset
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
 
@@ -133,6 +134,29 @@ def resume(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
     print(json.dumps(api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/updates/{arguments.update_id}/resume", {}), indent=2))
 
 
+def download(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
+    api.require_dataset(arguments.dataset_id)
+    output = arguments.output or Path(f"dataset-{arguments.dataset_id}")
+    result = download_dataset(
+        dataset_id=arguments.dataset_id,
+        output_dir=output,
+        api_url=arguments.api_url,
+        api_key=arguments.api_key,
+        concurrency=arguments.concurrency,
+        max_attempts=arguments.max_attempts,
+        dataset_version=arguments.version,
+    )
+    print(json.dumps({
+        "dataset_id": str(result.dataset_id),
+        "version": result.dataset_version or "working",
+        "images": result.n_images,
+        "annotation_sets": result.n_annotation_sets,
+        "output": str(output.resolve()),
+        "images_dir": str(result.images_dir.resolve()),
+        "annotations_dir": str(result.annotations_dir.resolve()),
+    }, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api-url", required=True)
@@ -164,6 +188,12 @@ def main() -> None:
     recovery = commands.add_parser("resume")
     recovery.add_argument("--update-id", type=UUID, required=True)
     recovery.set_defaults(handler=resume)
+    downloader = commands.add_parser("download", help="Download images and annotations")
+    downloader.add_argument("--output", type=Path, help="Default: ./dataset-<dataset-id>")
+    downloader.add_argument("--version", help="Frozen version; omit to download working data")
+    downloader.add_argument("--concurrency", type=positive_integer, default=16)
+    downloader.add_argument("--max-attempts", type=positive_integer, default=5)
+    downloader.set_defaults(handler=download)
     arguments = parser.parse_args()
     if not arguments.api_key and not getattr(arguments, "dry_run", False):
         parser.error("Set DATASET_HUB_API_KEY or supply --api-key")
