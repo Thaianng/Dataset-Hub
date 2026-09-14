@@ -3,6 +3,7 @@
 import json
 import os
 from collections.abc import AsyncIterator
+from uuid import UUID
 
 import httpx
 from asgiref.sync import async_to_sync
@@ -18,8 +19,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
-from rest_framework.validators import UniqueValidator
 from cvat.apps.iam.models import User
+from allauth.socialaccount.models import SocialAccount
+from cvat.apps.iam.keycloak_admin import KeycloakProvisioningError, delete_identity, disable_identity, provision_identity
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
@@ -78,7 +80,7 @@ def proxy(request: Request, path: str) -> HttpResponse:
 @api_view(["POST"])
 @permission_classes([IsAdminUser])
 def create_account(request: Request) -> Response:
-    """Create a password account without replacing the administrator's session."""
+    """Provision one Keycloak identity and link it to the CVAT account."""
     serializer = HubAccountSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     values = serializer.validated_data
@@ -87,25 +89,77 @@ def create_account(request: Request) -> Response:
         validate_password(values["password"], user)
     except DjangoValidationError as error:
         raise serializers.ValidationError({"password": error.messages}) from error
-    user.set_password(values["password"])
+    role = "annotator" if values["is_annotator"] else "hub-admin" if values["is_admin"] else "hub-user"
+    try:
+        identity = provision_identity(values["hub_user_id"], values["username"], values["password"],
+                                      values["email"], values["display_name"], role)
+    except KeycloakProvisioningError as error:
+        raise serializers.ValidationError({"keycloak": str(error)}) from error
+    linked_account = SocialAccount.objects.filter(
+        provider="keycloak", uid=str(identity.subject),
+    ).select_related("user").first()
+    if linked_account is not None:
+        if linked_account.user.username != values["username"]:
+            raise serializers.ValidationError({"username": "Keycloak identity is linked to another CVAT username"})
+        return Response({"id": linked_account.user.pk, "keycloak_subject": str(identity.subject)}, status=200)
+    if not identity.created:
+        raise serializers.ValidationError({"username": "This username already exists in Viettel SSO and is not linked to Dataset Hub"})
+    if User.objects.filter(username=values["username"]).exists():
+        if identity.created:
+            delete_identity(identity.subject)
+        raise serializers.ValidationError({"username": "A user with that username already exists"})
+    user.set_unusable_password()
     user.is_staff = values["is_admin"]
     user.is_superuser = values["is_admin"]
-    with transaction.atomic():
-        user.save()
-    return Response({"id": user.pk}, status=201)
+    try:
+        with transaction.atomic():
+            user.save()
+            SocialAccount.objects.create(user=user, provider="keycloak", uid=str(identity.subject), extra_data={})
+    except Exception:
+        if identity.created:
+            delete_identity(identity.subject)
+        raise
+    return Response({"id": user.pk, "keycloak_subject": str(identity.subject)}, status=201)
 
 
 class HubAccountSerializer(serializers.Serializer):
-    username = serializers.CharField(max_length=150, validators=[UniqueValidator(queryset=User.objects.all()), UnicodeUsernameValidator()])
+    hub_user_id = serializers.UUIDField()
+    display_name = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150, validators=[UnicodeUsernameValidator()])
     email = serializers.EmailField(allow_blank=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=256)
     is_admin = serializers.BooleanField()
+    is_annotator = serializers.BooleanField()
 
 
 class HubAccountUpdateSerializer(serializers.Serializer):
     transfer_to = serializers.IntegerField(required=False, min_value=1)
     is_active = serializers.BooleanField(required=False)
     is_admin = serializers.BooleanField(required=False)
+
+
+def _revoke_sessions(user_id: int) -> None:
+    """Cắt các phiên đăng nhập đang mở của một tài khoản vừa bị vô hiệu hoá.
+
+    is_active=False chỉ chặn ĐĂNG NHẬP MỚI — AuthenticationMiddleware không đọc
+    lại cờ đó trên từng request, nên một session cookie còn hạn vẫn dùng được
+    bình thường sau khi khoá tài khoản. Xoá DRF Token là chưa đủ vì UI CVAT
+    chạy bằng session.
+
+    django_session không có index theo user (user id nằm trong payload đã mã
+    hoá), nên phải giải mã từng dòng; giới hạn ở các phiên chưa hết hạn để
+    không quét cả đống rác đã quá hạn.
+    """
+    from django.contrib.sessions.models import Session
+    from django.utils import timezone
+
+    target = str(user_id)
+    expired: list[str] = []
+    for session in Session.objects.filter(expire_date__gte=timezone.now()).iterator():
+        if session.get_decoded().get("_auth_user_id") == target:
+            expired.append(session.session_key)
+    if expired:
+        Session.objects.filter(session_key__in=expired).delete()
 
 
 @api_view(["PATCH"])
@@ -115,10 +169,12 @@ def update_account(request: Request, user_id: int) -> Response:
     serializer = HubAccountUpdateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     values = serializer.validated_data
+    keycloak_subject = None
     with transaction.atomic():
         user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
         if values.get("is_active") is False:
             from cvat.apps.engine.models import Project, Task, Job
+            from cvat.apps.organizations.models import Membership, Organization
             from rest_framework.authtoken.models import Token
 
             recipient_id = values.get("transfer_to")
@@ -129,8 +185,16 @@ def update_account(request: Request, user_id: int) -> Response:
                 model.objects.filter(owner_id=user_id).update(owner_id=recipient.pk)
                 model.objects.filter(assignee_id=user_id).update(assignee_id=recipient.pk)
             Job.objects.filter(assignee_id=user_id).update(assignee_id=recipient.pk)
+            # Organization.owner là SET_NULL: bỏ qua thì tổ chức mồ côi, không ai
+            # quản được nữa. Bàn giao theo cùng người nhận như Project/Task.
+            Organization.objects.filter(owner_id=user_id).update(owner_id=recipient.pk)
+            # Invitation.membership là CASCADE, xoá Membership là hết lời mời treo.
+            Membership.objects.filter(user_id=user_id).delete()
             Token.objects.filter(user_id=user_id).delete()
             user.groups.clear()
+            _revoke_sessions(user_id)
+            social_account = SocialAccount.objects.filter(user_id=user_id, provider="keycloak").first()
+            keycloak_subject = UUID(social_account.uid) if social_account is not None else None
         if "is_active" in values:
             user.is_active = values["is_active"]
         if "is_admin" in values:
@@ -142,4 +206,9 @@ def update_account(request: Request, user_id: int) -> Response:
             else:
                 user.groups.remove(admin_group)
         user.save()
+    if keycloak_subject is not None:
+        try:
+            disable_identity(keycloak_subject)
+        except KeycloakProvisioningError as error:
+            raise serializers.ValidationError({"keycloak": str(error)}) from error
     return Response({"id": user.pk})

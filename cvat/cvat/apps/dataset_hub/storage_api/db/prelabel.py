@@ -86,7 +86,7 @@ def active_prelabel_run_for_dataset(pool: ConnectionPool, dataset_id: UUID) -> d
             return cursor.execute(
                 """
                 SELECT * FROM prelabel_runs
-                WHERE dataset_id = %s AND status IN ('pending', 'running', 'merging')
+                WHERE dataset_id = %s AND status IN ('pending', 'running', 'paused', 'merging')
                 ORDER BY created_at DESC
                 LIMIT 1
                 """,
@@ -192,7 +192,7 @@ def attach_prelabel_session(
               AND item.status = 'claimed'
               AND EXISTS (
                   SELECT 1 FROM prelabel_runs run
-                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running')
+                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running', 'paused')
               )
             RETURNING item.content_sha256
             """,
@@ -240,6 +240,51 @@ def cancel_prelabel_run(pool: ConnectionPool, run_id: UUID, cancelled_by: str) -
             return [str(row["session_id"]) for row in rows]
 
 
+def pause_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
+    """Stop new claims while allowing already claimed provider requests to finish."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE prelabel_runs
+            SET status = 'paused', updated_at = clock_timestamp()
+            WHERE run_id = %s AND status IN ('pending', 'running')
+            RETURNING run_id
+            """,
+            (run_id,),
+        ).fetchone()
+        return row is not None
+
+
+def resume_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE prelabel_runs
+            SET status = 'running', updated_at = clock_timestamp()
+            WHERE run_id = %s AND status = 'paused'
+            RETURNING run_id
+            """,
+            (run_id,),
+        ).fetchone()
+        return row is not None
+
+
+def link_prelabel_release(pool: ConnectionPool, run_id: UUID, dataset_version: str) -> bool:
+    """Link the immutable version only to the completed run that produced it."""
+    with pool.connection() as connection:
+        row = connection.execute(
+            """
+            UPDATE prelabel_runs
+            SET dataset_version = %s, updated_at = clock_timestamp()
+            WHERE run_id = %s AND status = 'done' AND annotation_set_id IS NOT NULL
+              AND (dataset_version IS NULL OR dataset_version = %s)
+            RETURNING run_id
+            """,
+            (dataset_version, run_id, dataset_version),
+        ).fetchone()
+        return row is not None
+
+
 def mark_prelabel_item_done(
     pool: ConnectionPool, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
 ) -> None:
@@ -252,7 +297,7 @@ def mark_prelabel_item_done(
             WHERE item.run_id = %s AND item.content_sha256 = %s AND item.status = 'claimed'
               AND EXISTS (
                   SELECT 1 FROM prelabel_runs run
-                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running')
+                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running', 'paused')
               )
             RETURNING item.content_sha256
             """,
@@ -283,7 +328,7 @@ def mark_prelabel_item_failed(pool: ConnectionPool, run_id: UUID, content_sha256
                   AND EXISTS (
                       SELECT 1 FROM prelabel_runs run
                       WHERE run.run_id = prelabel_run_items.run_id
-                        AND run.status IN ('pending', 'running')
+                        AND run.status IN ('pending', 'running', 'paused')
                   )
                 RETURNING retry_count
                 """,

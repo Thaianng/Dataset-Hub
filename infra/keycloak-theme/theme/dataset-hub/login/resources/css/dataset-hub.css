@@ -1,0 +1,224 @@
+:root {
+    --hub-primary: #c90032;
+    --hub-primary-hover: #a8002b;
+    --hub-primary-soft: #fff1f3;
+    --hub-text: #101828;
+    --hub-text-muted: #667085;
+    --hub-border: #d0d5dd;
+    --hub-error: #d92d20;
+    --hub-surface: #ffffff;
+}
+
+html.login-pf,
+html.login-pf body,
+body#keycloak-bg {
+    min-height: 100%;
+    background: linear-gradient(115deg, #fff1f3 0%, #fff8f9 48%, #f6f7f9 48%);
+    color: var(--hub-text);
+    font-family: Inter, "Roboto Flex", Roboto, Arial, sans-serif;
+}
+
+.pf-v5-c-login {
+    position: relative;
+    min-height: 100vh;
+}
+
+.pf-v5-c-login::before {
+    position: fixed;
+    top: 50%;
+    left: max(48px, calc((100vw - 1440px) / 2));
+    width: min(40vw, 600px);
+    color: var(--hub-primary);
+    content: "Dataset Hub";
+    font-size: clamp(44px, 5vw, 72px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+    transform: translateY(-76%);
+}
+
+.pf-v5-c-login::after {
+    position: fixed;
+    top: 50%;
+    left: max(48px, calc((100vw - 1440px) / 2));
+    width: min(38vw, 560px);
+    color: #475467;
+    font-size: clamp(18px, 1.7vw, 24px);
+    line-height: 1.6;
+    transform: translateY(8px);
+}
+
+.pf-v5-c-login__container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 520px);
+    gap: clamp(48px, 8vw, 128px);
+    align-items: center;
+    width: min(1440px, calc(100% - 80px));
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 88px 0 64px;
+}
+
+.pf-v5-c-login__header {
+    position: fixed;
+    top: 24px;
+    left: max(40px, calc((100vw - 1440px) / 2));
+    z-index: 2;
+}
+
+#kc-header-wrapper {
+    color: var(--hub-primary);
+    font-size: 22px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+}
+
+.pf-v5-c-login__main {
+    grid-column: 2;
+    width: 100%;
+    overflow: hidden;
+    background: var(--hub-surface);
+    border: 1px solid #e5e7eb;
+    border-radius: 20px;
+    box-shadow: 0 16px 48px rgb(52 16 28 / 4%);
+}
+
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body,
+.pf-v5-c-login__main-footer {
+    padding-right: 32px;
+    padding-left: 32px;
+}
+
+.pf-v5-c-login__main-header {
+    padding-top: 32px;
+    padding-bottom: 16px;
+}
+
+.pf-v5-c-login__main-body {
+    padding-bottom: 32px;
+}
+
+#kc-page-title {
+    margin: 0;
+    color: var(--hub-text);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.pf-v5-c-form__label-text {
+    color: #344054;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-input-group,
+.pf-v5-c-input-group__item {
+    border-radius: 8px;
+}
+
+.pf-v5-c-form-control {
+    min-height: 48px;
+    border-color: var(--hub-border);
+    background: var(--hub-surface);
+    box-shadow: none;
+}
+
+.pf-v5-c-form-control:focus-within,
+.pf-v5-c-form-control:hover {
+    border-color: var(--hub-primary);
+}
+
+.pf-v5-c-form-control:focus-within {
+    box-shadow: 0 0 0 2px rgb(201 0 50 / 8%);
+}
+
+.pf-v5-c-button.pf-m-primary,
+#kc-login {
+    min-height: 48px;
+    background: var(--hub-primary);
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 650;
+    transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus-visible,
+#kc-login:hover,
+#kc-login:focus-visible {
+    background: var(--hub-primary-hover);
+    box-shadow: 0 0 0 3px rgb(201 0 50 / 16%);
+}
+
+a,
+.pf-v5-c-button.pf-m-link {
+    color: #9a2442;
+}
+
+a:hover,
+a:focus-visible,
+.pf-v5-c-button.pf-m-link:hover,
+.pf-v5-c-button.pf-m-link:focus-visible {
+    color: var(--hub-primary-hover);
+}
+
+.pf-v5-c-alert.pf-m-danger {
+    border-color: #fecdca;
+    background: #fef3f2;
+    color: var(--hub-error);
+}
+
+input[aria-invalid="true"] {
+    border-color: var(--hub-error);
+}
+
+@media (max-width: 900px) {
+    html.login-pf,
+    html.login-pf body,
+    body#keycloak-bg {
+        background: #fff5f7;
+    }
+
+    .pf-v5-c-login::before,
+    .pf-v5-c-login::after {
+        display: none;
+    }
+
+    .pf-v5-c-login__container {
+        display: block;
+        width: min(100% - 32px, 520px);
+        padding: 96px 0 32px;
+    }
+
+    .pf-v5-c-login__header {
+        top: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+}
+
+@media (max-width: 480px) {
+    .pf-v5-c-login__main {
+        border-radius: 14px;
+    }
+
+    .pf-v5-c-login__main-header,
+    .pf-v5-c-login__main-body,
+    .pf-v5-c-login__main-footer {
+        padding-right: 20px;
+        padding-left: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+

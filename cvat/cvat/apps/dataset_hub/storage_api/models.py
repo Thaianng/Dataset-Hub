@@ -348,6 +348,7 @@ class AdminUserResponse(BaseModel):
     display_name: str
     is_admin: bool
     is_active: bool
+    cvat_lockout_pending: bool
     has_api_key: bool
     has_password_login: bool
     created_at: datetime
@@ -687,12 +688,19 @@ class PrelabelRunCreateRequest(BaseModel):
     created_by: CreatorName
 
 
+class PrelabelReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    dataset_version: Identifier
+    created_by: CreatorName
+
+
 class PrelabelRunResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     run_id: UUID
     dataset_id: UUID
-    status: Literal["pending", "running", "merging", "done", "failed", "cancelled"]
+    status: Literal["pending", "running", "paused", "merging", "done", "failed", "cancelled"]
     n_total: int
     n_done: int
     n_failed: int

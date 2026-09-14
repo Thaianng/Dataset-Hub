@@ -133,7 +133,9 @@ def _tick(
     runtime = _load_runtime_config(database, settings)
     run_id = run["run_id"]
     claim_timeout = runtime.session_timeout_seconds * 1.5
-    items = database.claim_prelabel_items(run_id, runtime.concurrency * 3, claim_timeout)
+    # Claim no more than the executor can start. Pause then has a strict,
+    # understandable boundary: only requests already running may complete.
+    items = database.claim_prelabel_items(run_id, runtime.concurrency, claim_timeout)
     if not items:
         if database.prelabel_run_fully_resolved(run_id):
             _finalize_run(database, s3, settings, runtime.schema, run_id)

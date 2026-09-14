@@ -5926,6 +5926,10 @@ button {
   border-color: var(--color-warning);
 }
 
+.detail-page .annotation-prelabel-card.paused {
+  border-color: #d8c69e;
+}
+
 .detail-page .annotation-prelabel-card-header {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
@@ -5949,6 +5953,21 @@ button {
 .detail-page .annotation-prelabel-card.cancelled .annotation-prelabel-card-header {
   border-bottom-color: #e7dbc4;
   background: linear-gradient(135deg, var(--color-surface), var(--color-surface-sunken));
+}
+
+.detail-page .annotation-prelabel-card.paused .annotation-prelabel-card-header {
+  background: linear-gradient(135deg, var(--color-surface), #fffaf0);
+}
+
+.detail-page .annotation-prelabel-card.paused .annotation-prelabel-state {
+  border-color: #d8c69e;
+  color: #80602d;
+}
+
+.detail-page .annotation-prelabel-card.paused .annotation-prelabel-state > i {
+  background: #b7791f;
+  box-shadow: none;
+  animation: none;
 }
 
 .detail-page .annotation-prelabel-card .annotation-prelabel-icon {
@@ -6078,6 +6097,38 @@ button {
 }
 
 .detail-page .annotation-prelabel-stop:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.detail-page .annotation-prelabel-control {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--detail-text);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.detail-page .annotation-prelabel-control:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.detail-page .annotation-prelabel-control.primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: white;
+}
+
+.detail-page .annotation-prelabel-control:disabled {
   cursor: wait;
   opacity: 0.6;
 }
@@ -6218,6 +6269,47 @@ button {
 .detail-page .annotation-prelabel-complete-body > button:hover {
   border-color: var(--color-border-strong);
   background: var(--color-surface-sunken);
+}
+
+.detail-page .annotation-prelabel-complete-body > button.annotation-prelabel-release {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: white;
+}
+
+.detail-page .annotation-prelabel-complete-body > button.annotation-prelabel-release:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
+}
+
+.detail-page .annotation-prelabel-released {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-success);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.annotation-prelabel-release-dialog {
+  display: grid;
+  gap: 10px;
+}
+
+.annotation-prelabel-release-dialog p {
+  margin: 0 0 4px;
+  color: #4b5563;
+  line-height: 1.55;
+}
+
+.annotation-prelabel-release-dialog label {
+  color: #1f2937;
+  font-weight: 650;
+}
+
+.annotation-prelabel-release-dialog small {
+  color: #9a6700;
+  line-height: 1.45;
 }
 
 .detail-page .annotation-prelabel-complete-body > button .icon,

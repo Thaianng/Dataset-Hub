@@ -130,6 +130,7 @@ INSTALLED_APPS = [
     "allauth.account",
     "corsheaders",
     "allauth.socialaccount",
+    "allauth.socialaccount.providers.openid_connect",
     "health_check",
     "health_check.cache",
     "health_check.db",
@@ -312,6 +313,36 @@ AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
+
+# Keycloak is introduced alongside password login so accounts can be migrated
+# without invalidating existing CVAT sessions or Dataset Hub API keys.
+KEYCLOAK_SERVER_URL = os.getenv("CVAT_KEYCLOAK_SERVER_URL", "").rstrip("/")
+KEYCLOAK_CLIENT_ID = os.getenv("CVAT_KEYCLOAK_CLIENT_ID", "")
+KEYCLOAK_CLIENT_SECRET = os.getenv("CVAT_KEYCLOAK_CLIENT_SECRET", "")
+KEYCLOAK_REALM = KEYCLOAK_SERVER_URL.rsplit("/", 1)[-1] if KEYCLOAK_SERVER_URL else ""
+KEYCLOAK_PROVISIONER_CLIENT_ID = os.getenv("CVAT_KEYCLOAK_PROVISIONER_CLIENT_ID", "")
+KEYCLOAK_PROVISIONER_CLIENT_SECRET = os.getenv("CVAT_KEYCLOAK_PROVISIONER_CLIENT_SECRET", "")
+if KEYCLOAK_SERVER_URL and KEYCLOAK_CLIENT_ID and KEYCLOAK_CLIENT_SECRET:
+    SOCIALACCOUNT_OPENID_CONNECT_URL_PREFIX = ""
+    SOCIALACCOUNT_LOGIN_ON_GET = True
+    SOCIALACCOUNT_PROVIDERS = {
+        "openid_connect": {
+            "APPS": [
+                {
+                    "provider_id": "keycloak",
+                    "name": "Viettel SSO",
+                    "client_id": KEYCLOAK_CLIENT_ID,
+                    "secret": KEYCLOAK_CLIENT_SECRET,
+                    "settings": {
+                        "server_url": KEYCLOAK_SERVER_URL,
+                        "token_auth_method": "client_secret_post",
+                        "oauth_pkce_enabled": True,
+                        "fetch_userinfo": False,
+                    },
+                }
+            ]
+        }
+    }
 
 # https://github.com/pennersr/django-allauth
 ACCOUNT_EMAIL_VERIFICATION = "none"

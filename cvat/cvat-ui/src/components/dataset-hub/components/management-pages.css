@@ -80,7 +80,211 @@
 .hf-scope .hub-management-page .user-role-copy strong { font-size: 14px; }
 .hf-scope .hub-management-page .user-role-copy small { font-size: 13px; line-height: 1.5; }
 .hf-scope .hub-management-page .user-role-check { margin-top: 2px; }
+
+.hf-scope .admin-users-page .account-type-tabs {
+  margin-bottom: 20px;
+  padding: 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-nav { margin: 0; }
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab {
+  min-height: 52px;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab + .ant-tabs-tab { margin-left: 28px; }
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab-btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab-btn strong {
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab-active .ant-tabs-tab-btn strong {
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+.hf-scope .admin-users-page .account-type-tabs .ant-tabs-content-holder { display: none; }
+
+.hf-scope .admin-users-page .annotator-performance {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.hf-scope .admin-users-page .annotator-performance-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.hf-scope .admin-users-page .annotator-performance-header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.hf-scope .admin-users-page .annotator-performance-header p,
+.hf-scope .admin-users-page .annotator-performance-note {
+  margin: 5px 0 0;
+  color: var(--color-muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hf-scope .admin-users-page .annotator-performance-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.hf-scope .admin-users-page .annotator-performance-filters .ant-select { min-width: 165px; }
+.hf-scope .admin-users-page .annotator-performance-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.hf-scope .admin-users-page .annotator-performance-metric {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 82px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-background);
+}
+.hf-scope .admin-users-page .annotator-performance-icon {
+  display: grid;
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+.hf-scope .admin-users-page .annotator-performance-metric > span:not(.annotator-performance-icon) { color: var(--color-muted-foreground); font-size: 12px; }
+.hf-scope .admin-users-page .annotator-performance-metric strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.hf-scope .admin-users-page .annotator-name { display: flex; align-items: center; gap: 10px; }
+.hf-scope .admin-users-page .annotator-name > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.hf-scope .admin-users-page .annotator-performance-table-wrap { overflow-x: auto; }
+.hf-scope .admin-users-page .annotator-performance-table { min-width: 920px; }
+.hf-scope .admin-users-page .annotator-performance-table .ant-table-cell { vertical-align: middle; }
+.hf-scope .admin-users-page .annotator-performance-table .ant-table-thead > tr > th {
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hf-scope .admin-users-page .annotator-performance-table .annotator-row-selected > td { background: var(--color-primary-subtle); }
+.hf-scope .admin-users-page .annotator-result,
+.hf-scope .admin-users-page .annotator-stat-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.hf-scope .admin-users-page .annotator-result span,
+.hf-scope .admin-users-page .annotator-stat-pair span { white-space: nowrap; }
+.hf-scope .admin-users-page .annotator-result strong,
+.hf-scope .admin-users-page .annotator-stat-pair strong { color: var(--color-foreground); font-variant-numeric: tabular-nums; }
+.hf-scope .admin-users-page .annotator-warning,
+.hf-scope .admin-users-page .annotator-warning strong { color: var(--color-warning); }
+.hf-scope .admin-users-page .annotator-rate { font-size: 16px; font-variant-numeric: tabular-nums; }
+.hf-scope .admin-users-page .annotator-approved { min-width: 120px; font-variant-numeric: tabular-nums; }
+.hf-scope .admin-users-page .annotator-approved > span { display: block; margin-bottom: 5px; }
+.hf-scope .admin-users-page .annotator-last-seen { display: flex; gap: 5px; }
+.hf-scope .admin-users-page .annotator-muted { color: var(--color-muted-foreground); }
+.hf-scope .admin-users-page .annotator-performance-note { margin-top: 14px; }
+.annotator-assignments-drawer .ant-drawer-content-wrapper { width: min(720px, 100vw) !important; }
+.annotator-assignments-drawer .ant-drawer-header { padding: 16px 20px; }
+.annotator-assignments-drawer .ant-drawer-body { padding: 20px; background: var(--color-background); }
+.hf-scope .annotator-drawer-title { display: grid; gap: 2px; }
+.hf-scope .annotator-drawer-title span {
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.hf-scope .annotator-drawer-title strong { font-size: 16px; }
+.hf-scope .annotator-assignments-summary {
+  margin: 0 0 16px;
+  color: var(--color-muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hf-scope .annotator-assignment-groups { display: grid; gap: 12px; }
+.hf-scope .annotator-assignment-dataset {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.hf-scope .annotator-assignment-dataset > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.hf-scope .annotator-dataset-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+.hf-scope .annotator-assignment-dataset > header div { display: grid; gap: 2px; }
+.hf-scope .annotator-assignment-dataset > header span,
+.hf-scope .annotator-assignment-job span {
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+}
+.hf-scope .annotator-assignment-jobs { display: grid; }
+.hf-scope .annotator-assignment-job {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 110px 100px;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 14px;
+}
+.hf-scope .annotator-assignment-job + .annotator-assignment-job { border-top: 1px solid var(--color-border); }
+.hf-scope .annotator-assignment-job > div { display: grid; gap: 2px; min-width: 0; }
+.hf-scope .annotator-assignment-job > div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hf-scope .annotator-job-images { font-variant-numeric: tabular-nums; }
+.hf-scope .annotator-assignments > .ant-pagination { margin-top: 16px; text-align: right; }
+@media (max-width: 900px) {
+  .hf-scope .admin-users-page .annotator-performance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 640px) {
   .hf-scope .hub-management-page .user-role-fieldset { grid-template-columns: 1fr; }
   .hf-scope .hub-management-page .user-role-option { min-height: 0; }
+  .hf-scope .admin-users-page .account-type-tabs { padding: 0 12px; }
+  .hf-scope .admin-users-page .account-type-tabs .ant-tabs-tab + .ant-tabs-tab { margin-left: 16px; }
+  .hf-scope .admin-users-page .annotator-performance { padding: 16px; }
+  .hf-scope .admin-users-page .annotator-performance-header { flex-direction: column; }
+  .hf-scope .admin-users-page .annotator-performance-filters,
+  .hf-scope .admin-users-page .annotator-performance-filters .ant-select { width: 100%; }
+  .hf-scope .admin-users-page .annotator-performance-metrics { grid-template-columns: 1fr; }
+  .hf-scope .annotator-assignment-job { grid-template-columns: 1fr auto; gap: 8px; }
+  .hf-scope .annotator-assignment-job > div { grid-column: 1 / -1; }
 }

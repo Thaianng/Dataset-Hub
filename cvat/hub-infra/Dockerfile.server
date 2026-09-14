@@ -10,11 +10,14 @@ USER 1000:1000
 COPY --chown=django:django cvat/cvat/asgi.py /opt/cvat/cvat/asgi.py
 COPY --chown=django:django cvat/cvat/apps/iam/dataset_hub.py /opt/cvat/cvat/apps/iam/dataset_hub.py
 COPY --chown=django:django cvat/cvat/apps/iam/urls.py /opt/cvat/cvat/apps/iam/urls.py
+COPY --chown=django:django cvat/cvat/apps/iam/keycloak.py /opt/cvat/cvat/apps/iam/keycloak.py
+COPY --chown=django:django cvat/cvat/apps/iam/keycloak_admin.py /opt/cvat/cvat/apps/iam/keycloak_admin.py
 COPY --chown=django:django cvat/cvat/apps/iam/adapters.py /opt/cvat/cvat/apps/iam/adapters.py
 COPY --chown=django:django cvat/cvat/apps/engine/task.py /opt/cvat/cvat/apps/engine/task.py
 COPY --chown=django:django cvat/cvat/apps/engine/permissions.py /opt/cvat/cvat/apps/engine/permissions.py
 COPY --chown=django:django cvat/cvat/apps/iam/dataset_hub_permissions.py /opt/cvat/cvat/apps/iam/dataset_hub_permissions.py
 
+COPY --chown=django:django cvat/cvat/settings/base.py /opt/cvat/cvat/settings/base.py
 COPY --chown=django:django cvat/cvat/settings/production.py /opt/cvat/cvat/settings/production.py
 COPY --chown=django:django cvat/cvat/templates /home/django/templates
 COPY --chown=django:django cvat/cvat/apps/engine/views.py /opt/cvat/cvat/apps/engine/views.py
@@ -24,6 +27,10 @@ COPY --chown=django:django cvat/cvat/utils/django_database/utils.py /opt/cvat/cv
 COPY --chown=django:django cvat/cvat/apps/engine/admin.py /opt/cvat/cvat/apps/engine/admin.py
 COPY --chown=django:django cvat/cvat/apps/dataset_manager/task.py /opt/cvat/cvat/apps/dataset_manager/task.py
 COPY --chown=django:django cvat/cvat/apps/engine/serializers.py /opt/cvat/cvat/apps/engine/serializers.py
+COPY --chown=django:django cvat/cvat/apps/engine/models.py /opt/cvat/cvat/apps/engine/models.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0108_hub_workforce_limit.py /opt/cvat/cvat/apps/engine/migrations/0108_hub_workforce_limit.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0109_hub_allocation.py /opt/cvat/cvat/apps/engine/migrations/0109_hub_allocation.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0110_hub_review.py /opt/cvat/cvat/apps/engine/migrations/0110_hub_review.py
 
 COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py

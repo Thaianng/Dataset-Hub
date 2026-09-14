@@ -25,6 +25,7 @@ def test_performance_live() -> None:
     worker.headers["Authorization"] = "Token " + fixture["annotator"]["token"]
     job_url = base + f'/api/jobs/{fixture["jobs"][0]}'
     activity_url = base + f'/api/dataset-hub/v1/datasets/{fixture["dataset"]}/workforce/activity?days=7'
+    global_activity_url = base + "/api/dataset-hub/v1/admin/annotators/performance?days=7"
     for stage, state in [("validation", "new"), ("annotation", "rejected"),
                          ("validation", "new"), ("acceptance", "completed"), ("acceptance", "completed")]:
         response = admin.patch(job_url, json={"stage": stage, "state": state}, timeout=20)
@@ -49,6 +50,11 @@ def test_performance_live() -> None:
     assert people[fixture["user_hub"]["id"]]["approved"] == 1
     assert people[fixture["user_hub"]["id"]]["accepted_jobs"] == 0
     assert worker.get(activity_url, timeout=20).status_code == 403
+    global_response = admin.get(global_activity_url, timeout=20)
+    assert global_response.status_code == 200, global_response.text
+    global_people = {row["user_id"]: row for row in global_response.json()["items"]}
+    assert global_people[fixture["annotator"]["id"]]["acceptances"] == 1
+    assert worker.get(global_activity_url, timeout=20).status_code == 403
     print("PASS unique jobs, repeated submissions, idempotent approval, assignee history and access control")
 
 

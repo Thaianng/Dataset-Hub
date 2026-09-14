@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
+from django.db.models import Q
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -724,6 +725,9 @@ class TaskPermission(
         self.url = settings.IAM_OPA_DATA_URL + "/tasks/allow"
 
     def check_access(self) -> PermissionResult:
+        from cvat.apps.dataset_hub.workforce_review import review_task_ids
+        if self.obj is not None and self.obj.pk in review_task_ids(self.user_id):
+            return PermissionResult(allow=self.scope in {"view", "view:annotations", "view:data", "view:metadata"})
         if is_annotator(self.user_id) and self.obj is not None:
             return PermissionResult(allow=self.scope == "view" and Job.objects.filter(segment__task=self.obj, assignee_id=self.user_id).exists())
         if self.obj is not None:
@@ -733,10 +737,14 @@ class TaskPermission(
         return super().check_access()
 
     def filter(self, queryset):
+        from cvat.apps.dataset_hub.workforce_review import review_task_ids
         if is_annotator(self.user_id):
-            return self.add_org_filter_proof(queryset.filter(segment__job__assignee_id=self.user_id).distinct())
+            return self.add_org_filter_proof(queryset.filter(Q(segment__job__assignee_id=self.user_id) | Q(pk__in=review_task_ids(self.user_id))).distinct())
         native_queryset = super().filter(queryset)
-        return self.add_org_filter_proof(filter_tasks(queryset, native_queryset, task_roles(self.user_id)))
+        native_tasks = filter_tasks(queryset, native_queryset, task_roles(self.user_id)).values("pk")
+        return self.add_org_filter_proof(queryset.filter(
+            Q(pk__in=native_tasks) | Q(pk__in=review_task_ids(self.user_id))
+        ))
 
     @classmethod
     def _get_scopes(cls, request: ExtendedRequest, view: ViewSet, obj: Task | None) -> list[Scopes]:
@@ -1026,6 +1034,13 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         self.url = settings.IAM_OPA_DATA_URL + "/jobs/allow"
 
     def check_access(self) -> PermissionResult:
+        from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
+        team = team_for_task(self.obj.segment.task_id) if self.obj is not None else None
+        if team is not None and self.user_id in [team.manager_id, *team.reviewers]:
+            readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}
+            workflow = self.scope in {"update:state", "update:stage"} and can_review(team, self.obj, self.user_id)
+            editing = self.scope in {"update:annotations", "delete:annotations"} and self.obj.stage == "validation" and self.user_id in team.reviewers
+            return PermissionResult(allow=readable or workflow or editing or (self.scope == "update:assignee" and self.user_id == team.manager_id))
         if is_annotator(self.user_id) and self.obj is not None:
             return PermissionResult(allow=self.obj.assignee_id == self.user_id and self.scope in {
                 "view", "view:annotations", "view:data", "view:metadata", "view:validation_layout",
@@ -1039,10 +1054,14 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         return super().check_access()
 
     def filter(self, queryset):
+        from cvat.apps.dataset_hub.workforce_review import review_task_ids
         if is_annotator(self.user_id):
-            return self.add_org_filter_proof(queryset.filter(assignee_id=self.user_id))
+            return self.add_org_filter_proof(queryset.filter(Q(assignee_id=self.user_id) | Q(segment__task_id__in=review_task_ids(self.user_id))))
         native_queryset = super().filter(queryset)
-        return self.add_org_filter_proof(filter_jobs(queryset, native_queryset, task_roles(self.user_id)))
+        native_jobs = filter_jobs(queryset, native_queryset, task_roles(self.user_id)).values("pk")
+        return self.add_org_filter_proof(queryset.filter(
+            Q(pk__in=native_jobs) | Q(segment__task_id__in=review_task_ids(self.user_id))
+        ))
 
     @classmethod
     def _get_scopes(cls, request: ExtendedRequest, view: ViewSet, obj: Job | None):
@@ -1081,6 +1100,7 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
                     request,
                     {
                         "assignee": Scopes.UPDATE_ASSIGNEE,
+                        "hub_rejected_frames": Scopes.UPDATE_STATE,
                         "stage": Scopes.UPDATE_STAGE,
                         "state": Scopes.UPDATE_STATE,
                     },

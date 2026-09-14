@@ -9,6 +9,7 @@ import { withRouter } from 'react-router-dom';
 import { Row, Col } from 'antd/lib/grid';
 import Radio from 'antd/lib/radio';
 import Typography from 'antd/lib/typography';
+import Button from 'antd/lib/button';
 
 import SigningLayout, { formSizes } from 'components/signing-common/signing-layout';
 import LoginForm, { LoginData } from './login-form';
@@ -53,6 +54,18 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                         <Typography.Paragraph type='secondary'>
                             {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' : 'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
                         </Typography.Paragraph>
+                        <Button
+                            block
+                            size='large'
+                            data-testid='login-keycloak'
+                            className='hub-keycloak-login'
+                            onClick={() => {
+                                const next = workspace === 'cvat' ? '/jobs' : '/datasets';
+                                window.location.assign(`/api/auth/oidc/keycloak/login/?process=login&next=${encodeURIComponent(next)}`);
+                            }}
+                        >
+                            Đăng nhập bằng Viettel SSO
+                        </Button>
                         <LoginForm
                             fetching={fetching}
                             renderResetPassword={renderResetPassword}

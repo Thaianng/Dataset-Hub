@@ -110,6 +110,19 @@ CREATE INDEX IF NOT EXISTS users_api_key_hash_idx ON users (api_key_hash)
     WHERE disabled_at IS NULL AND api_key_hash IS NOT NULL;
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cvat_user_id BIGINT UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_subject UUID UNIQUE;
+
+-- Vô hiệu hoá tài khoản chạm 2 hệ thống không chung transaction được (Hub rồi
+-- CVAT), nên mốc "đã khoá xong bên CVAT" phải ghi riêng: PATCH sang CVAT có
+-- retry nội bộ, một lần timeout vẫn có thể đã kịp áp dụng, nên KHÔNG suy ra
+-- tiến độ từ disabled_at. NULL kèm disabled_at NOT NULL = còn dở, bấm Xoá lại
+-- sẽ chạy tiếp đúng phần còn thiếu (db/auth.py::disable_user).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cvat_disabled_at TIMESTAMPTZ;
+
+-- Tài khoản disable từ trước cột này đã khoá CVAT xong trong transaction cũ;
+-- đánh dấu để chúng không bị coi là dở dang và PATCH lại.
+UPDATE users SET cvat_disabled_at = disabled_at
+    WHERE disabled_at IS NOT NULL AND cvat_disabled_at IS NULL;
 
 -- ═══════════════ 0d. datasets.owner: TEXT tự do -> FK user thật ══════════════
 -- Dữ liệu owner hiện có toàn là datatest ("tester", "nifi", ...) — đổi THẲNG
@@ -175,6 +188,7 @@ CREATE TABLE IF NOT EXISTS dataset_members (
 -- Chiều tra cứu ngược với PK: "user này là member của những dataset nào" —
 -- search_datasets() cần chiều này để gộp vào kết quả ngoài owner_id.
 CREATE INDEX IF NOT EXISTS dataset_members_user_id_idx ON dataset_members (user_id);
+ALTER TABLE dataset_members ADD COLUMN IF NOT EXISTS workforce_grant BOOLEAN NOT NULL DEFAULT false;
 
 -- ═══════════════ 0e. Audit log (SEC-09/AUD-02) ═════════════════════════════
 -- Chỉ ghi các hành động QUẢN TRỊ/THAY ĐỔI QUYỀN thật sự nhạy cảm (tạo/xoá
@@ -875,11 +889,12 @@ CREATE TABLE IF NOT EXISTS prelabel_runs (
     run_id     UUID PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),
     status     TEXT NOT NULL DEFAULT 'pending'
-               CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed', 'cancelled')),
+               CHECK (status IN ('pending', 'running', 'paused', 'merging', 'done', 'failed', 'cancelled')),
     n_total    BIGINT NOT NULL DEFAULT 0,
     n_done     BIGINT NOT NULL DEFAULT 0,
     n_failed   BIGINT NOT NULL DEFAULT 0,
-    -- Điền khi merge COCO / freeze version thành công.
+    -- Annotation set is saved when merge completes; dataset_version is linked
+    -- only after the user releases this run as an immutable version.
     annotation_set_id UUID,
     dataset_version   TEXT,
     error_msg  TEXT,
@@ -918,7 +933,7 @@ CREATE INDEX IF NOT EXISTS prelabel_run_items_pending_idx
 -- Existing installations need their original CHECK constraints widened too.
 ALTER TABLE prelabel_runs DROP CONSTRAINT IF EXISTS prelabel_runs_status_check;
 ALTER TABLE prelabel_runs ADD CONSTRAINT prelabel_runs_status_check
-    CHECK (status IN ('pending', 'running', 'merging', 'done', 'failed', 'cancelled'));
+    CHECK (status IN ('pending', 'running', 'paused', 'merging', 'done', 'failed', 'cancelled'));
 ALTER TABLE prelabel_run_items DROP CONSTRAINT IF EXISTS prelabel_run_items_status_check;
 ALTER TABLE prelabel_run_items ADD CONSTRAINT prelabel_run_items_status_check
     CHECK (status IN ('pending', 'claimed', 'done', 'failed', 'cancelled'));
@@ -1644,6 +1659,12 @@ CREATE TABLE IF NOT EXISTS cvat_projects (
     project_id BIGINT NOT NULL UNIQUE
 );
 
+CREATE TABLE IF NOT EXISTS cvat_assignment_deletions (
+    dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    phase TEXT NOT NULL CHECK (phase IN ('saving', 'deleting')),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS cvat_tasks (
     task_id BIGINT PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
@@ -1951,3 +1972,29 @@ DO $$ BEGIN
         ALTER TABLE users ADD CONSTRAINT users_exclusive_account_role CHECK (NOT (is_admin AND is_annotator));
     END IF;
 END $$;
+
+ALTER TABLE cvat_task_assets ADD COLUMN IF NOT EXISTS page_order integer CHECK (page_order >= 0);
+
+-- Preparation only: drafts never grant access or change native assignments.
+CREATE TABLE IF NOT EXISTS workforce_team_drafts (
+    dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    configuration JSONB NOT NULL CHECK (jsonb_typeof(configuration) = 'object'),
+    updated_by UUID NOT NULL REFERENCES users(user_id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE IF NOT EXISTS workforce_quota_draft (
+    singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+    configuration JSONB NOT NULL CHECK (jsonb_typeof(configuration) = 'object'),
+    updated_by UUID NOT NULL REFERENCES users(user_id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE IF NOT EXISTS cvat_provision_runs (
+    dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    configuration JSONB NOT NULL,
+    cvat_user_id BIGINT NOT NULL,
+    actor TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('queued', 'completed', 'failed')),
+    error TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

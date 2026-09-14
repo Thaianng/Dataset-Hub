@@ -1,0 +1,64 @@
+"""Create one bounded task per dataset per poll, resuming persisted uploads after restart."""
+
+import logging
+from threading import Event, Thread
+from uuid import UUID
+
+from django.db import close_old_connections
+
+from storage_api.deps import StorageContext
+from storage_api.errors import ConflictError
+from storage_api.routers.cvat import ProvisionCVATRequest, provision_batch
+
+logger = logging.getLogger(__name__)
+
+
+def advance(storage: StorageContext, dataset_id: UUID) -> None:
+    database = storage.database
+    lock = database.try_acquire_dataset_version_lock(dataset_id)
+    if lock is None:
+        return
+    try:
+        with database.comparison_connection() as connection:
+            row = connection.execute("""SELECT r.configuration,r.cvat_user_id,r.actor,d.slug
+                FROM cvat_provision_runs r JOIN datasets d USING(dataset_id)
+                WHERE dataset_id=%s AND r.state='queued'""", (dataset_id,)).fetchone()
+        if row is None:
+            return
+        if database.cvat_assignment_deletion(dataset_id) is not None or database.working_state(dataset_id).reverting_to is not None:
+            raise ConflictError("Dataset is being deleted or restored. Finish that operation and restart job creation.")
+        body = ProvisionCVATRequest.model_validate(row[0])
+        provision_batch(storage, dataset_id, row[3], body, row[1], row[2])
+        state = "queued" if database.cvat_pending_assets(dataset_id, body.task, body.capacity) else "completed"
+        with database.comparison_connection() as connection:
+            connection.execute("UPDATE cvat_provision_runs SET state=%s,updated_at=now() WHERE dataset_id=%s", (state, dataset_id))
+    except Exception as error:
+        # A failed run stops visibly; only an explicit retry restarts it.
+        with database.comparison_connection() as connection:
+            connection.execute("UPDATE cvat_provision_runs SET state='failed',error=%s,updated_at=now() WHERE dataset_id=%s",
+                (f"{type(error).__name__}: {error}", dataset_id))
+        logger.exception("CVAT provisioning stopped", extra={"dataset_id": str(dataset_id)})
+    finally:
+        database.release_dataset_version_lock(lock, dataset_id)
+
+
+def run(storage: StorageContext, stopped: Event) -> None:
+    while not stopped.wait(2):
+        try:
+            close_old_connections()
+            with storage.database.comparison_connection() as connection:
+                rows = connection.execute("SELECT dataset_id FROM cvat_provision_runs WHERE state='queued' ORDER BY updated_at LIMIT 100").fetchall()
+            for (dataset_id,) in rows:
+                if stopped.is_set():
+                    return
+                advance(storage, dataset_id)
+        except Exception:
+            logger.exception("CVAT provisioning poll failed; durable queue retained")
+        finally:
+            close_old_connections()
+
+
+def start_provision_worker(storage: StorageContext, stopped: Event) -> Thread:
+    worker = Thread(target=run, args=(storage, stopped), name="hub-provision", daemon=True)
+    worker.start()
+    return worker

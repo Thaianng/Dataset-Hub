@@ -319,7 +319,9 @@ class PolicyEnforcer(BasePermission):
         self, request: ExtendedRequest, view: ViewSet, obj
     ) -> tuple[bool, list[OpenPolicyAgentPermission]]:
         from .dataset_hub_permissions import is_annotator
-        if is_annotator(request.user.pk):
+        from cvat.apps.dataset_hub.workforce_review import team_for_task
+        managed_review = view.basename == "job" and obj is not None and team_for_task(obj.segment.task_id) is not None
+        if is_annotator(request.user.pk) and not managed_review:
             if view.basename == "job" and request.method == "PATCH" and view.action == "partial_update":
                 if request.data.get("stage") not in {None, "annotation", "validation"}:
                     raise PermissionDenied("Annotators may submit for review, but cannot approve jobs")

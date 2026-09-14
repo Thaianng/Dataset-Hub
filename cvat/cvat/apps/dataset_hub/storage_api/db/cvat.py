@@ -2,11 +2,22 @@
 
 from datetime import datetime
 from uuid import UUID
-from typing import Literal
+from typing import Literal, TypedDict
 
 from psycopg.rows import dict_row
+from psycopg import Connection
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict
+
+from storage_api.errors import ConflictError
+
+
+DOCUMENT_KEY = """CASE
+    WHEN a.attrs->'custom_source'->>'document_id' IS NOT NULL
+        THEN 'custom:' || (a.attrs->'custom_source'->>'document_id')
+    WHEN a.attrs->>'source_pdf' IS NOT NULL
+        THEN 'pdf:' || COALESCE(a.attrs->>'source_pdf_key', a.attrs->>'source_pdf')
+    END"""
 
 
 class CVATTaskRow(BaseModel):
@@ -34,10 +45,40 @@ class CVATJobSync(BaseModel):
     annotation_set_id: UUID
 
 
+class CVATTaskDataset(TypedDict):
+    task_id: int
+    dataset_id: UUID
+    pretty_name: str
+
+
 def sync_datasets(pool: ConnectionPool) -> list[UUID]:
     with pool.connection() as connection:
-        rows = connection.execute("SELECT DISTINCT dataset_id FROM cvat_tasks WHERE ready AND NOT archived AND NOT EXISTS (SELECT 1 FROM datasets d WHERE d.dataset_id=cvat_tasks.dataset_id AND d.working_revert_version IS NOT NULL) ORDER BY dataset_id").fetchall()
+        rows = connection.execute("SELECT DISTINCT dataset_id FROM cvat_tasks WHERE NOT archived AND NOT EXISTS (SELECT 1 FROM datasets d WHERE d.dataset_id=cvat_tasks.dataset_id AND d.working_revert_version IS NOT NULL) ORDER BY dataset_id").fetchall()
     return [row[0] for row in rows]
+
+
+def all_task_ids(pool: ConnectionPool) -> list[int]:
+    with pool.connection() as connection:
+        return managed_task_ids(connection)
+
+
+def managed_task_ids(connection: Connection) -> list[int]:
+    rows = connection.execute("SELECT task_id FROM cvat_tasks WHERE NOT archived ORDER BY task_id").fetchall()
+    return [row[0] for row in rows]
+
+
+def task_datasets(pool: ConnectionPool, task_ids: list[int]) -> dict[int, CVATTaskDataset]:
+    if not task_ids:
+        return {}
+    with pool.connection() as connection:
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                """SELECT t.task_id, t.dataset_id, d.pretty_name
+                FROM cvat_tasks t JOIN datasets d USING(dataset_id)
+                WHERE t.task_id = ANY(%s)""",
+                (task_ids,),
+            ).fetchall()
+    return {row["task_id"]: CVATTaskDataset(**row) for row in rows}
 
 
 def task_dataset(pool: ConnectionPool, task_id: int) -> UUID | None:
@@ -128,6 +169,37 @@ def create_project(pool: ConnectionPool, dataset_id: UUID, project_id: int) -> C
     return CVATProjectRow(dataset_id=dataset_id, project_id=project_id)
 
 
+def delete_project_mapping(pool: ConnectionPool, dataset_id: UUID) -> bool:
+    with pool.connection() as connection:
+        row = connection.execute(
+            "DELETE FROM cvat_projects WHERE dataset_id = %s RETURNING project_id",
+            (dataset_id,),
+        ).fetchone()
+    return row is not None
+
+
+def delete_task_mapping(pool: ConnectionPool, task_id: int) -> bool:
+    with pool.connection() as connection:
+        row = connection.execute(
+            "DELETE FROM cvat_tasks WHERE task_id = %s RETURNING task_id",
+            (task_id,),
+        ).fetchone()
+    return row is not None
+
+
+def delete_assignment_mappings(pool: ConnectionPool, dataset_id: UUID) -> tuple[int, bool]:
+    with pool.connection() as connection:
+        deleted_tasks = connection.execute(
+            "DELETE FROM cvat_tasks WHERE dataset_id = %s RETURNING task_id",
+            (dataset_id,),
+        ).fetchall()
+        deleted_project = connection.execute(
+            "DELETE FROM cvat_projects WHERE dataset_id = %s RETURNING project_id",
+            (dataset_id,),
+        ).fetchone()
+    return len(deleted_tasks), deleted_project is not None
+
+
 def task_access(pool: ConnectionPool, user_id: UUID) -> list[CVATTaskAccess]:
     with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         rows = cursor.execute("""
@@ -153,15 +225,53 @@ def list_tasks(pool: ConnectionPool, dataset_id: UUID) -> list[CVATTaskRow]:
 
 
 def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int) -> list[bytes]:
+    """Pack whole documents and standalone images up to the requested capacity.
+
+    Existing hash-based annotation identity cannot distinguish identical pages.
+    Reject ambiguous document membership before creating a native CVAT task.
+    """
     with pool.connection() as connection:
-        rows = connection.execute("""
-            SELECT DISTINCT a.content_sha256 FROM image_aliases a
-            WHERE a.dataset_id = %s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
-              AND NOT EXISTS (
-                SELECT 1 FROM cvat_task_assets ca JOIN cvat_tasks t USING(task_id)
-                WHERE t.dataset_id = a.dataset_id AND t.task = %s AND NOT t.archived AND ca.content_sha256 = a.content_sha256
-              ) ORDER BY a.content_sha256 LIMIT %s
-        """, (dataset_id, task, limit)).fetchall()
+        duplicate = connection.execute(f"""
+            SELECT encode(a.content_sha256,'hex') FROM image_aliases a
+            WHERE a.dataset_id=%s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+            GROUP BY a.content_sha256 HAVING count(*)>1 AND bool_or(({DOCUMENT_KEY}) IS NOT NULL)
+            LIMIT 1
+        """, (dataset_id,)).fetchone()
+        if duplicate:
+            raise ConflictError(f"Cannot assign documents with identical page content: dataset_id={dataset_id}, "
+                f"content_sha256={duplicate[0]}. Page identity must be resolved before assignment; no task was created.")
+        source = f"""WITH assets AS (
+            SELECT DISTINCT ON (a.content_sha256) a.content_sha256,
+                COALESCE(({DOCUMENT_KEY}), 'img:' || encode(a.content_sha256,'hex')) AS unit,
+                COALESCE((a.attrs->'custom_source'->>'page_index')::bigint,
+                    (a.attrs->>'page_index')::bigint) AS page,
+                a.original_name,
+                EXISTS (SELECT 1 FROM cvat_task_assets ca JOIN cvat_tasks t USING(task_id)
+                    WHERE t.dataset_id=a.dataset_id AND t.task=%s AND NOT t.archived
+                        AND ca.content_sha256=a.content_sha256) AS assigned
+            FROM image_aliases a WHERE a.dataset_id=%s
+                AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+            ORDER BY a.content_sha256,a.alias_id
+        ), units AS (
+            SELECT unit,count(*) AS pages,bool_or(assigned) AS any_assigned,
+                bool_and(assigned) AS all_assigned FROM assets GROUP BY unit
+        ) """
+        partial = connection.execute(source +
+            "SELECT unit FROM units WHERE any_assigned AND NOT all_assigned LIMIT 1",
+            (task, dataset_id)).fetchone()
+        if partial:
+            raise ConflictError(f"Document is already partially assigned: dataset_id={dataset_id}, "
+                f"document={partial[0]}. Reconcile its existing CVAT tasks before assigning the complete document.")
+        rows = connection.execute(source + """
+            , packed AS (
+                SELECT unit,sum(pages) OVER (ORDER BY unit) AS total,
+                    row_number() OVER (ORDER BY unit) AS position
+                FROM units WHERE NOT any_assigned
+            )
+            SELECT a.content_sha256 FROM assets a JOIN packed p USING(unit)
+            WHERE p.total<=%s OR p.position=1
+            ORDER BY a.unit,a.page,a.original_name,a.content_sha256
+        """, (task, dataset_id, limit)).fetchall()
     return [row[0] for row in rows]
 
 
@@ -169,12 +279,12 @@ def create_task(pool: ConnectionPool, task_id: int, dataset_id: UUID, task: str,
     with pool.connection() as connection:
         connection.execute("INSERT INTO cvat_tasks(task_id, dataset_id, task, title, created_by) VALUES (%s,%s,%s,%s,%s)", (task_id, dataset_id, task, title, actor))
         with connection.cursor() as cursor:
-            cursor.executemany("INSERT INTO cvat_task_assets(task_id, content_sha256) VALUES (%s,%s)", [(task_id, value) for value in hashes])
+            cursor.executemany("INSERT INTO cvat_task_assets(task_id, content_sha256, page_order) VALUES (%s,%s,%s)", [(task_id, value, index) for index, value in enumerate(hashes)])
 
 
 def task_assets(pool: ConnectionPool, task_id: int) -> list[bytes]:
     with pool.connection() as connection:
-        rows = connection.execute("SELECT content_sha256 FROM cvat_task_assets WHERE task_id = %s ORDER BY content_sha256", (task_id,)).fetchall()
+        rows = connection.execute("SELECT content_sha256 FROM cvat_task_assets WHERE task_id = %s ORDER BY page_order NULLS LAST, content_sha256", (task_id,)).fetchall()
     return [row[0] for row in rows]
 
 

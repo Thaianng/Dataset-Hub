@@ -11,6 +11,7 @@ import logging
 import os
 import time
 from typing import Literal
+from uuid import UUID
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -30,6 +31,7 @@ class CVATRequestError(CVATError):
 
 class CreatedCVATAccount(BaseModel):
     id: int = Field(gt=0)
+    keycloak_subject: str = Field(min_length=1)
 
 
 class CVATCloudBinding(BaseModel):
@@ -38,11 +40,12 @@ class CVATCloudBinding(BaseModel):
     prefix: str = Field(min_length=1)
 
 
-def create_cvat_account(username: str, password: str, email: str, is_admin: bool) -> int:
+def create_cvat_account(hub_user_id: UUID, display_name: str, username: str, password: str, email: str, is_admin: bool, is_annotator: bool) -> CreatedCVATAccount:
     response = configured_cvat().request("POST", "dataset-hub/accounts", {
-        "username": username, "password": password, "email": email, "is_admin": is_admin,
+        "hub_user_id": str(hub_user_id), "display_name": display_name, "username": username,
+        "password": password, "email": email, "is_admin": is_admin, "is_annotator": is_annotator,
     })
-    return CreatedCVATAccount.model_validate_json(response.content).id
+    return CreatedCVATAccount.model_validate_json(response.content)
 
 
 def configured_cvat() -> CVATConnector:
@@ -211,6 +214,7 @@ class CVATConnector:
         response = self.request("POST", f"tasks/{task_id}/data", {
             "image_quality": 100, "server_files": keys, "cloud_storage_id": storage_id,
             "use_cache": True, "sorting_method": "lexicographical",
+            "job_file_mapping": [keys],
         })
         return CVATRequestID.model_validate_json(response.content).rq_id
 

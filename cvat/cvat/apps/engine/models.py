@@ -1326,6 +1326,7 @@ class JobQuerySet(models.QuerySet):
 
 
 class Job(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRelatedModel):
+    hub_started_at = models.DateTimeField(null=True)
     objects = JobQuerySet.as_manager()
 
     segment = models.ForeignKey(Segment, on_delete=models.CASCADE)
@@ -1850,6 +1851,45 @@ class RequestAction(TextChoices):
     CREATE = "create"
     IMPORT = "import"
     EXPORT = "export"
+
+
+class HubWorkforceLimit(models.Model):
+    """Activated job capacity; draft settings remain in the Hub configuration store."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True)
+    max_active_jobs = models.PositiveIntegerField()
+    max_rejections_per_unit = models.PositiveIntegerField(null=True)
+    revision = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="hub_workforce_limit_singleton"),
+            models.CheckConstraint(condition=models.Q(max_active_jobs__gte=1, max_active_jobs__lte=1000), name="hub_workforce_limit_range"),
+        ]
+
+
+class HubAllocation(models.Model):
+    """Durable allocation cursor; assignments remain native Job fields."""
+
+    dataset_id = models.UUIDField(primary_key=True)
+    team_revision = models.PositiveIntegerField()
+    annotator_ids = models.JSONField()
+    error = models.TextField()
+
+
+class HubJobReview(models.Model):
+    job = models.OneToOneField(Job, on_delete=models.CASCADE, primary_key=True)
+    reviewed_by = models.PositiveIntegerField(null=True)
+
+
+class HubRejectionCount(models.Model):
+    dataset_id = models.UUIDField()
+    annotator_id = models.PositiveIntegerField()
+    unit_key = models.CharField(max_length=70)
+    count = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dataset_id", "annotator_id", "unit_key"], name="hub_rejection_unit_unique")]
 
 
 class RequestTarget(TextChoices):

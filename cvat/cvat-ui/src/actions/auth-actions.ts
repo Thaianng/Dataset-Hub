@@ -158,6 +158,7 @@ export const logoutAsync = (): ThunkAction => async (dispatch) => {
         dispatch(authActions.logoutSuccess());
     } catch (error) {
         dispatch(authActions.logoutFailed(error));
+        throw error;
     }
 };
 

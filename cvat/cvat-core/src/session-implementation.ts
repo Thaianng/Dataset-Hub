@@ -77,6 +77,7 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
                     ...('assignee' in fields ? { assignee: fields.assignee } : {}),
                     ...('stage' in fields ? { stage: fields.stage } : {}),
                     ...('state' in fields ? { state: fields.state } : {}),
+                    ...('hub_rejected_frames' in fields ? { hub_rejected_frames: fields.hub_rejected_frames } : {}),
                 };
 
                 if (jobData.assignee) {

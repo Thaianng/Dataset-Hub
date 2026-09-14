@@ -39,6 +39,7 @@ from rest_framework import exceptions, serializers
 from rest_framework.reverse import reverse
 
 from cvat.apps.dataset_manager.formats.utils import get_label_color
+from cvat.apps.dataset_hub.workforce_capacity import guard_job_capacity
 from cvat.apps.engine import field_validation, models
 from cvat.apps.engine.cloud_provider import (
     Credentials,
@@ -1030,6 +1031,11 @@ class JobReadListSerializer(serializers.ListSerializer):
 @extend_schema_serializer(deprecate_fields=["consensus_replicas"])
 class JobReadSerializer(serializers.ModelSerializer):
     can_review = serializers.SerializerMethodField()
+    two_level_review = serializers.SerializerMethodField()
+
+    def get_two_level_review(self, obj: models.Job) -> bool:
+        from cvat.apps.dataset_hub.workforce_review import team_for_task
+        return team_for_task(obj.segment.task_id) is not None
 
     def get_can_review(self, obj: models.Job) -> bool:
         from cvat.apps.iam.dataset_hub_permissions import can_review_job
@@ -1085,6 +1091,7 @@ class JobReadSerializer(serializers.ModelSerializer):
         model = models.Job
         fields = (
             "can_review",
+            "two_level_review",
             "url",
             "id",
             "task_id",
@@ -1177,6 +1184,7 @@ class JobReadSerializer(serializers.ModelSerializer):
 
 
 class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
+    hub_rejected_frames = serializers.ListField(child=serializers.IntegerField(min_value=0), required=False, allow_empty=False, write_only=True)
     assignee = serializers.IntegerField(allow_null=True, required=False)
 
     # NOTE: Field sets can be expressed using serializer inheritance, but it is
@@ -1264,6 +1272,7 @@ class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
             "assignee",
             "stage",
             "state",
+            "hub_rejected_frames",
         ) + write_once_fields
 
     def to_representation(self, instance):
@@ -1453,6 +1462,7 @@ class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
 
         return job
 
+    @guard_job_capacity
     def update(self, instance: models.Job, validated_data: dict[str, Any]):
         stage = validated_data.get("stage", instance.stage)
         state = validated_data.get(

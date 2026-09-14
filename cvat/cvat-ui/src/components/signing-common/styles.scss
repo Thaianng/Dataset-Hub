@@ -366,6 +366,8 @@ $social-google-background: #4286f5;
     .hub-login-workspace .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled) { background: var(--login-primary); border-color: var(--login-primary); color: white; }
     .hub-login-workspace .ant-radio-button-wrapper-checked::before { background: var(--login-primary); }
     .hub-login-panel > .ant-typography { color: #667085; font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+    .hub-keycloak-login { height: 48px; margin-bottom: 20px; border-color: var(--login-primary); color: var(--login-primary); border-radius: 8px; font-weight: 600; }
+    .hub-keycloak-login:hover, .hub-keycloak-login:focus { border-color: #a8002b; color: #a8002b; }
     .hub-login-panel .cvat-login-form-wrapper { padding: 0; height: auto; background: transparent; }
     .hub-login-panel h2 { font-size: 28px; margin: 16px 0 24px; }
     .hub-login-panel .cvat-login-form { height: auto; min-height: 240px; margin-top: 0; }

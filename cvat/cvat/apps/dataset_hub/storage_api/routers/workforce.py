@@ -17,10 +17,11 @@ from pydantic import AfterValidator, BaseModel
 
 if TYPE_CHECKING:
     from cvat.apps.engine.models import Job
-from storage_api.cvat_client import CVATError, configured_cvat
+from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import context, current_user, require_owner
 
 router = APIRouter(prefix="/v1/datasets/{dataset_id}/workforce")
+admin_router = APIRouter(prefix="/v1/admin/annotators")
 
 
 def utc_timestamp(value: datetime) -> datetime:
@@ -44,6 +45,8 @@ class JobItem(BaseModel):
     images: int
     stage: str
     state: str
+    can_review: bool
+    two_level_review: bool
 
 
 class JobPage(BaseModel):
@@ -64,7 +67,10 @@ def access(dataset_id: UUID, request: Request) -> tuple[bool, int | None]:
     user = current_user(request)
     if user is None:
         raise HTTPException(403, "An authenticated user is required for workforce management")
-    return user.is_admin or row["owner_id"] == user.user_id, storage.database.cvat_user_id(user.user_id)
+    from storage_api.db import workforce_planning as store
+    with storage.database.comparison_connection() as connection:
+        team = store.team(connection, dataset_id)
+    return user.is_admin or row["owner_id"] == user.user_id or (team is not None and team.manager_id == user.user_id), storage.database.cvat_user_id(user.user_id)
 
 
 def dataset_jobs(dataset_id: UUID, request: Request) -> QuerySet[Job]:
@@ -81,6 +87,15 @@ def pending_review() -> Q:
 
 def candidates(dataset_id: UUID, request: Request) -> list[Person]:
     database = context(request).database
+    from cvat.apps.engine.models import HubWorkforceLimit
+    from storage_api.db import workforce_planning as store
+    if HubWorkforceLimit.objects.filter(pk=1, max_rejections_per_unit__isnull=False).exists():
+        with database.comparison_connection() as connection:
+            team = store.team(connection, dataset_id)
+            if team is not None:
+                ids = [person.cvat_id for person in store.people(connection) if person.id in team.annotator_ids]
+                return [Person(id=user.id, name=user.username) for user in
+                    get_user_model().objects.filter(id__in=ids, is_active=True).order_by("username")]
     owner = database.dataset_access(dataset_id)["owner_id"]
     members = database.list_dataset_members(dataset_id)
     hub_ids = {owner, *(member["user_id"] for member in members if member["role"] == "editor")}
@@ -94,7 +109,9 @@ def jobs(dataset_id: UUID, request: Request, page: Annotated[int, Query(ge=1)], 
          person: Annotated[int, Query(ge=0)], status: Literal["all", "unassigned", "pending", "approved"] ) -> JobPage:
     manager, user_id = access(dataset_id, request)
     queryset = dataset_jobs(dataset_id, request)
-    if not manager or mine:
+    from cvat.apps.dataset_hub.workforce_review import review_task_ids
+    reviewing = user_id is not None and queryset.filter(segment__task_id__in=review_task_ids(user_id)).exists()
+    if (not manager and not reviewing) or mine:
         queryset = queryset.filter(assignee_id=user_id) if user_id is not None else queryset.none()
     if person:
         queryset = queryset.filter(assignee_id=person)
@@ -109,21 +126,33 @@ def jobs(dataset_id: UUID, request: Request, page: Annotated[int, Query(ge=1)], 
         approved=Count("id", filter=Q(stage="acceptance", state="completed")))
     rows = queryset.select_related("segment__task", "assignee").order_by("id")[(page-1)*20:page*20]
     can_annotate = manager or context(request).database.dataset_member_role(dataset_id, current_user(request).user_id) == "editor"
+    from cvat.apps.iam.dataset_hub_permissions import can_review_job
+    from cvat.apps.dataset_hub.workforce_review import team_for_task
     return JobPage(manager=manager, can_annotate=can_annotate, current_user_id=user_id, candidates=candidates(dataset_id, request) if manager else [],
         **totals, items=[JobItem(id=job.id, task_id=job.segment.task_id, task_name=job.segment.task.name,
             assignee_id=job.assignee_id, assignee_name=job.assignee.username if job.assignee else None,
-            images=job.segment.frame_count, stage=job.stage, state=job.state) for job in rows])
+            images=job.segment.frame_count, stage=job.stage, state=job.state,
+            can_review=can_review_job(user_id, job) if user_id is not None else False,
+            two_level_review=team_for_task(job.segment.task_id) is not None) for job in rows])
 
 
 class Assignment(BaseModel):
     assignee_id: int | None
 
 
-def change_job(dataset_id: UUID, job_id: int, request: Request, change: dict[str, int | str | None]) -> None:
+def change_job(dataset_id: UUID, job_id: int, request: Request, change: dict[str, int | str | list[int] | None]) -> None:
+    from cvat.apps.engine.serializers import JobWriteSerializer
+    from rest_framework.exceptions import APIException
+    job = dataset_jobs(dataset_id, request).filter(pk=job_id).first()
+    if job is None:
+        raise HTTPException(404, "Job does not belong to this dataset")
+    actor = context(request).database.cvat_user_id(current_user(request).user_id)
     try:
-        configured_cvat().request("PATCH", f"jobs/{job_id}", change)
-    except CVATError as error:
-        raise HTTPException(502, str(error)) from error
+        serializer = JobWriteSerializer(job, data=change, partial=True, context={"hub_actor_id": actor})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+    except APIException as error:
+        raise HTTPException(error.status_code, str(error.detail)) from error
     context(request).database.record_audit(current_user(request).user_id, "job.updated", dataset_id,
         {"job_id": job_id, **change})
 
@@ -133,7 +162,8 @@ def assign(dataset_id: UUID, job_id: int, body: Assignment, request: Request) ->
     manager, _ = access(dataset_id, request)
     if not manager:
         raise HTTPException(403, "Only the dataset owner or admin can assign jobs")
-    require_owner(context(request), request, dataset_id, min_role="editor")
+    if context(request).database.working_state(dataset_id).reverting_to is not None:
+        raise HTTPException(409, "Finish the dataset update or revert before changing assignments")
     if not dataset_jobs(dataset_id, request).filter(id=job_id).exists():
         raise HTTPException(404, "Job does not belong to this dataset")
     if body.assignee_id is not None and body.assignee_id not in {person.id for person in candidates(dataset_id, request)}:
@@ -179,6 +209,28 @@ class Activity(BaseModel):
 
 class ActivityPage(BaseModel):
     items: list[Activity]
+
+
+class AnnotatorJobItem(BaseModel):
+    id: int
+    task_id: int
+    task_name: str
+    dataset_id: UUID
+    dataset_name: str
+    images: int
+    stage: str
+    state: str
+
+
+class AnnotatorJobPage(BaseModel):
+    total: int
+    items: list[AnnotatorJobItem]
+
+
+def require_hub_admin(request: Request) -> None:
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Only a Dataset Hub admin can view global annotator performance")
 
 
 def event_query(dataset_id: UUID, query: str, parameters: dict[str, int | list[int]]) -> QueryResult:
@@ -274,3 +326,132 @@ def activity(dataset_id: UUID, request: Request, days: Annotated[int, Query(ge=1
         }) for person_id in sorted(logs.keys() | totals.keys() | performance.keys())])
     except ClickHouseError as error:
         raise HTTPException(503, f"Activity statistics unavailable for dataset {dataset_id}: {error}") from error
+
+
+@admin_router.get("/performance", response_model=ActivityPage)
+def annotator_performance(request: Request, days: Annotated[int, Query(ge=1, le=90)]) -> ActivityPage:
+    from cvat.apps.engine.models import Job
+
+    require_hub_admin(request)
+    storage = context(request)
+    task_ids = storage.database.all_cvat_task_ids()
+    annotator_ids = storage.database.annotator_ids()
+    if not annotator_ids:
+        return ActivityPage(items=[])
+
+    jobs = Job.objects.filter(
+        segment__task_id__in=task_ids,
+        type="annotation",
+        assignee_id__in=annotator_ids,
+    )
+    counts = jobs.values("assignee_id", "assignee__username").annotate(
+        assigned=Count("id"),
+        in_progress=Count("id", filter=Q(stage="annotation", state="in progress")),
+        pending=Count("id", filter=pending_review()),
+        approved=Count("id", filter=Q(stage="acceptance", state="completed")),
+        rejected=Count("id", filter=Q(state="rejected")),
+    )
+    totals = {row["assignee_id"]: row for row in counts}
+    names = dict(
+        get_user_model().objects.filter(id__in=annotator_ids, is_active=True).values_list("id", "username")
+    )
+
+    logs: dict[int, dict[str, object]] = {}
+    performance: dict[int, dict[str, object]] = {}
+    if task_ids:
+        result = event_query(UUID(int=0), """SELECT user_id, argMax(user_name,timestamp) AS name,
+            coalesce(sumIf(JSONExtractInt(payload,'working_time'),scope='send:working_time'),0) AS working_ms,
+            coalesce(sumIf(count, scope IN ('create:shapes','update:shapes','delete:shapes','create:tags','update:tags','delete:tags')),0) AS changes,
+            max(timestamp) AS last_seen FROM events
+            WHERE task_id IN {tasks:Array(UInt64)} AND timestamp >= now() - toIntervalDay({days:UInt32})
+            AND user_id IN {people:Array(UInt64)} GROUP BY user_id ORDER BY working_ms DESC""",
+            {"tasks": task_ids, "days": days, "people": annotator_ids})
+        logs = {row[0]: dict(zip(result.column_names, row)) for row in result.result_rows}
+        outcomes = event_query(UUID(int=0), """SELECT person AS user_id, argMax(name,last_event) AS name,
+            countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
+            countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
+            sum(accepted) AS acceptances, sum(rejected) AS rejections,
+            sumIf(frames,accepted > 0) AS accepted_images
+            FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
+                argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
+                max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
+                countIf(obj_val='accepted') AS accepted, countIf(obj_val='rejected') AS rejected,
+                maxIf(JSONExtractInt(payload,'frames'),obj_val='accepted') AS frames
+                FROM events WHERE task_id IN {tasks:Array(UInt64)}
+                AND timestamp >= now() - toIntervalDay({days:UInt32})
+                AND scope='update:job' AND obj_name='workflow'
+                AND person IN {people:Array(UInt64)} GROUP BY person,job_id)
+            GROUP BY person""", {"tasks": task_ids, "days": days, "people": annotator_ids})
+        performance = {row[0]: dict(zip(outcomes.column_names, row)) for row in outcomes.result_rows}
+
+    return ActivityPage(items=[Activity.model_validate({
+        "user_id": person_id,
+        "name": names[person_id],
+        "working_ms": 0,
+        "changes": 0,
+        "last_seen": None,
+        **logs.get(person_id, {}),
+        **{key: totals.get(person_id, {}).get(key, 0) for key in ("assigned", "in_progress", "pending", "approved", "rejected")},
+        **{key: 0 for key in ("submitted_jobs", "accepted_jobs", "rejected_jobs", "submissions", "acceptances", "rejections", "accepted_images")},
+        **performance.get(person_id, {}),
+    }) for person_id in sorted(names)])
+
+
+@admin_router.get("/{person_id}/jobs", response_model=AnnotatorJobPage)
+def annotator_jobs(
+    person_id: int,
+    request: Request,
+    page: Annotated[int, Query(ge=1)],
+) -> AnnotatorJobPage:
+    from cvat.apps.engine.models import Job
+
+    require_hub_admin(request)
+    storage = context(request)
+    if person_id not in storage.database.annotator_ids():
+        raise HTTPException(404, f"Active annotator does not exist: person_id={person_id}")
+    task_ids = storage.database.all_cvat_task_ids()
+    queryset = Job.objects.filter(
+        segment__task_id__in=task_ids,
+        type="annotation",
+        assignee_id=person_id,
+    ).select_related("segment__task").order_by("state", "stage", "id")
+    total = queryset.count()
+    jobs = list(queryset[(page - 1) * 20:page * 20])
+    datasets = storage.database.cvat_task_datasets([job.segment.task_id for job in jobs])
+    return AnnotatorJobPage(total=total, items=[AnnotatorJobItem(
+        id=job.id,
+        task_id=job.segment.task_id,
+        task_name=job.segment.task.name,
+        dataset_id=datasets[job.segment.task_id]["dataset_id"],
+        dataset_name=datasets[job.segment.task_id]["pretty_name"],
+        images=job.segment.frame_count,
+        stage=job.stage,
+        state=job.state,
+    ) for job in jobs])
+
+
+class ReviewAction(BaseModel):
+    action: Literal["review", "accept", "reject"]
+    frames: list[int] | None
+
+
+@router.post("/jobs/{job_id}/review")
+def review_job(dataset_id: UUID, job_id: int, body: ReviewAction, request: Request) -> dict[str, bool]:
+    _, actor = access(dataset_id, request)
+    from cvat.apps.iam.dataset_hub_permissions import can_review_job
+    job = dataset_jobs(dataset_id, request).filter(pk=job_id).first()
+    if job is None:
+        raise HTTPException(404, "Job does not belong to this dataset")
+    if actor is None or not can_review_job(actor, job):
+        raise HTTPException(403, "Only the reviewer or acceptance manager for this stage may review the job")
+    changes: dict[str, int | str | list[int] | None]
+    if body.action == "review":
+        changes = {"stage": "acceptance", "state": "new"}
+    elif body.action == "accept":
+        changes = {"stage": "acceptance", "state": "completed"}
+    else:
+        changes = {"stage": "annotation", "state": "rejected"}
+        if body.frames is not None:
+            changes["hub_rejected_frames"] = body.frames
+    change_job(dataset_id, job_id, request, changes)
+    return {"ok": True}

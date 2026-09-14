@@ -60,6 +60,12 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
 
 
 def apply_native_tasks(plans: list[TaskRevert]) -> None:
+    from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
+    with capacity_transaction():
+        restore_native_tasks(plans)
+
+
+def restore_native_tasks(plans: list[TaskRevert]) -> None:
     """Called inside the native atomic transaction while the Hub workspace is locked."""
     from django.utils import timezone
     from cvat.apps.dataset_manager.formats.utils import get_label_color
@@ -97,8 +103,9 @@ def apply_native_tasks(plans: list[TaskRevert]) -> None:
             selected = {frame_hash(frame.name) for index, frame in enumerate(plan.frames)
                 if job.segment.start_frame <= index <= job.segment.stop_frame} & plan.hashes
             approved = bool(selected) and selected <= plan.approved_hashes
+            models.HubJobReview.objects.filter(job=job).delete()
             review = JobWriteSerializer(job, data={"stage": "acceptance" if approved else "annotation",
-                "state": "completed" if approved else "in progress"}, partial=True)
+                "state": "completed" if approved else "in progress"}, partial=True, context={"hub_version_restore": True})
             review.is_valid(raise_exception=True)
             review.save()
         task.updated_date = timezone.now()

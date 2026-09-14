@@ -28,6 +28,7 @@ from storage_api.routers import (
     cvat,
     cvat_status,
     workforce,
+    workforce_planning,
     annotations,
     client,
     assets,
@@ -103,6 +104,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     archive_worker = start_review_worker(app.state.storage, sync_stopped)
     from storage_api.upload_batch_worker import start_upload_batch_worker
     upload_batch_worker = start_upload_batch_worker(app.state.storage, sync_stopped)
+    from storage_api.workforce_worker import start_allocation_worker
+    allocation_worker = start_allocation_worker(app.state.storage, sync_stopped)
+    from storage_api.cvat_provision_worker import start_provision_worker
+    provision_worker = start_provision_worker(app.state.storage, sync_stopped)
     try:
         yield
     finally:
@@ -111,6 +116,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         comparison_worker.join(timeout=65)
         archive_worker.join(timeout=65)
         upload_batch_worker.join(timeout=65)
+        allocation_worker.join(timeout=65)
+        provision_worker.join(timeout=65)
         database.close()
 
 
@@ -280,7 +287,11 @@ app.include_router(label_search.router)
 app.include_router(data_studio.router)
 app.include_router(archive_reviews.router)
 app.include_router(cvat.router)
+from storage_api.routers import cvat_provision
+app.include_router(cvat_provision.router)
 app.include_router(cvat_status.router)
 app.include_router(workforce.router)
+app.include_router(workforce_planning.router)
+app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
 app.include_router(versions.router)

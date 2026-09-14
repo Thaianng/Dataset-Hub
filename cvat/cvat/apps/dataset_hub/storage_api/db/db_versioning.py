@@ -176,6 +176,87 @@ def stream_members(
                 ]
 
 
+def stream_members_for_annotation_set(
+    pool: ConnectionPool,
+    selector: VersionSelector,
+    watermark: int,
+    annotation_set_id: UUID,
+    chunk_size: int,
+) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
+    """Stream dataset members while pinning exactly one prelabel revision."""
+    conditions = ["b.kind = 'image'", "b.status = 'active'", "b.seq <= %s"]
+    where_parameters: list[object] = [watermark]
+    if selector.cvat_reviewed_only:
+        conditions.append("""EXISTS (
+            SELECT 1 FROM cvat_job_sync js JOIN cvat_tasks ct USING(task_id)
+            WHERE ct.dataset_id = %s AND b.content_sha256 = ANY(js.assets)
+            GROUP BY ct.dataset_id HAVING bool_and(js.approved)
+        )""")
+        where_parameters.append(selector.dataset_id)
+    if selector.mime is not None:
+        conditions.append("b.mime = %s")
+        where_parameters.append(selector.mime)
+    if selector.min_width is not None:
+        conditions.append("i.width >= %s")
+        where_parameters.append(selector.min_width)
+    if selector.min_height is not None:
+        conditions.append("i.height >= %s")
+        where_parameters.append(selector.min_height)
+
+    alias_conditions = [
+        "a.content_sha256 = b.content_sha256",
+        "a.dataset_id = %s",
+        "a.superseded_by IS NULL AND a.discarded_at IS NULL",
+    ]
+    where_parameters.append(selector.dataset_id)
+    if selector.source_system is not None:
+        alias_conditions.append("a.source_system = %s")
+        where_parameters.append(selector.source_system)
+    conditions.append(
+        "EXISTS (SELECT 1 FROM image_aliases a WHERE "
+        + " AND ".join(alias_conditions)
+        + ")"
+    )
+
+    statement = f"""
+        SELECT b.seq, b.content_sha256,
+               coalesce(
+                   (
+                       SELECT array_agg(sa.annotation_set_id)
+                       FROM annotation_set_assets sa
+                       WHERE sa.content_sha256 = b.content_sha256
+                         AND sa.annotation_set_id = %s
+                   ),
+                   ARRAY[]::uuid[]
+               ) AS annotation_set_ids,
+               (
+                   SELECT a.attrs->>'split'
+                   FROM image_aliases a
+                   WHERE a.content_sha256 = b.content_sha256
+                     AND a.dataset_id = %s
+                     AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+                   LIMIT 1
+               ) AS original_split
+        FROM blobs b
+        JOIN images i ON i.content_sha256 = b.content_sha256
+        WHERE {' AND '.join(conditions)}
+        ORDER BY b.seq
+    """
+    parameters: list[object] = [annotation_set_id, selector.dataset_id, *where_parameters]
+    with pool.connection() as connection:
+        with connection.cursor(name="prelabel_release_members") as cursor:
+            cursor.itersize = chunk_size
+            cursor.execute(statement, parameters)
+            while True:
+                rows = cursor.fetchmany(chunk_size)
+                if not rows:
+                    return
+                yield [
+                    (int(row[0]), bytes(row[1]), list(row[2] or []), row[3])
+                    for row in rows
+                ]
+
+
 def insert_version(
     pool: ConnectionPool,
     dataset_name: str,

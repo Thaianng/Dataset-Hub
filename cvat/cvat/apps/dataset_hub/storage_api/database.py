@@ -285,6 +285,12 @@ class DatabaseConnector:
     def cvat_tasks(self, dataset_id: UUID) -> list[db_cvat.CVATTaskRow]:
         return db_cvat.list_tasks(self._pool, dataset_id)
 
+    def all_cvat_task_ids(self) -> list[int]:
+        return db_cvat.all_task_ids(self._pool)
+
+    def cvat_task_datasets(self, task_ids: list[int]) -> dict[int, db_cvat.CVATTaskDataset]:
+        return db_cvat.task_datasets(self._pool, task_ids)
+
     def wait_for_dataset_version_lock(self, dataset_id: UUID, timeout_seconds: float) -> Connection:
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
@@ -320,6 +326,20 @@ class DatabaseConnector:
 
     def create_cvat_project(self, dataset_id: UUID, project_id: int) -> db_cvat.CVATProjectRow:
         return db_cvat.create_project(self._pool, dataset_id, project_id)
+
+    def delete_cvat_project_mapping(self, dataset_id: UUID) -> bool:
+        return db_cvat.delete_project_mapping(self._pool, dataset_id)
+
+    def delete_cvat_task_mapping(self, task_id: int) -> bool:
+        return db_cvat.delete_task_mapping(self._pool, task_id)
+
+    def delete_cvat_assignment_mappings(self, dataset_id: UUID) -> tuple[int, bool]:
+        return db_cvat.delete_assignment_mappings(self._pool, dataset_id)
+
+    def cvat_assignment_deletion(self, dataset_id: UUID) -> str | None:
+        with self._pool.connection() as connection:
+            row = connection.execute("SELECT phase FROM cvat_assignment_deletions WHERE dataset_id=%s", (dataset_id,)).fetchone()
+        return row[0] if row else None
 
     def cvat_project_access(self, user_id: UUID) -> list[db_cvat.CVATProjectAccess]:
         return db_cvat.project_access(self._pool, user_id)
@@ -822,6 +842,13 @@ class DatabaseConnector:
     ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
         return db_versioning.stream_members(self._pool, selector, watermark, chunk_size)
 
+    def stream_members_for_annotation_set(
+        self, selector: VersionSelector, watermark: int, annotation_set_id: UUID, chunk_size: int
+    ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
+        return db_versioning.stream_members_for_annotation_set(
+            self._pool, selector, watermark, annotation_set_id, chunk_size
+        )
+
     def insert_version(
         self,
         dataset_name: str,
@@ -928,6 +955,15 @@ class DatabaseConnector:
 
     def cancel_prelabel_run(self, run_id: UUID, cancelled_by: str) -> list[str] | None:
         return db_prelabel.cancel_prelabel_run(self._pool, run_id, cancelled_by)
+
+    def pause_prelabel_run(self, run_id: UUID) -> bool:
+        return db_prelabel.pause_prelabel_run(self._pool, run_id)
+
+    def resume_prelabel_run(self, run_id: UUID) -> bool:
+        return db_prelabel.resume_prelabel_run(self._pool, run_id)
+
+    def link_prelabel_release(self, run_id: UUID, dataset_version: str) -> bool:
+        return db_prelabel.link_prelabel_release(self._pool, run_id, dataset_version)
 
     def mark_prelabel_item_done(
         self, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str

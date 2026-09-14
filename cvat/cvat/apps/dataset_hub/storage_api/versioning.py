@@ -8,6 +8,7 @@ the state commit, snapshot tag, and S3 manifest all exist.
 
 import hashlib
 import json
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -120,9 +121,63 @@ def freeze_version(
     (xem manifest.py::resolve_split) — người gọi POST /v1/versions đã tự khai
     tỷ lệ nên chia là đúng ý định.
 
-    KHÔNG gọi hàm này ngoài route đã bọc hàng rào: version phải đi qua
-    dataset-version lock + checkpoint Label Studio + kiểm prelabel đang chạy,
-    xem tests/test_version_creation_is_guarded.py."""
+    Call this only from a route that owns the dataset-version lock, checkpoints
+    CVAT, and rejects active prelabel runs. Prelabel release uses the separate
+    exact-annotation-set path below.
+    """
+    watermark = database.sequence_watermark()
+    selector: dict[str, Any] = request.selector.model_dump(mode="json", exclude_none=True)
+    return _freeze_version_from_members(
+        s3,
+        database,
+        iceberg,
+        request,
+        watermark,
+        selector,
+        database.stream_members(request.selector, watermark, MEMBER_CHUNK_SIZE),
+    )
+
+
+def freeze_version_from_annotation_set(
+    s3: S3Connector,
+    database: DatabaseConnector,
+    iceberg: IcebergConnector,
+    request: FreezeVersionRequest,
+    annotation_set_id: UUID,
+    prelabel_run_id: UUID,
+) -> VersionResponse:
+    """Freeze the exact prelabel revision produced by one completed run."""
+    watermark = database.sequence_watermark()
+    selector: dict[str, Any] = request.selector.model_dump(mode="json", exclude_none=True)
+    selector.update(
+        {
+            "label_source": "idp-prelabel",
+            "prelabel_run_id": str(prelabel_run_id),
+            "prelabel_annotation_set_id": str(annotation_set_id),
+        }
+    )
+    return _freeze_version_from_members(
+        s3,
+        database,
+        iceberg,
+        request,
+        watermark,
+        selector,
+        database.stream_members_for_annotation_set(
+            request.selector, watermark, annotation_set_id, MEMBER_CHUNK_SIZE
+        ),
+    )
+
+
+def _freeze_version_from_members(
+    s3: S3Connector,
+    database: DatabaseConnector,
+    iceberg: IcebergConnector,
+    request: FreezeVersionRequest,
+    watermark: int,
+    selector: dict[str, Any],
+    members: Iterator[list[tuple[int, bytes, list[UUID], str | None]]],
+) -> VersionResponse:
     if request.selector.dataset_id != request.dataset_id:
         raise ValueError(
             "version selector must target the same dataset as the version: "
@@ -136,16 +191,11 @@ def freeze_version(
             f"dataset_version={request.dataset_version!r}"
         )
 
-    # Watermark chốt trước khi quét: ảnh ingest trong lúc đóng gói không lọt vào
-    # version này, nên chạy lại cùng selector + watermark cho ra đúng tập cũ.
-    watermark = database.sequence_watermark()
     prefix = version_prefix(s3.curated_root, request.dataset_name, request.dataset_version)
     manifest_key = f"{prefix}/manifest.json"
     members_uri = dataset_state_uri(str(request.dataset_id))
-    selector: dict[str, Any] = request.selector.model_dump(mode="json", exclude_none=True)
-
     artifacts = build_manifest(
-        database.stream_members(request.selector, watermark, MEMBER_CHUNK_SIZE),
+        members,
         dataset_name=request.dataset_name,
         dataset_version=request.dataset_version,
         created_by=request.created_by,

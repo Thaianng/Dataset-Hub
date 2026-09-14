@@ -23,8 +23,9 @@ import type {
 import { Icon } from "../components/hf/icons";
 import { useCurrentUser } from "../api/useCurrentUser";
 import { ListSkeleton } from "../components/ui/skeleton";
-import { Alert, Button, Input, Modal, Tag, Typography } from "antd";
+import { Alert, Button, Input, Modal, Tabs, Tag, Typography } from "antd";
 import SetupPasswordLoginModal from "./SetupPasswordLoginModal";
+import AnnotatorPerformancePanel from "./AnnotatorPerformancePanel";
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? `${error.status}: ${error.message}` : String(error);
@@ -83,6 +84,7 @@ async function grantDatasetAccess(
  */
 export default function AdminUsersPage() {
   const currentUser = useCurrentUser();
+  const [accountSection, setAccountSection] = useState("annotators");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -301,10 +303,19 @@ export default function AdminUsersPage() {
     }
   }
 
-  const visibleUsers = users.filter((user) => user.is_active);
-  const activeUsers = visibleUsers.length;
-  const adminUsers = visibleUsers.filter((user) => user.is_admin).length;
-  const datasetGrants = visibleUsers.reduce((total, user) => total + user.datasets.length, 0);
+  function openCreateUser(): void {
+    setRole(accountSection === "annotators" ? "annotator" : "user_hub");
+    setCreating(true);
+  }
+
+  // User đã khoá ở Hub nhưng chưa khoá xong bên CVAT vẫn phải hiện, nếu không
+  // admin mất luôn đường bấm Xoá lại để chạy nốt phần CVAT còn thiếu.
+  const visibleUsers = users.filter((user) => user.is_active || user.cvat_lockout_pending);
+  const annotatorUsers = visibleUsers.filter((user) => user.is_annotator);
+  const hubUsers = visibleUsers.filter((user) => !user.is_annotator);
+  const sectionUsers = accountSection === "annotators" ? annotatorUsers : hubUsers;
+  const adminUsers = hubUsers.filter((user) => user.is_admin && user.is_active).length;
+  const datasetGrants = hubUsers.reduce((total, user) => total + user.datasets.length, 0);
   const normalizedDatasetQuery = datasetQuery.trim().toLocaleLowerCase("vi");
   const availableDatasets = datasets.filter(
     (dataset) =>
@@ -320,18 +331,30 @@ export default function AdminUsersPage() {
       <main className="admin-users-shell">
         <DatasetTabHeader title="Tài khoản" description="Quản lý người dùng, API key và quyền truy cập chung cho Dataset Hub và CVAT."
           actions={<><Link to="/profile" className="btn" data-testid="accounts-my-profile">Hồ sơ cá nhân</Link>
-            <button type="button" className="btn primary" data-testid="account-create-open" onClick={() => setCreating(true)}>+ Tạo tài khoản</button></>} />
+            <button type="button" className="btn primary" data-testid="account-create-open" onClick={openCreateUser}>+ Tạo tài khoản</button></>} />
+
+        <Tabs className="account-type-tabs" activeKey={accountSection} onChange={setAccountSection}
+          items={[
+            { key: "annotators", label: <span>Annotator <strong>{annotatorUsers.length}</strong></span>, children: null },
+            { key: "hub-users", label: <span>Người dùng Dataset Hub <strong>{hubUsers.length}</strong></span>, children: null },
+          ]} />
 
         <section className="user-directory-card">
           <header className="user-directory-header">
             <div>
-              <h2>Người dùng hệ thống</h2>
-              
+              <h2>{accountSection === "annotators" ? "Danh sách annotator" : "Người dùng Dataset Hub"}</h2>
+              <p>{accountSection === "annotators"
+                ? "Tài khoản chỉ vào CVAT và thực hiện những job được giao."
+                : "Tài khoản quản lý dataset, thành viên và API key dùng cho CLI."}</p>
             </div>
             <div className="user-directory-stats">
-              <div><strong>{activeUsers}</strong><span>Đang hoạt động</span></div>
-              <div><strong>{adminUsers}</strong><span>Admin</span></div>
-              <div><strong>{datasetGrants}</strong><span>Liên kết dataset</span></div>
+              <div><strong>{sectionUsers.filter((user) => user.is_active).length}</strong><span>Đang hoạt động</span></div>
+              {accountSection === "annotators" ? (
+                <div><strong>{sectionUsers.filter((user) => user.has_password_login).length}</strong><span>Có Viettel SSO</span></div>
+              ) : <>
+                <div><strong>{adminUsers}</strong><span>Admin Hub</span></div>
+                <div><strong>{datasetGrants}</strong><span>Liên kết dataset</span></div>
+              </>}
             </div>
           </header>
 
@@ -339,16 +362,16 @@ export default function AdminUsersPage() {
 
           {usersLoading ? (
             <ListSkeleton rows={5} height={52} label="Đang tải danh sách người dùng" />
-          ) : visibleUsers.length === 0 ? (
-            <div className="user-directory-empty">Chưa có người dùng nào.</div>
+          ) : sectionUsers.length === 0 ? (
+            <div className="user-directory-empty">{accountSection === "annotators" ? "Chưa có annotator nào." : "Chưa có người dùng Dataset Hub nào."}</div>
           ) : (
             <div className="user-directory-list">
-              {visibleUsers.map((user) => {
+              {sectionUsers.map((user) => {
                 const editing = editingUserId === user.user_id;
                 const deleting = deleteTargetId === user.user_id;
                 const isCurrentUser = currentUser?.user_id === user.user_id;
                 return (
-                  <article className={`user-directory-row${!user.is_active ? " disabled" : ""}`} key={user.user_id}>
+                  <article className={`user-directory-row${!user.is_active ? " disabled" : ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
                     <div className="user-directory-main">
                       <span className="user-avatar" aria-hidden="true">
                         {user.display_name.slice(0, 1).toUpperCase()}
@@ -376,20 +399,22 @@ export default function AdminUsersPage() {
                           </div>
                           <code>{user.user_id}</code>
                           <small>Tạo {formatCreatedAt(user.created_at)}</small>
-                          <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ? "Đăng nhập mật khẩu" : "Chỉ có API token"}</Tag>
+                          <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ? "Viettel SSO" : "Chỉ có API token"}</Tag>
                         </div>
                       )}
 
                       <div className="user-key-status">
-                        <span>API key</span>
-                        <strong className={user.is_active && user.has_api_key ? "active" : "revoked"}>
-                          <i />{user.is_annotator ? "Không áp dụng" : user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
+                        <span>{user.is_annotator ? "Đăng nhập CVAT" : "API key"}</span>
+                        <strong className={user.is_active && (user.is_annotator ? user.has_password_login : user.has_api_key) ? "active" : "revoked"}>
+                          <i />{user.is_annotator
+                            ? user.has_password_login ? "Sẵn sàng" : "Chưa thiết lập"
+                            : user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
                         </strong>
                       </div>
 
                       <div className="user-dataset-count">
-                        <span>Dataset có quyền</span>
-                        <strong>{user.is_admin ? "Tất cả" : user.datasets.length}</strong>
+                        <span>{user.is_annotator ? "Phạm vi" : "Dataset có quyền"}</span>
+                        <strong>{user.is_annotator ? "Chỉ CVAT" : user.is_admin ? "Tất cả" : user.datasets.length}</strong>
                       </div>
 
                       <div className="user-row-actions">
@@ -403,15 +428,15 @@ export default function AdminUsersPage() {
                         ) : (
                           <>
                             <button type="button" className="user-text-button" onClick={() => beginEditing(user)} disabled={!user.is_active}>Sửa</button>
-                            <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active || user.is_annotator} onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>
-                            {user.is_active && !user.has_password_login && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>Thiết lập đăng nhập</Button>}
-                            <button type="button" className="user-text-button danger" onClick={() => { setDeleteTargetId(user.user_id); setEditingUserId(null); }} disabled={!user.is_active || isCurrentUser}>Xoá</button>
+                            {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active} onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>}
+                            {user.is_active && !user.has_password_login && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>Thiết lập Viettel SSO</Button>}
+                            <button type="button" className="user-text-button danger" onClick={() => { setDeleteTargetId(user.user_id); setEditingUserId(null); }} disabled={(!user.is_active && !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ? "Khoá nốt CVAT" : "Xoá"}</button>
                           </>
                         )}
                       </div>
                     </div>
 
-                    {!editing && (
+                    {!editing && !user.is_annotator && (
                       <details className="user-dataset-access">
                         <summary>
                           <span><Icon name="stack" /> Dataset có thể truy cập</span>
@@ -430,12 +455,22 @@ export default function AdminUsersPage() {
                       </details>
                     )}
 
+                    {user.cvat_lockout_pending && !deleting && (
+                      <p className="user-lockout-pending" role="status">
+                        Quyền ở Hub đã thu hồi, nhưng chưa khoá được tài khoản CVAT. Bấm “Khoá nốt CVAT” để chạy lại.
+                      </p>
+                    )}
+
                     {deleting && (
                       <div className="user-delete-confirm" role="alert">
-                        <div><strong>Vô hiệu hoá {user.display_name}?</strong><span>API key sẽ bị thu hồi ngay. Dataset sở hữu và audit log vẫn được giữ nguyên.</span></div>
+                        <div>{user.cvat_lockout_pending ? (
+                          <><strong>Khoá nốt {user.display_name} bên CVAT?</strong><span>Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và chuyển công việc đang phụ trách.</span></>
+                        ) : (
+                          <><strong>Vô hiệu hoá {user.display_name}?</strong><span>API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về tài khoản admin của bạn.</span></>
+                        )}</div>
                         <button type="button" onClick={() => setDeleteTargetId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
                         <button type="button" className="danger" onClick={() => void confirmDelete(user.user_id)} disabled={savingUserId === user.user_id}>
-                          {savingUserId === user.user_id ? "Đang xoá…" : "Xác nhận xoá"}
+                          {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ? "Khoá nốt CVAT" : "Xác nhận xoá"}
                         </button>
                       </div>
                     )}
@@ -445,6 +480,8 @@ export default function AdminUsersPage() {
             </div>
           )}
         </section>
+
+        {accountSection === "annotators" && <AnnotatorPerformancePanel />}
 
         <details className="hub-account-advanced" data-testid="accounts-advanced">
           <summary data-testid="accounts-advanced-toggle">Quản trị kỹ thuật</summary>
@@ -480,7 +517,7 @@ export default function AdminUsersPage() {
 
             <label className="user-name-field"><span>Tên đăng nhập</span><input data-testid="account-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required disabled={busy} /></label>
             <label className="user-name-field"><span>Email</span><input data-testid="account-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" disabled={busy} /></label>
-            <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={busy} /><small>Ít nhất 8 ký tự, không trùng tên đăng nhập.</small></label>
+            <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={busy} /><small>Dùng ngay cho Viettel SSO; không yêu cầu đổi ở lần đăng nhập đầu.</small></label>
             <fieldset className="user-role-fieldset" disabled={busy}>
               <legend>Quyền hệ thống</legend>
               {[
@@ -615,7 +652,7 @@ export default function AdminUsersPage() {
             </section>
 
             }
-            {created.is_annotator && <Typography.Paragraph>Đăng nhập tại CVAT · Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
+            {created.is_annotator && <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu tại Viettel SSO, sau đó vào CVAT · Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
             <footer className="user-credential-footer">
               {created.api_key && <p><Icon name="lock" /> Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>}
               <button type="button" className="btn primary" data-testid="account-created-done" onClick={dismissCreatedUser}>

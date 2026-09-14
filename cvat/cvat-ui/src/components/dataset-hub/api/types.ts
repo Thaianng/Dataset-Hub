@@ -278,7 +278,7 @@ export interface IngestSourceItemSelectionResponse {
 export interface PrelabelRunResponse {
   run_id: string;
   dataset_id: string;
-  status: "pending" | "running" | "merging" | "done" | "failed" | "cancelled";
+  status: "pending" | "running" | "paused" | "merging" | "done" | "failed" | "cancelled";
   n_total: number;
   n_done: number;
   n_failed: number;
@@ -357,6 +357,8 @@ export interface AdminUserResponse {
   display_name: string;
   is_admin: boolean;
   is_active: boolean;
+  /** Đã khoá ở Hub nhưng chưa khoá xong bên CVAT — bấm Xoá lại để chạy nốt. */
+  cvat_lockout_pending: boolean;
   has_api_key: boolean;
   has_password_login: boolean;
   created_at: string;

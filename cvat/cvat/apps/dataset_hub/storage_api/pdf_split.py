@@ -147,6 +147,7 @@ def split_pdf_source(
                         original_name=f"{source_pdf_name}#page={page_index + 1}",
                         attrs={
                             "source_pdf": source_pdf_name,
+                            "source_pdf_key": landing_key_value,
                             "page_index": page_index,
                             "page_count": n_pages,
                         },

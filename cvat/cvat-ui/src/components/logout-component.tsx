@@ -3,24 +3,66 @@
 // SPDX-License-Identifier: MIT
 
 import Spin from 'antd/lib/spin';
-import React, { useEffect } from 'react';
+import Alert from 'antd/lib/alert';
+import React, { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
-import { useHistory } from 'react-router';
+import { useLocation } from 'react-router';
 
 import { saveLogsAsync } from 'actions/annotation-actions';
 import { logoutAsync } from 'actions/auth-actions';
 
+interface EndSessionResponse {
+    url: string;
+}
+
+async function requestEndSessionURL(mode: 'logout' | 'switch', nextPath: string): Promise<string> {
+    const query = new URLSearchParams({ mode, next: nextPath });
+    const response = await fetch(`/api/auth/oidc/keycloak/end-session/?${query.toString()}`, {
+        credentials: 'same-origin',
+    });
+    const body: unknown = await response.json();
+    if (!response.ok) {
+        const detail = typeof body === 'object' && body !== null && 'detail' in body &&
+            typeof body.detail === 'string' ? body.detail : `HTTP ${response.status}`;
+        throw new Error(`Không thể chuẩn bị đăng xuất SSO: ${detail}`);
+    }
+    if (typeof body !== 'object' || body === null || !('url' in body) || typeof body.url !== 'string') {
+        throw new Error('Máy chủ trả về địa chỉ đăng xuất SSO không hợp lệ');
+    }
+    return (body as EndSessionResponse).url;
+}
+
 function LogoutComponent(): JSX.Element {
     const dispatch = useDispatch();
-    const history = useHistory();
+    const location = useLocation();
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        dispatch(saveLogsAsync()).then(() => {
-            dispatch(logoutAsync()).then(() => {
-                history.goBack();
-            });
-        });
+        const query = new URLSearchParams(location.search);
+        const mode = query.get('mode') === 'switch' ? 'switch' : 'logout';
+        const nextPath = query.get('next') || '/datasets';
+
+        async function logout(): Promise<void> {
+            try {
+                await dispatch(saveLogsAsync());
+                const endSessionURL = await requestEndSessionURL(mode, nextPath);
+                await dispatch(logoutAsync());
+                window.location.assign(endSessionURL);
+            } catch (logoutError) {
+                setError(logoutError instanceof Error ? logoutError.message : String(logoutError));
+            }
+        }
+
+        logout();
     }, []);
+
+    if (error) {
+        return (
+            <div className='cvat-logout-page cvat-spinner-container'>
+                <Alert type='error' showIcon message='Không thể đăng xuất' description={error} />
+            </div>
+        );
+    }
 
     return (
         <div className='cvat-logout-page cvat-spinner-container'>

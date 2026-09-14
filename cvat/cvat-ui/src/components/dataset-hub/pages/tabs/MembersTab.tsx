@@ -133,7 +133,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
 
   return (
     <div className="sharing-panel">
-      <DatasetTabHeader title="Thành viên" description="Quản lý người được xem và chỉnh sửa dataset."
+      <DatasetTabHeader title="Quyền truy cập dữ liệu" description="Chia sẻ quyền xem hoặc chỉnh sửa dataset. Vai trò gán nhãn được cấu hình tại Đội ngũ & quota."
         actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
           <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
 

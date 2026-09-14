@@ -1,5 +1,5 @@
 import { Avatar, Button, Dropdown, Layout, Menu, Space, Typography } from "antd";
-import { DatabaseOutlined, PlusOutlined, UserOutlined } from "@ant-design/icons";
+import { DatabaseOutlined, LogoutOutlined, PlusOutlined, SwapOutlined, UserOutlined } from "@ant-design/icons";
 import { Link, useLocation } from "react-router-dom";
 import { useCurrentUser } from "../api/useCurrentUser";
 
@@ -21,7 +21,8 @@ export default function Header() {
       <Button href="/datasets/new" type="primary" icon={<PlusOutlined />} data-testid="hub-create-dataset">Tạo dataset</Button>
       <Dropdown menu={{ items: [
         { key: "profile", label: <a href="/profile">Hồ sơ & mật khẩu</a> },
-        { key: "logout", label: <a href="/auth/logout">Đăng xuất</a> },
+        { key: "switch-account", icon: <SwapOutlined />, label: <a href="/auth/logout?mode=switch&next=%2Fdatasets" data-testid="switch-account">Đổi tài khoản</a> },
+        { key: "logout", icon: <LogoutOutlined />, label: <a href="/auth/logout?next=%2Fdatasets" data-testid="logout-all">Đăng xuất</a> },
       ] }}>
         <Space style={{ cursor: "pointer" }}><Avatar icon={<UserOutlined />} /><Typography.Text>{user?.display_name}</Typography.Text></Space>
       </Dropdown>

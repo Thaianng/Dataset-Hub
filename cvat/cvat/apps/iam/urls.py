@@ -16,6 +16,7 @@ from django.urls.conf import include
 from django.utils.module_loading import import_string
 
 from cvat.apps.iam.views import ConfirmEmailViewEx, LoginViewEx, RulesView
+from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_callback, login as keycloak_login
 from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 
@@ -27,6 +28,13 @@ urlpatterns = [
     path("logout", LogoutView.as_view(), name="rest_logout"),
     path("rules", RulesView.as_view(), name="rules"),
 ]
+
+if "allauth.socialaccount.providers.openid_connect" in settings.INSTALLED_APPS:
+    urlpatterns += [
+        path("oidc/keycloak/login/", keycloak_login, {"provider_id": "keycloak"}, name="openid_connect_login"),
+        path("oidc/keycloak/login/callback/", keycloak_callback, {"provider_id": "keycloak"}, name="openid_connect_callback"),
+        path("oidc/keycloak/end-session/", KeycloakEndSessionView.as_view(), name="keycloak_end_session"),
+    ]
 
 if settings.IAM_TYPE == "BASIC":
     urlpatterns += [

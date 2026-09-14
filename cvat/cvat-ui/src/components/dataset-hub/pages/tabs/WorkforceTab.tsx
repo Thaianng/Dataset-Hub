@@ -1,39 +1,47 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useState } from "react";
-import { Alert, Button, Empty, Modal, Progress, Select, Table, Tabs, Tag, Tooltip } from "antd";
+import { useHistory, useLocation } from "react-router-dom";
+import { Alert, Button, Empty, Modal, Select, Table, Tabs, Tag } from "antd";
 import { ReloadOutlined, UserOutlined, TeamOutlined, ClockCircleOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { assignWorkforceJob, getWorkforce, getWorkforceActivity, submitWorkforceJob } from "../../api/client";
-import type { WorkforceActivity, WorkforceJob } from "../../api/client";
+import { assignWorkforceJob, getWorkforce, submitWorkforceJob, reviewWorkforceJob } from "../../api/client";
+import type { WorkforceJob } from "../../api/client";
 import MembersTab from "./MembersTab";
-import WorkforceActivityDetail from "./WorkforceActivityDetail";
+import WorkforcePlanningTab from "./WorkforcePlanningTab";
+import LabelingTab from "./LabelingTab";
+import type { DatasetResponse } from "../../api/types";
 import "./workforce.css";
 
 function jobStatus(job: WorkforceJob): { label: string; color: string } {
   if (job.state === "rejected") return { label: "Cần sửa lại", color: "red" };
-  if (job.stage === "acceptance" && job.state === "completed") return { label: "Đã duyệt", color: "green" };
-  if (job.stage !== "annotation" || job.state === "completed") return { label: "Chờ duyệt", color: "orange" };
+  if (job.stage === "acceptance" && job.state === "completed") return { label: "Đã nghiệm thu", color: "green" };
+  if (job.stage === "acceptance" && job.two_level_review) return { label: "Chờ nghiệm thu", color: "purple" };
+  if (job.stage !== "annotation" || job.state === "completed") return { label: "Chờ reviewer", color: "orange" };
   if (job.state === "in progress") return { label: "Đang làm", color: "blue" };
   return { label: job.assignee_id ? "Chưa bắt đầu" : "Chưa giao", color: "default" };
 }
 
-function duration(milliseconds: number): string {
-  const minutes = Math.floor(milliseconds / 60000);
-  return minutes < 60 ? `${minutes} phút` : `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
-}
-
-export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.Element {
-  const [tab, setTab] = useState("jobs");
+export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }): JSX.Element {
+  const datasetId = dataset.dataset_id;
+  const history = useHistory();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const selected = params.get("tab") === "labeling" ? "tasks" : params.get("personnel");
+  const tab = selected && ["jobs", "planning", "tasks", "members"].includes(selected) ? selected : "jobs";
+  function setTab(next: string): void {
+    const search = new URLSearchParams(location.search);
+    search.set("tab", "members");
+    search.set("personnel", next);
+    search.delete("v");
+    history.push({ ...location, search: search.toString() });
+  }
   const [page, setPage] = useState(1);
   const [mine, setMine] = useState(false);
   const [person, setPerson] = useState<number | null>(null);
   const [status, setStatus] = useState("all");
   const [actionError, setError] = useState<string | null>(null);
-  const [days, setDays] = useState(7);
-  const [performanceView, setPerformanceView] = useState("period");
   const [busy, setBusy] = useState<number | null>(null);
-  const [selectedPerson, setSelectedPerson] = useState<WorkforceActivity | null>(null);
 
   const user = useCurrentUser();
   const client = useQueryClient();
@@ -43,17 +51,9 @@ export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.
     queryFn: () => getWorkforce(datasetId, page, mine, person, status),
     refetchInterval: 30_000,
   });
-  const activityQuery = useQuery({
-    queryKey: [...scope, "workforce-activity", days],
-    queryFn: () => getWorkforceActivity(datasetId, days),
-    enabled: tab === "activity",
-  });
   const data = jobsQuery.data;
   const error = actionError ?? jobsQuery.error?.message;
   const loading = jobsQuery.isFetching;
-  const activity = activityQuery.data?.items ?? [];
-  const activityError = activityQuery.error?.message;
-  const activityLoading = activityQuery.isFetching;
   function refresh(): void {
     setError(null);
     void client.invalidateQueries({ queryKey: scope });
@@ -76,78 +76,65 @@ export default function WorkforceTab({ datasetId }: { datasetId: string }): JSX.
       } });
   }
 
+  function review(job: WorkforceJob, action: "review" | "accept" | "reject"): void {
+    Modal.confirm({ title: action === "reject" ? `Trả lại job #${job.id}?` : action === "review" ? `Chuyển job #${job.id} sang nghiệm thu?` : `Nghiệm thu job #${job.id}?`,
+      content: action === "reject" ? "Lượt reject tính cho tất cả ảnh/tài liệu trong job. Để chỉ đánh dấu ảnh có lỗi, mở job và trả lại từ ảnh đó." : "Xác nhận đã kiểm tra toàn bộ nội dung job.",
+      okButtonProps: { id: "workforce-review-confirm" }, okText: "Xác nhận", cancelText: "Hủy", onOk: async () => {
+        setBusy(job.id); setError(null);
+        try { await reviewWorkforceJob(datasetId, job.id, action); refresh(); }
+        catch (reason) { setError(String(reason)); throw reason; }
+        finally { setBusy(null); }
+      } });
+  }
+
   const manager = data?.manager === true;
   return <div className="hub-workforce" data-testid="workforce-panel">
-    {selectedPerson && <WorkforceActivityDetail key={selectedPerson.user_id} datasetId={datasetId} person={selectedPerson} days={days} onClose={() => setSelectedPerson(null)} />}
-    <DatasetTabHeader title={manager ? "Nhân sự & phân công" : "Việc của tôi"}
-      description={manager ? "Giao việc, theo dõi tiến độ và hoạt động gán nhãn." : "Các job được giao cho bạn trong dataset này."}
-      actions={<Button icon={<ReloadOutlined />} loading={loading || activityLoading} data-testid="workforce-refresh" onClick={() => refresh()}>Làm mới</Button>} />
-    <Tabs activeKey={tab} onChange={setTab}>
-      <Tabs.TabPane key="jobs" tab={<span><UserOutlined /> {manager ? "Phân công" : "Việc của tôi"}</span>}>
+    <DatasetTabHeader title="Nhân sự"
+      actions={<Button icon={<ReloadOutlined />} loading={loading} data-testid="workforce-refresh" onClick={() => refresh()}>Làm mới</Button>} />
+    <div className="workforce-flow" aria-label="Luồng kiểm duyệt" data-testid="workforce-review-flow">
+      <span><UserOutlined /> Annotator gán nhãn</span><span aria-hidden="true">→</span>
+      <span><TeamOutlined /> Reviewer kiểm tra</span><span aria-hidden="true">→</span>
+      <span><CheckCircleOutlined /> Phụ trách nghiệm thu</span>
+    </div>
+    {jobsQuery.error && <Alert type="error" showIcon message={jobsQuery.error.message} />}
+    <Tabs activeKey={!manager && tab !== "jobs" ? "jobs" : tab} onChange={setTab}>
+      <Tabs.TabPane key="jobs" tab={<span data-testid="workforce-jobs-tab"><UserOutlined /> Công việc</span>}>
         <div className="workforce-metrics">
           {[{label: "Job", value: data?.total, icon: <TeamOutlined />}, {label: "Chưa giao", value: data?.unassigned, icon: <UserOutlined />},
-            {label: "Chờ duyệt", value: data?.pending, icon: <ClockCircleOutlined />}, {label: "Đã duyệt", value: data?.approved, icon: <CheckCircleOutlined />}]
+            {label: "Chờ kiểm duyệt", value: data?.pending, icon: <ClockCircleOutlined />}, {label: "Đã nghiệm thu", value: data?.approved, icon: <CheckCircleOutlined />}]
             .map((metric) => <div className="workforce-metric" key={metric.label}>{metric.icon}<span>{metric.label}</span><strong>{metric.value ?? "—"}</strong></div>)}
         </div>
         <div className="workforce-toolbar">
           {manager && <Select aria-label="Phạm vi công việc" data-testid="workforce-scope" value={mine ? "mine" : "all"} onChange={(value) => { setMine(value === "mine"); setPage(1); }}
             options={[{value: "all", label: "Tất cả công việc"}, {value: "mine", label: "Việc của tôi"}]} />}
-          {manager && <Select aria-label="Người phụ trách" data-testid="workforce-person" value={person ?? 0} showSearch optionFilterProp="label"
-            onChange={(value) => { setPerson(value || null); setPage(1); }} options={[{value: 0, label: "Tất cả người phụ trách"}, ...(data?.candidates ?? []).map((user) => ({value: user.id, label: user.name}))]} />}
+          {manager && <Select aria-label="Annotator" data-testid="workforce-person" value={person ?? 0} showSearch optionFilterProp="label"
+            onChange={(value) => { setPerson(value || null); setPage(1); }} options={[{value: 0, label: "Tất cả annotator"}, ...(data?.candidates ?? []).map((user) => ({value: user.id, label: user.name}))]} />}
           <Select aria-label="Trạng thái công việc" data-testid="workforce-status" value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[
-            {value: "all", label: "Tất cả trạng thái"}, {value: "unassigned", label: "Chưa giao"}, {value: "pending", label: "Chờ duyệt"}, {value: "approved", label: "Đã duyệt"}]} />
+            {value: "all", label: "Tất cả trạng thái"}, {value: "unassigned", label: "Chưa giao"}, {value: "pending", label: "Chờ kiểm duyệt"}, {value: "approved", label: "Đã nghiệm thu"}]} />
         </div>
         {error && <Alert type="error" showIcon message={error} />}
         <Table<WorkforceJob> data-testid="workforce-jobs" rowKey="id" dataSource={error ? [] : data?.items ?? []} loading={loading}
           scroll={{x: 850}} pagination={{current: page, pageSize: 20, total: data?.total ?? 0, showSizeChanger: false, onChange: setPage}}
-          locale={{emptyText: <Empty description="Chưa có job phù hợp. Tạo job gán nhãn từ tab Dữ liệu hoặc đổi bộ lọc." />}}
+          locale={{emptyText: <Empty description="Chưa có job phù hợp với bộ lọc.">{manager && <Button data-testid="workforce-create-jobs" onClick={() => setTab("tasks")}>Tạo & quản lý job</Button>}</Empty>}}
           columns={[
             {title: "Công việc", key: "job", render: (_, job) => <div><strong>Job #{job.id}</strong><div className="workforce-secondary">{job.task_name}</div></div>},
             {title: "Ảnh", dataIndex: "images", width: 75},
-            {title: "Người phụ trách", key: "assignee", width: 210, render: (_, job) => manager ? <Select aria-label={`Giao job ${job.id}`} data-testid={`workforce-assignee-${job.id}`}
-              value={job.assignee_id ?? 0} loading={busy === job.id} disabled={busy !== null || loading} style={{width: "100%"}}
+            {title: "Annotator", key: "assignee", width: 210, render: (_, job) => manager ? <Select aria-label={`Giao job ${job.id}`} data-testid={`workforce-assignee-${job.id}`}
+              value={job.assignee_id ?? 0} loading={busy === job.id} disabled={busy !== null || loading || (job.two_level_review && job.stage !== "annotation")} style={{width: "100%"}}
               onChange={(value) => void assign(job.id, value || null)} options={[{value: 0, label: "Chưa giao"}, ...(data?.candidates ?? []).map((user) => ({value:user.id,label:user.name})),
                 ...(job.assignee_id && !data?.candidates.some((user) => user.id === job.assignee_id) ? [{value:job.assignee_id,label:job.assignee_name ?? `User ${job.assignee_id}`,disabled:true}] : [])]} /> : job.assignee_name},
             {title: "Trạng thái", key: "status", render: (_, job) => <Tag color={jobStatus(job).color}>{jobStatus(job).label}</Tag>},
             {title: "", key: "actions", width: 225, render: (_, job) => <div className="workforce-actions"><Button href={`/tasks/${job.task_id}/jobs/${job.id}`} data-testid={`workforce-open-${job.id}`}>{job.stage === "annotation" ? "Mở gán nhãn" : "Mở kiểm tra"}</Button>
-              {data?.can_annotate && job.stage === "annotation" && (manager || job.assignee_id === data?.current_user_id) && <Button disabled={busy !== null} data-testid={`workforce-submit-${job.id}`} onClick={() => submit(job)}>Gửi duyệt</Button>}</div>},
+              {data?.can_annotate && job.stage === "annotation" && ((manager && !job.two_level_review) || job.assignee_id === data?.current_user_id) && <Button disabled={busy !== null} data-testid={`workforce-submit-${job.id}`} onClick={() => submit(job)}>Gửi duyệt</Button>}
+              {job.can_review && job.two_level_review && <>
+                {job.state !== "completed" && <Button disabled={busy !== null} data-testid={`workforce-review-${job.id}`} onClick={() => review(job, job.stage === "validation" ? "review" : "accept")}>{job.stage === "validation" ? "Chuyển nghiệm thu" : "Nghiệm thu"}</Button>}
+                <Button disabled={busy !== null} data-testid={`workforce-reject-${job.id}`} onClick={() => review(job, "reject")}>Trả lại</Button>
+              </>}</div>},
           ]} />
       </Tabs.TabPane>
-      <Tabs.TabPane key="activity" tab={<span><ClockCircleOutlined /> {manager ? "Hiệu suất" : "Hoạt động của tôi"}</span>}>
-        <div className="workforce-toolbar"><Select aria-label="Khoảng thời gian" data-testid="workforce-days" value={days} onChange={setDays} options={[{value: 1,label:"24 giờ qua"},{value:7,label:"7 ngày qua"},{value:30,label:"30 ngày qua"}]} />
-          <Select aria-label="Loại thống kê" data-testid="workforce-performance-view" value={performanceView} onChange={setPerformanceView}
-            options={[{value:"period",label:"Kết quả trong kỳ"},{value:"current",label:"Phân công hiện tại"}]} /></div>
-        <div className="workforce-metrics" data-testid="workforce-performance-summary">
-          {[{label:"Lượt gửi duyệt",value:activity.reduce((sum,row)=>sum+row.submissions,0)},
-            {label:"Lượt duyệt",value:activity.reduce((sum,row)=>sum+row.acceptances,0)},
-            {label:"Lượt trả lại",value:activity.reduce((sum,row)=>sum+row.rejections,0)},
-            {label:"Thời gian hoạt động",value:duration(activity.reduce((sum,row)=>sum+row.working_ms,0))}].map((metric) =>
-            <div className="workforce-metric" key={metric.label}><span>{metric.label}</span><strong>{activityError || activityLoading ? "—" : metric.value}</strong></div>)}
-        </div>
-        <p className="workforce-secondary">Kết quả trong kỳ tính theo người được giao lúc gửi/duyệt/trả lại, chỉ ghi nhận từ khi bật thống kê này. Một job có thể vừa bị trả lại vừa được duyệt trong kỳ. Log có độ trễ ngắn.</p>
-        <p className="workforce-secondary">Thời gian là thao tác ước tính, không phải chấm công. Ảnh/giờ = ảnh được duyệt trong kỳ ÷ giờ hoạt động trong kỳ; không dùng riêng chỉ số này để so sánh độ khó công việc. “—” là chưa đủ dữ liệu thời gian.</p>
-        {activityError && <Alert type="error" showIcon message="Chưa tải được thống kê hoạt động" description={activityError} />}
-        <Table<WorkforceActivity> rowKey="user_id" data-testid="workforce-activity" loading={activityLoading} dataSource={activityError ? [] : activity} pagination={{pageSize:20,showSizeChanger:false}} scroll={{x:900}}
-          locale={{emptyText: "Chưa có phân công hoặc log hoạt động trong khoảng thời gian này."}} columns={[
-            {title:"Người gán nhãn",key:"name",render:(_,row)=><Button type="link" data-testid={`workforce-person-activity-${row.user_id}`} onClick={()=>setSelectedPerson(row)}>{row.name}</Button>},
-            ...(performanceView === "current" ? [
-              {title:"Được giao",dataIndex:"assigned"}, {title:"Đang làm",dataIndex:"in_progress"}, {title:"Chờ duyệt",dataIndex:"pending"},
-              {title:"Cần sửa",dataIndex:"rejected"},
-              {title:"Đã duyệt",key:"approved",render:(_: object,row: WorkforceActivity) => <div>{row.approved}/{row.assigned}<Progress size="small" showInfo={false} percent={row.assigned ? row.approved/row.assigned*100 : 0} /></div>},
-            ] : [
-              {title:"Job gửi duyệt",key:"submitted",render:(_: object,row: WorkforceActivity)=><Tooltip title={`${row.submissions} lượt gửi, tính cả gửi lại`}>{row.submitted_jobs}</Tooltip>},
-              {title:"Job được duyệt",key:"accepted",render:(_: object,row: WorkforceActivity)=><Tooltip title={`${row.acceptances} lượt duyệt`}>{row.accepted_jobs}</Tooltip>},
-              {title:"Job bị trả lại",key:"rejected",render:(_: object,row: WorkforceActivity)=><Tooltip title={`${row.rejections} lượt trả lại`}>{row.rejected_jobs}</Tooltip>},
-              {title:<Tooltip title="Lượt duyệt / (lượt duyệt + lượt trả lại) trong kỳ">Tỷ lệ duyệt</Tooltip>,key:"acceptance-rate",render:(_: object,row: WorkforceActivity)=>row.acceptances+row.rejections > 0 ? `${Math.round(row.acceptances/(row.acceptances+row.rejections)*100)}%` : "—"},
-              {title:"Ảnh được duyệt",dataIndex:"accepted_images"},
-              {title:"Ảnh/giờ",key:"rate",render:(_: object,row: WorkforceActivity)=>row.working_ms > 0 ? (row.accepted_images/(row.working_ms/3600000)).toLocaleString("vi-VN",{maximumFractionDigits:1}) : "—"},
-            ]),
-            {title:"Thời gian hoạt động",key:"time",render:(_,row) => duration(row.working_ms)}, {title:"Lượt sửa nhãn",dataIndex:"changes"},
-            {title:"Gần nhất",key:"last",render:(_,row) => row.last_seen ? new Date(row.last_seen).toLocaleString("vi-VN") : "Chưa có log"},
-            {title:"",key:"detail",render:(_,row) => <Button data-testid={`workforce-person-jobs-${row.user_id}`} onClick={() => {setPerson(row.user_id);setMine(false);setStatus("all");setPage(1);setTab("jobs");}}>Xem job</Button>},
-          ]} />
-      </Tabs.TabPane>
-      {manager && <Tabs.TabPane key="members" tab={<span><TeamOutlined /> Thành viên</span>}><MembersTab datasetId={datasetId} /></Tabs.TabPane>}
+      {manager && <Tabs.TabPane key="planning" tab={<span data-testid="workforce-planning-tab"><TeamOutlined /> Đội ngũ & quota</span>}><WorkforcePlanningTab datasetId={datasetId} /></Tabs.TabPane>}
+      {manager && <Tabs.TabPane key="tasks" tab={<span data-testid="workforce-tasks-tab"><TeamOutlined /> Tạo & quản lý job</span>}><LabelingTab dataset={dataset} /></Tabs.TabPane>}
+      {manager && <Tabs.TabPane key="members" tab={<span><TeamOutlined /> Quyền truy cập dữ liệu</span>}><MembersTab datasetId={datasetId} /></Tabs.TabPane>}
     </Tabs>
   </div>;
 }

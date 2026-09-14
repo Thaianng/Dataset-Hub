@@ -175,7 +175,16 @@ def delete_user(user_id: UUID, request: Request) -> None:
     try:
         storage.database.disable_user(user_id, admin.user_id)
     except CVATError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        # Hub đã commit trước khi gọi CVAT, nên tới đây tài khoản CHẮC CHẮN đã
+        # mất quyền ở Hub; chỉ phần khoá bên CVAT còn dở. Nói rõ để admin biết
+        # bấm Xoá lại là chạy tiếp, không phải làm lại từ đầu.
+        storage.database.record_audit(admin.user_id, "user.disable_cvat_failed", None, {
+            "user_id": str(user_id), "error": str(error),
+        })
+        raise HTTPException(
+            status_code=502,
+            detail=f"Hub access is revoked but CVAT lockout did not finish; retry to complete it: {error}",
+        ) from error
     except NotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except ConflictError as error:

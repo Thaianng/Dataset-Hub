@@ -580,6 +580,7 @@ type InitializerType = Readonly<Partial<Omit<SerializedJob, 'labels'> & { labels
 
 export class Job extends Session {
     public readonly canReview: boolean;
+    public readonly twoLevelReview: boolean;
     #data: {
         id?: number;
         assignee: User | null;
@@ -612,6 +613,7 @@ export class Job extends Session {
     constructor(initialData: InitializerType) {
         super();
         this.canReview = initialData.can_review === true;
+        this.twoLevelReview = initialData.two_level_review === true;
 
         this.#data = {
             id: undefined,

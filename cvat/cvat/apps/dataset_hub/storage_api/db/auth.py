@@ -60,6 +60,7 @@ class AdminUserRow(TypedDict):
     is_admin: bool
     is_annotator: bool
     is_active: bool
+    cvat_lockout_pending: bool
     has_api_key: bool
     has_password_login: bool
     created_at: datetime
@@ -125,7 +126,7 @@ def setup_password_login(pool: ConnectionPool, user_id: UUID, username: str, pas
     """Add CVAT credentials to an existing Hub identity without rotating its token."""
     with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         user = cursor.execute(
-            "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+            "SELECT display_name, is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
             (user_id,),
         ).fetchone()
         if user is None:
@@ -134,8 +135,9 @@ def setup_password_login(pool: ConnectionPool, user_id: UUID, username: str, pas
             raise ConflictError(f"Cannot enable login for a disabled Hub user: user_id={user_id}")
         if user["cvat_user_id"] is not None:
             raise ConflictError(f"Password login is already configured: user_id={user_id}")
-        cvat_user_id = create_cvat_account(username, password, email, user["is_admin"])
-        cursor.execute("UPDATE users SET cvat_user_id = %s WHERE user_id = %s", (cvat_user_id, user_id))
+        account = create_cvat_account(user_id, user["display_name"], username, password, email, user["is_admin"], user["is_annotator"])
+        cursor.execute("UPDATE users SET cvat_user_id = %s, keycloak_subject = %s WHERE user_id = %s",
+                       (account.id, account.keycloak_subject, user_id))
 
 
 def create_password_user(
@@ -149,8 +151,9 @@ def create_password_user(
                 "INSERT INTO users (user_id, display_name, api_key_hash, is_admin, is_annotator) VALUES (%s, %s, %s, %s, %s)",
                 (user_id, display_name, None if is_annotator else api_key_hash, is_admin, is_annotator),
             )
-            cvat_user_id = create_cvat_account(username, password, email, is_admin)
-            connection.execute("UPDATE users SET cvat_user_id = %s WHERE user_id = %s", (cvat_user_id, user_id))
+            account = create_cvat_account(user_id, display_name, username, password, email, is_admin, is_annotator)
+            connection.execute("UPDATE users SET cvat_user_id = %s, keycloak_subject = %s WHERE user_id = %s",
+                               (account.id, account.keycloak_subject, user_id))
     except UniqueViolation as error:
         raise ConflictError(f"Tên hiển thị đã tồn tại: {display_name!r}. Tên của tài khoản đã vô hiệu hoá cũng được giữ lại; hãy chọn tên hiển thị khác.") from error
 
@@ -166,6 +169,10 @@ def list_users(pool: ConnectionPool) -> list[AdminUserRow]:
                     u.is_admin,
                     u.is_annotator,
                     u.disabled_at IS NULL AS is_active,
+                    -- đã khoá ở Hub nhưng PATCH sang CVAT chưa xong: UI cho
+                    -- bấm Xoá lại để chạy nốt (db/auth.py::disable_user)
+                    (u.disabled_at IS NOT NULL AND u.cvat_disabled_at IS NULL)
+                        AS cvat_lockout_pending,
                     (u.api_key_hash IS NOT NULL AND NOT u.is_annotator) AS has_api_key,
                     u.cvat_user_id IS NOT NULL AS has_password_login,
                     u.created_at,
@@ -249,6 +256,21 @@ def update_user(
 
 
 def disable_user(pool: ConnectionPool, user_id: UUID, recipient_id: UUID) -> None:
+    """Vô hiệu hoá tài khoản và bàn giao mọi thứ nó đang giữ cho một admin.
+
+    Hub commit TRƯỚC, CVAT PATCH SAU và nằm ngoài transaction. Hai hệ thống
+    không chung transaction được, nên phải chọn hướng nghiêng khi đứt gánh giữa
+    chừng: commit Hub trước thì `api_key_hash = NULL` có hiệu lực ngay, tức lần
+    đứt gánh tệ nhất vẫn là một tài khoản đã mất sạch quyền ở Hub và còn chờ
+    khoá ở CVAT — chứ không phải chiều ngược lại, CVAT đã dọn sạch task trong
+    khi Hub vẫn coi người này hợp lệ.
+
+    Vế còn lại là chạy lại được: hàm này KHÔNG từ chối một user đã disabled mà
+    chưa khoá xong ở CVAT, nên admin bấm Xoá lần nữa là chạy tiếp đúng phần
+    còn thiếu. Ghi nhận tiến độ bằng cvat_disabled_at, không suy ra từ
+    disabled_at — PATCH có retry nội bộ nên một lần timeout hoàn toàn có thể
+    đã kịp áp dụng bên CVAT.
+    """
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             if user_id == recipient_id:
@@ -260,31 +282,54 @@ def disable_user(pool: ConnectionPool, user_id: UUID, recipient_id: UUID) -> Non
             if recipient is None or recipient["cvat_user_id"] is None:
                 raise ConflictError("receiving admin must be active and linked to CVAT")
             current = cursor.execute(
-                "SELECT is_admin, is_annotator, disabled_at, cvat_user_id FROM users WHERE user_id = %s FOR UPDATE",
+                "SELECT is_admin, is_annotator, disabled_at, cvat_disabled_at, cvat_user_id"
+                " FROM users WHERE user_id = %s FOR UPDATE",
                 (user_id,),
             ).fetchone()
             if current is None:
                 raise NotFoundError(f"user does not exist: user_id={str(user_id)!r}")
-            if current["disabled_at"] is not None:
+            # Tài khoản chưa link CVAT không có phần việc bên kia, nên coi như
+            # xong ngay — nếu không, guard dưới sẽ không bao giờ chạm tới nó và
+            # lần bấm Xoá thứ hai trả 204 im lặng thay vì 409.
+            needs_cvat = current["cvat_user_id"] is not None and current["cvat_disabled_at"] is None
+            already_done = current["disabled_at"] is not None and not needs_cvat
+            if already_done:
                 raise ConflictError(f"user is already disabled: user_id={str(user_id)!r}")
-            if current["is_admin"]:
-                active_admins = cursor.execute(
-                    "SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled_at IS NULL"
-                ).fetchone()
-                if active_admins is None or active_admins["count"] <= 1:
-                    raise ConflictError("cannot disable the last active admin")
-            cursor.execute("UPDATE datasets SET owner_id = %s WHERE owner_id = %s", (recipient_id, user_id))
-            cursor.execute("DELETE FROM dataset_members WHERE user_id = %s", (user_id,))
-            cursor.execute(
-                """
-                UPDATE users
-                SET disabled_at = clock_timestamp(), api_key_hash = NULL
-                WHERE user_id = %s
-                """,
-                (user_id,),
-            )
-            if current["cvat_user_id"] is not None:
-                configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_active": False, "transfer_to": recipient["cvat_user_id"]})
+            if current["disabled_at"] is None:
+                if current["is_admin"]:
+                    active_admins = cursor.execute(
+                        "SELECT count(*) FROM users WHERE is_admin = TRUE AND disabled_at IS NULL"
+                    ).fetchone()
+                    if active_admins is None or active_admins["count"] <= 1:
+                        raise ConflictError("cannot disable the last active admin")
+                cursor.execute("UPDATE datasets SET owner_id = %s WHERE owner_id = %s", (recipient_id, user_id))
+                cursor.execute("DELETE FROM dataset_members WHERE user_id = %s", (user_id,))
+                cursor.execute(
+                    """
+                    UPDATE users
+                    SET disabled_at = clock_timestamp(),
+                        api_key_hash = NULL,
+                        -- chưa link CVAT thì không có gì để chờ bên kia
+                        cvat_disabled_at = CASE WHEN cvat_user_id IS NULL
+                            THEN clock_timestamp() ELSE cvat_disabled_at END
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+            cvat_user_id = current["cvat_user_id"]
+            recipient_cvat_id = recipient["cvat_user_id"]
+    # Hub đã commit ở đây: quyền truy cập đã bị cắt kể cả khi phần dưới hỏng.
+    if not needs_cvat:
+        return
+    configured_cvat().request(
+        "PATCH",
+        f"dataset-hub/accounts/{cvat_user_id}",
+        {"is_active": False, "transfer_to": recipient_cvat_id},
+    )
+    with pool.connection() as connection:
+        connection.execute(
+            "UPDATE users SET cvat_disabled_at = clock_timestamp() WHERE user_id = %s", (user_id,)
+        )
 
 
 def user_can_read_blob(pool: ConnectionPool, content_sha256: bytes, user_id: UUID) -> bool:

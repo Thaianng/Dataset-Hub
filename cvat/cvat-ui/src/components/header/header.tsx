@@ -21,6 +21,7 @@ import {
     PlusOutlined,
     MailOutlined,
     DownloadOutlined,
+    SwapOutlined,
 } from '@ant-design/icons';
 import Layout from 'antd/lib/layout';
 import Button from 'antd/lib/button';
@@ -374,10 +375,18 @@ function HeaderComponent(props: Props): JSX.Element {
     }, 40]);
 
     menuItems.push([{
+        key: 'switch-account',
+        icon: <SwapOutlined />,
+        onClick: () => history.push(`/auth/logout?mode=switch&next=${encodeURIComponent(workspaceHome)}`),
+        label: <span data-testid='switch-account'>Đổi tài khoản</span>,
+        disabled: logoutFetching,
+    }, 49]);
+
+    menuItems.push([{
         key: 'logout',
         icon: logoutFetching ? <LoadingOutlined /> : <LogoutOutlined />,
-        onClick: () => history.push('/auth/logout'),
-        label: 'Logout',
+        onClick: () => history.push(`/auth/logout?next=${encodeURIComponent(workspaceHome)}`),
+        label: <span data-testid='logout-all'>Đăng xuất</span>,
         disabled: logoutFetching,
     }, 50]);
 
@@ -495,7 +504,7 @@ function HeaderComponent(props: Props): JSX.Element {
                     placement='bottomRight'
                     menu={{
                         items: menuItems.sort((menuItem1, menuItem2) => menuItem1[1] - menuItem2[1])
-                            .map((menuItem) => menuItem[0]).filter((item) => !annotator || ['profile', 'logout'].includes(String(item?.key))),
+                            .map((menuItem) => menuItem[0]).filter((item) => !annotator || ['profile', 'switch-account', 'logout'].includes(String(item?.key))),
                         triggerSubMenuAction: 'click',
                         className: 'cvat-header-menu',
                     }}

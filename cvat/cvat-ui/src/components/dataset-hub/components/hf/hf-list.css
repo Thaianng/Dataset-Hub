@@ -2547,6 +2547,21 @@
 .admin-users-page .user-delete-confirm span { color: var(--color-muted-foreground); font-size: 8px; }
 .admin-users-page .user-delete-confirm button.danger { border-color: var(--color-warning); background: var(--color-primary); color: white; }
 
+/* Đã khoá ở Hub nhưng chưa khoá xong bên CVAT: không phải hàng "disabled" bình
+   thường — còn việc phải làm, nên giữ độ tương phản đầy đủ thay vì làm mờ.
+   Trạng thái được nói bằng dòng .user-lockout-pending bên dưới, không cần
+   thêm viền màu để nhấn. */
+.admin-users-page .user-directory-row.lockout-pending { opacity: 1; }
+
+.admin-users-page .user-lockout-pending {
+  margin: 0;
+  padding: 8px 26px;
+  border-top: 1px solid var(--color-border-strong);
+  background: var(--color-background);
+  color: var(--color-warning);
+  font-size: 8px;
+}
+
 @media (max-width: 900px) {
   .admin-users-page .user-directory-header { align-items: stretch; flex-direction: column; }
   .admin-users-page .user-directory-main { grid-template-columns: 42px minmax(190px, 1fr) 110px auto; }

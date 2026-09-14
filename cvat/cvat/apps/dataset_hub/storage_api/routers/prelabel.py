@@ -11,12 +11,29 @@ from storage_api.deps import (
     stamp_creator,
 )
 from storage_api.models import (
+    FreezeVersionRequest,
+    PrelabelReleaseRequest,
     PrelabelRunCreateRequest,
     PrelabelRunResponse,
     SearchRequest,
+    SplitRatio,
+    VersionResponse,
+    VersionSelector,
 )
+from storage_api.errors import ConflictError
+from storage_api.versioning import describe_version, freeze_version_from_annotation_set
 
 router = APIRouter()
+
+
+def _require_prelabel_run(storage: StorageContext, run_id: UUID) -> dict:
+    row = storage.database.prelabel_run(run_id)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"prelabel run does not exist: run_id={str(run_id)!r}",
+        )
+    return row
 
 
 # ── Prelabel runs: chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh dataset ───────
@@ -91,12 +108,7 @@ def list_prelabel_runs(dataset_id: UUID, request: Request) -> list[PrelabelRunRe
 def get_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
     """UI poll endpoint này để lấy n_done/n_total/status."""
     storage = context(request)
-    row = storage.database.prelabel_run(run_id)
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"prelabel run does not exist: run_id={str(run_id)!r}",
-        )
+    row = _require_prelabel_run(storage, run_id)
     require_owner(storage, request, row["dataset_id"], min_role="viewer")
     return PrelabelRunResponse(**row)
 
@@ -105,12 +117,7 @@ def get_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
 def cancel_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
     """Stop new claims and cancel every provider session already queued or running."""
     storage = context(request)
-    row = storage.database.prelabel_run(run_id)
-    if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"prelabel run does not exist: run_id={str(run_id)!r}",
-        )
+    row = _require_prelabel_run(storage, run_id)
     require_owner(storage, request, row["dataset_id"])
     user = current_user(request)
     cancelled_by = user.display_name if user is not None else "internal-service"
@@ -142,3 +149,169 @@ def cancel_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
     updated = storage.database.prelabel_run(run_id)
     assert updated is not None
     return PrelabelRunResponse(**updated)
+
+
+@router.post("/v1/prelabel/runs/{run_id}/pause", response_model=PrelabelRunResponse)
+def pause_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
+    storage = context(request)
+    row = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, row["dataset_id"])
+    if not storage.database.pause_prelabel_run(run_id):
+        current = _require_prelabel_run(storage, run_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "only a pending or running prelabel run can be paused: "
+                f"run_id={run_id!s}, status={current['status']!r}"
+            ),
+        )
+    user = current_user(request)
+    storage.database.record_audit(
+        user.user_id if user is not None else None,
+        "prelabel.paused",
+        row["dataset_id"],
+        {"run_id": str(run_id)},
+    )
+    return PrelabelRunResponse(**_require_prelabel_run(storage, run_id))
+
+
+@router.post("/v1/prelabel/runs/{run_id}/resume", response_model=PrelabelRunResponse)
+def resume_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
+    storage = context(request)
+    row = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, row["dataset_id"])
+    if not storage.database.resume_prelabel_run(run_id):
+        current = _require_prelabel_run(storage, run_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "only a paused prelabel run can be resumed: "
+                f"run_id={run_id!s}, status={current['status']!r}"
+            ),
+        )
+    user = current_user(request)
+    storage.database.record_audit(
+        user.user_id if user is not None else None,
+        "prelabel.resumed",
+        row["dataset_id"],
+        {"run_id": str(run_id)},
+    )
+    return PrelabelRunResponse(**_require_prelabel_run(storage, run_id))
+
+
+@router.post(
+    "/v1/prelabel/runs/{run_id}/release",
+    response_model=VersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def release_prelabel_run(
+    run_id: UUID, body: PrelabelReleaseRequest, request: Request
+) -> VersionResponse:
+    storage = context(request)
+    run = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, run["dataset_id"])
+    body = stamp_creator(request, body)
+    if run["status"] != "done" or run["annotation_set_id"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "prelabel can only be released after every item is resolved and the annotation set is saved: "
+                f"run_id={run_id!s}, status={run['status']!r}"
+            ),
+        )
+    if run["dataset_version"] is not None and run["dataset_version"] != body.dataset_version:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "prelabel run was already released with another version: "
+                f"run_id={run_id!s}, dataset_version={run['dataset_version']!r}"
+            ),
+        )
+
+    annotation_set = storage.database.annotation_set(run["annotation_set_id"])
+    if (
+        annotation_set is None
+        or annotation_set.dataset_id != run["dataset_id"]
+        or annotation_set.source_system != "idp-prelabel"
+        or annotation_set.metadata.get("prelabel_run_id") != str(run_id)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "prelabel annotation set does not match its run provenance: "
+                f"run_id={run_id!s}, annotation_set_id={run['annotation_set_id']!s}"
+            ),
+        )
+
+    lock = storage.database.try_acquire_dataset_version_lock(run["dataset_id"])
+    if lock is None:
+        try:
+            lock = storage.database.wait_for_dataset_version_lock(run["dataset_id"], 30)
+        except ConflictError as error:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    try:
+        existing = storage.database.version_by_dataset(run["dataset_id"], body.dataset_version)
+        if existing is not None:
+            selector = existing.get("selector") or {}
+            if selector.get("prelabel_run_id") != str(run_id):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "dataset version already belongs to another snapshot: "
+                        f"dataset_id={run['dataset_id']!s}, dataset_version={body.dataset_version!r}"
+                    ),
+                )
+            if not storage.database.link_prelabel_release(run_id, body.dataset_version):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"prelabel run could not be linked to its released version: run_id={run_id!s}",
+                )
+            return describe_version(existing)
+
+        dataset = storage.database.dataset(run["dataset_id"])
+        if dataset is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"dataset does not exist: dataset_id={run['dataset_id']!s}",
+            )
+        freeze_request = FreezeVersionRequest(
+            dataset_name=str(dataset["slug"]),
+            dataset_version=body.dataset_version,
+            dataset_id=run["dataset_id"],
+            created_by=body.created_by,
+            selector=VersionSelector(dataset_id=run["dataset_id"]),
+            split=SplitRatio(train=100, val=0, test=0),
+        )
+        version = freeze_version_from_annotation_set(
+            storage.s3,
+            storage.database,
+            storage.iceberg,
+            freeze_request,
+            run["annotation_set_id"],
+            run_id,
+        )
+        if not storage.database.link_prelabel_release(run_id, body.dataset_version):
+            raise RuntimeError(
+                "prelabel version was frozen but could not be linked to its run: "
+                f"run_id={run_id!s}, dataset_version={body.dataset_version!r}"
+            )
+        user = current_user(request)
+        storage.database.record_audit(
+            user.user_id if user is not None else None,
+            "prelabel.released",
+            run["dataset_id"],
+            {
+                "run_id": str(run_id),
+                "annotation_set_id": str(run["annotation_set_id"]),
+                "dataset_version": body.dataset_version,
+            },
+        )
+        return version
+    except ConflictError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+        ) from error
+    finally:
+        storage.database.release_dataset_version_lock(lock, run["dataset_id"])

@@ -19,7 +19,6 @@ import {
 import { Icon, type IconName } from "../components/hf/icons";
 import DataStudioTab from "./tabs/DataStudioTab";
 import ViewerTab from "./tabs/ViewerTab";
-import LabelingTab from "./tabs/LabelingTab";
 import VersionsTab from "./tabs/VersionsTab";
 import InfoTab from "./tabs/InfoTab";
 import ActivityTab from "./tabs/ActivityTab";
@@ -87,7 +86,7 @@ export default function DatasetDetailPage() {
     history.push({ ...location, search: `?${update(new URLSearchParams(location.search)).toString()}` });
   }
   const tabParam = searchParams.get("tab");
-  const tab: TabKey = tabParam === "annotations" ? "viewer" : isTabKey(tabParam) ? tabParam : "viewer";
+  const tab: TabKey = tabParam === "labeling" ? "members" : tabParam === "annotations" ? "viewer" : isTabKey(tabParam) ? tabParam : "viewer";
   const versionParam = searchParams.get("v");
   const versionContext: VersionContext = versionParam
     ? { kind: "frozen", dataset_version: versionParam }
@@ -99,7 +98,9 @@ export default function DatasetDetailPage() {
   function openDefaultTab(next: TabKey) {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
-      params.set("tab", next);
+      params.set("tab", next === "labeling" ? "members" : next);
+      params.delete("personnel");
+      if (next === "labeling") params.set("personnel", "tasks");
       if (next !== "viewer" && next !== "annotations" && next !== "studio") {
         params.delete("v");
       }
@@ -329,16 +330,12 @@ export default function DatasetDetailPage() {
                     : undefined,
               })),
             }))}
-            active={tab === "labeling" ? "viewer" : tab}
+            active={tab}
             onSelect={(key) => openDefaultTab(key as TabKey)}
             className="dataset-detail-side-nav"
           />
         </aside>
         <main className={`detail-content-panel${tab !== "labeling" && tab !== "annotations" ? " hub-detail-content" : ""}`} data-testid={`dataset-content-${tab}`}>
-          {(tab === "viewer" || tab === "labeling") && <div className="hub-data-navigation" role="group" aria-label="Không gian dữ liệu">
-            <button type="button" data-testid="dataset-data-files" aria-pressed={tab === "viewer"} onClick={() => openDefaultTab("viewer")}>Tệp dữ liệu</button>
-            <button type="button" data-testid="dataset-data-assignment" aria-pressed={tab === "labeling"} onClick={() => openDefaultTab("labeling")}>Phân công</button>
-          </div>}
           {tab === "viewer" && (
             <ViewerTab
               datasetId={dataset.dataset_id}
@@ -351,7 +348,6 @@ export default function DatasetDetailPage() {
           )}
           {tab === "studio" && <DataStudioTab datasetId={dataset.dataset_id} versionContext={versionContext}
             onVersionContextChange={setVersionContext} onUpdated={refreshDataset} onAssignment={() => openDefaultTab("labeling")} />}
-          {tab === "labeling" && <LabelingTab dataset={dataset} />}
           {tab === "versions" && (
             <VersionsTab
               dataset={dataset}
@@ -368,7 +364,7 @@ export default function DatasetDetailPage() {
             />
           )}
           {tab === "activity" && <ActivityTab datasetId={dataset.dataset_id} />}
-          {tab === "members" && <WorkforceTab datasetId={dataset.dataset_id} />}
+          {tab === "members" && <WorkforceTab dataset={dataset} />}
           {tab === "info" && <InfoTab dataset={dataset} onUpdated={setDataset} />}
         </main>
 

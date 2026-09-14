@@ -353,23 +353,18 @@ def upsert_dataset_member(
             """
             INSERT INTO dataset_members (dataset_id, user_id, role, added_by)
             VALUES (%s, %s, %s, %s)
-            ON CONFLICT (dataset_id, user_id) DO UPDATE SET role = EXCLUDED.role
+            ON CONFLICT (dataset_id, user_id) DO UPDATE SET role = EXCLUDED.role, workforce_grant=false
             """,
             (dataset_id, user_id, role, added_by),
         )
 
 
 def remove_dataset_member(pool: ConnectionPool, dataset_id: UUID, user_id: UUID) -> None:
+    """Ensure explicit membership is absent; repeated DELETE remains successful."""
     with pool.connection() as connection:
-        row = connection.execute(
-            "DELETE FROM dataset_members WHERE dataset_id = %s AND user_id = %s "
-            "RETURNING user_id",
+        connection.execute(
+            "DELETE FROM dataset_members WHERE dataset_id = %s AND user_id = %s",
             (dataset_id, user_id),
-        ).fetchone()
-    if row is None:
-        raise NotFoundError(
-            f"user is not a member of this dataset: dataset_id={str(dataset_id)!r}, "
-            f"user_id={str(user_id)!r}"
         )
 
 

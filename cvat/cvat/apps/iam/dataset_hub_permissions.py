@@ -57,7 +57,8 @@ def filter_jobs(queryset: QuerySet, native_queryset: QuerySet, roles: dict[int, 
 def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int], Response]) -> Callable[[GenericViewSet, Request, int], Response]:
     """Reject saves from editors opened before a revert, under the native task lock."""
     from functools import wraps
-    from django.db import transaction
+    from django.utils import timezone
+    from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
     from rest_framework.exceptions import APIException
     from cvat.apps.engine import models
 
@@ -67,7 +68,7 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
 
     @wraps(handler)
     def guarded(view: GenericViewSet, request: Request, pk: int) -> Response:
-        with transaction.atomic():
+        with capacity_transaction():
             resource = view.get_object()
             task_id = resource.segment.task_id if isinstance(resource, models.Job) else resource.id
             storage: StorageContext = hub_application.state.storage
@@ -75,14 +76,37 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
             if dataset_id is None:
                 return handler(view, request, pk)
             models.Task.objects.select_for_update().get(pk=task_id)
+            resource.refresh_from_db()
+            view.check_object_permissions(request, resource)
             state = storage.database.working_state(dataset_id)
+            if request.method not in {"GET", "HEAD", "OPTIONS"} and storage.database.cvat_assignment_deletion(dataset_id) is not None:
+                raise WorkspaceConflict("CVAT assignment deletion is pending. Resume deletion in Dataset Hub before saving annotations.")
             if state.reverting_to is not None:
                 raise WorkspaceConflict("Dataset working data is being updated; finish the pending operation and reload the job")
             generation = request.headers.get("X-Hub-Generation")
             # Native API clients can opt into optimistic concurrency; the browser always sends its loaded generation.
             if request.method not in {"GET", "HEAD", "OPTIONS"} and generation is not None and generation != str(state.generation):
                 raise WorkspaceConflict("Dataset working data changed after this editor was opened. Reload the job before saving labels")
+            if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                from cvat.apps.dataset_hub.workforce_review import team_for_task
+                team = team_for_task(task_id)
+                if team is not None:
+                    checked = models.Job.objects.filter(segment__task_id=task_id, type="annotation")
+                    if isinstance(resource, models.Job):
+                        checked = checked.filter(pk=resource.pk)
+                    for job in checked:
+                        allowed = (job.stage == "annotation" and job.assignee_id == request.user.pk)
+                        allowed = allowed or (job.stage == "validation" and request.user.pk in team.reviewers)
+                        initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
+                        if not allowed and not (initial and request.user.is_superuser):
+                            raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")
             response = handler(view, request, pk)
+            if response.status_code < 300:
+                owned = models.Job.objects.filter(segment__task_id=task_id,
+                    assignee_id=request.user.pk, hub_started_at=None)
+                if isinstance(resource, models.Job):
+                    owned = owned.filter(pk=resource.pk)
+                owned.update(hub_started_at=timezone.now())
             response["X-Hub-Generation"] = str(state.generation)
             return response
     return guarded
@@ -117,6 +141,10 @@ def annotator_scope(permission_name: str, scope: str, user_id: int, object_id: i
 
 def can_review_job(user_id: int, job) -> bool:
     """Use dataset ownership for managed jobs and native ownership for other jobs."""
+    from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
+    team = team_for_task(job.segment.task_id)
+    if team is not None:
+        return can_review(team, job, user_id)
     if is_annotator(user_id):
         return False
     roles = task_roles(user_id)

@@ -14,7 +14,9 @@ from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.cvat import CVATProjectRow, CVATTaskAccess, CVATTaskRow
 from storage_api.cvat_projects import ensure_project
+from storage_api.cvat_assignment_delete import delete_saved_assignment
 from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner
+from storage_api.errors import ConflictError
 
 router = APIRouter()
 
@@ -32,6 +34,12 @@ class ProvisionCVATRequest(BaseModel):
     task: str
     labels: list[str]
     capacity: int = Field(gt=0, le=1000)
+
+
+class DeleteCVATAssignmentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    deleted_tasks: int
+    deleted_project: bool
 
 
 def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes: list[str]) -> tuple[list[CocoDocument], dict[str, str]]:
@@ -85,8 +93,13 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     shapes = coco_to_shapes(documents, references, meta.frames, {label.name: label.id for label in client.labels(row.task_id)}, row.task, attributes)
     existing = CVATAnnotations.model_validate_json(client.request("GET", f"tasks/{row.task_id}/annotations", None).content)
     if existing.shapes or existing.tags or existing.tracks:
-        raise CVATError(f"CVAT task {row.task_id} already contains annotations but provisioning is unfinished; reconcile its saved annotations before retrying to avoid overwriting work")
-    client.put_annotations(row.task_id, shapes)
+        from storage_api.cvat_annotations import CVATShape
+        expected = [CVATShape.model_validate(shape).model_dump(exclude={"id"}) for shape in shapes]
+        actual = [shape.model_dump(exclude={"id"}) for shape in existing.shapes]
+        if existing.tags or existing.tracks or actual != expected:
+            raise CVATError(f"CVAT task {row.task_id} contains different annotations while provisioning is unfinished; reconcile it before retrying to avoid overwriting work")
+    elif shapes:
+        client.put_annotations(row.task_id, shapes)
     storage.database.finish_cvat_upload(row.task_id)
 
 
@@ -95,6 +108,40 @@ def list_tasks(dataset_id: UUID, request: Request) -> list[CVATTaskRow]:
     storage = context(request)
     require_owner(storage, request, dataset_id, min_role="viewer")
     return storage.database.cvat_tasks(dataset_id)
+
+
+@router.delete("/v1/datasets/{dataset_id}/cvat/assignment", response_model=DeleteCVATAssignmentResponse)
+def delete_assignment(dataset_id: UUID, request: Request) -> DeleteCVATAssignmentResponse:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    from storage_api.routers.workforce_planning import require_manager
+    require_manager(dataset_id, request)
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(status_code=403, detail="A user identity is required")
+    lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
+    if lock is None:
+        raise HTTPException(status_code=409, detail="Dataset has an active annotation or version operation")
+    try:
+        if storage.database.working_state(dataset_id).reverting_to is not None:
+            raise HTTPException(409, "Finish the pending dataset update or revert before deleting assignments")
+        with storage.database.comparison_connection() as connection:
+            connection.execute("DELETE FROM cvat_provision_runs WHERE dataset_id=%s", (dataset_id,))
+        deleted_tasks, deleted_project = delete_saved_assignment(storage, dataset_id, actor_name(request))
+        storage.database.record_audit(user.user_id, "cvat.assignment_deleted", dataset_id, {
+            "deleted_tasks": deleted_tasks,
+            "deleted_project": deleted_project,
+        })
+        return DeleteCVATAssignmentResponse(deleted_tasks=deleted_tasks, deleted_project=deleted_project)
+    except (CVATError, CVATAnnotationError) as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    finally:
+        try:
+            if storage.database.cvat_assignment_deletion(dataset_id) == "saving":
+                with storage.database.comparison_connection() as connection:
+                    connection.execute("DELETE FROM cvat_assignment_deletions WHERE dataset_id=%s AND phase='saving'", (dataset_id,))
+        finally:
+            storage.database.release_dataset_version_lock(lock, dataset_id)
 
 
 @router.post("/v1/datasets/{dataset_id}/cvat/provision", response_model=list[CVATTaskRow], status_code=201)
@@ -113,39 +160,56 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
     if lock is None:
         raise HTTPException(status_code=409, detail="Dataset has an active annotation or version operation")
     try:
-        rows = storage.database.cvat_tasks(dataset_id)
-        unfinished = [row for row in rows if not row.ready]
-        if unfinished:
-            ensure_project(storage, dataset_id, dataset["slug"], body.labels)
-            for row in unfinished:
-                finish_task(storage, row)
-        else:
-            hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
-            if hashes:
-                documents, references = load_documents(storage, dataset_id, body.task, [value.hex() for value in hashes])
-                labels = sorted(set(body.labels) | {category.name for document in documents for category in document.categories})
-                if not labels or any(not label.strip() for label in labels):
-                    raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
-                # Validate geometry before creating any remote resource.
-                dimensions = storage.database.image_dimensions(hashes)
-                from storage_api.cvat_annotations import CVATFrame
-                frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
-                coco_to_shapes(documents, references, frames, {label: index for index, label in enumerate(labels)}, body.task, {label: index for index, label in enumerate(labels)})
-                title = f"{dataset['slug']} / {body.task} / {len(rows) + 1}"
-                project = ensure_project(storage, dataset_id, dataset["slug"], labels)
-                task = configured_cvat().create_task(title, project.project_id, cvat_user_id)
-                storage.database.create_cvat_task(task.id, dataset_id, body.task, title, actor_name(request), hashes)
-                row = next(row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task.id)
-                finish_task(storage, row)
-            elif rows:
-                ensure_project(storage, dataset_id, dataset["slug"], [])
+        if storage.database.cvat_assignment_deletion(dataset_id) is not None:
+            raise HTTPException(409, "Assignment deletion is pending; resume Xóa phân công before creating tasks")
+        with storage.database.comparison_connection() as connection:
+            running = connection.execute("SELECT 1 FROM cvat_provision_runs WHERE dataset_id=%s AND state='queued'", (dataset_id,)).fetchone()
+        if running:
+            raise HTTPException(409, "Full-dataset job creation is already running")
+        from storage_api.cvat_projects import reconcile_missing_tasks
+        reconcile_missing_tasks(storage, dataset_id)
+        ensure_project(storage, dataset_id, dataset["slug"], body.labels)
+        provision_batch(storage, dataset_id, dataset["slug"], body, cvat_user_id, actor_name(request))
         return storage.database.cvat_tasks(dataset_id)
+    except ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except CVATAnnotationError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except CVATError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     finally:
         storage.database.release_dataset_version_lock(lock, dataset_id)
+
+
+def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, body: ProvisionCVATRequest, cvat_user_id: int, actor: str) -> None:
+    """Provision one durable batch while the caller holds the dataset lock."""
+    from storage_api.cvat_projects import ensure_provision_project
+    rows = storage.database.cvat_tasks(dataset_id)
+    unfinished = [row for row in rows if not row.ready]
+    if unfinished:
+        ensure_provision_project(storage, dataset_id, slug, body.labels)
+        for row in unfinished:
+            finish_task(storage, row)
+    else:
+        hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
+        if hashes:
+            documents, references = load_documents(storage, dataset_id, body.task, [value.hex() for value in hashes])
+            labels = sorted(set(body.labels) | {category.name for document in documents for category in document.categories})
+            if not labels or any(not label.strip() for label in labels):
+                raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
+            # Validate geometry before creating any remote resource.
+            dimensions = storage.database.image_dimensions(hashes)
+            from storage_api.cvat_annotations import CVATFrame
+            frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
+            coco_to_shapes(documents, references, frames, {label: index for index, label in enumerate(labels)}, body.task, {label: index for index, label in enumerate(labels)})
+            title = f"{slug} / {body.task} / {len(rows) + 1}"
+            project = ensure_provision_project(storage, dataset_id, slug, labels)
+            task = configured_cvat().create_task(title, project.project_id, cvat_user_id)
+            storage.database.create_cvat_task(task.id, dataset_id, body.task, title, actor, hashes)
+            row = next(row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task.id)
+            finish_task(storage, row)
+        elif rows:
+            ensure_provision_project(storage, dataset_id, slug, [])
 
 
 @router.post("/v1/datasets/{dataset_id}/cvat/project", response_model=CVATProjectRow)

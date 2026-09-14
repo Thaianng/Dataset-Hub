@@ -19,6 +19,7 @@ from storage_api.models import (
     FreezeVersionRequest,
     IngestSourceCreateRequest,
     PdfSplitRequest,
+    PrelabelReleaseRequest,
     PrelabelRunCreateRequest,
 )
 from storage_api.s3 import S3Connector
@@ -44,6 +45,7 @@ CreatorStamped = TypeVar(
     FreezeVersionRequest,
     IngestSourceCreateRequest,
     PdfSplitRequest,
+    PrelabelReleaseRequest,
     PrelabelRunCreateRequest,
 )
 
@@ -138,6 +140,8 @@ def require_owner(
             detail=f"dataset does not exist: dataset_id={dataset_id!r}",
         )
     if min_role == "editor":
+        if storage.database.cvat_assignment_deletion(dataset_id) is not None:
+            raise HTTPException(409, "Assignment deletion is pending; resume Xóa phân công before changing dataset data")
         pending = storage.database.working_state(dataset_id).reverting_to
         if pending is not None:
             if pending.startswith("@update/"):

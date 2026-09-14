@@ -17,6 +17,8 @@ from storage_api.s3 import landing_key
 
 def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str) -> None:
     """Drain saved changes under the dataset lock before freezing their current state."""
+    if storage.database.cvat_assignment_deletion(dataset_id) is not None:
+        raise CVATError("Assignment deletion is pending; finish it before creating a version")
     for row in storage.database.cvat_tasks(dataset_id):
         if row.ready:
             sync_task(storage, row, created_by)

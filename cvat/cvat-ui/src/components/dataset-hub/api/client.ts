@@ -154,7 +154,7 @@ async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Respo
   throw lastError;
 }
 
-export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null; assignee_name: string | null; images: number; stage: string; state: string };
+export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null; assignee_name: string | null; images: number; stage: string; state: string; can_review: boolean; two_level_review: boolean };
 export type WorkforcePage = { manager: boolean; can_annotate: boolean; current_user_id: number | null; candidates: { id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items: WorkforceJob[] };
 export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen: string | null; assigned: number; in_progress: number; pending: number; approved: number; rejected: number; submitted_jobs: number; accepted_jobs: number; rejected_jobs: number; submissions: number; acceptances: number; rejections: number; accepted_images: number };
 export function getWorkforce(dataset: string, page: number, mine: boolean, person: number | null, status: string): Promise<WorkforcePage> {
@@ -162,6 +162,46 @@ export function getWorkforce(dataset: string, page: number, mine: boolean, perso
 }
 export function getWorkforceActivity(dataset: string, days: number): Promise<{items: WorkforceActivity[]}> {
   return request(`/v1/datasets/${dataset}/workforce/activity?days=${days}`);
+}
+export function getAnnotatorPerformance(days: number): Promise<{items: WorkforceActivity[]}> {
+  return request(`/v1/admin/annotators/performance?days=${days}`);
+}
+
+export type WorkforceTeamDraft = { revision: number; manager_id: string; reviewer_ids: string[]; annotator_ids: string[] };
+export type WorkforceQuotaDraft = { revision: number; max_active_jobs: number; max_rejections_per_unit: number };
+export type WorkforcePlanning = {
+  team: WorkforceTeamDraft | null; quota: WorkforceQuotaDraft | null;
+  people: { id: string; name: string; cvat_id: number; annotator_only: boolean; is_admin: boolean }[];
+  can_edit_quota: boolean; activation: "draft";
+  active_max_jobs: number | null; capacity_revision: number;
+  active_rejection_limit: number | null;
+  auto_allocation: boolean; allocation_error: string | null; allocated_team_revision: number | null;
+};
+export type WorkforcePreview = {
+  team_revision: number; quota_revision: number; waiting: number; activation: "draft";
+  items: { job_id: number; images: number; assignee_id: string | null; reason: "balanced" | "quota_full" }[];
+};
+export function getWorkforcePlanning(dataset: string): Promise<WorkforcePlanning> {
+  return request(`/v1/datasets/${dataset}/workforce/planning`);
+}
+export function saveWorkforceTeam(dataset: string, body: WorkforceTeamDraft): Promise<WorkforceTeamDraft> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/team`, { method: "PUT", body: JSON.stringify(body) });
+}
+export function saveWorkforceQuota(dataset: string, body: WorkforceQuotaDraft): Promise<WorkforceQuotaDraft> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/quota`, { method: "PUT", body: JSON.stringify(body) });
+}
+export function previewWorkforceAllocation(dataset: string): Promise<WorkforcePreview> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/preview`);
+}
+export function activateWorkforceCapacity(dataset: string, quotaRevision: number, capacityRevision: number): Promise<WorkforcePlanning> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/capacity`, { method: "POST", body: JSON.stringify({ quota_revision: quotaRevision, capacity_revision: capacityRevision }) });
+}
+export function applyWorkforceAllocation(dataset: string, teamRevision: number, quotaRevision: number): Promise<{ assigned: number; waiting: number }> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/assign`, { method: "POST", body: JSON.stringify({ team_revision: teamRevision, quota_revision: quotaRevision }) });
+}
+export type AnnotatorAssignedJob = { id: number; task_id: number; task_name: string; dataset_id: string; dataset_name: string; images: number; stage: string; state: string };
+export function getAnnotatorAssignedJobs(person: number, page: number): Promise<{total: number; items: AnnotatorAssignedJob[]}> {
+  return request(`/v1/admin/annotators/${person}/jobs?page=${page}`);
 }
 export type WorkforceEvent = {timestamp: string; scope: string; task_id: number | null; job_id: number | null; count: number | null};
 export function getWorkforceEvents(dataset: string, person: number, days: number, page: number): Promise<{items: WorkforceEvent[]; more: boolean}> {
@@ -594,6 +634,34 @@ export function cancelPrelabelRun(runId: string): Promise<PrelabelRunResponse> {
   );
 }
 
+export function pausePrelabelRun(runId: string): Promise<PrelabelRunResponse> {
+  return request<PrelabelRunResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/pause`,
+    { method: "POST" },
+  );
+}
+
+export function resumePrelabelRun(runId: string): Promise<PrelabelRunResponse> {
+  return request<PrelabelRunResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/resume`,
+    { method: "POST" },
+  );
+}
+
+export function releasePrelabelRun(
+  runId: string,
+  datasetVersion: string,
+  createdBy: string,
+): Promise<VersionResponse> {
+  return request<VersionResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/release`,
+    {
+      method: "POST",
+      body: JSON.stringify({ dataset_version: datasetVersion, created_by: createdBy }),
+    },
+  );
+}
+
 // ── PII scan: quét toàn bộ ảnh dataset qua vision LLM tìm PII (SEC-07) ────────
 export function startPiiScanRun(datasetId: string): Promise<PiiScanRunResponse> {
   return request<PiiScanRunResponse>(
@@ -899,6 +967,10 @@ export function listCVATTasks(datasetId: string, signal: AbortSignal): Promise<i
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/tasks`, { signal });
 }
 
+export function deleteCVATAssignment(datasetId: string): Promise<{ deleted_tasks: number; deleted_project: boolean }> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/assignment`, { method: "DELETE" });
+}
+
 export function getCVATSyncStatus(taskId: number, signal: AbortSignal): Promise<import("./types").CVATSyncStatus | null> {
   return request(`/v1/cvat/tasks/${taskId}/sync`, { signal });
 }
@@ -923,6 +995,19 @@ export function getCVATReviewSummary(datasetId: string): Promise<import("./types
 
 export function provisionCVAT(datasetId: string, body: { task: string; labels: string[]; capacity: number }): Promise<import("./types").CVATTask[]> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export interface CVATProvisionStatus {
+  state: "queued" | "completed" | "failed";
+  error: string | null;
+}
+
+export function getCVATProvisionStatus(datasetId: string, signal: AbortSignal): Promise<CVATProvisionStatus | null> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { signal });
+}
+
+export function provisionAllCVAT(datasetId: string, body: { task: string; labels: string[]; capacity: number }): Promise<CVATProvisionStatus> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export interface PendingVersionReview {
@@ -1000,4 +1085,8 @@ export function listDocuments(datasetId: string, query: string, cursor: string, 
 }
 export function getDocumentPages(datasetId: string, documentId: string, offset: number, signal: AbortSignal): Promise<{ items: AliasItem[]; next_offset: number | null }> {
   return request(`/v1/datasets/${datasetId}/document-pages?document_id=${encodeURIComponent(documentId)}&offset=${offset}`, { signal });
+}
+
+export function reviewWorkforceJob(dataset: string, job: number, action: "review" | "accept" | "reject"): Promise<{ok: boolean}> {
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/review`, { method: "POST", body: JSON.stringify({action, frames: null}) });
 }

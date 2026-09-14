@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useHistory } from "react-router-dom";
 import { Alert, Button, Empty, Form, InputNumber, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
-import { ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { ApiError, listCVATTasks, provisionCVAT } from "../../api/client";
+import { DeleteOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
+import { deleteCVATAssignment, getCVATProvisionStatus, listCVATTasks, provisionAllCVAT } from "../../api/client";
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
@@ -16,10 +16,17 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   const user = useCurrentUser();
   const client = useQueryClient();
   const tasksKey = ["dataset", user?.user_id, dataset.dataset_id, "cvat-tasks"];
+  const provisionKey = ["dataset", user?.user_id, dataset.dataset_id, "cvat-provision"];
+  const provisionQuery = useQuery({
+    queryKey: provisionKey,
+    queryFn: ({ signal }) => getCVATProvisionStatus(dataset.dataset_id, signal),
+    refetchInterval: 2000,
+  });
+  const creating = provisionQuery.data?.state === "queued";
   const tasksQuery = useQuery({
     queryKey: tasksKey,
     queryFn: ({ signal }) => listCVATTasks(dataset.dataset_id, signal),
-    refetchInterval: (query) => query.state.data?.some((task) => !task.ready) ? 2000 : 30_000,
+    refetchInterval: (query) => creating || query.state.data?.some((task) => !task.ready) ? 2000 : 30_000,
   });
   const tasks = tasksQuery.data ?? [];
   const [configure, setConfigure] = useState(false);
@@ -31,6 +38,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   async function refresh(): Promise<void> {
     setError(null);
     await client.invalidateQueries({ queryKey: tasksKey });
+    await client.invalidateQueries({ queryKey: provisionKey });
   }
   useEffect(() => {
     if (!hasUploadingTask) {
@@ -43,52 +51,82 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
     setError(null);
     setNotice(null);
     try {
-      const provisionedTasks = await provisionCVAT(dataset.dataset_id, values);
-      await client.cancelQueries({ queryKey: tasksKey });
-      client.setQueryData(tasksKey, provisionedTasks);
+      const result = await provisionAllCVAT(dataset.dataset_id, values);
+      client.setQueryData(provisionKey, result);
       await client.invalidateQueries({ queryKey: ["dataset", user?.user_id, dataset.dataset_id] });
       setConfigure(false);
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 409 && reason.message.includes("active annotation or version operation")) {
-        setConfigure(false);
-        await refresh();
-        setNotice("Một yêu cầu giao ảnh đang chạy. Danh sách task sẽ tự cập nhật khi CVAT tải xong ảnh.");
-      } else {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      }
+      setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setBusy(false);
     }
+  }
+
+  function confirmDeleteAssignment(): void {
+    const confirmation = Modal.confirm({
+      title: "Xóa phân công CVAT?",
+      icon: <DeleteOutlined style={{ color: "#d70029" }} />,
+      content: "Hãy Save các job đang mở trước. Hub sẽ lưu nhãn đã Save trên CVAT rồi mới xóa Project, task và job. Thay đổi chưa Save trên trình duyệt không được lưu. Ảnh, nhãn và phiên bản trên Hub được giữ lại. Nếu xóa bị gián đoạn, bấm lại để tiếp tục.",
+      okText: "Xóa phân công",
+      okType: "danger",
+      cancelText: "Hủy",
+      okButtonProps: { "data-testid": "cvat-delete-confirm" } as React.ComponentProps<typeof Button>,
+      centered: true,
+      async onOk() {
+        setBusy(true);
+        setError(null);
+        setNotice(null);
+        try {
+          const result = await deleteCVATAssignment(dataset.dataset_id);
+          await client.cancelQueries({ queryKey: tasksKey });
+          client.setQueryData(tasksKey, []);
+          await client.invalidateQueries({ queryKey: ["dataset", user?.user_id, dataset.dataset_id] });
+          setNotice(`Đã xóa ${result.deleted_tasks} task CVAT. Dữ liệu và phiên bản trên Hub được giữ nguyên.`);
+        } catch (reason) {
+          const message = reason instanceof Error ? reason.message : String(reason);
+          setError(message);
+          confirmation.update({ content: <Alert type="error" showIcon message={message} /> });
+          throw reason;
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   }
 
   return <div className="hub-labeling" data-testid="labeling-workspace">
     <section className="hub-labeling-work">
       <div className="hub-labeling-header">
         <div>
-          <div className="hub-labeling-title"><h3>Phân công</h3><span className="hub-labeling-count">{tasks.length} task</span>
-            <Tooltip trigger={["hover", "focus"]} title="Save tự đồng bộ nhãn về Hub. Duyệt job bằng Acceptance → Completed. Phiên bản lưu cả nhãn đang làm; sửa nhãn sẽ yêu cầu duyệt lại.">
+          <div className="hub-labeling-title"><h3>Tạo & quản lý job</h3><span className="hub-labeling-count">{tasks.length} task</span>
+            <Tooltip trigger={["hover", "focus"]} title="Tạo job cho toàn bộ ảnh chưa giao và tự phân công theo đội ngũ, quota. Job vượt quota sẽ chờ người rảnh.">
               <Button type="text" icon={<QuestionCircleOutlined />} aria-label="Hướng dẫn gán nhãn" data-testid="cvat-labeling-help" />
             </Tooltip>
           </div>
         </div>
         <Space wrap>
           <Tooltip title="Làm mới"><Button icon={<ReloadOutlined />} aria-label="Làm mới task" onClick={() => void refresh()} data-testid="cvat-refresh" /></Tooltip>
-          <Button icon={<PlusOutlined />} onClick={() => setConfigure(true)} disabled={hasUploadingTask} data-testid="cvat-provision-open">Giao ảnh</Button>
+          <Button danger icon={<DeleteOutlined />} onClick={confirmDeleteAssignment} disabled={busy} data-testid="cvat-delete-assignment">Xóa phân công</Button>
+          <Button icon={<PlusOutlined />} onClick={() => setConfigure(true)} disabled={busy || creating} data-testid="cvat-provision-open">{provisionQuery.data?.state === "failed" ? "Thử lại tạo job" : "Tạo job"}</Button>
           {projectId && <Button type="primary" href={`/projects/${projectId}`} onClick={(event) => { event.preventDefault(); history.push(`/projects/${projectId}`); }} icon={<ExportOutlined />} data-testid="cvat-open-project">Mở CVAT</Button>}
         </Space>
       </div>
       {notice && <Alert type="info" message={notice} showIcon data-testid="cvat-operation-notice" />}
+      {creating && <Alert type="info" showIcon data-testid="cvat-provision-progress" message={`Đang chia toàn bộ ảnh chưa giao · ${tasks.filter((task) => task.ready).length} task sẵn sàng`} description="Bạn có thể rời trang. Job được tự giao theo quota; phần còn lại vào hàng chờ." />}
+      {provisionQuery.data?.state === "failed" && <Alert type="error" showIcon message="Tạo job đã dừng" description={provisionQuery.data.error} />}
+      {provisionQuery.data?.state === "completed" && <Alert type="success" showIcon data-testid="cvat-provision-completed" message="Đã tạo job cho toàn bộ ảnh chưa giao" description="Theo dõi người nhận và các job chờ quota trong tab Công việc." />}
+      {provisionQuery.error && <Alert type="error" message={provisionQuery.error.message} showIcon />}
       {tasksQuery.error && <Alert type="error" message={tasksQuery.error.message} showIcon />}
       {error && !configure && <Alert type="error" message={error} showIcon />}
-      <Table<CVATTask> loading={tasksQuery.isPending} size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Giao ảnh để bắt đầu gán nhãn." /> }} columns={[
+      <Table<CVATTask> loading={tasksQuery.isPending} size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Tạo job để bắt đầu gán nhãn." /> }} columns={[
         { title: "Task", dataIndex: "title", key: "title", render: (title: string, row) => <div className="hub-labeling-task"><strong>Task #{row.task_id}</strong><span title={title}>{title}</span></div> },
         { title: "Trạng thái", key: "ready", render: (_, row) => <div className="hub-labeling-status"><Tag color={row.ready ? "green" : "orange"}>{row.ready ? "Sẵn sàng" : "Đang tải ảnh"}</Tag>{row.ready && <CVATSyncBadge taskId={row.task_id} saving={false} />}</div> },
         { title: "", key: "open", width: 90, render: (_, row) => <Button href={`/tasks/${row.task_id}`} onClick={(event) => { event.preventDefault(); history.push(`/tasks/${row.task_id}`); }} icon={<ExportOutlined />} disabled={!row.ready} data-testid={`cvat-open-${row.task_id}`}>Mở</Button> },
       ]} />
     </section>
-    <PrelabelPanel datasetId={dataset.dataset_id} />
-    <Modal title="Giao ảnh vào CVAT" visible={configure} onCancel={() => setConfigure(false)} footer={null} closable={!busy} maskClosable={!busy} keyboard={!busy}>
-      <p>Ảnh chưa phân công sẽ được chia thành các task trong project của dataset.</p>
+    <PrelabelPanel dataset={dataset} />
+    <Modal title="Tạo job gán nhãn" visible={configure} onCancel={() => setConfigure(false)} footer={null} closable={!busy} maskClosable={!busy} keyboard={!busy}>
+      <p>Chia toàn bộ ảnh chưa giao theo số ảnh mỗi job. Có thể gom nhiều tài liệu vào cùng job; các trang của một tài liệu luôn đi cùng nhau.</p>
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
       <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: ["object"], capacity: 500 }}>
         <Form.Item name="task" label="Loại gán nhãn" rules={[{ required: true }]}>
@@ -101,12 +139,12 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
         <Form.Item name="labels" label="Lớp nhãn" tooltip="Tự bổ sung lớp nhãn từ COCO." rules={[{ required: true }]}>
           <Select mode="tags" data-testid="cvat-labels" />
         </Form.Item>
-        <Form.Item name="capacity" label="Ảnh mỗi task" rules={[{ required: true }]}>
+        <Form.Item name="capacity" label="Số ảnh tối đa mỗi job" extra="Tài liệu vượt giới hạn sẽ nằm riêng trong một job để giữ đủ trang." rules={[{ required: true }]}>
           <InputNumber min={1} max={1000} data-testid="cvat-capacity" style={{ width: "100%" }} />
         </Form.Item>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <Button onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={hasUploadingTask} data-testid="cvat-provision">Giao ảnh</Button>
+          <Button data-testid="cvat-provision-cancel" onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={creating} data-testid="cvat-provision">Tạo toàn bộ job</Button>
         </div>
       </Form>
     </Modal>
