@@ -9,6 +9,30 @@ body {
   background: var(--color-background);
 }
 
+.dataset-hub-page {
+  color: var(--color-foreground);
+  background:
+    radial-gradient(circle at 24% 0%, rgba(255, 255, 255, 0.78), transparent 32rem),
+    linear-gradient(135deg, rgba(232, 223, 199, 0.2), transparent 46rem),
+    var(--color-background);
+}
+
+.dataset-hub-page h1,
+.dataset-hub-page h2,
+.dataset-hub-page h3,
+.dataset-hub-page .page-title,
+.dataset-hub-page .section-title {
+  color: var(--color-foreground);
+  font-family: var(--font-heading);
+  font-stretch: 78%;
+  font-variation-settings: "wdth" 78;
+  letter-spacing: -0.018em;
+}
+
+.dataset-hub-page :where(.ant-card, .ant-table-wrapper, .ant-modal-content, .ant-drawer-content) {
+  --ant-color-bg-container: var(--color-surface);
+}
+
 button,
 input,
 select,

@@ -25,7 +25,11 @@ export default function App() {
     <ConfigProvider
       theme={{
         token: {
-          colorPrimary: "#d80030",
+          colorPrimary: "#e60028",
+          colorBgBase: "#fffdf8",
+          colorBgLayout: "#f7f3ea",
+          colorTextBase: "#1f1e19",
+          colorBorder: "rgba(31, 30, 25, 0.16)",
           fontFamily: '"Be Vietnam Pro", Inter, ui-sans-serif, system-ui, sans-serif',
         },
       }}

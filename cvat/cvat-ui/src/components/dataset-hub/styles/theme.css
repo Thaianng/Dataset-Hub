@@ -6,22 +6,22 @@
 
 @theme {
   
-  --color-background: #f7f7f8;
-  --color-surface: #ffffff;
-  --color-surface-sunken: #f4f4f5;
-  --color-foreground: #1f1f1f;
-  --color-muted-foreground: #5f6368;
-  --color-border: #e5e5e5;
-  --color-border-strong: #d4d4d4;
+  --color-background: #f7f3ea;
+  --color-surface: #fffdf8;
+  --color-surface-sunken: #eee7d8;
+  --color-foreground: #1f1e19;
+  --color-muted-foreground: #625f55;
+  --color-border: rgba(31, 30, 25, 0.16);
+  --color-border-strong: rgba(31, 30, 25, 0.28);
 
   
-  --color-brand-red: #d80030;
-  --color-primary: #d80030;
-  --color-primary-hover: #b00028;
-  --color-primary-active: #8f0020;
+  --color-brand-red: #e60028;
+  --color-primary: #e60028;
+  --color-primary-hover: #c90023;
+  --color-primary-active: #a9001e;
   --color-on-primary: #ffffff;
-  --color-primary-subtle: #fff1f3;
-  --color-primary-subtle-border: #fecdd3;
+  --color-primary-subtle: #fff0f2;
+  --color-primary-subtle-border: #f7bdc7;
 
   
   --color-success: #15803d;         
@@ -39,6 +39,8 @@
 
   
   --font-sans: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: "Roboto Flex", "Arial Narrow", Arial, sans-serif;
+  --font-editorial: Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   
@@ -47,9 +49,9 @@
   --radius-lg: 8px;
 
   
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --shadow-sm: 0 1px 2px rgba(34, 30, 20, 0.07);
+  --shadow-md: 0 4px 12px rgba(34, 30, 20, 0.09);
+  --shadow-lg: 0 12px 32px rgba(34, 30, 20, 0.13);
 
   
   --spacing-row: 44px;              
@@ -123,7 +125,7 @@
     border: 2px solid var(--color-background);
     border-radius: 999px;
   }
-  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  ::-webkit-scrollbar-thumb:hover { background: #9b9485; }
 }
 
 
