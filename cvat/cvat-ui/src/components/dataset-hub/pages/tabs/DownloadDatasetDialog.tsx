@@ -36,7 +36,7 @@ export default function DownloadDatasetDialog({
   const [copyError, setCopyError] = useState<string | null>(null);
   const versionsQuery = useDatasetVersions(dataset.dataset_id);
   const versions = versionsQuery.data ?? [];
-  const versionsError = versionsQuery.error?.message;
+  const versionsError = versionsQuery.error?.message ?? null;
   const [selectedVersion, setSelectedVersion] = useState<string>(
     initialVersionContext.kind === "frozen" ? initialVersionContext.dataset_version : "",
   );

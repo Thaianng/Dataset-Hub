@@ -140,7 +140,7 @@ export default function ViewerTab({
   }, [view]);
   const versionsQuery = useDatasetVersions(datasetId);
   const versions = versionsQuery.data ?? [];
-  const versionsError = versionsQuery.error?.message;
+  const versionsError = versionsQuery.error?.message ?? null;
   const user = useCurrentUser();
   const client = useQueryClient();
   const [search, setSearch] = useState({ query: "", mime: "", sourceSystem: "" });

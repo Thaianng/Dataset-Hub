@@ -56,7 +56,7 @@ export default function DataStudioTab({ datasetId, versionContext, onVersionCont
   const version = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
   const versionsQuery = useDatasetVersions(datasetId);
   const versions = versionsQuery.data ?? [];
-  const versionsError = versionsQuery.error?.message;
+  const versionsError = versionsQuery.error?.message ?? null;
   const [draft, setDraft] = useState(DEFAULT_SQL);
   const [mode, setMode] = useState<StudioMode>("simple");
   const [form, setForm] = useState<SearchForm>(DEFAULT_FORM);

@@ -10,6 +10,7 @@ import DatasetListPage from "./pages/DatasetListPage";
 import DatasetDetailPage from "./pages/DatasetDetailPage";
 import NewDatasetPage from "./pages/NewDatasetPage";
 import TrashPage from "./pages/TrashPage";
+import GuideRoadmapPage from "./pages/GuideRoadmapPage";
 import HubQueryProvider from "./api/HubQueryProvider";
 
 function Page({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -48,6 +49,7 @@ export default function App() {
                 thẳng URL vẫn phải bị chặn đúng ở backend, không phải ở route. */}
             <Route exact path="/admin/users"><Page className="catalog-page"><AdminUsersPage /></Page></Route>
             <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
+            <Route exact path="/docs/guide"><Page className="catalog-page"><GuideRoadmapPage /></Page></Route>
             <Route path="/datasets/:slug"><Page className="detail-page"><DatasetDetailPage /></Page></Route>
           </Switch>
         </ApiKeyGate></HubQueryProvider>

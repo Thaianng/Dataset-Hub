@@ -54,7 +54,7 @@ export default function CompareVersionsDialog({ datasetId, versionA, versionB, o
   const [order, setOrder] = useState<[string | null, string | null]>([versionA, versionB]);
   const versionsQuery = useDatasetVersions(datasetId);
   const versions = versionsQuery.data?.map((entry) => entry.dataset_version) ?? [];
-  const versionsError = versionsQuery.error?.message;
+  const versionsError = versionsQuery.error?.message ?? null;
   const [ticket, setTicket] = useState<ComparisonTicket | null>(null);
   const [progress, setProgress] = useState<ComparisonProgress | null>(null);
   const [refresh, setRefresh] = useState(0);

@@ -286,7 +286,7 @@ function HeaderComponent(props: Props): JSX.Element {
     const plugins = usePlugins((state: CombinedState) => state.plugins.components.header.userMenu.items, props);
 
     const annotator = user.accountType === 'annotator';
-    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|docs\/data-dictionary)/.test(location.pathname);
+    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|docs(?:\/|$))/.test(location.pathname);
     const workspaceHome = annotator ? '/jobs' : isDatasetHub ? '/datasets' : '/projects';
     const menuItems: [NonNullable<MenuProps['items']>[0], number][] = [];
     menuItems.push([{
@@ -404,6 +404,8 @@ function HeaderComponent(props: Props): JSX.Element {
         return highlightable && location.pathname.match(regex) ?
             `${baseClass} cvat-active-header-button` : baseClass;
     };
+    const getHubButtonClassName = (path: string): string => location.pathname === path ?
+        'cvat-header-button cvat-active-header-button' : 'cvat-header-button';
 
     return (
         <Layout.Header className='cvat-header cvat-brand-header'>
@@ -428,7 +430,15 @@ function HeaderComponent(props: Props): JSX.Element {
                 />}
                 {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs' onClick={() => history.push('/jobs')}>Việc của tôi</Button> : isDatasetHub ? (
                     <>
-                        <Button type='link' className='cvat-header-button' data-testid='hub-trash' onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
+                        <Button type='link' className={getHubButtonClassName('/datasets')} data-testid='hub-datasets'
+                            aria-current={location.pathname === '/datasets' ? 'page' : undefined}
+                            onClick={() => history.push('/datasets')}>Danh sách dataset</Button>
+                        <Button type='link' className={getHubButtonClassName('/docs/guide')} data-testid='hub-guide'
+                            aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
+                            onClick={() => history.push('/docs/guide')}>Hướng dẫn</Button>
+                        <Button type='link' className={getHubButtonClassName('/datasets/trash')} data-testid='hub-trash'
+                            aria-current={location.pathname === '/datasets/trash' ? 'page' : undefined}
+                            onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
                         <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>Tạo dataset</Button>
                     </>
                 ) : <>
@@ -493,7 +503,8 @@ function HeaderComponent(props: Props): JSX.Element {
                         Models
                     </Button>
                 </>}
-                {user.isStaff && <Button type='link' className='cvat-header-button' data-testid='hub-accounts'
+                {user.isStaff && <Button type='link' className={isDatasetHub ? getHubButtonClassName('/admin/users') : 'cvat-header-button'}
+                    aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'
                     onClick={() => history.push('/admin/users')}>Tài khoản</Button>}
             </div>
             <div className='cvat-right-header'>

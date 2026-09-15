@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { Modal } from "antd";
+import { ArrowRight, BookOpen, Check, CircleDot, CloudUpload, Code2, Download, Flag, GitCompareArrows, ListChecks, LockKeyhole, Maximize2, Route, Search, Sparkles, TableProperties, Users } from "lucide-react";
+import DatasetTabHeader from "../components/DatasetTabHeader";
+import "../components/management-pages.css";
+import "./guide-roadmap.css";
+import createDatasetScreenshot from "../../../assets/guide/01-create-dataset.jpg";
+import reviewDataScreenshot from "../../../assets/guide/02-review-data.jpg";
+import dataStudioScreenshot from "../../../assets/guide/03-data-studio.jpg";
+import workforceScreenshot from "../../../assets/guide/04-workforce.jpg";
+import labelingScreenshot from "../../../assets/guide/05-labeling-review.jpg";
+import versionsScreenshot from "../../../assets/guide/06-versions.jpg";
+import downloadScreenshot from "../../../assets/guide/07-download-dataset.jpg";
+import workforcePlanningScreenshot from "../../../assets/guide/08-workforce-planning.png";
+import workforceReviewScreenshot from "../../../assets/guide/09-workforce-review.png";
+import cvatSyncScreenshot from "../../../assets/guide/10-cvat-sync.png";
+import tableEditorScreenshot from "../../../assets/guide/11-cvat-table-editor.png";
+import labelInspectorScreenshot from "../../../assets/guide/12-label-inspector.png";
+import labelHistoryScreenshot from "../../../assets/guide/13-label-history.png";
+import adminApprovalScreenshot from "../../../assets/guide/14-admin-approval.png";
+import reviewControlsScreenshot from "../../../assets/guide/15-cvat-review-controls.png";
+
+type GuideTab = "guide" | "roadmap";
+type GuideCallout = { number: number; x: number; y: number; label: string };
+type GuideScreenshot = { src: string; alt: string; caption: string; callouts?: GuideCallout[]; layout?: "toolbar" };
+type GuideStep = { icon: typeof CloudUpload; title: string; description: string; actions: string[]; screenshots: GuideScreenshot[] };
+type DeepDive = { icon: typeof CloudUpload; eyebrow: string; title: string; description: string; note: string; screenshots: GuideScreenshot[] };
+
+const GUIDE_STEPS: GuideStep[] = [
+  { icon: CloudUpload, title: "Đưa dữ liệu vào Hub", description: "Tạo dataset rồi tải dữ liệu từ máy cá nhân, CLI hoặc nguồn URL. Với file nén, kiểm tra cây thư mục sau khi giải nén và chọn phần dùng làm dữ liệu hoặc nhãn.", actions: ["Tạo dataset", "Chọn định dạng nhãn", "Kiểm tra phiên tải lên"], screenshots: [{ src: createDatasetScreenshot, alt: "Màn hình Tạo Dataset với bốn bước thiết lập thông tin, task và dữ liệu", caption: "Tạo Dataset · Bước thiết lập thông tin" }] },
+  { icon: Search, title: "Kiểm tra và tìm dữ liệu", description: "Duyệt theo bảng, lưới hoặc tài liệu nhiều trang. Dùng Data Studio để lọc theo loại nhãn, nội dung và split mà không cần tự viết toàn bộ câu SQL.", actions: ["Xem ảnh hoặc tài liệu", "Kiểm tra nhãn", "Tạo truy vấn trong Data Studio"], screenshots: [{ src: reviewDataScreenshot, alt: "Màn hình dữ liệu hiển thị danh sách ảnh, trạng thái và số lượng nhãn", caption: "Dữ liệu · Kiểm tra ảnh và độ phủ nhãn" }, { src: dataStudioScreenshot, alt: "Màn hình Data Studio với bộ lọc loại nhãn, nội dung và tên file", caption: "Data Studio · Tìm kiếm có hướng dẫn" }] },
+  { icon: Users, title: "Thiết lập nhân sự", description: "Chọn người phụ trách, reviewer và annotator cho dataset. Hệ thống chia job theo quota, giữ các trang của cùng một tài liệu trong một job và tự cân bằng job chưa bắt đầu.", actions: ["Chọn vai trò", "Đặt quota", "Phân công tự động"], screenshots: [{ src: workforceScreenshot, alt: "Màn hình Nhân sự liệt kê job, annotator được giao và trạng thái công việc", caption: "Nhân sự · Theo dõi phân công và kiểm duyệt" }] },
+  { icon: ListChecks, title: "Gán nhãn và duyệt", description: "Annotator làm việc trong CVAT rồi gửi duyệt. Reviewer chấp nhận hoặc trả lại; người phụ trách dataset nghiệm thu kết quả cuối cùng trước khi phát hành.", actions: ["Mở job CVAT", "Gửi reviewer", "Nghiệm thu dataset"], screenshots: [{ src: labelingScreenshot, alt: "Màn hình Tạo và quản lý job với các task CVAT sẵn sàng", caption: "Gán nhãn · Tạo job và mở CVAT" }] },
+  { icon: GitCompareArrows, title: "Đóng băng phiên bản", description: "Chốt ảnh, nhãn và metadata thành một phiên bản bất biến. Có thể so sánh hai phiên bản, xem thay đổi trên từng file và khôi phục bản đang làm từ phiên bản cũ.", actions: ["Tạo phiên bản", "So sánh thay đổi", "Khôi phục khi cần"], screenshots: [{ src: versionsScreenshot, alt: "Màn hình Phiên bản hiển thị các bản đã chốt và thao tác dùng cho train hoặc khôi phục", caption: "Phiên bản · Chốt, phát hành và khôi phục" }] },
+  { icon: Download, title: "Sử dụng dataset", description: "Tải bản đang làm hoặc một phiên bản đã đóng băng bằng CLI. API key nằm trong Hồ sơ cá nhân và được dùng cho các máy bên ngoài hệ thống.", actions: ["Chọn phiên bản", "Sao chép lệnh CLI", "Kiểm tra checksum"], screenshots: [{ src: downloadScreenshot, alt: "Hộp thoại tải dataset với lựa chọn phiên bản và lệnh CLI có thể sao chép", caption: "Tải Dataset · Chọn phiên bản và cách tải" }] },
+];
+
+const DEEP_DIVES: DeepDive[] = [
+  { icon: Users, eyebrow: "ADMIN · PHÂN CÔNG", title: "Chia job đúng vai trò và đúng tải", description: "Admin chọn người phụ trách, reviewer, annotator và quota trước khi tính phương án. Job đang làm hoặc đang duyệt được giữ nguyên để tránh mất công việc.", note: "Kiểm tra phương án bên dưới trước khi áp dụng. Quota chỉ tác động đến job chưa mở.", screenshots: [
+    { src: workforcePlanningScreenshot, alt: "Màn hình cấu hình đội ngũ và quota cho annotator, reviewer và người phụ trách", caption: "Cấu hình đội ngũ, quota và xem trước phân công", callouts: [{ number: 1, x: 38, y: 41, label: "Chọn người phụ trách, reviewer và annotator" }, { number: 2, x: 74, y: 40, label: "Đặt giới hạn job active và ngưỡng reject" }, { number: 3, x: 39, y: 74, label: "Tính phương án trước khi giao việc" }] },
+    { src: workforceReviewScreenshot, alt: "Danh sách job với người phụ trách, trạng thái đã duyệt và nút mở kiểm tra", caption: "Theo dõi trạng thái và mở job kiểm tra", callouts: [{ number: 1, x: 18, y: 43, label: "Lọc theo công việc, người phụ trách hoặc trạng thái" }, { number: 2, x: 68, y: 69, label: "Xác nhận người đang chịu trách nhiệm" }, { number: 3, x: 87, y: 69, label: "Mở kiểm tra hoặc trả lại job" }] },
+  ] },
+  { icon: ListChecks, eyebrow: "ANNOTATOR · CVAT", title: "Gán nhãn, lưu và kiểm tra đồng bộ", description: "Annotator mở đúng job trong CVAT, tạo hoặc sửa object rồi nhấn Save. Hub nhận nhãn sau mỗi lần lưu và cập nhật trạng thái job.", note: "Chỉ gửi duyệt sau khi thanh trạng thái báo Đã đồng bộ Hub. Nếu còn object lỗi, xử lý trước khi đổi trạng thái job.", screenshots: [
+    { src: cvatSyncScreenshot, alt: "Canvas CVAT với thanh công cụ gán nhãn, nút Save và thông báo đã đồng bộ Hub", caption: "CVAT · Canvas, công cụ nhãn và trạng thái đồng bộ", callouts: [{ number: 1, x: 3, y: 44, label: "Chọn công cụ và kiểu hình học ở thanh bên trái" }, { number: 2, x: 8, y: 8, label: "Nhấn Save sau khi tạo hoặc sửa nhãn" }, { number: 3, x: 17, y: 8, label: "Chờ thông báo Đã đồng bộ Hub" }, { number: 4, x: 87, y: 18, label: "Kiểm tra Objects, Labels và Issues" }] },
+    { src: labelInspectorScreenshot, alt: "Cửa sổ xem ảnh của Hub với hai bounding box và danh sách nhãn", caption: "Hub · Kiểm tra nhanh nhãn đã đồng bộ", callouts: [{ number: 1, x: 31, y: 52, label: "Đối chiếu vị trí và kích thước vùng nhãn" }, { number: 2, x: 80, y: 30, label: "Kiểm tra lớp nhãn và loại hình học" }, { number: 3, x: 91, y: 16, label: "Mở chỉnh sửa khi cần quay lại CVAT" }] },
+  ] },
+  { icon: TableProperties, eyebrow: "KIE · BẢNG", title: "Sửa nội dung bảng ngay trong CVAT", description: "Với tài liệu KIE hoặc bảng, mở Sửa bảng để chỉnh text theo từng ô. Đối chiếu đúng hàng, cột và nội dung ảnh gốc trước khi áp dụng.", note: "Nút Áp dụng chỉ cập nhật dữ liệu trên canvas. Phải nhấn Save của CVAT thêm một lần để lưu và đồng bộ về Hub.", screenshots: [
+    { src: tableEditorScreenshot, alt: "Hộp thoại Sửa nội dung bảng trong CVAT với các ô có thể chỉnh sửa và nút Áp dụng", caption: "CVAT · Sửa text trong từng ô bảng", callouts: [{ number: 1, x: 42, y: 35, label: "Chỉnh nội dung đúng ô, không nhập lệch hàng hoặc cột" }, { number: 2, x: 91, y: 95, label: "Nhấn Áp dụng để cập nhật bảng trên canvas" }, { number: 3, x: 8, y: 8, label: "Sau khi đóng hộp thoại, nhấn Save của CVAT" }] },
+  ] },
+  { icon: GitCompareArrows, eyebrow: "REVIEWER · ADMIN", title: "Duyệt, trả lại và nghiệm thu phiên bản", description: "Reviewer đối chiếu nhãn, mở issue hoặc trả lại job khi cần sửa. Khi toàn bộ job đạt yêu cầu, người phụ trách chuyển nghiệm thu và admin duyệt phiên bản.", note: "Lịch sử nhãn cho biết chính xác object nào được thêm, xóa hoặc sửa; dùng dữ liệu này thay vì chỉ nhìn trạng thái tổng.", screenshots: [
+    { src: labelHistoryScreenshot, alt: "Màn hình lịch sử nhãn so sánh trước và sau với chi tiết một vùng được sửa", caption: "Reviewer · Đối chiếu thay đổi nhãn trước và sau", callouts: [{ number: 1, x: 29, y: 52, label: "Ảnh và nhãn trước lần lưu" }, { number: 2, x: 55, y: 52, label: "Ảnh và nhãn sau lần lưu" }, { number: 3, x: 85, y: 70, label: "Chi tiết object đã thêm, xóa hoặc sửa" }] },
+    { src: adminApprovalScreenshot, alt: "Trang phiên bản với thông báo chờ admin duyệt, chuông thông báo và nút Duyệt phiên bản", caption: "Admin · Duyệt phiên bản trước khi phát hành", callouts: [{ number: 1, x: 79, y: 4, label: "Mở danh sách phiên bản đang chờ duyệt" }, { number: 2, x: 63, y: 87, label: "Duyệt phiên bản sau khi kiểm tra đủ job" }, { number: 3, x: 82, y: 85, label: "Xác nhận thông báo tạo phiên bản thành công" }] },
+  ] },
+];
+
+const REVIEW_CONTROLS: GuideScreenshot = {
+  src: reviewControlsScreenshot,
+  alt: "Thanh công cụ CVAT có các nút Save, Gửi duyệt, trạng thái Đã đồng bộ và Lịch sử nhãn",
+  caption: "CVAT · Các nút lưu, đồng bộ và gửi kiểm duyệt",
+  layout: "toolbar",
+  callouts: [{ number: 1, x: 6.7, y: 50, label: "Save: lưu thay đổi nhãn hiện tại" }, { number: 2, x: 12.2, y: 50, label: "Gửi duyệt: khóa lượt gán nhãn và chuyển job cho reviewer" }, { number: 3, x: 17.8, y: 50, label: "Đã đồng bộ: Hub đã nhận lần Save mới nhất" }, { number: 4, x: 24.4, y: 50, label: "Lịch sử nhãn: xem hoặc khôi phục các lần Save của ảnh" }],
+};
+
+const JOB_STATES = [
+  { label: "Chưa bắt đầu", actor: "Annotator", description: "Job đã được giao nhưng chưa mở làm việc." },
+  { label: "Đang làm", actor: "Annotator", description: "Có thể tạo, sửa nhãn và Save nhiều lần." },
+  { label: "Đang đồng bộ…", actor: "Hệ thống", description: "Hub đang nhận nhãn; chưa nên gửi duyệt hoặc rời trang." },
+  { label: "Đã đồng bộ", actor: "Hệ thống", description: "Lần Save mới nhất đã có trên Hub. Đây là điều kiện an toàn để gửi duyệt." },
+  { label: "Chờ reviewer", actor: "Reviewer", description: "Annotator đã gửi duyệt; reviewer mở job để kiểm tra nhãn và issue." },
+  { label: "Cần sửa lại", actor: "Annotator", description: "Reviewer yêu cầu sửa. Mở lại job, sửa, Save, chờ đồng bộ rồi gửi lại." },
+  { label: "Chờ nghiệm thu", actor: "Phụ trách", description: "Reviewer đã đạt; người phụ trách kiểm tra vòng cuối với luồng hai cấp." },
+  { label: "Đã nghiệm thu", actor: "Hoàn tất", description: "Job đã đạt kiểm duyệt và có thể dùng để chốt phiên bản." },
+] as const;
+
+const ROADMAP_GROUPS = [
+  { status: "done", eyebrow: "Đã có", title: "Nền tảng quản trị dữ liệu và gán nhãn", description: "Các luồng chính đã có thể sử dụng xuyên suốt trong cùng hệ thống.", items: ["Đăng nhập dùng chung, ba vai trò Admin Hub, User Hub và Annotator", "Ingest từ URL, upload bằng CLI, hỗ trợ dữ liệu ảnh và tài liệu nhiều trang", "Lưu S3, checksum, dedup, metadata và lịch sử phiên tải lên", "Gán nhãn bằng CVAT, phân công theo dataset, quota và luồng reviewer", "Đóng băng, so sánh, khôi phục phiên bản ảnh, nhãn và metadata", "Data Studio, tìm theo loại nhãn hoặc nội dung và tải dataset bằng CLI"] },
+  { status: "active", eyebrow: "Đang hoàn thiện", title: "Vận hành ổn định ở quy mô lớn", description: "Tập trung làm rõ trạng thái, khả năng quan sát và trải nghiệm xử lý dữ liệu lớn.", items: ["Theo dõi upload và annotation shard ở quy mô hàng trăm nghìn đến hàng triệu file", "Hoàn thiện báo cáo hiệu suất, tải công việc và nguyên nhân reject của annotator", "Chuẩn hóa kiểm tra chất lượng cho KIE, QA và bảng nhiều ô", "Bổ sung cảnh báo và hướng xử lý trực tiếp tại các tiến trình lỗi"] },
+  { status: "next", eyebrow: "Kế tiếp", title: "Tự động hóa và quản trị nâng cao", description: "Các hạng mục sẽ được ưu tiên theo nhu cầu vận hành thực tế.", items: ["Dashboard chất lượng theo project, reviewer, annotator và loại tài liệu", "Rule tự động kiểm tra nhãn trước khi gửi duyệt hoặc tạo phiên bản", "Tìm kiếm toàn văn và tạo subset có thể lưu lại từ Data Studio", "Thông báo theo sự kiện và tích hợp pipeline huấn luyện sau khi phát hành"] },
+] as const;
+
+function ScreenshotCallouts({ screenshot, preview }: { screenshot: GuideScreenshot; preview: boolean }) {
+  return <>{screenshot.callouts?.map((callout) => <span className={`guide-callout${preview ? " preview" : ""}`} key={callout.number} style={{ left: `${callout.x}%`, top: `${callout.y}%` }} aria-hidden="true">{callout.number}</span>)}</>;
+}
+
+function ScreenshotFigure({ screenshot, testId, onPreview }: { screenshot: GuideScreenshot; testId: string; onPreview: (value: GuideScreenshot) => void }) {
+  return <figure className={`guide-annotated-figure${screenshot.layout ? ` ${screenshot.layout}` : ""}`}><button type="button" data-testid={testId} onClick={() => onPreview(screenshot)} aria-label={`Phóng to: ${screenshot.caption}`}><span className="guide-image-stage"><img src={screenshot.src} alt={screenshot.alt} loading="lazy" /><ScreenshotCallouts screenshot={screenshot} preview={false} /></span><span className="guide-zoom-label"><Maximize2 size={16} /> Phóng to</span></button><figcaption><strong>{screenshot.caption}</strong>{screenshot.callouts && <ol>{screenshot.callouts.map((callout) => <li key={callout.number}><span>{callout.number}</span>{callout.label}</li>)}</ol>}</figcaption></figure>;
+}
+
+function GuideContent({ onPreview }: { onPreview: (screenshot: GuideScreenshot) => void }) {
+  return <>
+    <section className="guide-overview" aria-labelledby="guide-overview-title">
+      <div><span className="guide-kicker"><Route size={15} /> Luồng khuyến nghị</span><h2 id="guide-overview-title">Từ dữ liệu thô đến phiên bản sẵn sàng sử dụng</h2><p>Dataset Hub quản lý dữ liệu, con người và phiên bản. CVAT là không gian gán nhãn nằm trong luồng đó.</p></div>
+      <div className="guide-flow" aria-label="Sáu bước sử dụng Dataset Hub">{["Ingest", "Kiểm tra", "Phân công", "Gán & duyệt", "Đóng băng", "Sử dụng"].map((label, index) => <span key={label}><strong>{index + 1}</strong>{label}{index < 5 && <ArrowRight size={14} aria-hidden="true" />}</span>)}</div>
+    </section>
+    <section className="guide-step-grid" aria-label="Hướng dẫn theo chức năng">{GUIDE_STEPS.map((step, index) => { const StepIcon = step.icon; return <article className="guide-step-card" key={step.title}>
+      <div className="guide-step-copy"><div className="guide-step-card-heading"><span className="guide-step-icon"><StepIcon size={20} /></span><span className="guide-step-number">BƯỚC 0{index + 1}</span></div><h3>{step.title}</h3><p>{step.description}</p><ul>{step.actions.map((action) => <li key={action}><Check size={14} />{action}</li>)}</ul></div>
+      <div className={`guide-screenshot-grid${step.screenshots.length > 1 ? " multiple" : ""}`}>{step.screenshots.map((screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={screenshot} testId={`guide-screenshot-${index + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div>
+    </article>; })}</section>
+    <section className="guide-deep-dives" aria-labelledby="guide-deep-dives-title"><header><span className="guide-kicker"><Sparkles size={15} /> Hướng dẫn chuyên sâu</span><h2 id="guide-deep-dives-title">Đồng bộ, gán nhãn và kiểm duyệt trong thực tế</h2><p>Mỗi ảnh dưới đây là giao diện thật. Các điểm đánh số là vị trí cần kiểm tra trong từng vai trò.</p></header><article className="guide-review-controls"><div><h3>Trước khi bấm “Gửi duyệt”</h3><p>Thao tác theo đúng thứ tự <strong>Save → Đã đồng bộ → Gửi duyệt</strong>. Save lưu nhãn vào CVAT; “Đã đồng bộ” xác nhận Hub đã nhận dữ liệu; “Gửi duyệt” mới chuyển quyền xử lý sang reviewer.</p></div><ScreenshotFigure screenshot={REVIEW_CONTROLS} testId="guide-review-controls" onPreview={onPreview} /><div className="guide-job-states" aria-label="Giải thích trạng thái job">{JOB_STATES.map((state) => <div key={state.label}><strong>{state.label}</strong><span>{state.actor}</span><p>{state.description}</p></div>)}</div><aside><strong>Nếu hiện “Lỗi đồng bộ”</strong><p>Không bấm Gửi duyệt. Giữ nguyên job, xem nội dung lỗi, thử Save lại; nếu lỗi tiếp tục thì báo admin kèm mã task/job.</p></aside></article>{DEEP_DIVES.map((section, sectionIndex) => { const SectionIcon = section.icon; return <article className="guide-deep-dive" key={section.title}><div className="guide-deep-dive-heading"><span className="guide-step-icon"><SectionIcon size={20} /></span><div><span>{section.eyebrow}</span><h3>{section.title}</h3><p>{section.description}</p></div></div><div className={`guide-deep-screenshots${section.screenshots.length === 1 ? " single" : ""}`}>{section.screenshots.map((screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={screenshot} testId={`guide-deep-screenshot-${sectionIndex + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div><aside><strong>Cần nhớ</strong><p>{section.note}</p></aside></article>; })}</section>
+    <aside className="guide-role-note"><LockKeyhole size={20} /><div><strong>Quyền truy cập theo vai trò</strong><p>Annotator chỉ thấy CVAT và job được giao. User Hub quản lý dataset được cấp quyền. Admin Hub quản trị tài khoản và toàn bộ dataset.</p></div></aside>
+  </>;
+}
+
+function RoadmapContent() {
+  return <section className="roadmap-board" aria-label="Roadmap Dataset Hub">{ROADMAP_GROUPS.map((group) => <article className={`roadmap-column ${group.status}`} key={group.status}><header><span className="roadmap-status"><CircleDot size={15} />{group.eyebrow}</span><h2>{group.title}</h2><p>{group.description}</p></header><ul>{group.items.map((item) => <li key={item}><span>{group.status === "done" ? <Check size={14} /> : group.status === "active" ? <Sparkles size={14} /> : <Flag size={14} />}</span><p>{item}</p></li>)}</ul></article>)}</section>;
+}
+
+export default function GuideRoadmapPage() {
+  const [tab, setTab] = useState<GuideTab>("guide");
+  const [preview, setPreview] = useState<GuideScreenshot | null>(null);
+  return <main className="hub-management-page guide-roadmap-page"><div className="guide-roadmap-shell">
+    <DatasetTabHeader title="Hướng dẫn & Roadmap" description="Tìm hiểu luồng sử dụng và theo dõi hướng phát triển của Dataset Hub." actions={null} />
+    <nav className="guide-tabs" aria-label="Nội dung hướng dẫn" role="tablist">
+      <button type="button" className={tab === "guide" ? "active" : ""} aria-selected={tab === "guide"} role="tab" data-testid="guide-tab" onClick={() => setTab("guide")}><BookOpen size={18} /><span><strong>How to use</strong><small>Hướng dẫn theo luồng công việc</small></span></button>
+      <button type="button" className={tab === "roadmap" ? "active" : ""} aria-selected={tab === "roadmap"} role="tab" data-testid="roadmap-tab" onClick={() => setTab("roadmap")}><Code2 size={18} /><span><strong>Roadmap</strong><small>Đã làm và kế hoạch tiếp theo</small></span></button>
+    </nav>
+    <div className="guide-tab-content" role="tabpanel">{tab === "guide" ? <GuideContent onPreview={setPreview} /> : <RoadmapContent />}</div>
+    <Modal open={preview !== null} footer={null} width="min(94vw, 1440px)" title={preview?.caption} onCancel={() => setPreview(null)} destroyOnClose>
+      {preview && <><div className="guide-preview-stage"><img className="guide-preview-image" src={preview.src} alt={preview.alt} /><ScreenshotCallouts screenshot={preview} preview /></div>{preview.callouts && <ol className="guide-preview-legend">{preview.callouts.map((callout) => <li key={callout.number}><span>{callout.number}</span>{callout.label}</li>)}</ol>}</>}
+    </Modal>
+  </div></main>;
+}
