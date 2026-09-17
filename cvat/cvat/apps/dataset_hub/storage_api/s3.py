@@ -14,6 +14,7 @@ prefix dưới một namespace riêng để không đụng dữ liệu của h�
 không đổi, chỉ mất phần fan-out theo prefix mà cũng không cần nữa.
 """
 
+import hashlib
 import logging
 import time
 from collections.abc import Mapping
@@ -32,7 +33,7 @@ from botocore.exceptions import (
 )
 
 from storage_api.bounded_cache import BoundedTtlCache
-from storage_api.errors import ObjectMissingError, ObjectTooLargeError
+from storage_api.errors import ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 
 logger = logging.getLogger(__name__)
 
@@ -570,10 +571,43 @@ class S3Connector:
         key: str,
         max_bytes: int,
         limit_name: str,
+        expected_sha256: str,
+        expected_size: int,
     ) -> bytes:
+        def load_verified() -> bytes:
+            errors: list[str] = []
+            for attempt in range(1, 4):
+                content = self.read_object(bucket, key, max_bytes, limit_name)
+                actual_sha256 = hashlib.sha256(content).hexdigest()
+                if len(content) == expected_size and actual_sha256 == expected_sha256:
+                    return content
+                errors.append(
+                    f"attempt={attempt}, bytes={len(content)}, sha256={actual_sha256}"
+                )
+                logger.warning(
+                    "S3 annotation integrity check failed and will be retried",
+                    extra={
+                        "attempt": attempt,
+                        "attempts": 3,
+                        "bucket": bucket,
+                        "key": key,
+                        "expected_size": expected_size,
+                        "actual_size": len(content),
+                        "expected_sha256": expected_sha256,
+                        "actual_sha256": actual_sha256,
+                    },
+                )
+                if attempt < 3:
+                    time.sleep(float(2 ** (attempt - 1)))
+            raise ObjectIntegrityError(
+                "S3 annotation failed integrity verification after 3 attempts: "
+                f"bucket={bucket!r}, key={key!r}, expected_bytes={expected_size}, "
+                f"expected_sha256={expected_sha256!r}, reads={errors!r}"
+            )
+
         return self._annotation_preview_cache.get_or_load(
-            f"{bucket}/{key}",
-            lambda: self.read_object(bucket, key, max_bytes, limit_name),
+            f"{bucket}/{key}/{expected_sha256}/{expected_size}",
+            load_verified,
             len,
         )
 

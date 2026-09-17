@@ -31,7 +31,7 @@
 .studio-editor pre, .studio-editor textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 16px; font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; tab-size: 2; border: 0; box-sizing: border-box; }
 .studio-editor pre { overflow: hidden; pointer-events: none; color: #111827; }
 .studio-editor textarea { resize: none; background: transparent; color: transparent; caret-color: #111827; overflow: auto; -webkit-text-fill-color: transparent; }
-.studio-editor:focus-within { border-color: #94a3b8; outline: 2px solid #e2e8f0; }
+.studio-editor:focus-within { border-color: var(--color-primary); outline: none; }
 .studio-editor .sql-keyword { color: #7e22ce; }
 .studio-editor .sql-string { color: #b91c1c; }
 .studio-editor .sql-comment { color: #a16207; }

@@ -1551,12 +1551,15 @@ class AttributeSpec(models.Model):
         return self.name
 
 
+MAX_ATTRIBUTE_VALUE_LENGTH = 65535
+
+
 class AttributeVal(models.Model):
     # TODO: add a validator here to be sure that it corresponds to self.label
     id = models.BigAutoField(primary_key=True)
     spec = models.ForeignKey(AttributeSpec, on_delete=models.CASCADE)
     job = models.ForeignKey(Job, on_delete=models.DO_NOTHING, null=False)
-    value = SafeCharField(max_length=4096)
+    value = SafeCharField(max_length=MAX_ATTRIBUTE_VALUE_LENGTH)
 
     class Meta:
         abstract = True

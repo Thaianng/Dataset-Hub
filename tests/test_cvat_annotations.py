@@ -87,6 +87,30 @@ def test_custom_content_survives_cvat_edit_and_export() -> None:
         annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "Table"}, {HASH}, {})
 
 
+def test_large_custom_content_survives_cvat_roundtrip() -> None:
+    text = "<table>" + "<tr><td>cell</td></tr>" * 1500 + "</table>"
+    documents = parse_coco_documents([json.dumps({
+        "images": [{"id": 1, "file_name": "page.png"}],
+        "categories": [{"id": 1, "name": "Table"}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 1,
+                         "bbox": [10, 20, 30, 40], "text": text}],
+    }).encode()])
+    frames = [CVATFrame(name=HASH, width=100, height=100)]
+
+    shapes = coco_to_shapes(documents, {"page.png": HASH}, frames,
+                            {"Table": 2}, "object-detection", {"Table": 7})
+    annotations = CVATAnnotations.model_validate({
+        "version": 1, "tags": [], "tracks": [], "shapes": shapes,
+    })
+    content, _ = annotations_to_coco(
+        annotations, CVATDataMeta(frames=frames, deleted_frames=[]),
+        {2: "Table"}, {HASH}, {2: 7},
+    )
+
+    assert len(text) > 4096
+    assert json.loads(content)["annotations"][0]["text"] == text
+
+
 @pytest.mark.parametrize("shape_type,points", [
     ("cuboid", [10, 10, 10, 40, 40, 10, 40, 40, 20, 20, 20, 50, 50, 20, 50, 50]),
     ("ellipse", [30, 30, 45, 20]),

@@ -32,6 +32,18 @@ def test_custom_scales_xyxy_and_preserves_ocr_html(tmp_path: Path) -> None:
     assert document["categories"] == [{"id": 1, "name": "Table"}]
 
 
+def test_custom_preserves_large_table_content(tmp_path: Path) -> None:
+    text = "<table>" + "<tr><td>cell</td></tr>" * 1500 + "</table>"
+    images, labels = make_input(tmp_path, {"0": {"boxes": [{
+        "bbox": [100, 200, 900, 950], "label": "Table", "content": text,
+    }]}})
+
+    document = custom_to_coco(images, labels, None)
+
+    assert len(text) > 4096
+    assert document["annotations"][0]["text"] == text
+
+
 def test_custom_requires_explicit_page_and_matching_image(tmp_path: Path) -> None:
     images, labels = make_input(tmp_path, {"0": {"boxes": []}, "1": {"boxes": []}})
     with pytest.raises(ValueError, match="Multiple pages"):

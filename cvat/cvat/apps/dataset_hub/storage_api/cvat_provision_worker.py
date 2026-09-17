@@ -8,7 +8,8 @@ from django.db import close_old_connections
 
 from storage_api.deps import StorageContext
 from storage_api.errors import ConflictError
-from storage_api.routers.cvat import ProvisionCVATRequest, provision_batch
+from storage_api.routers.cvat import provision_batch
+from storage_api.routers.cvat_provision import ProvisionRunConfig
 
 logger = logging.getLogger(__name__)
 
@@ -27,9 +28,26 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
             return
         if database.cvat_assignment_deletion(dataset_id) is not None or database.working_state(dataset_id).reverting_to is not None:
             raise ConflictError("Dataset is being deleted or restored. Finish that operation and restart job creation.")
-        body = ProvisionCVATRequest.model_validate(row[0])
-        provision_batch(storage, dataset_id, row[3], body, row[1], row[2])
-        state = "queued" if database.cvat_pending_assets(dataset_id, body.task, body.capacity) else "completed"
+        plan = ProvisionRunConfig.model_validate(row[0])
+        tasks = [task for task in database.cvat_tasks(dataset_id) if task.task == plan.task]
+        remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
+        processed = False
+        if any(not task.ready for task in tasks):
+            provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, [], row[1], row[2])
+            processed = True
+        elif remaining_jobs > 0:
+            hashes = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs)
+            if hashes:
+                provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, hashes, row[1], row[2])
+                processed = True
+        tasks = [task for task in database.cvat_tasks(dataset_id) if task.task == plan.task]
+        remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
+        if remaining_jobs > 0:
+            state = "queued" if processed else "completed"
+        else:
+            if database.cvat_pending_assets(dataset_id, plan.task, 1):
+                raise ConflictError("New images arrived while jobs were being created. Retry job creation for the remaining images.")
+            state = "completed"
         with database.comparison_connection() as connection:
             connection.execute("UPDATE cvat_provision_runs SET state=%s,updated_at=now() WHERE dataset_id=%s", (state, dataset_id))
     except Exception as error:

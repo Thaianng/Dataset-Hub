@@ -48,6 +48,12 @@ def create_cvat_account(hub_user_id: UUID, display_name: str, username: str, pas
     return CreatedCVATAccount.model_validate_json(response.content)
 
 
+def update_cvat_account_password(cvat_user_id: int, password: str) -> None:
+    configured_cvat().request("POST", f"dataset-hub/accounts/{cvat_user_id}/password", {
+        "password": password,
+    })
+
+
 def configured_cvat() -> CVATConnector:
     base_url = os.environ.get("CVAT_URL")
     token = os.environ.get("CVAT_ACCESS_TOKEN")
@@ -159,7 +165,7 @@ class CVATConnector:
                 response = requests.request(
                     method,
                     f"{self.config.base_url.rstrip('/')}/api/{path.lstrip('/')}",
-                    headers={"Authorization": f"Bearer {self.config.token}"},
+                    headers={"Authorization": f"Token {self.config.token}"},
                     json=payload,
                     timeout=self.config.timeout_seconds,
                     allow_redirects=False,

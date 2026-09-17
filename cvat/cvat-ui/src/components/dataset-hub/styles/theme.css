@@ -106,10 +106,14 @@
   }
 
   
-  :focus-visible {
+  .hf-scope :focus-visible {
     outline: 2px solid var(--color-brand-red);
     outline-offset: 2px;
     border-radius: var(--radius-sm);
+  }
+
+  .hf-scope :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+    outline: none;
   }
 
   ::selection {
@@ -126,6 +130,11 @@
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover { background: #9b9485; }
+}
+
+.dataset-hub-page .hf-scope :is(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-picker-focused, .ant-select-focused .ant-select-selector) {
+  outline: none;
+  box-shadow: none;
 }
 
 

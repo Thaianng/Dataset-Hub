@@ -16,7 +16,7 @@ from psycopg_pool import ConnectionPool
 
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.auth import CurrentUser
-from storage_api.cvat_client import configured_cvat, create_cvat_account
+from storage_api.cvat_client import configured_cvat, create_cvat_account, update_cvat_account_password
 
 
 def resolve_cvat_user(pool: ConnectionPool, cvat_user_id: int) -> CurrentUser | None:
@@ -134,7 +134,8 @@ def setup_password_login(pool: ConnectionPool, user_id: UUID, username: str, pas
         if user["disabled_at"] is not None:
             raise ConflictError(f"Cannot enable login for a disabled Hub user: user_id={user_id}")
         if user["cvat_user_id"] is not None:
-            raise ConflictError(f"Password login is already configured: user_id={user_id}")
+            update_cvat_account_password(user["cvat_user_id"], password)
+            return
         account = create_cvat_account(user_id, user["display_name"], username, password, email, user["is_admin"], user["is_annotator"])
         cursor.execute("UPDATE users SET cvat_user_id = %s, keycloak_subject = %s WHERE user_id = %s",
                        (account.id, account.keycloak_subject, user_id))
@@ -302,6 +303,38 @@ def disable_user(pool: ConnectionPool, user_id: UUID, recipient_id: UUID) -> Non
                     ).fetchone()
                     if active_admins is None or active_admins["count"] <= 1:
                         raise ConflictError("cannot disable the last active admin")
+                if current["is_annotator"]:
+                    sole_datasets = cursor.execute(
+                        """SELECT d.slug FROM workforce_team_drafts w
+                        JOIN datasets d USING (dataset_id)
+                        WHERE d.deleted_at IS NULL
+                          AND w.configuration->'annotator_ids' ? %s
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM jsonb_array_elements_text(w.configuration->'annotator_ids') AS member(user_id)
+                              JOIN users other ON other.user_id = member.user_id::uuid
+                              WHERE other.user_id <> %s AND other.disabled_at IS NULL
+                          )
+                        ORDER BY d.slug""",
+                        (str(user_id), user_id),
+                    ).fetchall()
+                    if sole_datasets:
+                        slugs = ", ".join(row["slug"] for row in sole_datasets)
+                        raise ConflictError(
+                            "Không thể xoá annotator duy nhất của dataset đang hoạt động: "
+                            f"{slugs}. Hãy thêm annotator thay thế trong tab Nhân sự trước khi xoá."
+                        )
+                    cursor.execute(
+                        """UPDATE workforce_team_drafts
+                        SET configuration = jsonb_set(
+                            jsonb_set(configuration, '{annotator_ids}',
+                                (configuration->'annotator_ids') - %s),
+                            '{revision}', to_jsonb((configuration->>'revision')::integer + 1)),
+                            updated_by = %s, updated_at = clock_timestamp()
+                        WHERE configuration->'annotator_ids' ? %s
+                          AND dataset_id IN (SELECT dataset_id FROM datasets WHERE deleted_at IS NULL)""",
+                        (str(user_id), recipient_id, str(user_id)),
+                    )
                 cursor.execute("UPDATE datasets SET owner_id = %s WHERE owner_id = %s", (recipient_id, user_id))
                 cursor.execute("DELETE FROM dataset_members WHERE user_id = %s", (user_id,))
                 cursor.execute(

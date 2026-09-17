@@ -10,6 +10,10 @@ class ObjectMissingError(RuntimeError):
     """Raised when a landing key named in a commit does not exist on the object store."""
 
 
+class ObjectIntegrityError(RuntimeError):
+    """Raised when object bytes do not match the immutable metadata stored in the database."""
+
+
 class CursorValidationError(ValueError):
     """Raised when a search cursor cannot be decoded or validated."""
 

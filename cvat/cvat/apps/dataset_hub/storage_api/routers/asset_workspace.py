@@ -14,7 +14,7 @@ from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.asset_workspace import WorkspaceAsset
 from storage_api.deps import Sha256Path, StorageContext, context, current_user, require_owner
-from storage_api.errors import AnnotationPreviewError, CursorValidationError, ObjectMissingError, ObjectTooLargeError
+from storage_api.errors import AnnotationPreviewError, CursorValidationError, ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 from storage_api.models import AnnotationSetSearchRequest
 from storage_api.routers.versions import _annotation_set_from_snapshot, _require_version_by_dataset
 from storage_api.version_content import read_manifest
@@ -81,7 +81,8 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
                 for reference in [asset.content_sha256, *asset.references]:
                     references[reference].add(asset.content_sha256)
             content = storage.s3.read_annotation_preview(row.s3_bucket, row.s3_key,
-                storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES")
+                storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES",
+                row.content_sha256, row.size_bytes)
             if row.annotation_format == "coco" and row.source_system != "cvat":
                 names, reason, supported = extract_references(content, row.annotation_format, row.original_name)
                 if not supported:
@@ -115,6 +116,8 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
         raise HTTPException(404, str(error)) from error
     except ObjectTooLargeError as error:
         raise HTTPException(413, str(error)) from error
+    except ObjectIntegrityError as error:
+        raise HTTPException(502, str(error)) from error
     return result
 
 

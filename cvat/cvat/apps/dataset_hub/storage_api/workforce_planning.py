@@ -23,8 +23,8 @@ class TeamDraft(BaseModel):
         annotators = set(self.annotator_ids)
         if len(reviewers) != len(self.reviewer_ids) or len(annotators) != len(self.annotator_ids):
             raise ValueError("Mỗi người chỉ được chọn một lần trong cùng vai trò")
-        if reviewers & annotators or self.manager_id in reviewers | annotators:
-            raise ValueError("Người phụ trách, reviewer và annotator phải là những người khác nhau trong dataset này")
+        if reviewers & annotators or self.manager_id in annotators:
+            raise ValueError("Annotator không được đồng thời là reviewer hoặc người phụ trách dataset")
         return self
 
 

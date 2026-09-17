@@ -35,7 +35,7 @@
 }
 .detail-page .hub-detail-content .btn.danger { color: var(--color-destructive); border-color: var(--color-destructive); }
 .detail-page .hub-detail-content .btn:disabled { opacity: .5; cursor: not-allowed; }
-.detail-page .hub-detail-content :is(button, summary, input, select):focus-visible {
+.detail-page .hub-detail-content :is(button, summary):focus-visible {
   outline: 2px solid var(--color-primary); outline-offset: 3px;
 }
 .detail-page .hub-detail-content :is(.metadata-content, .sharing-content) { padding: 20px; gap: 16px; }

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useHistory } from "react-router-dom";
-import { Alert, Button, Empty, Form, InputNumber, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
+import { Alert, Button, Empty, Form, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import { DeleteOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { deleteCVATAssignment, getCVATProvisionStatus, listCVATTasks, provisionAllCVAT } from "../../api/client";
+import { deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT } from "../../api/client";
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
@@ -30,6 +30,8 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   });
   const tasks = tasksQuery.data ?? [];
   const [configure, setConfigure] = useState(false);
+  const planningQuery = useQuery({ queryKey: ["workforce-planning", user?.user_id, dataset.dataset_id],
+    queryFn: () => getWorkforcePlanning(dataset.dataset_id), enabled: configure });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,7 +48,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
     }
   }, [hasUploadingTask]);
 
-  async function provision(values: { task: string; labels: string[]; capacity: number }): Promise<void> {
+  async function provision(values: { task: string; labels: string[] }): Promise<void> {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -126,9 +128,10 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
     </section>
     <PrelabelPanel dataset={dataset} />
     <Modal title="Tạo job gán nhãn" visible={configure} onCancel={() => setConfigure(false)} footer={null} closable={!busy} maskClosable={!busy} keyboard={!busy}>
-      <p>Chia toàn bộ ảnh chưa giao theo số ảnh mỗi job. Có thể gom nhiều tài liệu vào cùng job; các trang của một tài liệu luôn đi cùng nhau.</p>
+      <p>{planningQuery.data?.team ? `Hệ thống chia ảnh hoặc tài liệu chưa giao thành tối đa ${planningQuery.data.team.annotator_ids.length} job, cân bằng theo ${planningQuery.data.team.annotator_ids.length} annotator.` : "Lưu đội ngũ annotator trong tab Nhân sự trước khi tạo job."} Các trang của cùng tài liệu luôn ở chung một job.</p>
+      {planningQuery.error && <Alert type="error" message={planningQuery.error.message} showIcon style={{ marginBottom: 16 }} />}
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-      <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: ["object"], capacity: 500 }}>
+      <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: ["object"] }}>
         <Form.Item name="task" label="Loại gán nhãn" rules={[{ required: true }]}>
           <Select data-testid="cvat-task-type" options={[
             { value: "object-detection", label: "Object detection" },
@@ -139,12 +142,9 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
         <Form.Item name="labels" label="Lớp nhãn" tooltip="Tự bổ sung lớp nhãn từ COCO." rules={[{ required: true }]}>
           <Select mode="tags" data-testid="cvat-labels" />
         </Form.Item>
-        <Form.Item name="capacity" label="Số ảnh tối đa mỗi job" extra="Tài liệu vượt giới hạn sẽ nằm riêng trong một job để giữ đủ trang." rules={[{ required: true }]}>
-          <InputNumber min={1} max={1000} data-testid="cvat-capacity" style={{ width: "100%" }} />
-        </Form.Item>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button data-testid="cvat-provision-cancel" onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={creating} data-testid="cvat-provision">Tạo toàn bộ job</Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={creating || !planningQuery.data?.team} data-testid="cvat-provision">Tạo job</Button>
         </div>
       </Form>
     </Modal>

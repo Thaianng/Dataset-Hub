@@ -42,6 +42,8 @@ class FakeCursor:
             self._last = None
             if "UPDATE datasets" in statement:
                 self.events.append("transfer-datasets")
+            elif "UPDATE workforce_team_drafts" in statement:
+                self.events.append("remove-team-annotator")
             elif "DELETE FROM dataset_members" in statement:
                 self.events.append("drop-memberships")
             elif "api_key_hash = NULL" in statement:
@@ -54,6 +56,9 @@ class FakeCursor:
         return self
 
     def fetchone(self) -> Any:
+        return self._last
+
+    def fetchall(self) -> Any:
         return self._last
 
     def __enter__(self) -> FakeCursor:
@@ -101,13 +106,14 @@ def recipient_row(cvat_user_id: int | None = 900) -> dict[str, Any]:
 def target_row(
     *,
     is_admin: bool = False,
+    is_annotator: bool = False,
     disabled_at: object = None,
     cvat_disabled_at: object = None,
     cvat_user_id: int | None = 500,
 ) -> dict[str, Any]:
     return {
         "is_admin": is_admin,
-        "is_annotator": False,
+        "is_annotator": is_annotator,
         "disabled_at": disabled_at,
         "cvat_disabled_at": cvat_disabled_at,
         "cvat_user_id": cvat_user_id,
@@ -241,6 +247,35 @@ def test_last_active_admin_cannot_be_disabled() -> None:
     rows = [recipient_row(), target_row(is_admin=True), {"count": 1}]
     with pytest.raises(ConflictError, match="last active admin"):
         run(rows, RecordingCVAT([]))
+
+
+def test_sole_annotator_must_be_replaced_before_disabling() -> None:
+    events: list[str] = []
+    rows = [recipient_row(), target_row(is_annotator=True), [{"slug": "documents"}]]
+    with pytest.raises(ConflictError, match="documents.*Nhân sự"):
+        run(rows, RecordingCVAT(events))
+    assert "disable-hub" not in events
+    assert "remove-team-annotator" not in events
+    assert "cvat" not in events
+
+
+def test_annotator_with_replacement_can_be_disabled() -> None:
+    events: list[str] = []
+    rows = [recipient_row(), target_row(is_annotator=True), []]
+    with patch.object(auth, "configured_cvat", return_value=RecordingCVAT(events)):
+        auth.disable_user(FakePool(events, rows), TARGET, ADMIN)
+    assert "disable-hub" in events
+    assert "remove-team-annotator" in events
+    assert "cvat" in events
+
+
+def test_pending_cvat_lockout_skips_sole_annotator_guard() -> None:
+    events: list[str] = []
+    rows = [recipient_row(), target_row(is_annotator=True, disabled_at="2026-09-11")]
+    with patch.object(auth, "configured_cvat", return_value=RecordingCVAT(events)):
+        auth.disable_user(FakePool(events, rows), TARGET, ADMIN)
+    assert "disable-hub" not in events
+    assert "cvat" in events
 
 
 def test_admin_can_be_disabled_when_another_remains() -> None:

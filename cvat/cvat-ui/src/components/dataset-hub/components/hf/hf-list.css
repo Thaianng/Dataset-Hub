@@ -536,7 +536,7 @@
 
 .catalog-page .catalog-search:focus-within {
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.11), 0 14px 34px rgba(0, 0, 0, 0.16);
+  box-shadow: none;
 }
 
 .catalog-page .catalog-search .icon,
@@ -1126,7 +1126,7 @@
 .hf-scope .form-grid textarea:focus {
   border-color: var(--blue);
   background: var(--color-background);
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.13);
+  box-shadow: none;
 }
 
 .hf-scope .form-grid select option {
@@ -1800,7 +1800,7 @@
 .hf-scope .form-grid textarea:focus,
 .catalog-page .catalog-search:focus-within {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.13);
+  box-shadow: none;
 }
 
 .hf-scope .btn.primary,
@@ -1921,10 +1921,10 @@
 .hf-scope .wizard .form-grid input:focus,
 .hf-scope .wizard .form-grid select:focus,
 .hf-scope .wizard .form-grid textarea:focus {
-  border-color: var(--color-info);
+  border-color: var(--color-primary);
   background: #fff;
   color: var(--text);
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.14);
+  box-shadow: none;
 }
 
 .hf-scope .wizard .form-grid input:-webkit-autofill,
@@ -2018,7 +2018,7 @@
 
 .admin-users-page .user-name-field input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.13);
+  box-shadow: none;
 }
 
 .admin-users-page .user-name-field input::placeholder { color: var(--color-muted-foreground); }
@@ -2061,6 +2061,10 @@
 .admin-users-page .user-role-option:has(input:focus-visible) {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+.admin-users-page .user-role-option input:focus-visible {
+  outline: none;
 }
 
 .admin-users-page .user-role-option.active {
@@ -3203,7 +3207,7 @@
 .catalog-page .catalog-search:focus-within {
   border-color: var(--color-primary);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(216, 0, 48, 0.13), 0 14px 32px rgba(51, 65, 85, 0.1);
+  box-shadow: none;
 }
 
 .catalog-page .catalog-search input {

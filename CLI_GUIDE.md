@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.5**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.6**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.5-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.6-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.5-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.6-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```

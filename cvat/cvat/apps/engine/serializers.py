@@ -3895,7 +3895,7 @@ class JobDataMetaWriteSerializer(serializers.ModelSerializer):
 
 class AttributeValSerializer(serializers.Serializer):
     spec_id = serializers.IntegerField()
-    value = serializers.CharField(max_length=4096, allow_blank=True)
+    value = serializers.CharField(max_length=models.MAX_ATTRIBUTE_VALUE_LENGTH, allow_blank=True)
 
     def to_internal_value(self, data):
         data["value"] = str(data["value"])

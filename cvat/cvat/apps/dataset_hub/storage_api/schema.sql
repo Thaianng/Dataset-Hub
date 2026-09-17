@@ -119,11 +119,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_subject UUID UNIQUE;
 -- sẽ chạy tiếp đúng phần còn thiếu (db/auth.py::disable_user).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cvat_disabled_at TIMESTAMPTZ;
 
--- Tài khoản disable từ trước cột này đã khoá CVAT xong trong transaction cũ;
--- đánh dấu để chúng không bị coi là dở dang và PATCH lại.
-UPDATE users SET cvat_disabled_at = disabled_at
-    WHERE disabled_at IS NOT NULL AND cvat_disabled_at IS NULL;
-
 -- ═══════════════ 0d. datasets.owner: TEXT tự do -> FK user thật ══════════════
 -- Dữ liệu owner hiện có toàn là datatest ("tester", "nifi", ...) — đổi THẲNG
 -- một lần, không giữ 2 cột song song qua nhiều bước (khác cách làm với

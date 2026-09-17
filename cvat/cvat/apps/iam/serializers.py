@@ -3,9 +3,12 @@
 #
 # SPDX-License-Identifier: MIT
 
+from uuid import UUID
+
 from allauth.account import app_settings as allauth_settings
 from allauth.account.adapter import get_adapter
 from allauth.account.utils import filter_users_by_email, setup_user_email
+from allauth.socialaccount.models import SocialAccount
 from dj_rest_auth.registration.serializers import RegisterSerializer
 from dj_rest_auth.serializers import (
     LoginSerializer,
@@ -21,12 +24,23 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from cvat.apps.iam.forms import ResetPasswordFormEx
+from cvat.apps.iam.keycloak_admin import KeycloakProvisioningError, set_identity_password
 from cvat.apps.iam.models import User
 from cvat.apps.iam.password_validation import (
     DEFAULT_MAX_PASSWORD_LENGTH,
     DEFAULT_MIN_PASSWORD_LENGTH,
 )
 from cvat.apps.iam.utils import get_dummy_or_regular_user, is_signup_email_required
+
+
+def _update_linked_keycloak_password(user: User, password: str) -> None:
+    social_account = SocialAccount.objects.filter(user=user, provider="keycloak").first()
+    if social_account is None:
+        return
+    try:
+        set_identity_password(UUID(social_account.uid), password)
+    except KeycloakProvisioningError as error:
+        raise serializers.ValidationError({"keycloak": str(error)}) from error
 
 
 class RegisterSerializerEx(RegisterSerializer):
@@ -150,6 +164,13 @@ class PasswordResetConfirmSerializerEx(PasswordResetConfirmSerializer):
         max_length=DEFAULT_MAX_PASSWORD_LENGTH,
     )
 
+    def save(self):
+        _update_linked_keycloak_password(
+            self.set_password_form.user,
+            self.validated_data["new_password1"],
+        )
+        return super().save()
+
 
 @extend_schema_serializer(component_name="PasswordChange")
 class PasswordChangeSerializerEx(PasswordChangeSerializer):
@@ -174,6 +195,10 @@ class PasswordChangeSerializerEx(PasswordChangeSerializer):
         min_length=DEFAULT_MIN_PASSWORD_LENGTH,
         max_length=DEFAULT_MAX_PASSWORD_LENGTH,
     )
+
+    def save(self):
+        _update_linked_keycloak_password(self.user, self.validated_data["new_password1"])
+        return super().save()
 
 
 class LoginSerializerEx(LoginSerializer):

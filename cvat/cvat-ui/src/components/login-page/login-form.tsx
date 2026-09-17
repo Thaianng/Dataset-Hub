@@ -121,14 +121,18 @@ function LoginFormComponent(props: Props): JSX.Element {
                         >
                             <Input
                                 autoComplete='username'
-                                suffix={credential && (
-                                    <Icon
-                                        component={ClearIcon}
-                                        onClick={() => {
-                                            setCredential('');
-                                            form.setFieldsValue({ credential: '', password: '' });
-                                        }}
-                                    />
+                                suffix={(
+                                    <span>
+                                        {credential && (
+                                            <Icon
+                                                component={ClearIcon}
+                                                onClick={() => {
+                                                    setCredential('');
+                                                    form.setFieldsValue({ credential: '', password: '' });
+                                                }}
+                                            />
+                                        )}
+                                    </span>
                                 )}
                                 onChange={(event) => {
                                     const { value } = event.target;

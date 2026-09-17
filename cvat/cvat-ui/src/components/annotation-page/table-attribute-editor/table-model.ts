@@ -69,8 +69,8 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
 }
 
 export function validateTableAttribute(html: string): string {
-    if (Array.from(html).length > 4096) {
-        throw new Error('Nội dung bảng vượt giới hạn 4096 ký tự của CVAT. Rút ngắn nội dung trước khi áp dụng.');
+    if (Array.from(html).length > 65535) {
+        throw new Error('Nội dung bảng vượt giới hạn 65.535 ký tự của CVAT. Rút ngắn nội dung trước khi áp dụng.');
     }
     return html;
 }

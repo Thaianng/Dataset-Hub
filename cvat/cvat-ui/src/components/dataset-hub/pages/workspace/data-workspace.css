@@ -75,7 +75,8 @@
 .hub-image-opacity { position: absolute; bottom: 8px; left: 8px; z-index: 1; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); padding: 8px; background: rgba(255,255,255,.96); border: 1px solid #d5dae2; border-radius: 8px; font-size: 12px; flex-wrap: wrap; }
 .hub-image-opacity input { width: 100px; accent-color: #e4003b; }
 .hub-image-opacity output { min-width: 32px; }
-.hub-image-version select:focus-visible, .hub-image-opacity input:focus-visible { outline: 2px solid #e4003b; outline-offset: 2px; }
+.hub-image-version select:focus-visible { outline: none; border-color: var(--color-primary); }
+.hub-image-opacity input:focus-visible { outline: 2px solid #e4003b; outline-offset: 2px; }
 
 .hub-inspector-tabs > .ant-tabs-nav { margin: 0; padding: 0 24px; }
 .hub-inspector-tabs > .ant-tabs-content-holder { display: none; }
@@ -84,7 +85,8 @@
 .hub-history-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .hub-history-change { display: block; width: 100%; border: 0; background: transparent; padding: 12px; text-align: left; font-size: 12px; font-weight: 600; cursor: pointer; }
 .hub-history-change:hover { background: var(--color-secondary); }
-.hub-history-change:focus-visible, .hub-image-diff select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.hub-history-change:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.hub-image-diff select:focus-visible { outline: none; border-color: var(--color-primary); }
 .hub-workspace-upload { display: flex; flex-direction: column; gap: 16px; }
 .hub-workspace-upload label { display: flex; flex-direction: column; gap: 8px; }
 .hub-workspace-upload small { color: var(--color-muted-foreground); }
@@ -100,7 +102,7 @@
 .hub-workspace-upload-section h4 small { margin-left: auto; font-size: 12px; font-weight: 400; }
 .hub-workspace-upload-section input { width: 100%; min-width: 0; padding: 12px; border: 1px dashed var(--color-border); border-radius: 8px; background: var(--color-surface-sunken); }
 .hub-workspace-upload-section input::file-selector-button { padding: 6px 12px; margin-right: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: white; color: inherit; cursor: pointer; }
-.hub-workspace-upload-section input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.hub-workspace-upload-section input:focus-visible { outline: none; border-color: var(--color-primary); }
 .hub-workspace-update-dialog .ant-alert { margin-top: 16px; }
 
 .hub-label-content-heading { margin: 12px 0 8px; font-size: 13px; font-weight: 600; }

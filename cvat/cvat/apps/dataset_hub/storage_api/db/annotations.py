@@ -472,17 +472,15 @@ def commit_annotation_set(
             )
             if assets:
                 with connection.cursor() as cursor:
-                    cursor.executemany(
+                    with cursor.copy(
                         """
-                        INSERT INTO annotation_set_assets (
+                        COPY annotation_set_assets (
                             annotation_set_id, asset_index, content_sha256
-                        ) VALUES (%s, %s, %s)
-                        """,
-                        [
-                            (request.annotation_set_id, asset_index, content_hash)
-                            for asset_index, content_hash in enumerate(assets)
-                        ],
-                    )
+                        ) FROM STDIN
+                        """
+                    ) as copy:
+                        for asset_index, content_hash in enumerate(assets):
+                            copy.write_row((request.annotation_set_id, asset_index, content_hash))
     except UniqueViolation as error:
         raise ConflictError(
             "annotation set ID or landing key is already registered: "

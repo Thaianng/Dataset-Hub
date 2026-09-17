@@ -31,6 +31,7 @@ export default function App() {
           colorBgLayout: "#f7f3ea",
           colorTextBase: "#1f1e19",
           colorBorder: "rgba(31, 30, 25, 0.16)",
+          controlOutline: "transparent",
           fontFamily: '"Be Vietnam Pro", Inter, ui-sans-serif, system-ui, sans-serif',
         },
       }}

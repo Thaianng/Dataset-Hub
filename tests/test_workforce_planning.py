@@ -79,9 +79,11 @@ def test_persistence() -> None:
                 pass
             assert store.team(connection, dataset) == saved
             assert len(store.people(connection)) == 2
+            combined = TeamDraft(revision=0, manager_id=manager, reviewer_ids=[manager], annotator_ids=[annotator])
+            assert combined.reviewer_ids == [manager]
             try:
-                TeamDraft(revision=0, manager_id=manager, reviewer_ids=[manager], annotator_ids=[annotator])
-                raise AssertionError("Self-review roles were accepted")
+                TeamDraft(revision=0, manager_id=manager, reviewer_ids=[reviewer], annotator_ids=[manager])
+                raise AssertionError("Manager was accepted as annotator")
             except ValidationError:
                 pass
     with psycopg.connect(database_url) as connection:
@@ -91,4 +93,4 @@ def test_persistence() -> None:
 if __name__ == "__main__":
     test_allocation()
     test_persistence()
-    print("PASS: quota capacity, deterministic balancing, 1000 jobs, no input mutations, real PostgreSQL persistence, stale revisions, inactive members, role separation, rollback cleanup")
+    print("PASS: quota capacity, deterministic balancing, 1000 jobs, no input mutations, real PostgreSQL persistence, stale revisions, inactive members, manager/reviewer overlap, rollback cleanup")

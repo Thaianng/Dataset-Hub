@@ -132,3 +132,17 @@ def disable_identity(subject: UUID) -> None:
     response = _request("PUT", f"/admin/realms/{settings.KEYCLOAK_REALM}/users/{subject}", _admin_token(), {"enabled": False})
     if response.status_code != 204:
         raise KeycloakProvisioningError(f"Keycloak user disable failed: subject={subject}, status={response.status_code}, response={response.text}")
+
+
+def set_identity_password(subject: UUID, password: str) -> None:
+    response = _request(
+        "PUT",
+        f"/admin/realms/{settings.KEYCLOAK_REALM}/users/{subject}/reset-password",
+        _admin_token(),
+        {"type": "password", "value": password, "temporary": False},
+    )
+    if response.status_code != 204:
+        raise KeycloakProvisioningError(
+            f"Keycloak password update failed: subject={subject}, "
+            f"status={response.status_code}, response={response.text}"
+        )

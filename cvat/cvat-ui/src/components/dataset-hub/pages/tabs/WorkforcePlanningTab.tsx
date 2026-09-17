@@ -88,13 +88,12 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
     {data.allocation_error && <Alert type="error" showIcon message="Phân công tự động đang chờ xử lý" description={data.allocation_error} />}
     <div className="workforce-planning-grid">
       <section className="workforce-planning-card">
-        <h3>Đội ngũ dataset</h3><p>Mỗi người giữ một vai trò riêng: gán nhãn, kiểm tra hoặc nghiệm thu.</p>
+        <h3>Đội ngũ dataset</h3><p>Người phụ trách có thể đồng thời duyệt nhãn. Annotator cần là người khác để có bước kiểm tra độc lập.</p>
         {data.auto_allocation && <p role="status" data-testid="workforce-allocation-status">{data.allocated_team_revision === teamRevision ? "Tự động phân công đang bật" : "Đang áp dụng đội ngũ mới…"}</p>}
         <Form form={teamForm} layout="vertical" initialValues={data.team ?? undefined} onFinish={saveTeam} disabled={busy}
           onValuesChange={(changed) => {
             if (changed.manager_id) {
               teamForm.setFieldsValue({
-                reviewer_ids: reviewerIds.filter((id: string) => id !== changed.manager_id),
                 annotator_ids: annotatorIds.filter((id: string) => id !== changed.manager_id),
               });
             }
@@ -102,14 +101,14 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
           }}>
           <Form.Item name="manager_id" label="Người phụ trách" extra="Nghiệm thu sau khi reviewer hoàn tất kiểm tra." rules={[{ required: true, message: "Chọn người phụ trách dataset." }]}>
             <Select data-testid="workforce-team-manager" showSearch optionFilterProp="label" options={data.people.filter((person) => !person.annotator_only).map((person) => ({
-              value: person.id, label: person.name, disabled: reviewerIds.includes(person.id) || annotatorIds.includes(person.id),
+              value: person.id, label: person.name, disabled: annotatorIds.includes(person.id),
               "data-testid": `workforce-manager-option-${person.id}`,
             }))} />
           </Form.Item>
           <Form.Item name="reviewer_ids" label="Reviewer" extra="Kiểm tra nhãn và chuyển job sang người phụ trách nghiệm thu."
             rules={[{ required: true, type: "array", min: 1, message: "Chọn ít nhất một reviewer." }]}>
             <Select data-testid="workforce-team-reviewers" mode="multiple" optionFilterProp="label"
-              options={roleOptions([managerId, ...annotatorIds].filter((id): id is string => Boolean(id)))} />
+              options={roleOptions(annotatorIds)} />
           </Form.Item>
           <Form.Item name="annotator_ids" label="Annotator" extra="Nhận job để gán nhãn; không đồng thời giữ vai trò duyệt trong dataset này."
             rules={[{ required: true, type: "array", min: 1, message: "Chọn ít nhất một annotator." }]}>

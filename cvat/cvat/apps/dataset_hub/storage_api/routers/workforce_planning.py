@@ -87,10 +87,10 @@ def preview(dataset_id: UUID, request: Request) -> AllocationPreview:
         people = {person.id: person for person in store.people(connection)}
     if team is None or quota is None:
         raise HTTPException(409, "Save the dataset team and global quota before previewing allocation")
-    members = [team.manager_id, *team.reviewer_ids, *team.annotator_ids]
+    members = {team.manager_id, *team.reviewer_ids, *team.annotator_ids}
     if any(person not in people for person in members):
         raise HTTPException(409, "A configured member is no longer active. Update the team before allocating.")
-    native_ids = [people[person].cvat_id for person in members]
+    native_ids = {people[person].cvat_id for person in members}
     if get_user_model().objects.filter(pk__in=native_ids, is_active=True).count() != len(native_ids):
         raise HTTPException(409, "A configured CVAT account is inactive. Update the team before allocating.")
     eligible = {person.id for person in candidates(dataset_id, request)}

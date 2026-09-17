@@ -18,7 +18,7 @@
 
 .hub-version-diff-heading > label { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: var(--color-muted-foreground); }
 .hub-version-diff-heading select { width: 100%; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: white; color: var(--color-foreground); font-size: 14px; }
-.hub-version-diff-heading select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.hub-version-diff-heading select:focus-visible { outline: none; border-color: var(--color-primary); }
 .hub-version-diff-heading > button { align-self: flex-end; }
 @media (max-width: 600px) { .hub-version-diff-heading { flex-wrap: wrap; } .hub-version-diff-heading > label { flex-basis: 40%; } }
 

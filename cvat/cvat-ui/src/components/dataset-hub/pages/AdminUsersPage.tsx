@@ -372,36 +372,22 @@ export default function AdminUsersPage() {
                 const isCurrentUser = currentUser?.user_id === user.user_id;
                 return (
                   <article className={`user-directory-row${!user.is_active ? " disabled" : ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
-                    <div className="user-directory-main">
+                    <div className={`user-directory-main${editing ? " editing" : ""}`}>
                       <span className="user-avatar" aria-hidden="true">
                         {user.display_name.slice(0, 1).toUpperCase()}
                       </span>
 
-                      {editing ? (
-                        <div className="user-inline-editor">
-                          <label>
-                            <span>Tên hiển thị</span>
-                            <input value={editDisplayName} onChange={(event) => setEditDisplayName(event.target.value)} autoFocus />
-                          </label>
-                          <label className="user-inline-admin">
-                            <select aria-label="Loại tài khoản" data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(event.target.value)}>
-                              <option value="annotator">Annotator</option><option value="user_hub">User Hub</option><option value="admin_hub">Admin Hub</option>
-                            </select>
-                          </label>
+                      <div className="user-directory-identity">
+                        <div>
+                          <strong>{user.display_name}</strong>
+                          {isCurrentUser && <span className="user-you-badge">Bạn</span>}
+                          <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ? "Admin Hub" : "User Hub"}</span>
+                          {!user.is_active && <span className="user-disabled-badge">Đã vô hiệu hoá</span>}
                         </div>
-                      ) : (
-                        <div className="user-directory-identity">
-                          <div>
-                            <strong>{user.display_name}</strong>
-                            {isCurrentUser && <span className="user-you-badge">Bạn</span>}
-                            <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ? "Admin Hub" : "User Hub"}</span>
-                            {!user.is_active && <span className="user-disabled-badge">Đã vô hiệu hoá</span>}
-                          </div>
-                          <code>{user.user_id}</code>
-                          <small>Tạo {formatCreatedAt(user.created_at)}</small>
-                          <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ? "Viettel SSO" : "Chỉ có API token"}</Tag>
-                        </div>
-                      )}
+                        <code>{user.user_id}</code>
+                        <small>Tạo {formatCreatedAt(user.created_at)}</small>
+                        <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ? "CVAT + Viettel SSO" : "Chỉ có API token"}</Tag>
+                      </div>
 
                       <div className="user-key-status">
                         <span>{user.is_annotator ? "Đăng nhập CVAT" : "API key"}</span>
@@ -417,24 +403,34 @@ export default function AdminUsersPage() {
                         <strong>{user.is_annotator ? "Chỉ CVAT" : user.is_admin ? "Tất cả" : user.datasets.length}</strong>
                       </div>
 
-                      <div className="user-row-actions">
-                        {editing ? (
-                          <>
-                            <button type="button" className="user-text-button" onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
-                            <button type="button" className="user-text-button primary" onClick={() => void saveUser(user.user_id)} disabled={savingUserId === user.user_id || editDisplayName.trim() === ""}>
-                              {savingUserId === user.user_id ? "Đang lưu…" : "Lưu"}
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button type="button" className="user-text-button" onClick={() => beginEditing(user)} disabled={!user.is_active}>Sửa</button>
+                      {!editing && <div className="user-row-actions">
+                            <button type="button" className="user-text-button" data-testid={`account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={!user.is_active}>Sửa</button>
                             {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active} onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>}
-                            {user.is_active && !user.has_password_login && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>Thiết lập Viettel SSO</Button>}
+                            {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>{user.has_password_login ? "Đặt lại mật khẩu" : "Thiết lập đăng nhập"}</Button>}
                             <button type="button" className="user-text-button danger" onClick={() => { setDeleteTargetId(user.user_id); setEditingUserId(null); }} disabled={(!user.is_active && !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ? "Khoá nốt CVAT" : "Xoá"}</button>
-                          </>
-                        )}
-                      </div>
+                      </div>}
                     </div>
+
+                    {editing && <div className="user-edit-panel" data-testid={`account-edit-panel-${user.user_id}`}>
+                      <div className="user-inline-editor">
+                        <label>
+                          <span>Tên hiển thị</span>
+                          <input data-testid="account-edit-display-name" value={editDisplayName} onChange={(event) => setEditDisplayName(event.target.value)} autoFocus />
+                        </label>
+                        <label>
+                          <span>Quyền hệ thống</span>
+                          <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(event.target.value)}>
+                            <option value="annotator">Annotator</option><option value="user_hub">User Hub</option><option value="admin_hub">Admin Hub</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div className="user-edit-actions">
+                        <button type="button" className="user-text-button" data-testid="account-edit-cancel" onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
+                        <button type="button" className="user-text-button primary" data-testid="account-edit-save" onClick={() => void saveUser(user.user_id)} disabled={savingUserId === user.user_id || editDisplayName.trim() === ""}>
+                          {savingUserId === user.user_id ? "Đang lưu…" : "Lưu thay đổi"}
+                        </button>
+                      </div>
+                    </div>}
 
                     {!editing && !user.is_annotator && (
                       <details className="user-dataset-access">

@@ -22,13 +22,14 @@ from storage_client.uploader import IMAGE_SUFFIXES
 from storage_client.source_layout import CustomSource
 
 Coordinate = Annotated[FiniteFloat, Field(ge=0, le=1000, strict=True)]
+MAX_CONTENT_CHARACTERS = 65535
 
 
 class CustomBox(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     bbox: tuple[Coordinate, Coordinate, Coordinate, Coordinate]
     label: str = Field(min_length=1, pattern=r"\S")
-    content: str = Field(max_length=4096)
+    content: str = Field(max_length=MAX_CONTENT_CHARACTERS)
 
     @model_validator(mode="after")
     def ordered_corners(self) -> "CustomBox":

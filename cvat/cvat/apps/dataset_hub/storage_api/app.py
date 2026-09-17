@@ -74,7 +74,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         presigned_url_ttl_seconds=settings.presigned_url_ttl_seconds,
         max_pool_connections=settings.ingest_workers * 2,
     )
-    s3.ensure_buckets(attempts=30, delay_seconds=1.0)
     # Catalog Iceberg đặt trên chính PostgreSQL đang có — không thêm service
     # nào để vận hành. Warehouse nằm dưới cùng prefix curated/ với manifest.
     iceberg = IcebergConnector(
@@ -88,7 +87,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             addressing_style=settings.s3_addressing_style,
         )
     )
-    iceberg.ensure_table()
     app.state.storage = StorageContext(
         settings=settings, database=database, s3=s3, iceberg=iceberg
     )

@@ -224,23 +224,17 @@ def list_tasks(pool: ConnectionPool, dataset_id: UUID) -> list[CVATTaskRow]:
     return [CVATTaskRow.model_validate(row) for row in rows]
 
 
-def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int) -> list[bytes]:
-    """Pack whole documents and standalone images up to the requested capacity.
-
-    Existing hash-based annotation identity cannot distinguish identical pages.
-    Reject ambiguous document membership before creating a native CVAT task.
-    """
-    with pool.connection() as connection:
-        duplicate = connection.execute(f"""
+def _pending_unit_source(connection: Connection, dataset_id: UUID, task: str) -> str:
+    duplicate = connection.execute(f"""
             SELECT encode(a.content_sha256,'hex') FROM image_aliases a
             WHERE a.dataset_id=%s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
             GROUP BY a.content_sha256 HAVING count(*)>1 AND bool_or(({DOCUMENT_KEY}) IS NOT NULL)
             LIMIT 1
-        """, (dataset_id,)).fetchone()
-        if duplicate:
-            raise ConflictError(f"Cannot assign documents with identical page content: dataset_id={dataset_id}, "
-                f"content_sha256={duplicate[0]}. Page identity must be resolved before assignment; no task was created.")
-        source = f"""WITH assets AS (
+    """, (dataset_id,)).fetchone()
+    if duplicate:
+        raise ConflictError(f"Cannot assign documents with identical page content: dataset_id={dataset_id}, "
+            f"content_sha256={duplicate[0]}. Page identity must be resolved before assignment; no task was created.")
+    source = f"""WITH assets AS (
             SELECT DISTINCT ON (a.content_sha256) a.content_sha256,
                 COALESCE(({DOCUMENT_KEY}), 'img:' || encode(a.content_sha256,'hex')) AS unit,
                 COALESCE((a.attrs->'custom_source'->>'page_index')::bigint,
@@ -256,12 +250,19 @@ def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int
             SELECT unit,count(*) AS pages,bool_or(assigned) AS any_assigned,
                 bool_and(assigned) AS all_assigned FROM assets GROUP BY unit
         ) """
-        partial = connection.execute(source +
-            "SELECT unit FROM units WHERE any_assigned AND NOT all_assigned LIMIT 1",
-            (task, dataset_id)).fetchone()
-        if partial:
-            raise ConflictError(f"Document is already partially assigned: dataset_id={dataset_id}, "
-                f"document={partial[0]}. Reconcile its existing CVAT tasks before assigning the complete document.")
+    partial = connection.execute(source +
+        "SELECT unit FROM units WHERE any_assigned AND NOT all_assigned LIMIT 1",
+        (task, dataset_id)).fetchone()
+    if partial:
+        raise ConflictError(f"Document is already partially assigned: dataset_id={dataset_id}, "
+            f"document={partial[0]}. Reconcile its existing CVAT tasks before assigning the complete document.")
+    return source
+
+
+def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int) -> list[bytes]:
+    """Pack whole documents and standalone images up to the requested capacity."""
+    with pool.connection() as connection:
+        source = _pending_unit_source(connection, dataset_id, task)
         rows = connection.execute(source + """
             , packed AS (
                 SELECT unit,sum(pages) OVER (ORDER BY unit) AS total,
@@ -272,6 +273,24 @@ def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int
             WHERE p.total<=%s OR p.position=1
             ORDER BY a.unit,a.page,a.original_name,a.content_sha256
         """, (task, dataset_id, limit)).fetchall()
+    return [row[0] for row in rows]
+
+
+def balanced_pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, remaining_jobs: int) -> list[bytes]:
+    """Take an even share of remaining images or complete documents for one job."""
+    if remaining_jobs < 1:
+        raise ValueError(f"remaining_jobs must be positive: remaining_jobs={remaining_jobs}")
+    with pool.connection() as connection:
+        source = _pending_unit_source(connection, dataset_id, task)
+        rows = connection.execute(source + """
+            , pending AS (
+                SELECT unit,row_number() OVER (ORDER BY unit) AS position,
+                    count(*) OVER () AS unit_count FROM units WHERE NOT any_assigned
+            )
+            SELECT a.content_sha256 FROM assets a JOIN pending p USING(unit)
+            WHERE p.position <= (p.unit_count + %s - 1) / %s
+            ORDER BY a.unit,a.page,a.original_name,a.content_sha256
+        """, (task, dataset_id, remaining_jobs, remaining_jobs)).fetchall()
     return [row[0] for row in rows]
 
 

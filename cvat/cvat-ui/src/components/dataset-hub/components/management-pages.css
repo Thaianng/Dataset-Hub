@@ -35,13 +35,32 @@
 .hf-scope .hub-management-page :is(.btn, .user-text-button).primary { color: white; background: var(--color-primary); border-color: var(--color-primary); box-shadow: none; }
 .hf-scope .hub-management-page :is(.btn, .user-text-button).danger { color: var(--color-destructive); border-color: var(--color-destructive); }
 .hf-scope .hub-management-page :is(.btn, .user-text-button):disabled { opacity: .5; cursor: not-allowed; }
-.hf-scope .hub-management-page :is(button, input, select, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.hf-scope .hub-management-page :is(button, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .hf-scope .hub-management-page .admin-users-grid { display: block; }
 .hf-scope .hub-management-page .user-create-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--color-surface); }
 .hf-scope .hub-management-page .user-create-card::before { content: none; }
 .hf-scope .hub-management-page .user-create-card > :is(.user-card-heading, .user-role-fieldset, .user-form-error, .user-create-actions) { grid-column: 1 / -1; }
 .hf-scope .hub-management-page .user-name-field { margin: 0; align-self: start; align-content: start; gap: 8px; }
 .hf-scope .hub-management-page .user-name-field input { min-height: 36px; padding: 6px 10px; border-radius: 6px; font-size: 14px; }
+.hf-scope .hub-management-page .user-edit-panel { display: flex; align-items: end; gap: 24px; padding: 18px 20px; border-top: 1px solid var(--color-border); background: var(--color-background); }
+.hf-scope .hub-management-page .user-directory-main.editing { grid-template-columns: 42px minmax(230px, 1fr) 120px 110px; }
+.hf-scope .hub-management-page .user-inline-editor { flex: 1; min-width: 0; grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); gap: 16px; }
+.hf-scope .hub-management-page .user-inline-editor label { display: grid; min-width: 0; gap: 6px; font-size: 13px; font-weight: 500; color: var(--color-muted-foreground); }
+.hf-scope .hub-management-page .user-edit-panel .user-inline-editor :is(input, select) { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-foreground); font: inherit; font-size: 14px; }
+.hf-scope .hub-management-page .user-edit-panel .user-inline-editor :is(input, select):focus { outline: none; border-color: var(--color-primary); box-shadow: none; }
+.hf-scope .hub-management-page .user-edit-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: 8px; }
+.hf-scope .hub-management-page .user-edit-actions .user-text-button { min-height: 40px; padding: 8px 16px; font-size: 14px; font-weight: 500; }
+@media (max-width: 900px) {
+  .hf-scope .hub-management-page .user-directory-main.editing { grid-template-columns: 42px minmax(0, 1fr) 110px; }
+  .hf-scope .hub-management-page .user-directory-main.editing .user-dataset-count { display: none; }
+  .hf-scope .hub-management-page .user-edit-panel { flex-direction: column; align-items: stretch; }
+  .hf-scope .hub-management-page .user-inline-editor { width: 100%; }
+}
+@media (max-width: 600px) {
+  .hf-scope .hub-management-page .user-directory-main.editing { grid-template-columns: 38px minmax(0, 1fr); }
+  .hf-scope .hub-management-page .user-directory-main.editing .user-key-status { grid-column: 2; }
+  .hf-scope .hub-management-page .user-inline-editor { grid-template-columns: minmax(0, 1fr); }
+}
 .hf-scope .hub-management-page .user-role-option { grid-template-columns: minmax(0, 1fr) 20px; align-items: start; min-height: 112px; padding: 16px; border-radius: 10px; box-shadow: none; }
 .hf-scope .hub-management-page .user-role-copy small { font-size: 12px; }
 .hf-scope .hub-management-page .user-role-fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }

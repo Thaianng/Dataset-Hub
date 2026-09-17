@@ -169,7 +169,8 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
         from storage_api.cvat_projects import reconcile_missing_tasks
         reconcile_missing_tasks(storage, dataset_id)
         ensure_project(storage, dataset_id, dataset["slug"], body.labels)
-        provision_batch(storage, dataset_id, dataset["slug"], body, cvat_user_id, actor_name(request))
+        hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
+        provision_batch(storage, dataset_id, dataset["slug"], body.task, body.labels, hashes, cvat_user_id, actor_name(request))
         return storage.database.cvat_tasks(dataset_id)
     except ConflictError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
@@ -181,31 +182,30 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
         storage.database.release_dataset_version_lock(lock, dataset_id)
 
 
-def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, body: ProvisionCVATRequest, cvat_user_id: int, actor: str) -> None:
+def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_type: str, labels_requested: list[str], hashes: list[bytes], cvat_user_id: int, actor: str) -> None:
     """Provision one durable batch while the caller holds the dataset lock."""
     from storage_api.cvat_projects import ensure_provision_project
     rows = storage.database.cvat_tasks(dataset_id)
     unfinished = [row for row in rows if not row.ready]
     if unfinished:
-        ensure_provision_project(storage, dataset_id, slug, body.labels)
+        ensure_provision_project(storage, dataset_id, slug, labels_requested)
         for row in unfinished:
             finish_task(storage, row)
     else:
-        hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
         if hashes:
-            documents, references = load_documents(storage, dataset_id, body.task, [value.hex() for value in hashes])
-            labels = sorted(set(body.labels) | {category.name for document in documents for category in document.categories})
+            documents, references = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
+            labels = sorted(set(labels_requested) | {category.name for document in documents for category in document.categories})
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
             # Validate geometry before creating any remote resource.
             dimensions = storage.database.image_dimensions(hashes)
             from storage_api.cvat_annotations import CVATFrame
             frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
-            coco_to_shapes(documents, references, frames, {label: index for index, label in enumerate(labels)}, body.task, {label: index for index, label in enumerate(labels)})
-            title = f"{slug} / {body.task} / {len(rows) + 1}"
+            coco_to_shapes(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)})
+            title = f"{slug} / {task_type} / {len(rows) + 1}"
             project = ensure_provision_project(storage, dataset_id, slug, labels)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)
-            storage.database.create_cvat_task(task.id, dataset_id, body.task, title, actor, hashes)
+            storage.database.create_cvat_task(task.id, dataset_id, task_type, title, actor, hashes)
             row = next(row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task.id)
             finish_task(storage, row)
         elif rows:

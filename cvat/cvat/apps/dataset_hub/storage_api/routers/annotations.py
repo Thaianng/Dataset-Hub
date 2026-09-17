@@ -21,6 +21,7 @@ from storage_api.errors import (
     ConflictError,
     CursorValidationError,
     NotFoundError,
+    ObjectIntegrityError,
     ObjectMissingError,
     ObjectTooLargeError,
 )
@@ -230,6 +231,8 @@ def build_annotation_rows_response(
                 annotation_set.s3_key,
                 storage.settings.max_annotation_bytes,
                 "MAX_ANNOTATION_BYTES",
+                annotation_set.content_sha256,
+                annotation_set.size_bytes,
             )
             preview = parse_annotation_preview(
                 content,
@@ -268,6 +271,8 @@ def build_annotation_rows_response(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=str(error),
         ) from error
+    except ObjectIntegrityError as error:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)) from error
 
     references = {
         asset_reference

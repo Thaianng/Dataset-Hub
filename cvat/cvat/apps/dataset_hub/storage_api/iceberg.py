@@ -20,7 +20,7 @@ import pyarrow as pa
 from pyiceberg.catalog import Catalog
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.expressions import And, EqualTo, GreaterThan
-from pyiceberg.exceptions import CommitFailedException
+from pyiceberg.exceptions import CommitFailedException, NoSuchTableError
 from pyiceberg.partitioning import PartitionField, PartitionSpec
 from pyiceberg.schema import Schema
 from pyiceberg.table import Table
@@ -242,7 +242,11 @@ class IcebergConnector:
         self._catalog.load_table(DATASET_STATE_TABLE)
 
     def dataset_state_table(self) -> Table:
-        return self._catalog.load_table(DATASET_STATE_TABLE)
+        try:
+            return self._catalog.load_table(DATASET_STATE_TABLE)
+        except NoSuchTableError:
+            self.ensure_table()
+            return self._catalog.load_table(DATASET_STATE_TABLE)
 
     def _dataset_state_filter(self, dataset_id: str) -> EqualTo:
         return EqualTo("dataset_id", dataset_id)

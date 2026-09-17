@@ -48,7 +48,7 @@ def test_provision_all() -> None:
         hashes = [bytes(row[0]) for row in connection.execute("SELECT content_sha256 FROM images ORDER BY content_sha256 LIMIT 4").fetchall()]
     assert len(hashes) == 4
     root = f"http://cvat-server:8080/api/dataset-hub/v1/datasets/{dataset}"
-    body = {"task": "object-detection", "labels": ["object"], "capacity": 1}
+    body = {"task": "object-detection", "labels": ["object"]}
     try:
         for index, identity in enumerate(identities):
             user = get_user_model().objects.create_user(username=f"batch-check-{identity.hex}",
@@ -66,7 +66,7 @@ def test_provision_all() -> None:
                     landing_key,batch_id,attrs,ingest_date) VALUES(%s,%s,%s,'test',%s,%s,'test','{}',CURRENT_DATE)""",
                     (uuid4(), digest, dataset, f"page-{index}.png", f"test/{dataset}/{index}"))
         check(requests.put(root + "/workforce/planning/team", headers=headers, json={
-            "revision": 0, "manager_id": str(identities[4]), "reviewer_ids": [str(identities[1])],
+            "revision": 0, "manager_id": str(identities[4]), "reviewer_ids": [str(identities[4])],
             "annotator_ids": [str(value) for value in identities[2:4]]}, timeout=30), 200)
         manager_headers = {"Authorization": "Token " + Token.objects.create(user=users[4]).key}
         for _ in range(2):
@@ -83,19 +83,29 @@ def test_provision_all() -> None:
             assert time.monotonic() < deadline, state
             time.sleep(2)
         tasks = check(requests.get(root + "/cvat/tasks", headers=headers, timeout=30), 200).json()
-        assert len(tasks) == 4 and all(task["ready"] for task in tasks), tasks
+        assert len(tasks) == 2 and all(task["ready"] for task in tasks), tasks
         project_id = tasks[0]["project_id"]
         task_ids = [task["task_id"] for task in tasks]
         jobs = Job.objects.filter(segment__task_id__in=task_ids, type="annotation")
-        assert jobs.count() == 4
+        assert jobs.count() == 2
+        assert sorted(job.segment.frame_count for job in jobs.select_related("segment")) == [2, 2]
         deadline = time.monotonic() + 30
-        expected = min(4, limit.max_active_jobs * 2)
+        expected = min(2, limit.max_active_jobs * 2)
         while jobs.exclude(assignee_id=None).count() != expected:
             assert time.monotonic() < deadline, list(jobs.values("id", "assignee_id"))
             time.sleep(2)
         counts = [jobs.filter(assignee=user).count() for user in users[2:4]]
         assert abs(counts[0] - counts[1]) <= 1, counts
-        assert jobs.filter(assignee_id=None).count() == 4 - expected
+        assert jobs.filter(assignee_id=None).count() == 2 - expected
+        reviewed_job = jobs.order_by("id").first()
+        annotator_headers = {"Authorization": "Token " + Token.objects.create(user=reviewed_job.assignee).key}
+        job_url = f"http://cvat-server:8080/api/jobs/{reviewed_job.pk}"
+        check(requests.patch(job_url, headers=annotator_headers,
+            json={"stage": "validation", "state": "new"}, timeout=20), 200)
+        check(requests.patch(job_url, headers=manager_headers,
+            json={"stage": "acceptance", "state": "new"}, timeout=20), 200)
+        check(requests.patch(job_url, headers=manager_headers,
+            json={"stage": "acceptance", "state": "completed"}, timeout=20), 200)
         # Simulate a restart after CVAT accepted data but before Hub marked the task ready.
         with psycopg.connect(database_url) as connection:
             connection.execute("UPDATE cvat_tasks SET ready=false WHERE task_id=%s", (task_ids[0],))
@@ -126,7 +136,7 @@ def test_provision_all() -> None:
                     jsonb_build_object('document_id',%s::text,'page_index',%s::int))
                     WHERE dataset_id=%s AND content_sha256=%s""",
                     (f"document-{index // 2}", index % 2, dataset, digest))
-        enqueue(root, manager_headers, {**body, "capacity": 500})
+        enqueue(root, manager_headers, body)
         deadline = time.monotonic() + 120
         while True:
             state = check(requests.get(root + "/cvat/provision-all", headers=headers, timeout=30), 200).json()
@@ -136,11 +146,11 @@ def test_provision_all() -> None:
             assert time.monotonic() < deadline, state
             time.sleep(2)
         packed = check(requests.get(root + "/cvat/tasks", headers=headers, timeout=30), 200).json()
-        assert len(packed) == 1 and packed[0]["ready"], packed
-        packed_jobs = Job.objects.filter(segment__task_id=packed[0]["task_id"], type="annotation")
-        assert packed_jobs.count() == 1 and packed_jobs.get().segment.frame_count == 4
-        print("PASS: repeated member removal; two complete documents packed into one native 4-frame job at capacity 500")
-        print(f"PASS: queued promptly; 4 images -> 4 jobs; balanced {counts}; {4 - expected} queued; interrupted task resumed without duplicates")
+        assert len(packed) == 2 and all(task["ready"] for task in packed), packed
+        packed_jobs = Job.objects.filter(segment__task_id__in=[task["task_id"] for task in packed], type="annotation")
+        assert sorted(job.segment.frame_count for job in packed_jobs.select_related("segment")) == [2, 2]
+        print("PASS: manager reviewed and accepted the same job; two complete documents distributed into two jobs")
+        print(f"PASS: queued promptly; 4 images -> 2 jobs; balanced {counts}; {2 - expected} queued; interrupted task resumed without duplicates")
     finally:
         with psycopg.connect(database_url) as connection:
             row = connection.execute("SELECT project_id FROM cvat_projects WHERE dataset_id=%s", (dataset,)).fetchone()

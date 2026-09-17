@@ -350,6 +350,9 @@ class DatabaseConnector:
     def cvat_pending_assets(self, dataset_id: UUID, task: str, limit: int) -> list[bytes]:
         return db_cvat.pending_assets(self._pool, dataset_id, task, limit)
 
+    def cvat_balanced_pending_assets(self, dataset_id: UUID, task: str, remaining_jobs: int) -> list[bytes]:
+        return db_cvat.balanced_pending_assets(self._pool, dataset_id, task, remaining_jobs)
+
     def create_cvat_task(self, task_id: int, dataset_id: UUID, task: str, title: str, actor: str, hashes: list[bytes]) -> None:
         db_cvat.create_task(self._pool, task_id, dataset_id, task, title, actor, hashes)
 

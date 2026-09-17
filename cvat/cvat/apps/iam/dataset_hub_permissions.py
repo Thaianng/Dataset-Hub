@@ -91,10 +91,13 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                 from cvat.apps.dataset_hub.workforce_review import team_for_task
                 team = team_for_task(task_id)
                 if team is not None:
+                    administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
                     checked = models.Job.objects.filter(segment__task_id=task_id, type="annotation")
                     if isinstance(resource, models.Job):
                         checked = checked.filter(pk=resource.pk)
                     for job in checked:
+                        if administrator:
+                            continue
                         allowed = (job.stage == "annotation" and job.assignee_id == request.user.pk)
                         allowed = allowed or (job.stage == "validation" and request.user.pk in team.reviewers)
                         initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
@@ -124,6 +127,10 @@ def account_type(user_id: int) -> str | None:
 
 def is_annotator(user_id: int) -> bool:
     return account_type(user_id) == "annotator"
+
+
+def is_hub_admin(user_id: int) -> bool:
+    return account_type(user_id) == "admin_hub"
 
 
 def annotator_scope(permission_name: str, scope: str, user_id: int, object_id: int | None) -> bool:

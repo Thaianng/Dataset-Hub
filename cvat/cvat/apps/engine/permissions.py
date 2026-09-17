@@ -1035,6 +1035,9 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
 
     def check_access(self) -> PermissionResult:
         from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
+        from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+        if self.obj is not None and is_hub_admin(self.user_id):
+            return PermissionResult(allow=True)
         team = team_for_task(self.obj.segment.task_id) if self.obj is not None else None
         if team is not None and self.user_id in [team.manager_id, *team.reviewers]:
             readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}

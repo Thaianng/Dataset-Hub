@@ -1006,7 +1006,7 @@ export function getCVATProvisionStatus(datasetId: string, signal: AbortSignal): 
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { signal });
 }
 
-export function provisionAllCVAT(datasetId: string, body: { task: string; labels: string[]; capacity: number }): Promise<CVATProvisionStatus> {
+export function provisionAllCVAT(datasetId: string, body: { task: string; labels: string[] }): Promise<CVATProvisionStatus> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { method: "POST", body: JSON.stringify(body) });
 }
 

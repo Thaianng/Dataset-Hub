@@ -6,10 +6,9 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from storage_api.deps import actor_name, context, current_user, require_owner
-from storage_api.routers.cvat import ProvisionCVATRequest
 from storage_api.routers.workforce_planning import apply_allocation, settings
 from storage_api.workforce_planning import AllocationApply
 
@@ -22,6 +21,17 @@ class ProvisionStatus(BaseModel):
     error: str | None
 
 
+class ProvisionAllRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    task: str
+    labels: list[str]
+
+
+class ProvisionRunConfig(ProvisionAllRequest):
+    target_jobs: int = Field(ge=1)
+    initial_task_count: int = Field(ge=0)
+
+
 @router.get("", response_model=ProvisionStatus | None)
 def status(dataset_id: UUID, request: Request) -> ProvisionStatus | None:
     storage = context(request)
@@ -32,7 +42,7 @@ def status(dataset_id: UUID, request: Request) -> ProvisionStatus | None:
 
 
 @router.post("", response_model=ProvisionStatus, status_code=202)
-def enqueue(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) -> ProvisionStatus:
+def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> ProvisionStatus:
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
     planning = settings(dataset_id, request)
@@ -62,14 +72,20 @@ def enqueue(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) -> P
         with storage.database.comparison_connection() as connection:
             existing = connection.execute("SELECT state,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (dataset_id,)).fetchone()
             if existing and existing[0] == "queued":
-                if ProvisionCVATRequest.model_validate(existing[1]) != body:
+                running = ProvisionRunConfig.model_validate(existing[1])
+                if running.task != body.task or running.labels != body.labels:
                     raise HTTPException(409, "Một đợt tạo job với cấu hình khác đang chạy.")
             else:
+                current_count = sum(row.task == body.task for row in storage.database.cvat_tasks(dataset_id))
+                previous = ProvisionRunConfig.model_validate(existing[1]) if existing and existing[0] == "failed" else None
+                configuration = previous if previous and previous.task == body.task and previous.labels == body.labels \
+                    and current_count - previous.initial_task_count < previous.target_jobs else ProvisionRunConfig(
+                        **body.model_dump(), target_jobs=len(planning.team.annotator_ids), initial_task_count=current_count)
                 connection.execute("""INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state,error)
                     VALUES(%s,%s,%s,%s,'queued',NULL) ON CONFLICT(dataset_id) DO UPDATE
                     SET configuration=EXCLUDED.configuration,cvat_user_id=EXCLUDED.cvat_user_id,
                     actor=EXCLUDED.actor,state='queued',error=NULL,updated_at=now()""",
-                    (dataset_id, Jsonb(body.model_dump()), native_id, actor_name(request)))
+                    (dataset_id, Jsonb(configuration.model_dump()), native_id, actor_name(request)))
         return ProvisionStatus(state="queued", error=None)
     finally:
         storage.database.release_dataset_version_lock(lock, dataset_id)

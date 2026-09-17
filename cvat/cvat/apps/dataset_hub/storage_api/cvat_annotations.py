@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue
 
 from storage_api.coco_to_labelstudio import CocoDocument
+from storage_client.custom_labels import MAX_CONTENT_CHARACTERS
 
 
 class CVATAnnotationError(ValueError):
@@ -85,8 +86,10 @@ def coco_to_shapes(
             if annotation.text is not None:
                 if category not in content_attributes:
                     raise CVATAnnotationError(f"CVAT label lacks content attribute: {category!r}")
-                if len(annotation.text) > 4096:
-                    raise CVATAnnotationError(f"CVAT content exceeds 4096 characters: annotation_id={annotation.id}")
+                if len(annotation.text) > MAX_CONTENT_CHARACTERS:
+                    raise CVATAnnotationError(
+                        f"CVAT content exceeds {MAX_CONTENT_CHARACTERS} characters: annotation_id={annotation.id}"
+                    )
                 attributes = [{"spec_id": content_attributes[category], "value": annotation.text}]
             if annotation.cvat_geometry is not None:
                 if not annotation.cvat_geometry:

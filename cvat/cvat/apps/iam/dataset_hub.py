@@ -21,7 +21,13 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from cvat.apps.iam.models import User
 from allauth.socialaccount.models import SocialAccount
-from cvat.apps.iam.keycloak_admin import KeycloakProvisioningError, delete_identity, disable_identity, provision_identity
+from cvat.apps.iam.keycloak_admin import (
+    KeycloakProvisioningError,
+    delete_identity,
+    disable_identity,
+    provision_identity,
+    set_identity_password,
+)
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
@@ -108,7 +114,7 @@ def create_account(request: Request) -> Response:
         if identity.created:
             delete_identity(identity.subject)
         raise serializers.ValidationError({"username": "A user with that username already exists"})
-    user.set_unusable_password()
+    user.set_password(values["password"])
     user.is_staff = values["is_admin"]
     user.is_superuser = values["is_admin"]
     try:
@@ -136,6 +142,32 @@ class HubAccountUpdateSerializer(serializers.Serializer):
     transfer_to = serializers.IntegerField(required=False, min_value=1)
     is_active = serializers.BooleanField(required=False)
     is_admin = serializers.BooleanField(required=False)
+
+
+class HubAccountPasswordSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=256)
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def update_account_password(request: Request, user_id: int) -> Response:
+    serializer = HubAccountPasswordSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    user = get_object_or_404(User, pk=user_id, is_active=True)
+    password = serializer.validated_data["password"]
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as error:
+        raise serializers.ValidationError({"password": error.messages}) from error
+    social_account = get_object_or_404(SocialAccount, user_id=user_id, provider="keycloak")
+    try:
+        set_identity_password(UUID(social_account.uid), password)
+    except KeycloakProvisioningError as error:
+        raise serializers.ValidationError({"keycloak": str(error)}) from error
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    _revoke_sessions(user_id)
+    return Response(status=204)
 
 
 def _revoke_sessions(user_id: int) -> None:

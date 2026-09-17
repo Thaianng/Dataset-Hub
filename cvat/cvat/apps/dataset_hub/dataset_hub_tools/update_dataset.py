@@ -32,10 +32,10 @@ Each document's page images must sit beside its labels file. Page image filename
 must be unique across the dataset. Raw PDFs must already be rendered to images. Missing or ambiguous
 matches fail before upload. Images without a label file remain unlabeled.
 Content is preserved verbatim as COCO text and CVAT's editable content attribute
-(up to 4096 characters per box); source labels are not modified.
+(up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.5-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.6-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 

@@ -7867,7 +7867,7 @@ components:
           type: integer
         value:
           type: string
-          maxLength: 4096
+          maxLength: 65535
       required:
       - spec_id
       - value
@@ -7878,7 +7878,7 @@ components:
           type: integer
         value:
           type: string
-          maxLength: 4096
+          maxLength: 65535
       required:
       - spec_id
       - value
