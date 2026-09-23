@@ -17,6 +17,7 @@ import { CombinedState } from 'reducers';
 import { DimensionType } from 'cvat-core-wrapper';
 import LabelsList from 'components/annotation-page/standard-workspace/objects-side-bar/labels-list';
 import { collapseSidebar as collapseSidebarAction } from 'actions/annotation-actions';
+import DocumentLabelEditor from 'components/annotation-page/document-label-editor/document-label-editor';
 import AppearanceBlock from 'components/annotation-page/appearance-block';
 import IssuesListComponent from 'components/annotation-page/standard-workspace/objects-side-bar/issues-list';
 import { OBJECTS_SIDEBAR_OPEN_Z_LAYER_EVENT } from 'utils/objects-sidebar';
@@ -94,7 +95,7 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
         <Layout.Sider
             className='cvat-objects-sidebar'
             theme='light'
-            width={320}
+            width={activeTab === 'document' ? 420 : 320}
             collapsedWidth={0}
             reverseArrow
             collapsible
@@ -123,9 +124,9 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                     label: 'Labels',
                     forceRender: true,
                     children: <LabelsList />,
-                }, ...(is2D ? [{ key: 'issues', label: 'Issues', children: <IssuesListComponent /> }] : [])]}
+                }, ...(is2D ? [{ key: 'document', label: <span data-testid='document-label-tab'>KIE / QA</span>, children: <DocumentLabelEditor key={jobInstance?.id} /> }, { key: 'issues', label: 'Issues', children: <IssuesListComponent /> }] : [])]}
             />
-            {!sidebarCollapsed && <AppearanceBlock />}
+            {!sidebarCollapsed && activeTab !== 'document' && <AppearanceBlock />}
         </Layout.Sider>
     );
 }

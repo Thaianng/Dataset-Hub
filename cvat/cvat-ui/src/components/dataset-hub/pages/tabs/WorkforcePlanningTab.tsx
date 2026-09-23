@@ -1,24 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Form, InputNumber, Select, Skeleton, Table, Tag } from "antd";
+import { Alert, Button, Form, Select, Skeleton, Table, Tag } from "antd";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import {
-  getWorkforcePlanning, previewWorkforceAllocation, saveWorkforceQuota, saveWorkforceTeam,
-  activateWorkforceCapacity, applyWorkforceAllocation,
-  type WorkforcePlanning, type WorkforcePreview, type WorkforceQuotaDraft, type WorkforceTeamDraft,
+  getWorkforcePlanning, previewWorkforceAllocation, saveWorkforceTeam,
+  applyWorkforceAllocation,
+  type WorkforcePlanning, type WorkforcePreview, type WorkforceTeamDraft,
 } from "../../api/client";
 
-function PlanningForms({ datasetId, data }: { datasetId: string; data: WorkforcePlanning }): JSX.Element {
+function PlanningForms({ datasetId, data, onShowJobs }: { datasetId: string; data: WorkforcePlanning; onShowJobs: () => void }): JSX.Element {
   const [teamForm] = Form.useForm<Omit<WorkforceTeamDraft, "revision">>();
   const [teamRevision, setTeamRevision] = useState(data.team?.revision ?? 0);
-  const [quotaRevision, setQuotaRevision] = useState(data.quota?.revision ?? 0);
-  const [capacityRevision, setCapacityRevision] = useState(data.capacity_revision);
-  const [activeLimit, setActiveLimit] = useState(data.active_max_jobs);
+  const quotaRevision = data.quota?.revision ?? 0;
+  const activeLimit = data.active_max_jobs;
   const user = useCurrentUser();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [teamDirty, setTeamDirty] = useState(false);
-  const [quotaDirty, setQuotaDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<WorkforcePreview | null>(null);
@@ -34,16 +33,8 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
     try {
       const saved = await saveWorkforceTeam(datasetId, { ...values, revision: teamRevision });
       setTeamRevision(saved.revision); setTeamDirty(false);
-      setNotice(data.auto_allocation ? "Đã lưu đội ngũ. Hệ thống tự cân bằng job chưa bắt đầu khi có thêm annotator." : "Đã lưu đội ngũ.");
+      setNotice(data.auto_allocation ? "Đã lưu đội ngũ. Hệ thống tự cân bằng phần việc chưa làm khi thêm annotator." : "Đã lưu đội ngũ.");
       void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId, "workforce"] });
-    } catch (reason) { setError(String(reason)); }
-    finally { setBusy(false); }
-  }
-  async function saveQuota(values: Omit<WorkforceQuotaDraft, "revision">): Promise<void> {
-    setBusy(true); setError(null); setNotice(null); setPreview(null);
-    try {
-      const saved = await saveWorkforceQuota(datasetId, { ...values, revision: quotaRevision });
-      setQuotaRevision(saved.revision); setQuotaDirty(false); setNotice("Đã lưu quota nháp toàn hệ thống.");
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }
@@ -51,15 +42,6 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
     setBusy(true); setError(null); setPreview(null);
     try { setPreview(await previewWorkforceAllocation(datasetId)); }
     catch (reason) { setError(String(reason)); }
-    finally { setBusy(false); }
-  }
-  async function activateCapacity(): Promise<void> {
-    setBusy(true); setError(null); setNotice(null);
-    try {
-      const saved = await activateWorkforceCapacity(datasetId, quotaRevision, capacityRevision);
-      setCapacityRevision(saved.capacity_revision); setActiveLimit(saved.active_max_jobs);
-      setNotice("Đã áp dụng quota job và reject. Luồng duyệt: Reviewer → Người phụ trách nghiệm thu.");
-    } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   }
   async function allocate(): Promise<void> {
@@ -77,13 +59,15 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
     <details className="workforce-planning-card" data-testid="workforce-assignment-policy">
       <summary>Quy tắc giao việc & thay đổi nhân sự</summary>
       <ul>
-        <li>Thêm annotator: tự cân bằng job chưa bắt đầu khi phân công tự động đã bật; giữ job đang làm và cả tài liệu.</li>
+        <li>Thêm annotator: tự cân bằng job chưa bắt đầu và ảnh chưa làm có tracking đầy đủ. Ảnh đã sửa hoặc đã kiểm tra giữ ở người cũ; không tách tài liệu.</li>
+        <li>Bỏ annotator: job chưa bắt đầu tự chuyển cho người còn quota hoặc vào hàng chờ. Job đã bắt đầu phải được người phụ trách chuyển giao trong tab Công việc trước khi bỏ người.</li>
         <li>Reject dưới ngưỡng: người cũ sửa tiếp. Chạm ngưỡng: chuyển cả job cho người đủ điều kiện.</li>
         <li>Không còn người đủ quota: job vào hàng chờ, tự giao khi có chỗ.</li>
         <li>Xóa phân công: lưu nhãn đã Save trước khi xóa task; giữ ảnh, phiên bản và bộ đếm reject.</li>
       </ul>
     </details>
-    {error && <Alert type="error" showIcon message={error} />}
+    {error && <Alert type="error" showIcon message={error} action={error.includes("Chuyển giao job đã bắt đầu")
+      ? <Button size="small" onClick={onShowJobs} data-testid="workforce-open-handoff">Mở Công việc để chuyển giao</Button> : undefined} />}
     {notice && <Alert type="success" showIcon message={notice} />}
     {data.allocation_error && <Alert type="error" showIcon message="Phân công tự động đang chờ xử lý" description={data.allocation_error} />}
     <div className="workforce-planning-grid">
@@ -119,27 +103,17 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
         </Form>
       </section>
       <section className="workforce-planning-card">
-        <h3>Quota toàn hệ thống</h3><p>Job active gồm đang gán nhãn và cần sửa trên tất cả dataset.</p>
-        <p data-testid="workforce-capacity-status">{activeLimit === null ? "Chưa áp dụng giới hạn" : `Đang áp dụng: ${activeLimit} job active / người`}</p>
-        <Form layout="vertical" initialValues={data.quota ?? undefined} onFinish={saveQuota} disabled={busy || !data.can_edit_quota}
-          onValuesChange={() => { setQuotaDirty(true); setPreview(null); setNotice(null); }}>
-          <Form.Item name="max_active_jobs" label="Job active tối đa / người" rules={[{ required: true }]}>
-            <InputNumber data-testid="workforce-quota-active" min={1} max={1000} precision={0} />
-          </Form.Item>
-          <Form.Item name="max_rejections_per_unit" label="Số lần reject tối đa / annotator / job" extra="Mỗi lần reviewer trả job để sửa được tính một lần. Chạm ngưỡng, annotator đó sẽ không nhận lại job này." rules={[{ required: true }]}> 
-            <InputNumber data-testid="workforce-quota-rejections" min={1} max={100} precision={0} />
-          </Form.Item>
-          {data.can_edit_quota ? <div className="workforce-planning-actions">
-            <Button htmlType="submit" loading={busy} data-testid="workforce-quota-save">Lưu cấu hình</Button>
-            <Button onClick={() => void activateCapacity()} disabled={!quotaRevision || quotaDirty || busy} data-testid="workforce-capacity-activate">Áp dụng quota & luồng duyệt</Button>
-          </div> : <p>Admin Hub thiết lập quota dùng chung.</p>}
-        </Form>
+        <h3>Giới hạn phân công</h3>
+        <p data-testid="workforce-capacity-status">{activeLimit === null ? "Chưa áp dụng quota chung." : `Tối đa ${activeLimit} job active / người, kèm quota ảnh riêng của từng người.`}</p>
+        <p>Quota dùng chung trên mọi dataset. Job đang gán nhãn và cần sửa được tính vào tải; job chờ duyệt không chiếm quota.</p>
+        {data.can_edit_quota ? <Link to="/admin/users" className="btn" data-testid="workforce-capacity-accounts">Quản lý quota tại Tài khoản</Link>
+          : <p>Liên hệ Admin Hub để điều chỉnh quota.</p>}
       </section>
     </div>
     <section className="workforce-planning-card">
-      <div className="workforce-toolbar"><h3>Xem trước phân công</h3><Button data-testid="workforce-preview" disabled={!teamRevision || !quotaRevision || teamDirty || quotaDirty || busy} loading={busy} onClick={() => void showPreview()}>Tính phương án</Button></div>
-      {(teamDirty || quotaDirty) && <p role="status">Có thay đổi chưa lưu. Lưu đội ngũ và quota trước khi tính phương án.</p>}
-      <p>Chia theo tải ảnh và quota job tại thời điểm tính, chưa giữ chỗ hay giao việc. Lưu các thay đổi trước khi tính.</p>
+      <div className="workforce-toolbar"><h3>Xem trước phân công</h3><Button data-testid="workforce-preview" disabled={!teamRevision || !quotaRevision || teamDirty || busy} loading={busy} onClick={() => void showPreview()}>Tính phương án</Button></div>
+      {(teamDirty) && <p role="status">Có thay đổi chưa lưu. Lưu đội ngũ trước khi tính phương án.</p>}
+      <p>Chia theo tải ảnh, quota ảnh và quota job tại thời điểm tính, chưa giữ chỗ hay giao việc. Lưu các thay đổi trước khi tính.</p>
       {preview && <><p>{preview.items.length} job chưa giao · {preview.waiting} job chờ vì hết quota</p>
         <Table data-testid="workforce-preview-table" rowKey="job_id" dataSource={preview.items} pagination={{ pageSize: 20, showSizeChanger: false }} columns={[
           { title: "Job", dataIndex: "job_id", render: (id: number) => `#${id}` },
@@ -147,17 +121,17 @@ function PlanningForms({ datasetId, data }: { datasetId: string; data: Workforce
           { title: "Annotator đề xuất", key: "person", render: (_, row) => row.assignee_id ? data.people.find((person) => person.id === row.assignee_id)?.name : <Tag color="orange">Hàng chờ</Tag> },
         ]} />
         <Button type="primary" data-testid="workforce-allocate" loading={busy}
-          disabled={activeLimit === null || teamDirty || quotaDirty || busy || !preview.items.length}
+          disabled={activeLimit === null || teamDirty || busy || !preview.items.length}
           onClick={() => void allocate()}>Phân công tự động</Button>
       </>}
     </section>
   </div>;
 }
 
-export default function WorkforcePlanningTab({ datasetId }: { datasetId: string }): JSX.Element {
+export default function WorkforcePlanningTab({ datasetId, onShowJobs }: { datasetId: string; onShowJobs: () => void }): JSX.Element {
   const user = useCurrentUser();
   const query = useQuery({ queryKey: ["workforce-planning", user?.user_id, datasetId], queryFn: () => getWorkforcePlanning(datasetId), refetchInterval: 5000 });
   if (query.isError) return <Alert type="error" message={query.error.message} showIcon />;
   if (!query.data) return <Skeleton active />;
-  return <PlanningForms key={datasetId} datasetId={datasetId} data={query.data} />;
+  return <PlanningForms key={datasetId} datasetId={datasetId} data={query.data} onShowJobs={onShowJobs} />;
 }

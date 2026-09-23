@@ -28,7 +28,7 @@ export default function JobReviewButtons(): JSX.Element | null {
     const transition = (title: string, stage: JobStage, state: JobState): void => {
         Modal.confirm({
             title,
-            content: state === JobState.REJECTED && job.twoLevelReview ? 'Trả cả job về sửa. Lượt reject được tính cho ảnh đang xem; nếu thuộc tài liệu thì tính một lượt cho cả tài liệu.' : 'Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.',
+            content: state === JobState.REJECTED && job.twoLevelReview ? 'Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, hệ thống chuyển job cho người khác đủ quota hoặc đưa vào hàng chờ.' : 'Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.',
             okText: 'Xác nhận',
             okButtonProps: { id: 'job-review-confirm' },
             cancelText: 'Hủy',

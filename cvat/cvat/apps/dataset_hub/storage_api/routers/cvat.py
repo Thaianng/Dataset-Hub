@@ -9,7 +9,7 @@ from storage_api.coco_to_labelstudio import CocoCategory, CocoDocument, CocoImag
 from storage_api.cvat_revert import ImageCOCO
 from storage_api.routers.asset_workspace import read_labels
 from storage_api.cvat_content import ensure_content_attributes
-from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, coco_to_shapes, frame_hash
+from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, coco_to_annotations, frame_hash
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.cvat import CVATProjectRow, CVATTaskAccess, CVATTaskRow
@@ -89,17 +89,20 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     documents, references = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
-    attributes = ensure_content_attributes(row.task_id, text_categories)
-    shapes = coco_to_shapes(documents, references, meta.frames, {label.name: label.id for label in client.labels(row.task_id)}, row.task, attributes)
+    attributes = ensure_content_attributes(row.task_id, text_categories | {"KIE", "QA"})
+    converted = coco_to_annotations(documents, references, meta.frames, {label.name: label.id for label in client.labels(row.task_id)}, row.task, attributes)
     existing = CVATAnnotations.model_validate_json(client.request("GET", f"tasks/{row.task_id}/annotations", None).content)
     if existing.shapes or existing.tags or existing.tracks:
-        from storage_api.cvat_annotations import CVATShape
-        expected = [CVATShape.model_validate(shape).model_dump(exclude={"id"}) for shape in shapes]
-        actual = [shape.model_dump(exclude={"id"}) for shape in existing.shapes]
-        if existing.tags or existing.tracks or actual != expected:
-            raise CVATError(f"CVAT task {row.task_id} contains different annotations while provisioning is unfinished; reconcile it before retrying to avoid overwriting work")
-    elif shapes:
-        client.put_annotations(row.task_id, shapes)
+        expected = converted.model_dump(exclude={"version"}, exclude_none=True)
+        actual = existing.model_dump(exclude={"version"}, exclude_none=True)
+        for rows in (expected, actual):
+            for kind in ("shapes", "tags"):
+                for item in rows[kind]:
+                    item.pop("id", None)
+        if actual != expected:
+            raise CVATError(f"CVAT task {row.task_id} contains different annotations while provisioning is unfinished")
+    elif converted.shapes or converted.tags:
+        client.request("PUT", f"tasks/{row.task_id}/annotations", converted.model_dump(mode="json", exclude_none=True))
     storage.database.finish_cvat_upload(row.task_id)
 
 
@@ -154,7 +157,7 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
     cvat_user_id = storage.database.cvat_user_id(user.user_id)
     if cvat_user_id is None:
         raise HTTPException(status_code=409, detail="Link your CVAT account before creating annotation tasks")
-    if body.task not in {"object-detection", "zero-shot-object-detection", "image-segmentation"}:
+    if body.task not in {"object-detection", "zero-shot-object-detection", "image-segmentation", "key-information-extraction", "visual-question-answering"}:
         raise HTTPException(status_code=422, detail=f"CVAT COCO exchange does not support task={body.task!r}")
     lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
     if lock is None:
@@ -194,14 +197,14 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
     else:
         if hashes:
             documents, references = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
-            labels = sorted(set(labels_requested) | {category.name for document in documents for category in document.categories})
+            labels = sorted(({"KIE", "QA"} if task_type in {"key-information-extraction", "visual-question-answering"} else set()) | set(labels_requested) | {category.name for document in documents for category in document.categories})
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
             # Validate geometry before creating any remote resource.
             dimensions = storage.database.image_dimensions(hashes)
             from storage_api.cvat_annotations import CVATFrame
             frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
-            coco_to_shapes(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)})
+            coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)})
             title = f"{slug} / {task_type} / {len(rows) + 1}"
             project = ensure_provision_project(storage, dataset_id, slug, labels)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)

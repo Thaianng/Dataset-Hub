@@ -7,7 +7,7 @@ from django.db.models import Count
 from fastapi import APIRouter, HTTPException, Request
 from rest_framework.exceptions import APIException
 
-from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction
+from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction, image_capacities
 
 from storage_api.db import workforce_planning as store
 from storage_api.deps import context, current_user
@@ -51,8 +51,25 @@ def save_team(dataset_id: UUID, body: TeamDraft, request: Request) -> TeamDraft:
     try:
         with capacity_transaction(), context(request).database.comparison_connection() as connection:
             previous = store.team(connection, dataset_id)
+            removed = set(previous.annotator_ids) - set(body.annotator_ids) if previous else set()
+            if removed:
+                rows = connection.execute(
+                    "SELECT cvat_user_id FROM users WHERE user_id=ANY(%s) AND cvat_user_id IS NOT NULL",
+                    (list(removed),),
+                ).fetchall()
+                removed_cvat_ids = [row[0] for row in rows]
+                assigned = dataset_jobs(dataset_id, request).filter(assignee_id__in=removed_cvat_ids)
+                active = assigned.exclude(stage="acceptance", state="completed")
+                started = active.exclude(stage="annotation", state="new", hub_started_at=None)
+                job_ids = list(started.order_by("id").values_list("id", flat=True)[:21])
+                if job_ids:
+                    shown = ", ".join(f"#{job_id}" for job_id in job_ids[:20])
+                    suffix = ", ..." if len(job_ids) > 20 else ""
+                    raise HTTPException(409, f"Chuyển giao job đã bắt đầu ({shown}{suffix}) trong tab Công việc trước khi bỏ annotator khỏi đội. Nếu cần người nhận mới, thêm người đó vào đội và lưu trước.")
+                if active.exists() and not HubWorkforceLimit.objects.exists():
+                    raise HTTPException(409, "Áp dụng quota và phân công tự động trước khi bỏ annotator đang giữ job chưa bắt đầu.")
             saved = store.save_team(connection, dataset_id, body, current_user(request).user_id)
-            if previous is not None and set(saved.annotator_ids) - set(previous.annotator_ids) and HubWorkforceLimit.objects.exists():
+            if previous is not None and set(saved.annotator_ids) != set(previous.annotator_ids) and HubWorkforceLimit.objects.exists():
                 people = {person.id: person.cvat_id for person in store.people(connection)}
                 HubAllocation.objects.get_or_create(dataset_id=dataset_id, defaults={
                     "team_revision": previous.revision,
@@ -99,13 +116,13 @@ def preview(dataset_id: UUID, request: Request) -> AllocationPreview:
     ready_ids = [row.task_id for row in storage.database.cvat_tasks(dataset_id) if row.ready]
     pending = list(dataset_jobs(dataset_id, request).filter(active_annotation_jobs(), stage="annotation",
         assignee_id=None, segment__task_id__in=ready_ids)
-        .select_related("segment").order_by("id")[:1001])
+        .select_related("segment__task__data").order_by("id")[:1001])
     if len(pending) > 1000:
         raise HTTPException(422, "Allocation is limited to 1000 unassigned jobs per dataset operation")
     jobs = [AllocationJob(id=job.pk, images=job.segment.frame_count) for job in pending]
     active = Job.objects.filter(active_annotation_jobs(), segment__task_id__in=storage.database.all_cvat_task_ids(),
         type="annotation", assignee_id__in=[people[person].cvat_id for person in team.annotator_ids]
-        ).select_related("segment")
+        ).select_related("segment__task__data")
     loads = {person: (0, 0) for person in team.annotator_ids}
     owners = {people[person].cvat_id: person for person in team.annotator_ids}
     for job in active.iterator(chunk_size=500):
@@ -114,19 +131,26 @@ def preview(dataset_id: UUID, request: Request) -> AllocationPreview:
         loads[person] = (count + 1, images + job.segment.frame_count)
     from cvat.apps.dataset_hub.workforce_review import rejection_exclusions
     exclusions = rejection_exclusions(pending)
+    image_limits = image_capacities(list(owners))
     planned = plan_eligible_assignments(jobs, [WorkerLoad(user_id=person, active_jobs=count, active_images=images)
         for person, (count, images) in loads.items()], quota.max_active_jobs,
-        {job: {owners[person] for person in excluded if person in owners} for job, excluded in exclusions.items()})
+        {job: {owners[person] for person in excluded if person in owners} for job, excluded in exclusions.items()},
+        {owners[person]: value for person, value in image_limits.items()})
     return AllocationPreview(team_revision=team.revision, quota_revision=quota.revision, items=planned,
         waiting=sum(item.assignee_id is None for item in planned), activation="draft")
 
 
 @router.post("/capacity", response_model=PlanningSettings)
 def activate_capacity(dataset_id: UUID, body: CapacityActivation, request: Request) -> PlanningSettings:
-    from cvat.apps.engine.models import HubWorkforceLimit, Job
-
     require_manager(dataset_id, request)
     require_hub_admin(request)
+    apply_saved_capacity(body, request)
+    return settings(dataset_id, request)
+
+
+def apply_saved_capacity(body: CapacityActivation, request: Request) -> None:
+    from cvat.apps.engine.models import HubWorkforceLimit, Job
+
     with capacity_transaction():
         with context(request).database.comparison_connection() as connection:
             quota = store.quota(connection)
@@ -143,9 +167,8 @@ def activate_capacity(dataset_id: UUID, body: CapacityActivation, request: Reque
             "revision": body.capacity_revision + 1})
         from cvat.apps.dataset_hub.workforce_review import sync_project_managers
         sync_project_managers()
-    context(request).database.record_audit(current_user(request).user_id, "workforce.capacity_applied", dataset_id,
+    context(request).database.record_audit(current_user(request).user_id, "workforce.capacity_applied", None,
         {"max_active_jobs": quota.max_active_jobs, "capacity_revision": body.capacity_revision + 1})
-    return settings(dataset_id, request)
 
 
 @router.post("/assign", response_model=AllocationResult)
@@ -172,7 +195,7 @@ def apply_allocation(dataset_id: UUID, body: AllocationApply, request: Request) 
             limit = HubWorkforceLimit.objects.filter(pk=1).first()
             if limit is None or quota is None or limit.max_active_jobs != quota.max_active_jobs:
                 raise HTTPException(409, "A Hub admin must apply the saved active-job capacity before allocating.")
-            jobs = {job.pk: job for job in dataset_jobs(dataset_id, request).select_related("segment")
+            jobs = {job.pk: job for job in dataset_jobs(dataset_id, request).select_related("segment__task__data")
                 .filter(pk__in=[item.job_id for item in plan.items])}
             for item in plan.items:
                 if item.assignee_id is None:

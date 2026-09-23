@@ -40,19 +40,23 @@ def test_job_rejection_limit() -> None:
                 "annotator_ids": [str(identities[0]), str(identities[1])]}), identities[3]))
     try:
         team = team_for_task(task.pk)
-        assert team is not None and team.rejection_limit == 3
-        for expected in (1, 2, 3):
+        assert team is not None
+        initial_count = max(0, team.rejection_limit - 3)
+        if initial_count:
+            HubRejectionCount.objects.create(dataset_id=identity, annotator_id=users[0].pk,
+                unit_key=f"job:{job.pk}", count=initial_count)
+        for expected in range(initial_count + 1, team.rejection_limit + 1):
             result = transition(job, {"stage": "annotation", "state": "rejected", "hub_rejected_frames": [0, 1]}, users[2].pk)
             assert HubRejectionCount.objects.get(dataset_id=identity, annotator_id=users[0].pk).count == expected
-            expected_assignee = users[0].pk if expected < 3 else users[1].pk
+            expected_assignee = users[0].pk if expected < team.rejection_limit else users[1].pk
             assert result["assignee"] == expected_assignee
             Job.objects.filter(pk=job.pk).update(stage="validation", state="new", assignee_id=expected_assignee)
             job.refresh_from_db()
         assert users[0].pk not in eligible_annotators(job, team)
         assert users[0].pk in eligible_annotators(other, team)
         counter = HubRejectionCount.objects.get(dataset_id=identity, annotator_id=users[0].pk)
-        assert counter.unit_key == f"job:{job.pk}" and counter.count == 3
-        print("PASS: one count per reject; original annotator kept twice, blocked on third only for the rejected job")
+        assert counter.unit_key == f"job:{job.pk}" and counter.count == team.rejection_limit
+        print("PASS: one count per reject; original annotator retained below the active limit and blocked at the limit only for that job")
     finally:
         HubRejectionCount.objects.filter(dataset_id=identity).delete()
         with psycopg.connect(load_settings().database_url) as connection:

@@ -78,6 +78,10 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
             models.Task.objects.select_for_update().get(pk=task_id)
             resource.refresh_from_db()
             view.check_object_permissions(request, resource)
+            if isinstance(resource, models.Job) and request.method not in {"GET", "HEAD", "OPTIONS"}:
+                revision = request.headers.get("X-Hub-Assignment")
+                if resource.hub_assignment_revision and revision != str(resource.hub_assignment_revision):
+                    raise WorkspaceConflict("Job assignment or frame membership changed. Reload the job before saving annotations")
             state = storage.database.working_state(dataset_id)
             if request.method not in {"GET", "HEAD", "OPTIONS"} and storage.database.cvat_assignment_deletion(dataset_id) is not None:
                 raise WorkspaceConflict("CVAT assignment deletion is pending. Resume deletion in Dataset Hub before saving annotations.")
@@ -87,11 +91,18 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
             # Native API clients can opt into optimistic concurrency; the browser always sends its loaded generation.
             if request.method not in {"GET", "HEAD", "OPTIONS"} and generation is not None and generation != str(state.generation):
                 raise WorkspaceConflict("Dataset working data changed after this editor was opened. Reload the job before saving labels")
+            from cvat.apps.dataset_hub.workforce_review import team_for_task
+            team = team_for_task(task_id)
+            administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
+            if team is not None and not administrator and request.user.pk not in team.annotators:
+                former_jobs = models.Job.objects.filter(segment__task_id=task_id, type="annotation",
+                    stage="annotation", assignee_id=request.user.pk)
+                if isinstance(resource, models.Job):
+                    former_jobs = former_jobs.filter(pk=resource.pk)
+                if former_jobs.exists():
+                    raise PermissionDenied("This annotator has been removed from the dataset team. Transfer the job before opening or saving annotations.")
             if request.method not in {"GET", "HEAD", "OPTIONS"}:
-                from cvat.apps.dataset_hub.workforce_review import team_for_task
-                team = team_for_task(task_id)
                 if team is not None:
-                    administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
                     checked = models.Job.objects.filter(segment__task_id=task_id, type="annotation")
                     if isinstance(resource, models.Job):
                         checked = checked.filter(pk=resource.pk)
@@ -103,14 +114,32 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                         initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
                         if not allowed and not (initial and request.user.is_superuser):
                             raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")
+            from cvat.apps.dataset_hub.workforce_progress import initialize_progress, saved_frame_hashes, record_changes
+            tracked = models.Job.objects.filter(segment__task_id=task_id, type="annotation", assignee_id__isnull=False).select_related("segment")
+            if isinstance(resource, models.Job):
+                tracked = tracked.filter(pk=resource.pk)
+            if request.method in {"GET", "HEAD", "OPTIONS"}:
+                tracked = tracked.filter(assignee_id=request.user.pk)
+            tracked_jobs = list(tracked)
+            for job in tracked_jobs:
+                initialize_progress(job)
+            before = {job.pk: saved_frame_hashes(job) for job in tracked_jobs} if request.method in {"PUT", "PATCH", "DELETE"} else {}
             response = handler(view, request, pk)
             if response.status_code < 300:
+                for job in tracked_jobs:
+                    if job.pk in before:
+                        record_changes(job, before[job.pk], request.user.pk)
+                if request.method == "POST":
+                    # Background imports are not synchronous human Save operations.
+                    models.HubJobProgress.objects.filter(job_id__in=[job.pk for job in tracked_jobs]).update(complete=False)
                 owned = models.Job.objects.filter(segment__task_id=task_id,
                     assignee_id=request.user.pk, hub_started_at=None)
                 if isinstance(resource, models.Job):
                     owned = owned.filter(pk=resource.pk)
                 owned.update(hub_started_at=timezone.now())
             response["X-Hub-Generation"] = str(state.generation)
+            if isinstance(resource, models.Job):
+                response["X-Hub-Assignment"] = str(resource.hub_assignment_revision)
             return response
     return guarded
 

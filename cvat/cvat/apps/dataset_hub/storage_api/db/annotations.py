@@ -27,7 +27,7 @@ from storage_api.models import AnnotationCommitRequest, AnnotationSetSearchReque
 ACTIVE_ANNOTATION_SET_CONDITION = (
     "{alias}.discarded_at IS NULL AND "
     "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
-    "WHERE newer.supersedes = {alias}.annotation_set_id) "
+    "WHERE newer.supersedes = {alias}.annotation_set_id AND newer.discarded_at IS NULL) "
     "AND ({alias}.source_system <> 'idp-prelabel' OR NOT EXISTS ("
     "SELECT 1 FROM annotation_sets newer_prelabel "
     "WHERE newer_prelabel.dataset_id = {alias}.dataset_id "
@@ -40,10 +40,23 @@ ACTIVE_ANNOTATION_SET_CONDITION = (
     "WHERE newer_cvat.dataset_id = {alias}.dataset_id "
     "AND newer_cvat.task = {alias}.task "
     "AND newer_cvat.source_system = 'cvat' "
+    "AND newer_cvat.discarded_at IS NULL "
     "AND newer_cvat.metadata->'cvat_job_id' = {alias}.metadata->'cvat_job_id' "
     "AND (newer_cvat.created_at, newer_cvat.annotation_set_id) > "
     "({alias}.created_at, {alias}.annotation_set_id)))"
 )
+# CVAT authority survives deleting task mappings. Prefer the latest complete
+# checkpoint per image/task, including an empty checkpoint that removed labels.
+EFFECTIVE_ANNOTATION_SET_CONDITION = (
+    "NOT EXISTS (SELECT 1 FROM annotation_sets authority "
+    "JOIN annotation_set_assets authority_asset USING(annotation_set_id) "
+    "WHERE authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
+    "AND authority_asset.content_sha256 = {asset} AND authority.source_system = 'cvat' "
+    "AND " + ACTIVE_ANNOTATION_SET_CONDITION.format(alias="authority") +
+    " AND ({alias}.source_system <> 'cvat' OR "
+    "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id)))"
+)
+
 USABLE_ANNOTATION_SET_CONDITION = (
     "{alias}.review_status = 'accepted' AND " + ACTIVE_ANNOTATION_SET_CONDITION
 )
@@ -295,7 +308,7 @@ def search_annotation_sets(
     pool: ConnectionPool,
     request: AnnotationSetSearchRequest,
 ) -> AnnotationSetPage:
-    conditions = ["s.dataset_id = %s", "b.status = 'active'"]
+    conditions = ["s.dataset_id = %s", "b.status = 'active'", "NOT (s.metadata @> '{\"cvat_pending_snapshot\":true}'::jsonb)"]
     parameters: list[object] = [request.dataset_id]
     if request.task is not None:
         conditions.append("s.task = %s")
@@ -448,9 +461,9 @@ def commit_annotation_set(
                     task, schema_version, annotation_format, media_type,
                     source_system, original_name,
                     original_path, landing_key, created_by, metadata,
-                    supersedes, review_status, record_count, asset_reference_count
+                    supersedes, review_status, record_count, asset_reference_count, discarded_at
                 ) VALUES (%s, %s, %s, %s, NULL, %s, %s, %s, %s,
-                          %s, %s, %s, %s, %s, %s, 0, %s)
+                          %s, %s, %s, %s, %s, %s, 0, %s, CASE WHEN %s THEN now() ELSE NULL END)
                 """,
                 (
                     request.annotation_set_id,
@@ -468,6 +481,7 @@ def commit_annotation_set(
                     request.supersedes,
                     review_status,
                     len(assets),
+                    request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True,
                 ),
             )
             if assets:

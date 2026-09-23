@@ -48,6 +48,13 @@ def active_annotation_jobs() -> Q:
     return (Q(stage="annotation") & ~Q(state="completed")) | Q(state="rejected")
 
 
+def image_capacities(user_ids: list[int]) -> dict[int, int]:
+    from cvat.apps.engine.models import HubAnnotatorCapacity
+
+    return dict(HubAnnotatorCapacity.objects.filter(user_id__in=user_ids,
+        max_active_images__isnull=False).values_list("user_id", "max_active_images"))
+
+
 def capacity_task_ids() -> list[int]:
     """Read through the shared query without requiring an ASGI lifespan in workers."""
     from storage_api.db.cvat import managed_task_ids
@@ -97,10 +104,19 @@ def guard_job_capacity(
                 "stage": stage, "state": values.get("state", "new" if stage != instance.stage else instance.state)})
             active = (target.stage == "annotation" and target.state != "completed") or target.state == "rejected"
             if target.assignee_id is not None and active:
-                count = Job.objects.filter(active_annotation_jobs(), segment__task_id__in=task_ids,
-                    type="annotation", assignee_id=target.assignee_id).exclude(pk=instance.pk).count()
+                assigned = Job.objects.filter(active_annotation_jobs(), segment__task_id__in=task_ids,
+                    type="annotation", assignee_id=target.assignee_id).exclude(pk=instance.pk)
+                count = assigned.count()
                 if count >= limit.max_active_jobs:
                     raise CapacityConflict(f"Cannot assign job {instance.pk}: user {target.assignee_id} already has "
                         f"{count} active Hub jobs; limit={limit.max_active_jobs}. Choose another annotator or leave the job unassigned.")
+                image_limit = image_capacities([target.assignee_id]).get(target.assignee_id)
+                if image_limit is not None:
+                    images = sum(job.segment.frame_count for job in assigned.select_related("segment__task__data"))
+                    incoming = instance.segment.frame_count
+                    if images + incoming > image_limit:
+                        raise CapacityConflict(f"Cannot assign job {instance.pk}: user {target.assignee_id} has "
+                            f"{images} active images/pages, job requires {incoming}, limit={image_limit}. "
+                            "Choose another annotator or increase their image quota in Accounts.")
             return handler(serializer, instance, values)
     return guarded

@@ -35,7 +35,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.6-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.7-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -200,8 +200,8 @@ def main() -> None:
     arguments.custom_sources = {}
     logging.basicConfig(level=logging.INFO)
     if arguments.handler is update and arguments.label_format == "custom":
-        if arguments.task != "object-detection":
-            parser.error("Custom boxes require --task object-detection")
+        if arguments.task not in {"object-detection", "key-information-extraction", "visual-question-answering"}:
+            parser.error("Custom supports object-detection, key-information-extraction or visual-question-answering")
         if arguments.samples is not None:
             if arguments.images is not None or arguments.labels is not None or arguments.custom_page is not None:
                 parser.error("--samples imports every page; do not combine with --images, --labels, or --custom-page")

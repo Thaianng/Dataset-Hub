@@ -13,7 +13,7 @@ SETUP_SOURCE = '''from setuptools import find_packages, setup
 
 setup(
     name="dataset-hub-cli",
-    version="0.1.6",
+    version="0.1.7",
     description="Dataset Hub portable upload and download client",
     packages=find_packages(include=["storage_client", "storage_client.*", "dataset_hub_tools", "dataset_hub_tools.*"]),
     python_requires=">=3.11",

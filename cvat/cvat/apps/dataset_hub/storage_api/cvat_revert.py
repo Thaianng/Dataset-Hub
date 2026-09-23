@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict
 
 from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
-from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_shapes, frame_hash
+from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_annotations, frame_hash
 from storage_api.cvat_client import configured_cvat
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.workspace_models import ImageLabels
@@ -53,7 +53,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
                     annotations=[value.model_copy(update={"image_id": 0, "category_id": index}) for index, value in enumerate(parsed.annotations)],
                     categories=[CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]))
         categories = sorted({category.name for document in documents for category in document.categories})
-        coco_to_shapes(documents, {digest: digest for digest in hashes}, meta.frames,
+        coco_to_annotations(documents, {digest: digest for digest in hashes}, meta.frames,
             {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)})
         plans.append(TaskRevert(row.task_id, row.task, meta.frames, documents, categories, hashes, approved))
     return plans
@@ -89,19 +89,22 @@ def restore_native_tasks(plans: list[TaskRevert]) -> None:
                 if attribute.input_type != "text" or not attribute.mutable:
                     raise CVATAnnotationError(f"Label {label.name!r}: content must be mutable text")
                 attributes[label.name] = attribute.id
-        shapes = coco_to_shapes(plan.documents, {digest: digest for digest in plan.hashes}, plan.frames,
+        converted = coco_to_annotations(plan.documents, {digest: digest for digest in plan.hashes}, plan.frames,
             {label.name: label.id for label in labels.all()}, plan.task, attributes)
         data.deleted_frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) not in plan.hashes]
         data.save(update_fields=["deleted_frames"])
         jobs = JobAnnotation.add_prefetch_info(models.Job.objects.filter(segment__task_id=plan.task_id, type="annotation")).select_for_update(of=("self",))
         for job in jobs:
-            serializer = LabeledDataSerializer(data={"version": 0, "tags": [], "tracks": [],
-                "shapes": [shape for shape in shapes if job.segment.start_frame <= shape["frame"] <= job.segment.stop_frame]},
+            from cvat.apps.dataset_hub.job_frames import relative_frames
+            included = relative_frames(job)
+            serializer = LabeledDataSerializer(data={"version": 0, "tracks": [],
+                "tags": [tag.model_dump(mode="json", exclude_none=True) for tag in converted.tags if tag.frame in included],
+                "shapes": [shape.model_dump(mode="json", exclude_none=True) for shape in converted.shapes if shape.frame in included]},
                 context={"annotation_action": PatchAction.CREATE})
             serializer.is_valid(raise_exception=True)
             put_job_data(job.id, serializer.validated_data, db_job=job)
             selected = {frame_hash(frame.name) for index, frame in enumerate(plan.frames)
-                if job.segment.start_frame <= index <= job.segment.stop_frame} & plan.hashes
+                if index in included} & plan.hashes
             approved = bool(selected) and selected <= plan.approved_hashes
             models.HubJobReview.objects.filter(job=job).delete()
             review = JobWriteSerializer(job, data={"stage": "acceptance" if approved else "annotation",

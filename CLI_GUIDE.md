@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.6**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.7**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.6-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.7-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.6-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.7-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -399,22 +399,31 @@ dataset-hub \
 
 ## 12. Định dạng nhãn
 
-| Định dạng | Backend lưu | High-level CLI | Sang CVAT hiện tại |
-| --- | ---: | ---: | ---: |
-| COCO JSON | Có | Có | Có |
-| Custom JSON `pages/boxes` | Có, chuyển thành COCO | Có | Có |
-| YOLO TXT | Có | Chưa có trong `dataset-hub update` | Qua import archive rồi chuyển đổi |
-| Pascal VOC XML | Có | Qua API/manifest tầng thấp | Cần chuyển thành COCO |
-| Mask PNG | Có | Qua API/manifest tầng thấp | Chưa dùng trực tiếp trong bridge |
-| JSONL/NDJSON | Có | Qua API/manifest tầng thấp | Không phải shape CVAT |
-| CSV | Có | Qua API/manifest tầng thấp | Không phải shape CVAT |
-| Parquet | Có | Có luồng ingest riêng | Tách ảnh/nhãn trước khi sang CVAT |
+Hệ thống phân biệt **định dạng đầu vào** và **định dạng lưu để đồng bộ CVAT**.
+Custom và YOLO được chuyển sang COCO khi nhập. Việc API chấp nhận lưu một định
+dạng không có nghĩa định dạng đó đã có bộ chuyển đổi sang job CVAT.
 
-Với luồng sử dụng hiện tại:
+| Đầu vào | Cấu trúc nhãn | Đường nhập hiện có | Đồng bộ vào CVAT |
+| --- | --- | --- | --- |
+| COCO JSON | Một hoặc nhiều `.json` có `images`, `categories`, `annotations`; `file_name` khớp ảnh; bbox `[x, y, width, height]` tính bằng pixel | CLI `update --label-format coco`; chọn nhãn COCO trong archive UI | Có, với hình học CVAT hỗ trợ |
+| Custom JSON | `*.labels.json` có `pages`; mỗi trang có `boxes` và/hoặc `fields`; ảnh và nhãn cùng tên hoặc mỗi thư mục sample là một tài liệu | CLI `update --label-format custom`; chọn Custom trong archive UI | Có, qua COCO; bbox và trường KIE/QA không bbox |
+| YOLO TXT | Mỗi ảnh một `.txt`, mỗi dòng `class_id center_x center_y width height` chuẩn hóa `0–1`; `data.yaml`/`data.yml` khai báo `names` | Archive UI với định dạng YOLO; CLI `update` chưa nhận YOLO trực tiếp | Có, qua COCO; hiện chỉ object detection |
+| Pascal VOC XML | Mỗi ảnh một `.xml` chứa bounding box | API upload nhãn tầng thấp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| Mask PNG | Mỗi ảnh một mask `.png` | API upload nhãn tầng thấp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| JSONL/NDJSON | Một file, mỗi dòng một bản ghi JSON | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| CSV | Một file bảng, mỗi hàng là một bản ghi | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| Parquet | Một file bảng Parquet | API upload nhãn tầng thấp hoặc luồng ingest riêng | Chưa có chuyển đổi trực tiếp sang job CVAT |
 
-- Dùng COCO cho detection hoặc segmentation chuẩn.
-- Dùng Custom cho OCR, layout, KIE, nội dung HTML của bảng và tài liệu nhiều trang.
-- Dùng YOLO TXT qua wizard ingest URL/archive trên UI.
+Với **Custom**, `bbox` dùng `[left, top, right, bottom]` chuẩn hóa `0–1000`.
+`boxes[].content` có thể chứa văn bản OCR hoặc HTML bảng. `fields[]` gồm
+`kind` (`kie` hoặc `qa`), `key` và `value`; không cần bbox. Nhãn thuộc từng
+ảnh/trang, chưa biểu diễn quan hệ IE hoặc một giá trị chung xuyên nhiều trang.
+CLI hiện cho chọn task `object-detection`, `key-information-extraction` hoặc
+`visual-question-answering` khi dùng Custom.
+
+Khi chọn **loại task**, API còn kiểm tra cặp task–định dạng; danh sách trong
+bảng không có nghĩa mọi định dạng dùng được cho mọi task. Để tạo job gán nhãn
+trên CVAT hiện tại, dùng COCO, Custom hoặc YOLO theo đúng đường nhập ở trên.
 
 ## 13. Download dataset
 
@@ -484,3 +493,30 @@ dataset-hub \
   --concurrency 8 \
   --max-attempts 5
 ```
+
+
+## KIE và QA không có bbox
+
+Trong Custom, `boxes` cũ vẫn giữ nguyên. Một box thiếu `bbox` được hiểu là trường KIE:
+`label` là tên trường, `content` là giá trị. Có thể dùng `fields` để khai báo rõ KIE/QA:
+
+```json
+{"pages":{"0":{"boxes":[],"fields":[
+  {"kind":"kie","key":"invoice_number","value":"000123"},
+  {"kind":"qa","key":"Tổng tiền là bao nhiêu?","value":"1.200.000 đồng"}
+]}}}
+```
+
+Các mục này thuộc trang ảnh tương ứng, không có bbox giả. Cùng một trang có thể chứa
+cả `boxes` có bbox và `fields`. Hiện chưa có quan hệ IE hoặc một nhãn dùng chung nhiều trang.
+
+```bash
+dataset-hub --api-url "$DATASET_HUB_URL" --api-key "$DATASET_HUB_API_KEY" \
+  --dataset-id "$DATASET_ID" update --images "$SOURCE/images" --labels "$SOURCE/labels" \
+  --label-format custom --task key-information-extraction
+```
+
+Để dùng task QA, thay `--task key-information-extraction` bằng
+`--task visual-question-answering`. Trên CVAT, mở tab **KIE / QA** bên phải ảnh;
+nhấn **Áp dụng** khi thêm/sửa, rồi **Save** để lưu job và đồng bộ Hub.
+Task cũ có thể được người quản lý bật KIE/QA ngay trong tab này.

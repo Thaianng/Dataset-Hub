@@ -13,7 +13,7 @@ from storage_api.db.cvat import CVATTaskRow
 from storage_api.deps import context, require_owner
 from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
 from storage_api.models import AliasItem
-from storage_api.cvat_annotations import CVATShape, coco_to_shapes
+from storage_api.cvat_annotations import CVATShape, CVATTag, coco_to_annotations
 from storage_api.cvat_revert import prepare_tasks
 from storage_api.cvat_content import content_attributes
 from storage_api.routers.asset_workspace import image_workspace
@@ -25,6 +25,7 @@ router = APIRouter()
 class HistoryShapes(BaseModel):
     frame: int
     shapes: list[CVATShape]
+    tags: list[CVATTag]
 
 
 @router.get("/v1/cvat/tasks/{task_id}/history-shapes", response_model=HistoryShapes, response_model_exclude_none=True)
@@ -43,12 +44,12 @@ def history_shapes(task_id: int, name: str, revision: UUID, request: Request) ->
     try:
         plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
         labels = configured_cvat().labels(task_id)
-        shapes = coco_to_shapes(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
+        converted = coco_to_annotations(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
             {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels))
         frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == item.content_sha256]
         if len(frames) != 1:
             raise HTTPException(409, "Cannot locate a unique frame for this image")
-        return HistoryShapes(frame=frames[0], shapes=[CVATShape.model_validate(shape) for shape in shapes])
+        return HistoryShapes(frame=frames[0], shapes=converted.shapes, tags=converted.tags)
     except CVATAnnotationError as error:
         raise HTTPException(422, str(error)) from error
     except CVATError as error:
@@ -125,3 +126,26 @@ def review_summary(dataset_id: UUID, request: Request) -> ReviewSummary:
     total, reviewed = storage.database.cvat_review_counts(dataset_id)
     return ReviewSummary(managed=bool(rows), total_images=total, reviewed_images=reviewed,
         pending_images=total-reviewed, tasks=[status(row) for row in rows if row.ready])
+
+
+@router.post("/v1/cvat/tasks/{task_id}/document-labels")
+def enable_document_labels(task_id: int, request: Request) -> dict[str, bool]:
+    """Owners explicitly enable KIE/QA on an existing managed project without replacing data."""
+    from storage_api.cvat_content import ensure_content_attributes
+    from storage_api.cvat_projects import ensure_provision_project
+    from storage_api.routers.workforce_planning import require_manager
+    storage = context(request)
+    dataset_id = storage.database.cvat_task_dataset(task_id)
+    if dataset_id is None:
+        raise HTTPException(404, f"Task {task_id} is not linked to Dataset Hub")
+    require_manager(dataset_id, request)
+    dataset = require_owner(storage, request, dataset_id)
+    lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
+    if lock is None:
+        raise HTTPException(409, "Dataset đang được cập nhật. Thử bật KIE/QA sau khi hoàn tất.")
+    try:
+        ensure_provision_project(storage, dataset_id, dataset["slug"], ["KIE", "QA"])
+        ensure_content_attributes(task_id, {"KIE", "QA"})
+        return {"enabled": True}
+    finally:
+        storage.database.release_dataset_version_lock(lock, dataset_id)

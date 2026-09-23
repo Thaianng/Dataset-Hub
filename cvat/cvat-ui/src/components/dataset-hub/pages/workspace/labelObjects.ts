@@ -30,14 +30,15 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       if (!polygons.every((polygon) => numbers(polygon) && polygon.length >= 6 && polygon.length % 2 === 0)) {
         throw new Error("Nhãn lưu trữ có polygon không hợp lệ.");
       }
-      const ids = value.cvat_shape_ids;
+      const ids = value.cvat_shape_ids ?? value.cvat_tag_ids;
+      const field = value.document_annotation;
       const native = Array.isArray(value.cvat_geometry) ? value.cvat_geometry[0] : null;
       const nativeType = native && isRecord(native) && typeof native.type === "string" ? native.type : null;
       return {
         key: `${entry.annotation_set_id}-${index}`,
-        identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${[...ids].sort((a, b) => a - b).join(",")}` : null,
-        category: typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
-        geometry: nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : "Nhãn",
+        identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${value.cvat_tag_ids ? "tag:" : ""}${[...ids].sort((a, b) => a - b).join(",")}` : null,
+        category: field && isRecord(field) && typeof field.key === "string" ? field.key : typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
+        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · Toàn trang` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : "Nhãn",
         task: entry.task, bbox: bbox === undefined ? null : bbox as number[], polygons: polygons as number[][], data: value,
       };
     });
@@ -54,7 +55,7 @@ export function objectContent(object: LabelObject): string {
   const data = object.data;
   return canonical({ task: object.task, category: object.category, bbox: object.bbox,
     segmentation: data.segmentation || [], iscrowd: data.iscrowd ?? 0,
-    ...Object.fromEntries(["keypoints", "num_keypoints", "text", "attributes", "cvat_geometry"]
+    ...Object.fromEntries(["keypoints", "num_keypoints", "text", "attributes", "cvat_geometry", "document_annotation"]
       .filter((key) => key in data).map((key) => [key, data[key]])),
   });
 }
@@ -85,7 +86,10 @@ export function compareLabels(before: LabelObject[], after: LabelObject[]): Labe
     const identities = old.identity === null ? [] : candidates.filter(({ item }) => item.identity === old.identity);
     const geometry = candidates.filter(({ item }) => item.task === old.task &&
       canonical(item.bbox) === canonical(old.bbox) && canonical(item.polygons) === canonical(old.polygons) && old.bbox !== null);
-    const same = identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
+    const fields = candidates.filter(({ item }) => item.task === old.task &&
+      old.data.document_annotation && item.data.document_annotation &&
+      canonical(old.data.document_annotation) === canonical(item.data.document_annotation));
+    const same = fields.length === 1 ? fields[0] : identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
     if (same) { pairs.set(index, same.candidate); matched.add(same.candidate); }
   });
   // Imported COCO has no native shape IDs. Pair only a unique mutual best overlap.

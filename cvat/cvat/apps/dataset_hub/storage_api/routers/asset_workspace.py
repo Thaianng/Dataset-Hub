@@ -160,7 +160,8 @@ def edit_targets(storage: StorageContext, dataset_id: UUID, asset: WorkspaceAsse
             if len(frames) != 1:
                 raise HTTPException(409, f"Cannot locate a unique CVAT frame: task_id={task_id}, hash={asset.content_sha256}")
             frame = frames[0]
-            jobs = [job for job in client.jobs(task_id) if job.start_frame <= frame <= job.stop_frame]
+            jobs = [job for job in client.jobs(task_id)
+                if (frame in job.included_frames if job.included_frames is not None else job.start_frame <= frame <= job.stop_frame)]
             if not jobs:
                 raise HTTPException(409, f"No CVAT job contains frame={frame}, task_id={task_id}")
             for job in jobs:

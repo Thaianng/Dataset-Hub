@@ -82,9 +82,13 @@ def normalized_text(value: str) -> str:
     return " ".join(unicodedata.normalize("NFC", value).casefold().split())
 
 
+from storage_client.document_labels import DocumentField
+
+
 class SearchAnnotation(BaseModel):
     model_config = ConfigDict(extra="ignore", strict=True)
     category_name: str
+    document_annotation: DocumentField | None = None
     text: str = ""
 
 
@@ -97,7 +101,7 @@ def search_objects(label: JsonValue) -> list[tuple[str, str]]:
         parser = TextParser()
         parser.feed(annotation.text)
         parser.close()
-        result.append((normalized_text(annotation.category_name), normalized_text("".join(parser.parts))))
+        result.append((normalized_text(annotation.document_annotation.key if annotation.document_annotation else annotation.category_name), normalized_text("".join(parser.parts))))
     return result
 
 

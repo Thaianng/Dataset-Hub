@@ -10,6 +10,7 @@ import type { WorkforceJob } from "../../api/client";
 import MembersTab from "./MembersTab";
 import WorkforcePlanningTab from "./WorkforcePlanningTab";
 import LabelingTab from "./LabelingTab";
+import UntouchedTransferModal from "./UntouchedTransferModal";
 import type { DatasetResponse } from "../../api/types";
 import "./workforce.css";
 
@@ -42,6 +43,8 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
   const [status, setStatus] = useState("all");
   const [actionError, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [transferJob, setTransferJob] = useState<WorkforceJob | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const user = useCurrentUser();
   const client = useQueryClient();
@@ -78,7 +81,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
 
   function review(job: WorkforceJob, action: "review" | "accept" | "reject"): void {
     Modal.confirm({ title: action === "reject" ? `Trả lại job #${job.id}?` : action === "review" ? `Chuyển job #${job.id} sang nghiệm thu?` : `Nghiệm thu job #${job.id}?`,
-      content: action === "reject" ? "Lượt reject tính cho tất cả ảnh/tài liệu trong job. Để chỉ đánh dấu ảnh có lỗi, mở job và trả lại từ ảnh đó." : "Xác nhận đã kiểm tra toàn bộ nội dung job.",
+      content: action === "reject" ? "Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, hệ thống chuyển job cho người khác đủ quota hoặc đưa vào hàng chờ." : "Xác nhận đã kiểm tra toàn bộ nội dung job.",
       okButtonProps: { id: "workforce-review-confirm" }, okText: "Xác nhận", cancelText: "Hủy", onOk: async () => {
         setBusy(job.id); setError(null);
         try { await reviewWorkforceJob(datasetId, job.id, action); refresh(); }
@@ -113,6 +116,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
             {value: "all", label: "Tất cả trạng thái"}, {value: "unassigned", label: "Chưa giao"}, {value: "pending", label: "Chờ kiểm duyệt"}, {value: "approved", label: "Đã nghiệm thu"}]} />
         </div>
         {error && <Alert type="error" showIcon message={error} />}
+        {notice && <Alert type="success" showIcon closable onClose={() => setNotice(null)} message={notice} />}
         <Table<WorkforceJob> data-testid="workforce-jobs" rowKey="id" dataSource={error ? [] : data?.items ?? []} loading={loading}
           scroll={{x: 850}} pagination={{current: page, pageSize: 20, total: data?.total ?? 0, showSizeChanger: false, onChange: setPage}}
           locale={{emptyText: <Empty description="Chưa có job phù hợp với bộ lọc.">{manager && <Button data-testid="workforce-create-jobs" onClick={() => setTab("tasks")}>Tạo & quản lý job</Button>}</Empty>}}
@@ -126,15 +130,21 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
             {title: "Trạng thái", key: "status", render: (_, job) => <Tag color={jobStatus(job).color}>{jobStatus(job).label}</Tag>},
             {title: "", key: "actions", width: 225, render: (_, job) => <div className="workforce-actions"><Button href={`/tasks/${job.task_id}/jobs/${job.id}`} data-testid={`workforce-open-${job.id}`}>{job.stage === "annotation" ? "Mở gán nhãn" : "Mở kiểm tra"}</Button>
               {data?.can_annotate && job.stage === "annotation" && ((manager && !job.two_level_review) || job.assignee_id === data?.current_user_id) && <Button disabled={busy !== null} data-testid={`workforce-submit-${job.id}`} onClick={() => submit(job)}>Gửi duyệt</Button>}
+              {manager && job.stage === "annotation" && ["new", "in progress"].includes(job.state) && <Button disabled={busy !== null}
+                data-testid={`workforce-transfer-${job.id}`} onClick={() => setTransferJob(job)}>Chuyển phần chưa làm</Button>}
               {job.can_review && job.two_level_review && <>
                 {job.state !== "completed" && <Button disabled={busy !== null} data-testid={`workforce-review-${job.id}`} onClick={() => review(job, job.stage === "validation" ? "review" : "accept")}>{job.stage === "validation" ? "Chuyển nghiệm thu" : "Nghiệm thu"}</Button>}
                 <Button disabled={busy !== null} data-testid={`workforce-reject-${job.id}`} onClick={() => review(job, "reject")}>Trả lại</Button>
               </>}</div>},
           ]} />
       </Tabs.TabPane>
-      {manager && <Tabs.TabPane key="planning" tab={<span data-testid="workforce-planning-tab"><TeamOutlined /> Đội ngũ & quota</span>}><WorkforcePlanningTab datasetId={datasetId} /></Tabs.TabPane>}
+      {manager && <Tabs.TabPane key="planning" tab={<span data-testid="workforce-planning-tab"><TeamOutlined /> Đội ngũ & quota</span>}><WorkforcePlanningTab datasetId={datasetId} onShowJobs={() => setTab("jobs")} /></Tabs.TabPane>}
       {manager && <Tabs.TabPane key="tasks" tab={<span data-testid="workforce-tasks-tab"><TeamOutlined /> Tạo & quản lý job</span>}><LabelingTab dataset={dataset} /></Tabs.TabPane>}
       {manager && <Tabs.TabPane key="members" tab={<span><TeamOutlined /> Quyền truy cập dữ liệu</span>}><MembersTab datasetId={datasetId} /></Tabs.TabPane>}
     </Tabs>
+    {transferJob && <UntouchedTransferModal key={transferJob.id} dataset={datasetId} job={transferJob} people={data?.candidates ?? []}
+      onClose={() => setTransferJob(null)} onTransferred={(images, job) => {
+        setTransferJob(null); setNotice(`Đã chuyển ${images} ảnh sang job #${job}.`); refresh();
+      }} />}
   </div>;
 }

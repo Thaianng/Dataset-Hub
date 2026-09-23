@@ -2,7 +2,7 @@
 
 A persisted native cursor makes team changes replayable after either database or
 web process restarts. The global capacity lock is shared with native job PATCH
-and opening annotation workspaces. Existing documents and segments never change.
+and opening annotation workspaces. Whole documents remain indivisible.
 """
 
 from typing import TYPE_CHECKING
@@ -11,7 +11,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from pydantic import TypeAdapter
 
-from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction
+from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction, image_capacities
 from storage_api.db import workforce_planning as store
 from storage_api.errors import ConflictError
 from storage_api.workforce_planning import AllocationJob, AllocationResult, WorkerLoad, plan_eligible_assignments
@@ -55,11 +55,27 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
                 raise ConflictError("A CVAT annotator account is inactive; update the dataset team")
             previous = TypeAdapter(list[int]).validate_python(cursor.annotator_ids)
             added = set(native.values()) - set(previous)
+            removed = set(previous) - set(native.values())
+            if removed:
+                all_task_ids = [row.task_id for row in database.cvat_tasks(dataset_id)]
+                former_jobs = Job.objects.filter(type="annotation", segment__task_id__in=all_task_ids,
+                    assignee_id__in=removed).exclude(stage="acceptance", state="completed")
+                started = former_jobs.exclude(stage="annotation", state="new", hub_started_at=None)
+                if started.exists():
+                    ids = list(started.order_by("id").values_list("id", flat=True)[:20])
+                    raise ConflictError(f"Transfer started jobs {ids} before removing their annotator from the dataset team")
+                for job in former_jobs.filter(stage="annotation", state="new", hub_started_at=None).order_by("id")[:1000]:
+                    serializer = JobWriteSerializer(job, data={"assignee": None}, partial=True)
+                    serializer.is_valid(raise_exception=True)
+                    serializer.save()
+                more_former_jobs = former_jobs.exists()
+            else:
+                more_former_jobs = False
             task_ids = [row.task_id for row in database.cvat_tasks(dataset_id) if row.ready]
             dataset_jobs = Job.objects.filter(type="annotation", segment__task_id__in=task_ids)
             from cvat.apps.dataset_hub.workforce_review import team_for_task, replacement, rejection_exclusions
             repaired = 0
-            for job in dataset_jobs.filter(stage="annotation", state="rejected", assignee_id=None).select_related("segment")[:1000]:
+            for job in dataset_jobs.filter(stage="annotation", state="rejected", assignee_id=None).select_related("segment__task__data")[:1000]:
                 review_team = team_for_task(job.segment.task_id)
                 if review_team is None:
                     continue
@@ -73,19 +89,20 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
             if added:
                 pending = pending | dataset_jobs.filter(stage="annotation", state="new", hub_started_at=None,
                     assignee_id__in=[*previous, *native.values()])
-            jobs = list(pending.select_related("segment").order_by("id")[:1001])
-            if len(jobs) > 1000:
-                raise ConflictError("Automatic allocation currently supports at most 1000 pending jobs per dataset operation")
+            jobs = list(pending.select_related("segment__task__data").order_by("id")[:1000])
+            from cvat.apps.dataset_hub.workforce_transfer import balance_new_people
             if not jobs:
-                cursor.annotator_ids = list(native.values())
-                cursor.team_revision = team.revision
+                repaired += balance_new_people(database, dataset_id, added, task_ids)
+                if not more_former_jobs:
+                    cursor.annotator_ids = list(native.values())
+                    cursor.team_revision = team.revision
                 cursor.error = ""
-                cursor.save(update_fields=["annotator_ids", "team_revision", "error"])
+                cursor.save(update_fields=["annotator_ids", "team_revision", "error"] if not more_former_jobs else ["error"])
                 return AllocationResult(assigned=repaired, waiting=dataset_jobs.filter(assignee_id=None, state="rejected").count())
             selected = [job.pk for job in jobs]
             active = Job.objects.filter(active_annotation_jobs(), type="annotation",
                 segment__task_id__in=database.all_cvat_task_ids(), assignee_id__in=native.values()
-                ).exclude(pk__in=selected).select_related("segment")
+                ).exclude(pk__in=selected).select_related("segment__task__data")
             loads = {person: (0, 0) for person in native}
             owners = {native_id: person for person, native_id in native.items()}
             for job in active.iterator(chunk_size=500):
@@ -93,10 +110,12 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
                 count, images = loads[person]
                 loads[person] = (count + 1, images + job.segment.frame_count)
             exclusions = rejection_exclusions(jobs)
+            image_limits = image_capacities(list(native.values()))
             plan = plan_eligible_assignments([AllocationJob(id=job.pk, images=job.segment.frame_count) for job in jobs],
                 [WorkerLoad(user_id=person, active_jobs=count, active_images=images)
                     for person, (count, images) in loads.items()], limit.max_active_jobs,
-                {job: {owners[person] for person in excluded if person in owners} for job, excluded in exclusions.items()})
+                {job: {owners[person] for person in excluded if person in owners} for job, excluded in exclusions.items()},
+                {owners[person]: value for person, value in image_limits.items()})
             assignments = {item.job_id: native[item.assignee_id] if item.assignee_id else None for item in plan}
             changed = [job for job in jobs if job.assignee_id != assignments[job.pk]]
             # Release only movable reservations before assigning, avoiding transient quota overflow.
@@ -110,10 +129,12 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
                     serializer = JobWriteSerializer(job, data={"assignee": assignments[job.pk]}, partial=True)
                     serializer.is_valid(raise_exception=True)
                     serializer.save()
-            cursor.annotator_ids = list(native.values())
-            cursor.team_revision = team.revision
+            repaired += balance_new_people(database, dataset_id, added, task_ids)
+            if not more_former_jobs:
+                cursor.annotator_ids = list(native.values())
+                cursor.team_revision = team.revision
             cursor.error = ""
-            cursor.save(update_fields=["annotator_ids", "team_revision", "error"])
+            cursor.save(update_fields=["annotator_ids", "team_revision", "error"] if not more_former_jobs else ["error"])
             return AllocationResult(assigned=repaired + sum(assignments[job.pk] is not None for job in changed),
                 waiting=sum(item.assignee_id is None for item in plan) + dataset_jobs.filter(assignee_id=None, state="rejected").count())
     finally:

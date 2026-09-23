@@ -103,16 +103,18 @@ class AllocationPreview(BaseModel):
 def plan_assignments(
     jobs: list[AllocationJob], workers: list[WorkerLoad], max_active_jobs: int,
 ) -> list[PlannedAssignment]:
-    return plan_eligible_assignments(jobs, workers, max_active_jobs, {})
+    return plan_eligible_assignments(jobs, workers, max_active_jobs, {}, {})
 
 
 def plan_eligible_assignments(
     jobs: list[AllocationJob], workers: list[WorkerLoad], max_active_jobs: int,
-    excluded_workers: dict[int, set[UUID]],
+    excluded_workers: dict[int, set[UUID]], image_limits: dict[UUID, int],
 ) -> list[PlannedAssignment]:
     """Balance whole jobs among workers below capacity and eligible for their files."""
     if max_active_jobs < 1:
         raise ValueError("max_active_jobs must be positive")
+    if any(limit < 0 for limit in image_limits.values()):
+        raise ValueError("Image quotas cannot be negative")
     if len({job.id for job in jobs}) != len(jobs):
         raise ValueError("Duplicate job IDs in allocation input")
     if len({worker.user_id for worker in workers}) != len(workers):
@@ -120,7 +122,9 @@ def plan_eligible_assignments(
     loads = {worker.user_id: (worker.active_jobs, worker.active_images) for worker in workers}
     result: list[PlannedAssignment] = []
     for job in sorted(jobs, key=lambda item: (-item.images, item.id)):
-        eligible = [person for person, (count, _) in loads.items() if count < max_active_jobs and person not in excluded_workers.get(job.id, set())]
+        eligible = [person for person, (count, images) in loads.items()
+            if count < max_active_jobs and person not in excluded_workers.get(job.id, set())
+            and (person not in image_limits or images + job.images <= image_limits[person])]
         person = min(eligible, key=lambda key: (loads[key][1], loads[key][0], str(key))) if eligible else None
         result.append(PlannedAssignment(job_id=job.id, images=job.images, assignee_id=person,
             reason="balanced" if person is not None else "quota_full"))

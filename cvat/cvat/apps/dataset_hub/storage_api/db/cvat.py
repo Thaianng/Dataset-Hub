@@ -45,6 +45,23 @@ class CVATJobSync(BaseModel):
     annotation_set_id: UUID
 
 
+class CVATJobCheckpoint(CVATJobSync):
+    assets: list[bytes]
+
+
+def publish_checkpoints(connection: Connection, task_id: int, revision: str, entries: list[CVATJobCheckpoint]) -> None:
+    """Publish all changed jobs together so a partition never exposes missing or duplicate labels."""
+    for entry in entries:
+        connection.execute("UPDATE annotation_sets SET discarded_at=NULL, metadata=metadata-'cvat_pending_snapshot' WHERE annotation_set_id=%s", (entry.annotation_set_id,))
+        connection.execute("""INSERT INTO cvat_job_sync(job_id,task_id,revision,approved,annotation_set_id,assets)
+            VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(job_id) DO UPDATE SET revision=EXCLUDED.revision,
+            approved=EXCLUDED.approved,annotation_set_id=EXCLUDED.annotation_set_id,assets=EXCLUDED.assets,synced_at=now()""",
+            (entry.job_id, task_id, entry.revision, entry.approved, entry.annotation_set_id, entry.assets))
+    connection.execute("""UPDATE cvat_tasks SET sync_revision=%s,sync_error=NULL,synced_at=now(),
+        last_annotation_set_id=COALESCE(%s,last_annotation_set_id) WHERE task_id=%s""",
+        (revision, entries[-1].annotation_set_id if entries else None, task_id))
+
+
 class CVATTaskDataset(TypedDict):
     task_id: int
     dataset_id: UUID

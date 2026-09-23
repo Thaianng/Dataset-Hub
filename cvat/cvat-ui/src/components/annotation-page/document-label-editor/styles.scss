@@ -1,0 +1,9 @@
+.cvat-document-editor { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; height: 100%; }
+.cvat-document-editor header p { color: #706d64; font-size: 12px; line-height: 1.6; margin: 6px 0 0; }
+.cvat-document-fields { display: grid; gap: 12px; }
+.cvat-document-card { border: 1px solid #dedbd4; border-radius: 10px; background: #fffdf9; padding: 14px; overflow-wrap: anywhere; }
+.cvat-document-card-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: #706d64; }
+.cvat-document-value { white-space: pre-wrap; margin: 8px 0 12px; line-height: 1.6; }
+.cvat-document-form { display: grid; gap: 12px; }
+.cvat-document-form label { display: grid; gap: 6px; font-size: 13px; }
+.cvat-document-form-actions { display: flex; justify-content: flex-end; gap: 8px; }

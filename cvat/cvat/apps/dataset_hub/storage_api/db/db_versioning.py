@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION, USABLE_ANNOTATION_SET_CONDITION
+from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION, USABLE_ANNOTATION_SET_CONDITION, EFFECTIVE_ANNOTATION_SET_CONDITION
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.models import VersionSelector, VersionReviewRequest, PendingVersionReview, PendingVersionReviews
 
@@ -135,11 +135,7 @@ def _member_statement(
                        WHERE sa.content_sha256 = b.content_sha256
                          AND {annotation_condition}
                          AND s.dataset_id = %s
-                         AND (s.source_system = 'cvat' OR NOT EXISTS (
-                             SELECT 1 FROM cvat_job_sync js JOIN cvat_tasks ct USING (task_id)
-                             WHERE ct.dataset_id = s.dataset_id AND ct.task = s.task
-                               AND b.content_sha256 = ANY(js.assets)
-                         ))
+                         AND {EFFECTIVE_ANNOTATION_SET_CONDITION.format(alias='s', asset='b.content_sha256')}
                          {reviewed_annotations}
                    ),
                    ARRAY[]::uuid[]

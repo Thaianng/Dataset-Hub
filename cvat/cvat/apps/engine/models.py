@@ -1330,6 +1330,7 @@ class Job(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRelated
     objects = JobQuerySet.as_manager()
 
     segment = models.ForeignKey(Segment, on_delete=models.CASCADE)
+    hub_assignment_revision = models.PositiveIntegerField(default=0)
 
     # TODO: it has to be deleted in Job, Task, Project and replaced by (stage, state)
     # The stage field cannot be changed by an assignee, but state field can be. For
@@ -1871,6 +1872,14 @@ class HubWorkforceLimit(models.Model):
         ]
 
 
+class HubAnnotatorCapacity(models.Model):
+    """Per-account active image capacity across managed datasets; null means unlimited."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    max_active_images = models.PositiveIntegerField(null=True)
+    revision = models.PositiveIntegerField()
+
+
 class HubAllocation(models.Model):
     """Durable allocation cursor; assignments remain native Job fields."""
 
@@ -1878,6 +1887,27 @@ class HubAllocation(models.Model):
     team_revision = models.PositiveIntegerField()
     annotator_ids = models.JSONField()
     error = models.TextField()
+
+
+class HubJobProgress(models.Model):
+    """Whether frame tracking covers the job from before its first human save."""
+
+    job = models.OneToOneField(Job, on_delete=models.CASCADE, primary_key=True)
+    complete = models.BooleanField()
+
+
+class HubFrameProgress(models.Model):
+    """Durable work evidence; reverting labels never erases an earlier edit."""
+
+    job = models.ForeignKey(Job, on_delete=models.CASCADE)
+    frame = models.PositiveIntegerField()
+    edited_at = models.DateTimeField(null=True)
+    edited_by = models.PositiveIntegerField(null=True)
+    confirmed_at = models.DateTimeField(null=True)
+    confirmed_by = models.PositiveIntegerField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "frame"], name="hub_frame_progress_unique")]
 
 
 class HubJobReview(models.Model):

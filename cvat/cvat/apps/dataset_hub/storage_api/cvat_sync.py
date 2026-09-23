@@ -9,7 +9,7 @@ from storage_api.annotation import commit_annotation
 from storage_api.cvat_content import content_attributes
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, annotations_to_coco, frame_hash
 from storage_api.cvat_client import CVATError, CVATJob, CVATTask, configured_cvat
-from storage_api.db.cvat import CVATTaskRow
+from storage_api.db.cvat import CVATTaskRow, CVATJobCheckpoint, publish_checkpoints
 from storage_api.deps import StorageContext
 from storage_api.models import AnnotationCommitRequest
 from storage_api.s3 import landing_key
@@ -46,6 +46,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
     known = {entry.job_id: entry for entry in storage.database.cvat_job_sync(row.task_id)}
     if set(known) - {job.id for job in jobs}:
         raise CVATError(f"Task {row.task_id}: a synchronized job was removed; reconcile its annotations before creating versions")
+    checkpoints: list[CVATJobCheckpoint] = []
     for job in jobs:
         revision = hashlib.sha256(json.dumps([
             job.model_dump(mode="json"), definitions, meta.model_dump(mode="json"),
@@ -53,8 +54,9 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         if job.id in known and known[job.id].revision == revision:
             continue
         annotations = CVATAnnotations.model_validate_json(client.request("GET", f"jobs/{job.id}/annotations", None).content)
+        frames = set(job.included_frames) if job.included_frames is not None else range(job.start_frame, job.stop_frame + 1)
         selected = {frame_hash(frame.name) for index, frame in enumerate(meta.frames)
-                    if job.start_frame <= index <= job.stop_frame and bytes.fromhex(frame_hash(frame.name)) in active}
+                    if index in frames and bytes.fromhex(frame_hash(frame.name)) in active}
         content, hashes = annotations_to_coco(annotations, meta, {label.id: label.name for label in labels}, selected,
             {label.id: text_attributes[label.name] for label in labels if label.name in text_attributes})
         if not hashes:
@@ -70,14 +72,16 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
             supersedes=known[job.id].annotation_set_id if job.id in known else None,
             annotation_format="coco", media_type="application/json", source_system="cvat",
             original_name=original_name, landing_key=key, created_by=created_by,
-            assets=hashes, metadata={"cvat_task_id": row.task_id, "cvat_job_id": job.id, "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state},
+            assets=hashes, metadata={"cvat_staged_snapshot": True, "cvat_pending_snapshot": True, "cvat_task_id": row.task_id, "cvat_job_id": job.id, "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state},
         ), storage.settings.max_annotation_bytes, "accepted" if approved else "pending")
-        storage.database.finish_cvat_job_sync(job.id, row.task_id, revision, approved,
-            result.annotation_set.annotation_set_id, [bytes.fromhex(value) for value in hashes])
-        storage.database.finish_cvat_checkpoint(row.task_id, result.annotation_set.annotation_set_id)
-    if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:
-        raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
-    storage.database.finish_cvat_sync(row.task_id, source_revision)
+        checkpoints.append(CVATJobCheckpoint(job_id=job.id, revision=revision, approved=approved,
+            annotation_set_id=result.annotation_set.annotation_set_id, assets=[bytes.fromhex(value) for value in hashes]))
+    from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
+    with capacity_transaction():
+        if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:
+            raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
+        with storage.database.comparison_connection() as connection:
+            publish_checkpoints(connection, row.task_id, source_revision, checkpoints)
 
 
 def delete_cvat_tasks(storage: StorageContext, dataset_id: UUID) -> None:

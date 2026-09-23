@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue
 
 from storage_api.coco_to_labelstudio import CocoDocument
 from storage_client.custom_labels import MAX_CONTENT_CHARACTERS
+from storage_client.document_labels import DocumentValue
 
 
 class CVATAnnotationError(ValueError):
@@ -46,11 +47,20 @@ class CVATShape(BaseModel):
     attributes: list[dict[str, JsonValue]]
 
 
+class CVATTag(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    id: int | None = None
+    frame: int = Field(ge=0)
+    label_id: int
+    group: int = Field(default=0, ge=0)
+    attributes: list[dict[str, JsonValue]]
+
+
 class CVATAnnotations(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     version: int
     shapes: list[CVATShape]
-    tags: list[dict[str, JsonValue]]
+    tags: list[CVATTag]
     tracks: list[dict[str, JsonValue]]
 
 
@@ -73,6 +83,8 @@ def coco_to_shapes(
         images = {image.id: image.file_name for image in document.images}
         categories = {category.id: category.name for category in document.categories}
         for annotation in document.annotations:
+            if annotation.document_annotation is not None:
+                continue
             if annotation.image_id not in images or annotation.category_id not in categories:
                 raise CVATAnnotationError(f"COCO annotation has an unknown image or category: id={annotation.id}")
             content_hash = references.get(images[annotation.image_id])
@@ -105,7 +117,7 @@ def coco_to_shapes(
                 continue
             points_list: list[list[float]]
             shape_type: Literal["rectangle", "polygon"]
-            if task in {"object-detection", "zero-shot-object-detection"}:
+            if task in {"object-detection", "zero-shot-object-detection", "key-information-extraction", "visual-question-answering"}:
                 if annotation.bbox is None:
                     raise CVATAnnotationError(f"COCO annotation lacks bbox: id={annotation.id}")
                 x, y, width, height = annotation.bbox
@@ -134,8 +146,8 @@ def annotations_to_coco(
     annotations: CVATAnnotations, meta: CVATDataMeta, labels: dict[int, str],
     active_hashes: set[str], content_attributes: dict[int, int],
 ) -> tuple[bytes, list[str]]:
-    if annotations.tags or annotations.tracks:
-        raise CVATAnnotationError("COCO checkpoint currently accepts image shapes, not tags or video tracks")
+    if annotations.tracks:
+        raise CVATAnnotationError("Image checkpoint does not support video tracks")
     images: list[dict[str, JsonValue]] = []
     keep: set[int] = set()
     hashes: list[str] = []
@@ -190,6 +202,21 @@ def annotations_to_coco(
             "area": sum(item.area for item in geometries), "iscrowd": 0,
             **({"text": next(iter(texts))} if texts else {}),
         })
+    for tag in annotations.tags:
+        if tag.frame not in keep:
+            continue
+        content_id = content_attributes.get(tag.label_id)
+        if len(tag.attributes) != 1 or tag.attributes[0].get("spec_id") != content_id or tag.group:
+            raise CVATAnnotationError(f"KIE/QA tag requires a content attribute and no group: tag_id={tag.id}")
+        value = tag.attributes[0].get("value")
+        if not isinstance(value, str):
+            raise CVATAnnotationError(f"KIE/QA tag content must be JSON text: tag_id={tag.id}")
+        field = DocumentValue.model_validate_json(value)
+        if labels.get(tag.label_id) != field.kind.upper():
+            raise CVATAnnotationError(f"KIE/QA tag category does not match kind: tag_id={tag.id}")
+        converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
+            "text": field.value, "document_annotation": {"kind": field.kind, "key": field.key},
+            **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
     document = {"images": images, "annotations": converted, "categories": [{"id": key, "name": value} for key, value in sorted(labels.items())]}
     return json.dumps(document, separators=(",", ":"), sort_keys=True).encode(), hashes
 
@@ -244,3 +271,36 @@ def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
             or (shape.type in {"rectangle", "polygon", "ellipse", "mask"} and area <= 0)):
         raise CVATAnnotationError(f"CVAT geometry is empty or exceeds frame bounds: frame={shape.frame}")
     return CocoGeometry(left, top, right, bottom, area, polygons)
+
+
+def coco_to_annotations(
+    documents: list[CocoDocument], references: dict[str, str], frames: list[CVATFrame],
+    labels: dict[str, int], task: str, content_attributes: dict[str, int],
+) -> CVATAnnotations:
+    """Restore spatial annotations and KIE/QA tags through the same native Save payload."""
+    shapes = coco_to_shapes(documents, references, frames, labels, task, content_attributes)
+    positions = {frame_hash(frame.name): index for index, frame in enumerate(frames)}
+    tags: list[CVATTag] = []
+    for document in documents:
+        images = {image.id: image.file_name for image in document.images}
+        categories = {category.id: category.name for category in document.categories}
+        for annotation in document.annotations:
+            field = annotation.document_annotation
+            if field is None:
+                continue
+            if annotation.image_id not in images or annotation.category_id not in categories:
+                raise CVATAnnotationError(f"KIE/QA references an unknown image/category: id={annotation.id}")
+            digest = references.get(images[annotation.image_id])
+            if digest not in positions:
+                continue
+            category = categories[annotation.category_id]
+            if category != field.kind.upper() or category not in labels or category not in content_attributes:
+                raise CVATAnnotationError(f"KIE/QA requires category {field.kind.upper()} with content attribute")
+            if annotation.text is None or annotation.bbox is not None or annotation.segmentation or annotation.cvat_geometry:
+                raise CVATAnnotationError(f"KIE/QA annotation must have text and no geometry: id={annotation.id}")
+            value = DocumentValue(kind=field.kind, key=field.key, value=annotation.text).model_dump_json()
+            if len(value) > MAX_CONTENT_CHARACTERS:
+                raise CVATAnnotationError(f"KIE/QA value exceeds native content limit: id={annotation.id}")
+            tags.append(CVATTag(frame=positions[digest], label_id=labels[category],
+                attributes=[{"spec_id": content_attributes[category], "value": value}]))
+    return CVATAnnotations(version=0, shapes=[CVATShape.model_validate(shape) for shape in shapes], tags=tags, tracks=[])

@@ -501,6 +501,7 @@ def dataset_activity(
                    'annotation_set_id', annotation_set_id
                )
         FROM annotation_sets WHERE dataset_id = %s
+          AND NOT (metadata @> '{"cvat_pending_snapshot":true}'::jsonb)
         UNION ALL
         SELECT 'version_frozen', dataset_id, created_by, created_at,
                jsonb_build_object(

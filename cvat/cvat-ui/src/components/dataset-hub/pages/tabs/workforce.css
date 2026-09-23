@@ -16,6 +16,11 @@
 .workforce-metric { display: flex; align-items: center; gap: 12px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
 .workforce-metric strong { margin-left: auto; font-size: 24px; }
 .workforce-metric > .anticon { color: #c9003b; }
+.untouched-transfer { display: grid; gap: 16px; }
+.untouched-transfer .workforce-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.untouched-transfer .workforce-metric { flex-direction: column; align-items: flex-start; background: var(--hf-surface, #fffdf8); }
+.untouched-transfer .workforce-metric strong { margin-left: 0; }
+.untouched-transfer p { margin: 0; }
 .workforce-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
 .workforce-toolbar .ant-select { min-width: 180px; }
 .workforce-secondary { color: #667085; font-size: 13px; overflow-wrap: anywhere; }

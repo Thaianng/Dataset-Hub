@@ -276,8 +276,9 @@ WHERE (annotation_formats.label, annotation_formats.media_type,
 INSERT INTO task_definitions (task, label, category, modalities, allowed_formats, default_format, sort_order)
 VALUES
     -- Multimodal
+    ('key-information-extraction', 'Key Information Extraction', 'Multimodal', '{image,text}', '{coco}', 'coco', 9),
     ('image-text-to-text',        'Image-Text-to-Text',        'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   10),
-    ('visual-question-answering', 'Visual Question Answering', 'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   11),
+    ('visual-question-answering', 'Visual Question Answering', 'Multimodal', '{image,text}', '{jsonl,parquet,coco}',   'jsonl',   11),
     ('visual-document-retrieval', 'Visual Document Retrieval', 'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   12),
     -- Computer Vision
     ('object-detection',          'Object Detection',          'Computer Vision', '{image}', '{coco,yolo,voc-xml}',    'coco',    20),
@@ -1306,6 +1307,7 @@ BEGIN
           AND NOT EXISTS (
             SELECT 1 FROM annotation_sets newer
             WHERE newer.supersedes = s.annotation_set_id
+              AND newer.discarded_at IS NULL
         )
     ),
     dataset_assets AS (

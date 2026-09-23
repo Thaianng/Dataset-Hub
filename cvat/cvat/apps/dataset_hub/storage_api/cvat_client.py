@@ -115,6 +115,7 @@ class CVATJob(BaseModel):
     state: str
     start_frame: int
     stop_frame: int
+    included_frames: list[int] | None = None
     updated_date: str
 
 

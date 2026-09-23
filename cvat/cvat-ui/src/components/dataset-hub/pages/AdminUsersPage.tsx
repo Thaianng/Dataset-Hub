@@ -26,6 +26,7 @@ import { ListSkeleton } from "../components/ui/skeleton";
 import { Alert, Button, Input, Modal, Tabs, Tag, Typography } from "antd";
 import SetupPasswordLoginModal from "./SetupPasswordLoginModal";
 import AnnotatorPerformancePanel from "./AnnotatorPerformancePanel";
+import AnnotatorCapacityPanel from "./AnnotatorCapacityPanel";
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? `${error.status}: ${error.message}` : String(error);
@@ -477,7 +478,7 @@ export default function AdminUsersPage() {
           )}
         </section>
 
-        {accountSection === "annotators" && <AnnotatorPerformancePanel />}
+        {accountSection === "annotators" && <><AnnotatorCapacityPanel /><AnnotatorPerformancePanel /></>}
 
         <details className="hub-account-advanced" data-testid="accounts-advanced">
           <summary data-testid="accounts-advanced-toggle">Quản trị kỹ thuật</summary>

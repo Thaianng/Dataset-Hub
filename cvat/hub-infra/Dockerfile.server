@@ -34,6 +34,9 @@ COPY --chown=django:django cvat/cvat/apps/engine/migrations/0108_hub_workforce_l
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0109_hub_allocation.py /opt/cvat/cvat/apps/engine/migrations/0109_hub_allocation.py
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0110_hub_review.py /opt/cvat/cvat/apps/engine/migrations/0110_hub_review.py
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0111_expand_annotation_attribute_value.py /opt/cvat/cvat/apps/engine/migrations/0111_expand_annotation_attribute_value.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py /opt/cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py /opt/cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py /opt/cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py
 
 COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py

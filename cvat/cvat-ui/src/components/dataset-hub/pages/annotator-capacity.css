@@ -1,0 +1,40 @@
+.hf-scope .hub-management-page .annotator-capacity { margin-top: 24px; }
+.annotator-capacity-content { padding: 24px; display: grid; gap: 16px; min-width: 0; }
+.annotator-capacity-content > .ant-input-search { max-width: 360px; }
+.annotator-capacity-person { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.annotator-capacity-person span, .annotator-capacity-note { color: var(--color-muted-foreground); }
+.annotator-capacity .ant-table-cell { vertical-align: middle; }
+.annotator-capacity .ant-table-wrapper { min-width: 0; }
+.annotator-capacity-actions { display: flex; justify-content: flex-end; gap: 12px; }
+.annotator-capacity-modal .ant-input-number { width: 100%; }
+.annotator-capacity-note, .annotator-capacity-policy { margin: 0; line-height: 1.6; }
+@media (max-width: 640px) { .annotator-capacity-content { padding: 16px; } }
+.capacity-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.capacity-toolbar > .ant-input-search { width: 300px; max-width: 100%; }
+.capacity-policy { display: flex; gap: 8px; flex-wrap: wrap; color: var(--color-muted-foreground); font-size: 13px; }
+.capacity-policy > span { padding: 7px 12px; border: 1px solid var(--color-border); border-radius: 8px; }
+.capacity-policy strong { color: var(--color-foreground); }
+.capacity-identity { display: flex; align-items: center; gap: 12px; }
+.capacity-identity .ant-avatar { flex: 0 0 auto; background: #fff0f3; color: #c9003b; font-weight: 600; }
+.capacity-identity .annotator-capacity-person { min-width: 0; overflow-wrap: anywhere; }
+.capacity-identity .annotator-capacity-person > span { font-size: 12px; }
+.capacity-load, .capacity-jobs { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.capacity-load > strong, .capacity-jobs > strong { font-size: 17px; }
+.capacity-load > span, .capacity-jobs > strong > span { font-size: 12px; color: var(--color-muted-foreground); font-weight: 400; }
+.capacity-load .ant-progress { line-height: 1; max-width: 125px; }
+.capacity-jobs .capacity-over-limit { color: #ad4e00; }
+.capacity-jobs > span { font-size: 12px; }
+.capacity-progress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; font-size: 12px; }
+.capacity-progress-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.capacity-progress-item i { width: 6px; height: 6px; border-radius: 50%; background: #aaa69c; flex-shrink: 0; }
+.capacity-progress-item > span { color: var(--color-muted-foreground); }
+.capacity-progress-item > strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.capacity-progress-edited i { background: #477da5; }
+.capacity-progress-confirmed i { background: #3b8460; }
+.capacity-progress-unknown i { background: #b58032; }
+.capacity-review-count { font-variant-numeric: tabular-nums; }
+.capacity-help { color: var(--color-muted-foreground); font-size: 13px; line-height: 1.7; }
+.capacity-help summary { cursor: pointer; width: fit-content; }
+.capacity-help p { margin: 8px 0 0; max-width: 900px; }
+.annotator-capacity .ant-table-thead > tr > th { white-space: nowrap; font-size: 13px; }
+.annotator-capacity .ant-table-tbody > tr > td { padding-top: 18px; padding-bottom: 18px; }

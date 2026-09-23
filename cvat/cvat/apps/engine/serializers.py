@@ -1053,6 +1053,11 @@ class JobReadSerializer(serializers.ModelSerializer):
     start_frame = serializers.ReadOnlyField(source="segment.start_frame")
     stop_frame = serializers.ReadOnlyField(source="segment.stop_frame")
     frame_count = serializers.ReadOnlyField(source="segment.frame_count")
+    included_frames = serializers.SerializerMethodField()
+
+    def get_included_frames(self, obj: models.Job) -> list[int] | None:
+        from cvat.apps.dataset_hub.job_frames import relative_frames
+        return sorted(relative_frames(obj)) if obj.segment.type == models.SegmentType.SPECIFIC_FRAMES else None
     assignee = BasicUserSerializer(allow_null=True, read_only=True)
 
     # We're using CharField to produce simple strings instead of enums in the generated SDK.
@@ -1125,6 +1130,7 @@ class JobReadSerializer(serializers.ModelSerializer):
             "parent_job_id",
             "consensus_replicas",
             "replicas_count",
+            "included_frames",
         )
         read_only_fields = fields
         list_serializer_class = JobReadListSerializer
@@ -1483,6 +1489,8 @@ class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
         if "assignee" in validated_data and (
             (assignee_id := validated_data.pop("assignee")) != instance.assignee_id
         ):
+            if instance.hub_started_at is not None:
+                instance.hub_assignment_revision += 1
             instance.update_assignee(assignee_id)
 
         instance = super().update(instance, validated_data)

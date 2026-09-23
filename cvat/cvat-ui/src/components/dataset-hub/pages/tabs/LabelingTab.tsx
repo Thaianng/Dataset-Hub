@@ -137,6 +137,8 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
             { value: "object-detection", label: "Object detection" },
             { value: "zero-shot-object-detection", label: "Zero-shot detection" },
             { value: "image-segmentation", label: "Image segmentation" },
+            { value: "key-information-extraction", label: "KIE · Trích xuất trường" },
+            { value: "visual-question-answering", label: "QA · Hỏi đáp trên ảnh" },
           ]} />
         </Form.Item>
         <Form.Item name="labels" label="Lớp nhãn" tooltip="Tự bổ sung lớp nhãn từ COCO." rules={[{ required: true }]}>

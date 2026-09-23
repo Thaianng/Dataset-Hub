@@ -29,6 +29,8 @@ from storage_api.routers import (
     cvat_status,
     workforce,
     workforce_planning,
+    workforce_capacity,
+    workforce_transfer,
     annotations,
     client,
     assets,
@@ -290,6 +292,8 @@ app.include_router(cvat_provision.router)
 app.include_router(cvat_status.router)
 app.include_router(workforce.router)
 app.include_router(workforce_planning.router)
+app.include_router(workforce_capacity.router)
+app.include_router(workforce_transfer.router)
 app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
 app.include_router(versions.router)

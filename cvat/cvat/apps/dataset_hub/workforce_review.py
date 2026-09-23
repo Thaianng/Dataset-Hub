@@ -15,7 +15,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from storage_api.settings import load_settings
 from storage_api.db import workforce_planning as store
-from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, active_annotation_jobs, capacity_task_ids
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, active_annotation_jobs, capacity_task_ids, image_capacities
 
 if TYPE_CHECKING:
     from cvat.apps.engine.models import Job
@@ -24,13 +24,14 @@ if TYPE_CHECKING:
 class ReviewTeam(BaseModel):
     dataset_id: UUID
     revision: int
-    manager_id: int
+    manager_id: int | None
     reviewers: list[int]
     annotators: list[int]
     rejection_limit: int
 
 
 def team_for_task(task_id: int) -> ReviewTeam | None:
+    """Resolve active role grants without blocking saved-label reads for stale teams."""
     from cvat.apps.engine.models import HubWorkforceLimit
 
     limit = HubWorkforceLimit.objects.filter(pk=1).first()
@@ -44,12 +45,11 @@ def team_for_task(task_id: int) -> ReviewTeam | None:
         if team is None:
             return None
         people = {person.id: person.cvat_id for person in store.people(db)}
-    members = [team.manager_id, *team.reviewer_ids, *team.annotator_ids]
-    if any(person not in people for person in members):
-        raise CapacityConflict("A team account is inactive. Update the dataset team before continuing review.")
-    return ReviewTeam(dataset_id=row[0], revision=team.revision, manager_id=people[team.manager_id],
-        reviewers=[people[person] for person in team.reviewer_ids],
-        annotators=[people[person] for person in team.annotator_ids], rejection_limit=limit.max_rejections_per_unit)
+    active = set(get_user_model().objects.filter(pk__in=people.values(), is_active=True).values_list("pk", flat=True))
+    people = {person: native_id for person, native_id in people.items() if native_id in active}
+    return ReviewTeam(dataset_id=row[0], revision=team.revision, manager_id=people.get(team.manager_id),
+        reviewers=[people[person] for person in team.reviewer_ids if person in people],
+        annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit)
 
 
 def can_review(team: ReviewTeam, job: "Job", actor: int) -> bool:
@@ -96,10 +96,12 @@ def replacement(job: "Job", team: ReviewTeam) -> int | None:
     eligible = eligible_annotators(job, team)
     loads = {person: (0, 0) for person in eligible}
     for active in Job.objects.filter(active_annotation_jobs(), type="annotation", assignee_id__in=eligible,
-            segment__task_id__in=capacity_task_ids()).exclude(pk=job.pk).select_related("segment"):
+            segment__task_id__in=capacity_task_ids()).exclude(pk=job.pk).select_related("segment__task__data"):
         count, images = loads[active.assignee_id]
         loads[active.assignee_id] = (count + 1, images + active.segment.frame_count)
-    available = [person for person in eligible if loads[person][0] < limit.max_active_jobs]
+    image_limits = image_capacities(eligible)
+    available = [person for person in eligible if loads[person][0] < limit.max_active_jobs
+        and (person not in image_limits or loads[person][1] + job.segment.frame_count <= image_limits[person])]
     if job.assignee_id in available:
         return job.assignee_id
     return min(available, key=lambda person: (loads[person][1], loads[person][0], person)) if available else None
@@ -169,7 +171,7 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         if not can_review(team, job, actor) or job.state == "completed":
             raise PermissionDenied("Only the reviewer for this stage may change review progress")
     elif job.stage == "annotation" and stage == "annotation" and state in {"new", "in progress"}:
-        if actor != job.assignee_id:
+        if actor != job.assignee_id or actor not in team.annotators:
             raise PermissionDenied("Only the assigned annotator may change annotation progress")
     else:
         raise CapacityConflict("Required workflow: annotation → validation/new → acceptance/new → acceptance/completed. Reject to return for corrections.")

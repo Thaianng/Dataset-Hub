@@ -28,8 +28,12 @@ def test_allocation() -> None:
     assert [worker.model_dump() for worker in workers] == before
     assert result == plan_assignments(list(reversed(jobs)), list(reversed(workers)), 2)
     assert all(item.reason == "quota_full" for item in plan_assignments(jobs, [], 2))
-    restricted = plan_eligible_assignments(jobs[:2], workers, 2, {0: {second}, 1: {first, second}})
+    restricted = plan_eligible_assignments(jobs[:2], workers, 2, {0: {second}, 1: {first, second}}, {})
     assert [item.assignee_id for item in restricted] == [first, None]
+    limited = plan_eligible_assignments(jobs[:3], workers, 10, {}, {first: 999, second: 200})
+    assert [item.assignee_id for item in limited] == [second, second, None]
+    assert plan_eligible_assignments(jobs[:1], workers, 10, {}, {first: 0, second: 0})[0].assignee_id is None
+    assert plan_eligible_assignments(jobs[:1], workers, 10, {}, {first: 1000, second: 0})[0].assignee_id == first
     many = plan_assignments([AllocationJob(id=index, images=1) for index in range(1000)],
         [WorkerLoad(user_id=UUID(int=index + 1), active_jobs=0, active_images=0) for index in range(100)], 10)
     assert all(item.assignee_id is not None for item in many)

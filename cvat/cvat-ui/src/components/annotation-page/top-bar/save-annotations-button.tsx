@@ -19,6 +19,7 @@ import { SaveIcon } from 'icons';
 import JobReviewButtons from './job-review-buttons';
 import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
+import CVATFrameProgress from 'components/dataset-hub/components/CVATFrameProgress';
 import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
 
 const componentShortcuts = {
@@ -68,6 +69,7 @@ function SaveAnnotationsButton() {
                 </Button>
             </CVATTooltip>
             <JobReviewButtons />
+            <HubQueryProvider key={`progress:${cacheSession}`}><CVATFrameProgress /></HubQueryProvider>
             {!annotator && taskId !== undefined && (
                 <HubQueryProvider key={cacheSession}>
                     <CVATSyncBadge taskId={taskId} saving={isSaving} />

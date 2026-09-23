@@ -583,9 +583,17 @@ class JobAnnotation:
 
     def _validate_input_annotations(self, data: AnnotationIR | dict) -> AnnotationIR:
         db_task = self.db_job.segment.task
-        return _validate_input_annotations(
+        validated = _validate_input_annotations(
             data, db_data=db_task.require_data(), dimension=db_task.dimension
         )
+        if self.db_job.type == models.JobType.ANNOTATION and self.db_job.segment.type == models.SegmentType.SPECIFIC_FRAMES:
+            from cvat.apps.dataset_hub.job_frames import relative_frames
+            allowed = relative_frames(self.db_job)
+            if validated.tracks or validated.intervals:
+                raise ValidationError("Partitioned image jobs support shapes and tags, not tracks or intervals")
+            if any(item["frame"] not in allowed for item in [*validated.shapes, *validated.tags]):
+                raise ValidationError("Annotations contain frames transferred out of this job. Reload the job before saving")
+        return validated
 
     def _delete_job_labeledimages(self, ids__UNSAFE: list[int]) -> None:
         # ids__UNSAFE is a list, received from the user
@@ -1062,7 +1070,13 @@ class TaskAnnotation:
             start = db_job.segment.start_frame
             stop = db_job.segment.stop_frame
             jobs[jid] = {"start": start, "stop": stop}
-            splitted_data[jid] = (data.slice(start, stop), db_job)
+            sliced = data.slice(start, stop)
+            if db_job.type == models.JobType.ANNOTATION and db_job.segment.type == models.SegmentType.SPECIFIC_FRAMES:
+                from cvat.apps.dataset_hub.job_frames import relative_frames
+                allowed = relative_frames(db_job)
+                sliced.shapes = [shape for shape in sliced.shapes if shape["frame"] in allowed]
+                sliced.tags = [tag for tag in sliced.tags if tag["frame"] in allowed]
+            splitted_data[jid] = (sliced, db_job)
 
         for jid, (job_data, db_job) in splitted_data.items():
             data = AnnotationIR(self.db_task.dimension)

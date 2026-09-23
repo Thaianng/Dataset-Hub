@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue, model
 
 from storage_client.uploader import IMAGE_SUFFIXES
 from storage_client.source_layout import CustomSource
+from storage_client.document_labels import DocumentValue
 
 Coordinate = Annotated[FiniteFloat, Field(ge=0, le=1000, strict=True)]
 MAX_CONTENT_CHARACTERS = 65535
@@ -27,12 +28,14 @@ MAX_CONTENT_CHARACTERS = 65535
 
 class CustomBox(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
-    bbox: tuple[Coordinate, Coordinate, Coordinate, Coordinate]
+    bbox: tuple[Coordinate, Coordinate, Coordinate, Coordinate] | None = None
     label: str = Field(min_length=1, pattern=r"\S")
     content: str = Field(max_length=MAX_CONTENT_CHARACTERS)
 
     @model_validator(mode="after")
     def ordered_corners(self) -> "CustomBox":
+        if self.bbox is None:
+            return self
         left, top, right, bottom = self.bbox
         if left >= right or top >= bottom:
             raise ValueError("bbox must satisfy left < right and top < bottom")
@@ -41,7 +44,15 @@ class CustomBox(BaseModel):
 
 class CustomPage(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
-    boxes: list[CustomBox]
+    boxes: list[CustomBox] = Field(default_factory=list)
+    fields: list[DocumentValue] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_page_records(cls, value: object) -> object:
+        if isinstance(value, dict) and not {"boxes", "fields"}.intersection(value):
+            raise ValueError("Custom page requires boxes or fields; use an empty array for an unlabeled page")
+        return value
 
 
 class CustomDocument(BaseModel):
@@ -113,15 +124,11 @@ class CustomShardWriter:
         self.images.append({"id": image_id, "file_name": image_path.name, "width": width,
             "height": height, "custom_source": source.model_dump(mode="json")})
         self.image_count += 1
-        for box in page.boxes:
-            category_id = self.categories.setdefault(box.label, len(self.categories) + 1)
-            self.all_categories.add(box.label)
-            left, top, right, bottom = box.bbox
-            bbox = [left * width / 1000, top * height / 1000,
-                (right - left) * width / 1000, (bottom - top) * height / 1000]
+        for category, payload in page_annotations(page, width, height):
+            category_id = self.categories.setdefault(category, len(self.categories) + 1)
+            self.all_categories.add(category)
             self.annotations.append({"id": len(self.annotations) + 1, "image_id": image_id,
-                "category_id": category_id, "bbox": bbox, "area": bbox[2] * bbox[3],
-                "iscrowd": 0, "text": box.content})
+                "category_id": category_id, **payload})
             self.box_count += 1
 
     def flush(self) -> None:
@@ -394,13 +401,27 @@ def pages_to_coco(entries: list[tuple[Path, CustomPage, CustomSource]]) -> dict[
         image_id = len(coco_images) + 1
         coco_images.append({"id": image_id, "file_name": image_path.name, "width": width, "height": height,
             "custom_source": source.model_dump(mode="json")})
-        for box in page.boxes:
-            if box.label not in categories:
-                categories[box.label] = len(categories) + 1
-            left, top, right, bottom = box.bbox
-            bbox = [left * width / 1000, top * height / 1000, (right - left) * width / 1000, (bottom - top) * height / 1000]
+        for category, payload in page_annotations(page, width, height):
+            category_id = categories.setdefault(category, len(categories) + 1)
             annotations.append({"id": len(annotations) + 1, "image_id": image_id,
-                "category_id": categories[box.label], "bbox": bbox, "area": bbox[2] * bbox[3],
-                "iscrowd": 0, "text": box.content})
+                "category_id": category_id, **payload})
     return {"images": coco_images, "annotations": annotations,
         "categories": [{"id": identifier, "name": name} for name, identifier in categories.items()]}
+
+
+def page_annotations(page: CustomPage, width: int, height: int) -> list[tuple[str, dict[str, JsonValue]]]:
+    """Keep spatial boxes and non-spatial key/value or question/answer records distinct."""
+    result: list[tuple[str, dict[str, JsonValue]]] = []
+    fields = list(page.fields)
+    for box in page.boxes:
+        if box.bbox is None:
+            fields.append(DocumentValue(kind="kie", key=box.label, value=box.content))
+        else:
+            left, top, right, bottom = box.bbox
+            bbox = [left * width / 1000, top * height / 1000,
+                (right - left) * width / 1000, (bottom - top) * height / 1000]
+            result.append((box.label, {"bbox": bbox, "area": bbox[2] * bbox[3], "iscrowd": 0, "text": box.content}))
+    for field in fields:
+        result.append((field.kind.upper(), {"text": field.value,
+            "document_annotation": {"kind": field.kind, "key": field.key}}))
+    return result

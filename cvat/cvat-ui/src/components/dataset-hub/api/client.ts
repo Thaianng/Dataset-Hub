@@ -169,6 +169,28 @@ export function getAnnotatorPerformance(days: number): Promise<{items: Workforce
 
 export type WorkforceTeamDraft = { revision: number; manager_id: string; reviewer_ids: string[]; annotator_ids: string[] };
 export type WorkforceQuotaDraft = { revision: number; max_active_jobs: number; max_rejections_per_unit: number };
+export type AnnotatorCapacity = {
+  user_id: string; cvat_id: number; name: string; annotator_only: boolean;
+  revision: number; max_active_images: number | null;
+  active_jobs: number; active_images: number; unopened_images: number; review_images: number;
+  edited_images: number; confirmed_images: number; untouched_images: number; unknown_images: number;
+};
+export type WorkforceCapacity = {
+  quota: WorkforceQuotaDraft | null; capacity_revision: number;
+  active_max_jobs: number | null; active_rejection_limit: number | null; items: AnnotatorCapacity[];
+};
+export function getWorkforceCapacity(): Promise<WorkforceCapacity> {
+  return request('/v1/admin/workforce/capacity');
+}
+export function saveGlobalWorkforceQuota(body: WorkforceQuotaDraft): Promise<WorkforceQuotaDraft> {
+  return request('/v1/admin/workforce/quota', { method: 'PUT', body: JSON.stringify(body) });
+}
+export function activateGlobalWorkforceCapacity(quotaRevision: number, capacityRevision: number): Promise<WorkforceCapacity> {
+  return request('/v1/admin/workforce/capacity', { method: 'POST', body: JSON.stringify({ quota_revision: quotaRevision, capacity_revision: capacityRevision }) });
+}
+export function saveAnnotatorCapacity(person: string, revision: number, maxActiveImages: number | null): Promise<{ revision: number; max_active_images: number | null }> {
+  return request(`/v1/admin/workforce/annotators/${person}/capacity`, { method: 'PUT', body: JSON.stringify({ revision, max_active_images: maxActiveImages }) });
+}
 export type WorkforcePlanning = {
   team: WorkforceTeamDraft | null; quota: WorkforceQuotaDraft | null;
   people: { id: string; name: string; cvat_id: number; annotator_only: boolean; is_admin: boolean }[];
@@ -187,14 +209,8 @@ export function getWorkforcePlanning(dataset: string): Promise<WorkforcePlanning
 export function saveWorkforceTeam(dataset: string, body: WorkforceTeamDraft): Promise<WorkforceTeamDraft> {
   return request(`/v1/datasets/${dataset}/workforce/planning/team`, { method: "PUT", body: JSON.stringify(body) });
 }
-export function saveWorkforceQuota(dataset: string, body: WorkforceQuotaDraft): Promise<WorkforceQuotaDraft> {
-  return request(`/v1/datasets/${dataset}/workforce/planning/quota`, { method: "PUT", body: JSON.stringify(body) });
-}
 export function previewWorkforceAllocation(dataset: string): Promise<WorkforcePreview> {
   return request(`/v1/datasets/${dataset}/workforce/planning/preview`);
-}
-export function activateWorkforceCapacity(dataset: string, quotaRevision: number, capacityRevision: number): Promise<WorkforcePlanning> {
-  return request(`/v1/datasets/${dataset}/workforce/planning/capacity`, { method: "POST", body: JSON.stringify({ quota_revision: quotaRevision, capacity_revision: capacityRevision }) });
 }
 export function applyWorkforceAllocation(dataset: string, teamRevision: number, quotaRevision: number): Promise<{ assigned: number; waiting: number }> {
   return request(`/v1/datasets/${dataset}/workforce/planning/assign`, { method: "POST", body: JSON.stringify({ team_revision: teamRevision, quota_revision: quotaRevision }) });
@@ -209,6 +225,18 @@ export function getWorkforceEvents(dataset: string, person: number, days: number
 }
 export function assignWorkforceJob(dataset: string, job: number, assignee: number | null): Promise<{ok: boolean}> {
   return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/assignee`, {method: "PUT", body: JSON.stringify({assignee_id: assignee})});
+}
+export type UntouchedTransferPreview = {
+  revision: number; total_images: number; movable_images: number; movable_units: number;
+  protected_images: number; reason: string | null;
+};
+export function previewUntouchedTransfer(dataset: string, job: number): Promise<UntouchedTransferPreview> {
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/transfer`);
+}
+export function transferUntouchedImages(dataset: string, job: number, revision: number, assignee: number): Promise<{job_id: number; images: number; remaining_images: number}> {
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/transfer`, {
+    method: "POST", body: JSON.stringify({revision, assignee_id: assignee}),
+  });
 }
 export function submitWorkforceJob(dataset: string, job: number): Promise<{ok: boolean}> {
   return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/submit`, {method: "POST"});
@@ -975,6 +1003,21 @@ export function getCVATSyncStatus(taskId: number, signal: AbortSignal): Promise<
   return request(`/v1/cvat/tasks/${taskId}/sync`, { signal });
 }
 
+export type FrameProgress = {
+  status: "untouched" | "edited" | "confirmed" | "unknown";
+  fingerprint: string; generation: number; can_confirm: boolean;
+};
+
+export function getFrameProgress(job: number, frame: number, signal: AbortSignal): Promise<FrameProgress | null> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/progress`, { signal });
+}
+
+export function confirmFrameProgress(job: number, frame: number, progress: FrameProgress): Promise<FrameProgress> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/progress`, {
+    method: "POST", body: JSON.stringify({ fingerprint: progress.fingerprint, generation: progress.generation }),
+  });
+}
+
 export function getCVATHistoryImage(taskId: number, name: string, signal: AbortSignal): Promise<import("./types").AliasItem | null> {
   return request(`/v1/cvat/tasks/${taskId}/history-image?name=${encodeURIComponent(name)}`, { signal });
 }
@@ -985,7 +1028,7 @@ export type HistoryShape = {
   attributes: { spec_id: number; value: string }[];
 };
 
-export function getCVATHistoryShapes(taskId: number, name: string, revision: string, signal: AbortSignal): Promise<{ frame: number; shapes: HistoryShape[] }> {
+export function getCVATHistoryShapes(taskId: number, name: string, revision: string, signal: AbortSignal): Promise<{ frame: number; shapes: HistoryShape[]; tags: { frame: number; label_id: number; group: number; attributes: { spec_id: number; value: string }[] }[] }> {
   return request(`/v1/cvat/tasks/${taskId}/history-shapes?name=${encodeURIComponent(name)}&revision=${encodeURIComponent(revision)}`, { signal });
 }
 
@@ -1089,4 +1132,8 @@ export function getDocumentPages(datasetId: string, documentId: string, offset: 
 
 export function reviewWorkforceJob(dataset: string, job: number, action: "review" | "accept" | "reject"): Promise<{ok: boolean}> {
   return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/review`, { method: "POST", body: JSON.stringify({action, frames: null}) });
+}
+
+export function enableDocumentLabels(taskId: number): Promise<{ enabled: boolean }> {
+  return request(`/v1/cvat/tasks/${taskId}/document-labels`, { method: "POST" });
 }

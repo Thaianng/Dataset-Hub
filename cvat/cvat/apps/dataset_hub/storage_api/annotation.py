@@ -119,7 +119,8 @@ def commit_annotation(
     # supersede, hoặc supersede định dạng khác COCO) giữ NGUYÊN hành vi cũ:
     # assets = danh sách client khai, không tự resolve lại.
     merged = False
-    if request.supersedes is not None and request.annotation_format == "coco":
+    complete_cvat_snapshot = request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True
+    if request.supersedes is not None and request.annotation_format == "coco" and not complete_cvat_snapshot:
         previous_set = database.annotation_set_metadata(request.supersedes)
         if previous_set is None:
             raise NotFoundError(

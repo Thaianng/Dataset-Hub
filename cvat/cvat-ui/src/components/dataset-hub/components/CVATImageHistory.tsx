@@ -89,7 +89,7 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
         queryFn: ({ signal }) => getCVATHistoryShapes(taskId, filename, revision, signal),
       });
       if (result.frame !== frame) throw new Error("Ảnh hiện tại không khớp lần lưu đã chọn. Mở lại lịch sử.");
-      const replacement: Collection = { tags: [], tracks: [], intervals: [], shapes: result.shapes.map((shape) => {
+      const replacement: Collection = { tags: result.tags.map((tag) => ({ ...tag, source: Source.MANUAL })), tracks: [], intervals: [], shapes: result.shapes.map((shape) => {
         const type = Object.values(ShapeType).find((value) => value === shape.type);
         if (!type || shape.frame !== frame || !shape.points.every(Number.isFinite)) throw new Error("Hình học của lần lưu không hợp lệ.");
         return { ...shape, points: [...shape.points], attributes: shape.attributes.map((attribute) => ({ ...attribute })), type, source: Source.MANUAL, elements: [] };

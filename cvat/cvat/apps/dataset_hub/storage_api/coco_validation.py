@@ -26,6 +26,9 @@ def validate_coco(content: bytes) -> set[str]:
                 f"COCO annotation id={annotation.id} references an unknown image_id={annotation.image_id} "
                 f"or category_id={annotation.category_id}"
             )
+        if annotation.document_annotation is not None:
+            if annotation.bbox is not None or annotation.segmentation or annotation.cvat_geometry or annotation.text is None:
+                raise AnnotationValidationError(f"KIE/QA annotation id={annotation.id} requires text and no geometry")
         if annotation.bbox is not None and (annotation.bbox[2] <= 0 or annotation.bbox[3] <= 0):
             raise AnnotationValidationError(f"COCO annotation id={annotation.id} has non-positive bbox dimensions")
         if isinstance(annotation.segmentation, list):

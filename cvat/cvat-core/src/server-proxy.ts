@@ -1826,6 +1826,7 @@ async function saveMeta(
 }
 
 const annotationGenerations = new Map<string, string>();
+const annotationAssignments = new Map<string, string>();
 
 async function getAnnotations(
     session: 'task' | 'job',
@@ -1838,6 +1839,8 @@ async function getAnnotations(
         response = await Axios.get(`${backendAPI}/${session}s/${id}/annotations`);
         const generation = response.headers['x-hub-generation'];
         if (typeof generation === 'string') annotationGenerations.set(`${session}:${id}`, generation);
+        const assignment = response.headers['x-hub-assignment'];
+        if (typeof assignment === 'string') annotationAssignments.set(`${session}:${id}`, assignment);
     } catch (errorData) {
         throw generateError(errorData);
     }
@@ -1866,7 +1869,11 @@ async function updateAnnotations(
     try {
         // Annotation version is unused by the server now, but older API schema still accepts it.
         const generation = annotationGenerations.get(`${session}:${id}`);
-        const headers = generation === undefined ? {} : { 'X-Hub-Generation': generation };
+        const assignment = annotationAssignments.get(`${session}:${id}`);
+        const headers = {
+            ...(generation === undefined ? {} : { 'X-Hub-Generation': generation }),
+            ...(assignment === undefined ? {} : { 'X-Hub-Assignment': assignment }),
+        };
         response = await Axios(url, { method, data: { ...data, version: 0 }, params, headers });
     } catch (errorData) {
         throw generateError(errorData);
@@ -1898,11 +1905,18 @@ async function uploadAnnotations(
     const isCloudStorage = sourceStorage.location === StorageLocation.CLOUD_STORAGE;
 
     try {
+        await getAnnotations(session, id);
+        const generation = annotationGenerations.get(`${session}:${id}`);
+        const assignment = annotationAssignments.get(`${session}:${id}`);
+        const headers = {
+            ...(generation === undefined ? {} : { 'X-Hub-Generation': generation }),
+            ...(assignment === undefined ? {} : { 'X-Hub-Assignment': assignment }),
+        };
         if (isCloudStorage) {
             const response = await Axios.post(url,
                 new FormData(),
                 {
-                    params,
+                    params, headers,
                 });
             return response.data.rq_id;
         }
@@ -1915,14 +1929,14 @@ async function uploadAnnotations(
             new FormData(),
             {
                 params,
-                headers: { 'Upload-Start': true },
+                headers: { ...headers, 'Upload-Start': true },
             });
         const { filename } = await chunkUpload(file as File, uploadConfig);
         const response = await Axios.post(url,
             new FormData(),
             {
                 params: { ...params, filename },
-                headers: { 'Upload-Finish': true },
+                headers: { ...headers, 'Upload-Finish': true },
             });
         return response.data.rq_id;
     } catch (errorData) {

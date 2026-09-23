@@ -16,6 +16,9 @@ from pydantic import (
 )
 
 
+from storage_client.document_labels import DocumentField
+
+
 class CocoPreannotationError(ValueError):
     """An active COCO artifact cannot be represented safely in Label Studio."""
 
@@ -57,6 +60,7 @@ class CocoAnnotation(BaseModel):
     segmentation: list[list[FiniteFloat]] | dict[str, JsonValue] | None = None
     text: str | None = None
     cvat_geometry: list[NativeShapeGeometry] | None = None
+    document_annotation: DocumentField | None = None
 
 
 class CocoDocument(BaseModel):
