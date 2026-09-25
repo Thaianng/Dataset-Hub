@@ -1,0 +1,6 @@
+# Cài cùng lúc với `-e ./ms-swift` để pip giải phụ thuộc một lần; ms-swift lấy từ mã nguồn (tag trong setup.sh).
+torch==2.10.0
+torchvision==0.25.0
+# Model Qwen-VL (Qwen3.5, Qwen3-VL…) của ms-swift cần thêm hai gói này.
+qwen_vl_utils==0.0.14
+decord==0.6.0

@@ -109,6 +109,27 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE INDEX IF NOT EXISTS users_api_key_hash_idx ON users (api_key_hash)
     WHERE disabled_at IS NULL AND api_key_hash IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS training_plans (
+    id UUID PRIMARY KEY,
+    created_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    payload JSONB NOT NULL
+);
+
+-- Token tạm cho job training tải dữ liệu thay mặt admin đã bấm chạy. Hub không
+-- giữ API key gốc (chỉ hash) nên không thể truyền key của người đó; token này
+-- chỉ đọc đúng các cặp dataset/version của plan, hết hạn và bị thu hồi khi job xong.
+CREATE TABLE IF NOT EXISTS training_run_tokens (
+    token_hash BYTEA PRIMARY KEY,
+    plan_id UUID NOT NULL REFERENCES training_plans(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    sources JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS training_run_tokens_plan_idx ON training_run_tokens (plan_id, created_at DESC);
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cvat_user_id BIGINT UNIQUE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_subject UUID UNIQUE;
 
@@ -1680,6 +1701,10 @@ CREATE TABLE IF NOT EXISTS cvat_task_assets (
     PRIMARY KEY(task_id, content_sha256)
 );
 
+ALTER TABLE cvat_tasks ADD COLUMN IF NOT EXISTS label_tasks TEXT[];
+UPDATE cvat_tasks SET label_tasks=ARRAY[task] WHERE label_tasks IS NULL;
+ALTER TABLE cvat_tasks ALTER COLUMN label_tasks SET NOT NULL;
+ALTER TABLE cvat_tasks ALTER COLUMN label_tasks SET DEFAULT '{}';
 ALTER TABLE cvat_tasks ADD COLUMN IF NOT EXISTS sync_revision TEXT;
 ALTER TABLE cvat_tasks ADD COLUMN IF NOT EXISTS sync_error TEXT;
 ALTER TABLE cvat_tasks ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ;
@@ -1859,7 +1884,7 @@ CREATE OR REPLACE FUNCTION queue_version_comparison() RETURNS trigger LANGUAGE p
 BEGIN
     IF NEW.dataset_id IS NOT NULL AND NEW.members_snapshot_id IS NOT NULL THEN
         INSERT INTO comparison_indexes(index_key,dataset_id,version_name,kind,total)
-        VALUES ('v1:'||NEW.dataset_id||':'||NEW.members_snapshot_id||':'||encode(NEW.manifest_sha256,'hex'),
+        VALUES ('v2:'||NEW.dataset_id||':'||NEW.members_snapshot_id||':'||encode(NEW.manifest_sha256,'hex'),
                 NEW.dataset_id,NEW.dataset_version,'version',NEW.member_count)
         ON CONFLICT DO NOTHING;
     END IF;
@@ -1872,7 +1897,7 @@ CREATE TRIGGER queue_version_comparison AFTER INSERT ON dataset_versions
 CREATE OR REPLACE FUNCTION queue_annotation_comparison() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO comparison_artifacts(artifact_key,annotation_set_id)
-    VALUES ('v1:'||encode(NEW.content_sha256,'hex')||':'||NEW.task||':'||NEW.annotation_format,NEW.annotation_set_id)
+    VALUES ('v2:'||encode(NEW.content_sha256,'hex')||':'||NEW.task||':'||NEW.annotation_format,NEW.annotation_set_id)
     ON CONFLICT DO NOTHING;
     RETURN NEW;
 END;

@@ -17,6 +17,8 @@ class CurrentUser:
     user_id: UUID
     display_name: str
     is_admin: bool
+    # Set only for a training run token: the datasets it may read, regardless of is_admin.
+    dataset_scope: frozenset[UUID] | None = None
 
 
 def hash_api_key(raw_key: str) -> bytes:

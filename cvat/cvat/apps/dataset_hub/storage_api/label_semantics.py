@@ -31,7 +31,7 @@ def label_content(labels: list[ImageLabels]) -> list[str]:
                     "iscrowd": annotation.get("iscrowd", 0),
                     **{key: annotation[key] for key in ("keypoints", "num_keypoints", "text", "attributes", "cvat_geometry", "document_annotation") if key in annotation},
                 }
-                values.append(json.dumps(normalize_geometry([entry.task, content]), sort_keys=True, separators=(",", ":")))
+                values.append(json.dumps(normalize_geometry(content), sort_keys=True, separators=(",", ":")))
         else:
             values.append(json.dumps([entry.task, entry.annotation_format, label], sort_keys=True, separators=(",", ":")))
     return sorted(values)

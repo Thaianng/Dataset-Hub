@@ -131,18 +131,11 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
       <p>{planningQuery.data?.team ? `Hệ thống chia ảnh hoặc tài liệu chưa giao thành tối đa ${planningQuery.data.team.annotator_ids.length} job, cân bằng theo ${planningQuery.data.team.annotator_ids.length} annotator.` : "Lưu đội ngũ annotator trong tab Nhân sự trước khi tạo job."} Các trang của cùng tài liệu luôn ở chung một job.</p>
       {planningQuery.error && <Alert type="error" message={planningQuery.error.message} showIcon style={{ marginBottom: 16 }} />}
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-      <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: ["object"] }}>
-        <Form.Item name="task" label="Loại gán nhãn" rules={[{ required: true }]}>
-          <Select data-testid="cvat-task-type" options={[
-            { value: "object-detection", label: "Object detection" },
-            { value: "zero-shot-object-detection", label: "Zero-shot detection" },
-            { value: "image-segmentation", label: "Image segmentation" },
-            { value: "key-information-extraction", label: "KIE · Trích xuất trường" },
-            { value: "visual-question-answering", label: "QA · Hỏi đáp trên ảnh" },
-          ]} />
-        </Form.Item>
-        <Form.Item name="labels" label="Lớp nhãn" tooltip="Tự bổ sung lớp nhãn từ COCO." rules={[{ required: true }]}>
-          <Select mode="tags" data-testid="cvat-labels" />
+      <p data-testid="cvat-label-scope">Tự lấy toàn bộ nhãn hiện tại của dataset: vùng ảnh, nội dung bảng, KIE và QA.</p>
+      <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: [] }}>
+        <Form.Item name="task" hidden><input /></Form.Item>
+        <Form.Item name="labels" label="Lớp nhãn bổ sung" tooltip="Tự lấy các lớp nhãn đã nhập. Chỉ điền khi cần thêm lớp mới.">
+          <Select mode="tags" data-testid="cvat-labels" placeholder="Tự lấy từ nhãn đã nhập" />
         </Form.Item>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button data-testid="cvat-provision-cancel" onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>

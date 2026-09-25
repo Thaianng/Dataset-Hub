@@ -24,14 +24,14 @@ def run_worker(storage: StorageContext,stopped: Event) -> None:
                 try:
                     if not backfilled:
                         connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,version_name,kind,total) "
-                            "SELECT 'v1:'||v.dataset_id||':'||v.members_snapshot_id||':'||encode(v.manifest_sha256,'hex'), "
+                            "SELECT 'v2:'||v.dataset_id||':'||v.members_snapshot_id||':'||encode(v.manifest_sha256,'hex'), "
                             "v.dataset_id,v.dataset_version,'version',v.member_count FROM dataset_versions v JOIN datasets d ON d.dataset_id=v.dataset_id "
                             "WHERE d.deleted_at IS NULL AND v.members_snapshot_id IS NOT NULL ON CONFLICT DO NOTHING")
                         connection.commit()
                         backfilled=True
                     with connection.cursor(row_factory=dict_row) as cursor:
                         row=cursor.execute("SELECT i.* FROM comparison_indexes i JOIN datasets d USING(dataset_id) "
-                            "WHERE i.state IN ('queued','building') AND d.deleted_at IS NULL ORDER BY i.created_at LIMIT 1").fetchone()
+                            "WHERE i.index_key LIKE 'v2:%' AND i.state IN ('queued','building') AND d.deleted_at IS NULL ORDER BY i.created_at LIMIT 1").fetchone()
                     if row:
                         index=ComparisonIndex.model_validate(row)
                         connection.execute("UPDATE comparison_indexes SET state='building',error=NULL WHERE index_key=%s",(index.index_key,))
@@ -47,7 +47,7 @@ def run_worker(storage: StorageContext,stopped: Event) -> None:
                     else:
                         artifact=connection.execute("SELECT a.artifact_key,a.annotation_set_id FROM comparison_artifacts a "
                             "JOIN annotation_sets s ON s.annotation_set_id=a.annotation_set_id JOIN datasets d ON d.dataset_id=s.dataset_id "
-                            "WHERE a.state IN ('queued','building') AND d.deleted_at IS NULL LIMIT 1").fetchone()
+                            "WHERE a.artifact_key LIKE 'v2:%' AND a.state IN ('queued','building') AND d.deleted_at IS NULL LIMIT 1").fetchone()
                         connection.commit()
                         if artifact:
                             descriptor=storage.database.annotation_set_metadata(artifact[1])

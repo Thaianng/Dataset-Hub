@@ -76,7 +76,7 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
                 if running.task != body.task or running.labels != body.labels:
                     raise HTTPException(409, "Một đợt tạo job với cấu hình khác đang chạy.")
             else:
-                current_count = sum(row.task == body.task for row in storage.database.cvat_tasks(dataset_id))
+                current_count = len(storage.database.cvat_tasks(dataset_id))
                 previous = ProvisionRunConfig.model_validate(existing[1]) if existing and existing[0] == "failed" else None
                 configuration = previous if previous and previous.task == body.task and previous.labels == body.labels \
                     and current_count - previous.initial_task_count < previous.target_jobs else ProvisionRunConfig(

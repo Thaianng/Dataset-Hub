@@ -6,6 +6,7 @@ import json
 from uuid import UUID, uuid4
 
 from storage_api.annotation import commit_annotation
+from storage_api.cvat_label_bundle import partition_labels
 from storage_api.cvat_content import content_attributes
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, annotations_to_coco, frame_hash
 from storage_api.cvat_client import CVATError, CVATJob, CVATTask, configured_cvat
@@ -64,18 +65,25 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:
             raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
         approved = job.stage == "acceptance" and job.state == "completed"
-        original_name = f"cvat-job-{job.id}.json"
-        key = landing_key(storage.s3.raw_root, "cvat", original_name, datetime.now(UTC), uuid4().hex)
-        storage.s3.put_landing(key, content, "application/json")
-        result = commit_annotation(storage.s3, storage.database, AnnotationCommitRequest(
-            annotation_set_id=uuid4(), dataset_id=row.dataset_id, task=row.task,
-            supersedes=known[job.id].annotation_set_id if job.id in known else None,
-            annotation_format="coco", media_type="application/json", source_system="cvat",
-            original_name=original_name, landing_key=key, created_by=created_by,
-            assets=hashes, metadata={"cvat_staged_snapshot": True, "cvat_pending_snapshot": True, "cvat_task_id": row.task_id, "cvat_job_id": job.id, "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state},
-        ), storage.settings.max_annotation_bytes, "accepted" if approved else "pending")
+        bundle_id = uuid4()
+        identifiers: list[UUID] = []
+        for annotation_task, part in partition_labels(content, sorted({row.task, *row.label_tasks}), row.task).items():
+            original_name = f"cvat-job-{job.id}-{annotation_task}.json"
+            key = landing_key(storage.s3.raw_root, "cvat", original_name, datetime.now(UTC), uuid4().hex)
+            storage.s3.put_landing(key, part, "application/json")
+            result = commit_annotation(storage.s3, storage.database, AnnotationCommitRequest(
+                annotation_set_id=uuid4(), dataset_id=row.dataset_id, task=annotation_task,
+                supersedes=None,
+                annotation_format="coco", media_type="application/json", source_system="cvat",
+                original_name=original_name, landing_key=key, created_by=created_by,
+                assets=hashes, metadata={"cvat_staged_snapshot": True, "cvat_pending_snapshot": True,
+                    "cvat_bundle_id": str(bundle_id), "cvat_bundle_anchor": not identifiers, "cvat_task_id": row.task_id, "cvat_job_id": job.id,
+                    "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state},
+            ), storage.settings.max_annotation_bytes, "accepted" if approved else "pending")
+            identifiers.append(result.annotation_set.annotation_set_id)
         checkpoints.append(CVATJobCheckpoint(job_id=job.id, revision=revision, approved=approved,
-            annotation_set_id=result.annotation_set.annotation_set_id, assets=[bytes.fromhex(value) for value in hashes]))
+            annotation_set_id=identifiers[0], annotation_set_ids=identifiers,
+            assets=[bytes.fromhex(value) for value in hashes]))
     from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
     with capacity_transaction():
         if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:

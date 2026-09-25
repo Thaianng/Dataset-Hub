@@ -166,7 +166,7 @@ class CVATConnector:
                 response = requests.request(
                     method,
                     f"{self.config.base_url.rstrip('/')}/api/{path.lstrip('/')}",
-                    headers={"Authorization": f"Token {self.config.token}"},
+                    headers={"Authorization": f"{'Bearer' if '.' in self.config.token else 'Token'} {self.config.token}"},
                     json=payload,
                     timeout=self.config.timeout_seconds,
                     allow_redirects=False,

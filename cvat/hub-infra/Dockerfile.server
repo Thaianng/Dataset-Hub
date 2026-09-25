@@ -1,5 +1,12 @@
 FROM cvat/server:v2.74.1
 USER root
+# Coder CLI phải cùng phiên bản với server; Training dùng `coder ssh` để đọc GPU. Lấy bản slim do chính
+# coder.vts-ai.space phục vụ (mạng build không ra được GitHub). Server nâng cấp thì cập nhật cả hai ARG.
+ARG CODER_URL=https://coder.vts-ai.space
+ARG CODER_SHA256=a231e8692891bc8af0ce2a3a362206602878db8210efbd48375888eb8f80bdc3
+RUN curl -fsSL -o /usr/local/bin/coder "${CODER_URL}/bin/coder-linux-amd64" && \
+    echo "${CODER_SHA256}  /usr/local/bin/coder" | sha256sum -c - && \
+    chmod 755 /usr/local/bin/coder && coder --version
 COPY --from=python:3.12-slim /usr/local/lib/python3.12/site-packages/pip /tmp/hub-build-tools/pip
 COPY cvat/cvat/apps/dataset_hub /opt/cvat/cvat/apps/dataset_hub
 RUN export PYTHONPATH=/tmp/hub-build-tools && \

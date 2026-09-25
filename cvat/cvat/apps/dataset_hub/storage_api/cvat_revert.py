@@ -42,7 +42,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
         documents: list[CocoDocument] = []
         approved: set[str] = set()
         for digest in sorted(hashes):
-            entries = [entry for entry in labels[digest] if entry.task == row.task]
+            entries = labels[digest]
             if entries and all(entry.review_status == "accepted" for entry in entries):
                 approved.add(digest)
             for entry in entries:
@@ -80,7 +80,7 @@ def restore_native_tasks(plans: list[TaskRevert]) -> None:
         for category in plan.categories:
             labels.get_or_create(name=category, defaults={"type": "any", "color": get_label_color(category, [label.color for label in labels.all()])})
         text_categories = {category.name for document in plan.documents for category in document.categories
-            if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
+            if any(annotation.category_id == category.id and (annotation.text is not None or annotation.document_annotation is not None) for annotation in document.annotations)}
         attributes: dict[str, int] = {}
         for label in labels.all():
             if label.name in text_categories:

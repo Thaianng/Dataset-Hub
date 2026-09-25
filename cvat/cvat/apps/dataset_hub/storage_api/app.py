@@ -1,4 +1,5 @@
-from storage_api.routers import documents, label_search, data_studio
+from storage_api.routers import documents, label_search, data_studio, training
+from storage_api.training_tokens import RUN_TOKEN_PREFIX, resolve_run_token, run_token_allows
 import hmac
 import logging
 from threading import Event
@@ -231,6 +232,15 @@ async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-
                 return JSONResponse(status_code=403, content={"detail": "Annotator accounts can access assigned CVAT jobs only"})
             request.state.current_user = cvat_user
             return await call_next(request)
+    if raw_key and raw_key.startswith(RUN_TOKEN_PREFIX):
+        run = resolve_run_token(storage.database._pool, raw_key)
+        if run is None:
+            return JSONResponse(status_code=401, content={"detail": "training run token is invalid, expired or revoked"})
+        run_user, pairs = run
+        if not run_token_allows(request.method, path, pairs):
+            return JSONResponse(status_code=403, content={"detail": "training run token cannot access this path"})
+        request.state.current_user = run_user
+        return await call_next(request)
     user_row = storage.database.resolve_api_key(hash_api_key(raw_key)) if raw_key else None
     if user_row is None:
         return JSONResponse(
@@ -297,3 +307,4 @@ app.include_router(workforce_transfer.router)
 app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
 app.include_router(versions.router)
+app.include_router(training.router)

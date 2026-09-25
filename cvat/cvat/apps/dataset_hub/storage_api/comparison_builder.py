@@ -29,7 +29,7 @@ def working_key(storage: StorageContext, dataset_id: UUID) -> tuple[str,int]:
     if state.reverting_to is not None:
         raise ValueError("Working data is being restored or updated; finish that operation before comparison")
     revision=storage.database.workspace_content_revision(dataset_id)
-    return f"v1:{dataset_id}:working:{state.generation}:{revision}",revision
+    return f"v2:{dataset_id}:working:{state.generation}:{revision}",revision
 
 
 def members(storage: StorageContext, index: ComparisonIndex) -> Iterator[WorkspaceMember]:

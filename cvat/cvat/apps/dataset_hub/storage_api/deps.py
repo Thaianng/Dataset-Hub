@@ -139,6 +139,12 @@ def require_owner(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"dataset does not exist: dataset_id={dataset_id!r}",
         )
+    scoped = current_user(request)
+    if scoped is not None and scoped.dataset_scope is not None:
+        # A training run token reads only its pinned datasets, even when its owner is an admin.
+        if min_role != "viewer" or dataset_id not in scoped.dataset_scope:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="training run token cannot access this dataset")
+        return row
     if min_role == "editor":
         if storage.database.cvat_assignment_deletion(dataset_id) is not None:
             raise HTTPException(409, "Assignment deletion is pending; resume Xóa phân công before changing dataset data")
@@ -162,6 +168,8 @@ def require_owner(
 def require_blob_access(storage: StorageContext, request: Request, content_sha256: bytes) -> None:
     """Authorize CAS content through an owned or shared active dataset alias."""
     user = current_user(request)
+    if user is not None and user.dataset_scope is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="training run token cannot read images directly")
     if user is None or user.is_admin:
         return
     if not storage.database.user_can_read_blob(content_sha256, user.user_id):

@@ -55,6 +55,12 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
             with connection.cursor() as cursor:
                 cursor.executemany("INSERT INTO annotation_set_assets(annotation_set_id, asset_index, content_sha256) VALUES (%s,%s,%s)",
                     [(identifier, index, member.content_sha256) for index, member in enumerate(member for member in members if label.annotation_set_id in member.annotation_set_ids)])
+        connection.execute("""UPDATE cvat_tasks t SET label_tasks=ARRAY(
+            SELECT DISTINCT s.task FROM annotation_sets s
+            JOIN annotation_set_assets sa USING(annotation_set_id)
+            JOIN cvat_task_assets ca ON ca.content_sha256=sa.content_sha256 AND ca.task_id=t.task_id
+            WHERE s.dataset_id=t.dataset_id AND s.discarded_at IS NULL
+            UNION SELECT unnest(t.label_tasks)) WHERE t.dataset_id=%s""", (dataset_id,))
         connection.execute("DELETE FROM cvat_job_sync WHERE task_id IN (SELECT task_id FROM cvat_tasks WHERE dataset_id=%s)", (dataset_id,))
         connection.execute("UPDATE cvat_tasks t SET archived=NOT EXISTS (SELECT 1 FROM cvat_task_assets a WHERE a.task_id=t.task_id "
             "AND a.content_sha256=ANY(%s)), sync_revision=NULL WHERE dataset_id=%s", ([member.content_sha256 for member in members], dataset_id))

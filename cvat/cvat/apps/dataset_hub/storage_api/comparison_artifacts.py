@@ -23,7 +23,7 @@ JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
 def artifact_key(row: AnnotationSetRow) -> str:
-    return f"v1:{row.content_sha256}:{row.task}:{row.annotation_format}"
+    return f"v2:{row.content_sha256}:{row.task}:{row.annotation_format}"
 
 
 def coco_rows(path: Path, staging: Path, stopped: Event) -> Iterator[PreviewRecord]:

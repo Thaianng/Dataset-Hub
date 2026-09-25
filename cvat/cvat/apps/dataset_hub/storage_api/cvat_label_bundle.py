@@ -1,0 +1,27 @@
+"""Keep spatial and document labels in separate, atomically published task scopes."""
+
+import json
+from typing import cast
+
+from pydantic import JsonValue, TypeAdapter
+
+from storage_api.coco_to_labelstudio import CocoDocument
+
+
+def partition_labels(content: bytes, scopes: list[str], spatial_task: str) -> dict[str, bytes]:
+    """Preserve native provenance and empty scopes so deleted labels cannot reappear."""
+    payload = TypeAdapter(dict[str, JsonValue]).validate_json(content)
+    document = CocoDocument.model_validate(payload)
+    raw_annotations = cast(list[JsonValue], payload["annotations"])
+    groups: dict[str, list[JsonValue]] = {scope: [] for scope in scopes}
+    for annotation, raw in zip(document.annotations, raw_annotations, strict=True):
+        field = annotation.document_annotation
+        if field is not None:
+            task = "key-information-extraction" if field.kind == "kie" else "visual-question-answering"
+        elif annotation.segmentation:
+            task = "image-segmentation"
+        else:
+            task = spatial_task if spatial_task in {"object-detection", "zero-shot-object-detection", "key-information-extraction"} else "object-detection"
+        groups.setdefault(task, []).append(raw)
+    return {task: json.dumps({**payload, "annotations": annotations}, ensure_ascii=False).encode()
+            for task, annotations in sorted(groups.items())}

@@ -26,6 +26,7 @@ class CVATTaskRow(BaseModel):
     project_id: int | None
     dataset_id: UUID
     task: str
+    label_tasks: list[str]
     title: str
     created_by: str
     created_at: datetime
@@ -47,18 +48,23 @@ class CVATJobSync(BaseModel):
 
 class CVATJobCheckpoint(CVATJobSync):
     assets: list[bytes]
+    annotation_set_ids: list[UUID]
 
 
 def publish_checkpoints(connection: Connection, task_id: int, revision: str, entries: list[CVATJobCheckpoint]) -> None:
     """Publish all changed jobs together so a partition never exposes missing or duplicate labels."""
     for entry in entries:
-        connection.execute("UPDATE annotation_sets SET discarded_at=NULL, metadata=metadata-'cvat_pending_snapshot' WHERE annotation_set_id=%s", (entry.annotation_set_id,))
+        connection.execute("UPDATE annotation_sets SET discarded_at=NULL, metadata=metadata-'cvat_pending_snapshot' WHERE annotation_set_id=ANY(%s)", (entry.annotation_set_ids,))
         connection.execute("""INSERT INTO cvat_job_sync(job_id,task_id,revision,approved,annotation_set_id,assets)
             VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(job_id) DO UPDATE SET revision=EXCLUDED.revision,
             approved=EXCLUDED.approved,annotation_set_id=EXCLUDED.annotation_set_id,assets=EXCLUDED.assets,synced_at=now()""",
             (entry.job_id, task_id, entry.revision, entry.approved, entry.annotation_set_id, entry.assets))
     connection.execute("""UPDATE cvat_tasks SET sync_revision=%s,sync_error=NULL,synced_at=now(),
-        last_annotation_set_id=COALESCE(%s,last_annotation_set_id) WHERE task_id=%s""",
+        last_annotation_set_id=COALESCE(%s,last_annotation_set_id),
+        label_tasks=ARRAY(SELECT DISTINCT s.task FROM annotation_sets s
+            WHERE s.dataset_id=cvat_tasks.dataset_id AND s.source_system='cvat'
+                AND s.metadata->>'cvat_task_id'=cvat_tasks.task_id::text AND s.discarded_at IS NULL
+            UNION SELECT unnest(cvat_tasks.label_tasks)) WHERE task_id=%s""",
         (revision, entries[-1].annotation_set_id if entries else None, task_id))
 
 
@@ -241,7 +247,7 @@ def list_tasks(pool: ConnectionPool, dataset_id: UUID) -> list[CVATTaskRow]:
     return [CVATTaskRow.model_validate(row) for row in rows]
 
 
-def _pending_unit_source(connection: Connection, dataset_id: UUID, task: str) -> str:
+def _pending_unit_source(connection: Connection, dataset_id: UUID) -> str:
     duplicate = connection.execute(f"""
             SELECT encode(a.content_sha256,'hex') FROM image_aliases a
             WHERE a.dataset_id=%s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
@@ -258,7 +264,7 @@ def _pending_unit_source(connection: Connection, dataset_id: UUID, task: str) ->
                     (a.attrs->>'page_index')::bigint) AS page,
                 a.original_name,
                 EXISTS (SELECT 1 FROM cvat_task_assets ca JOIN cvat_tasks t USING(task_id)
-                    WHERE t.dataset_id=a.dataset_id AND t.task=%s AND NOT t.archived
+                    WHERE t.dataset_id=a.dataset_id AND NOT t.archived
                         AND ca.content_sha256=a.content_sha256) AS assigned
             FROM image_aliases a WHERE a.dataset_id=%s
                 AND a.superseded_by IS NULL AND a.discarded_at IS NULL
@@ -269,7 +275,7 @@ def _pending_unit_source(connection: Connection, dataset_id: UUID, task: str) ->
         ) """
     partial = connection.execute(source +
         "SELECT unit FROM units WHERE any_assigned AND NOT all_assigned LIMIT 1",
-        (task, dataset_id)).fetchone()
+        (dataset_id,)).fetchone()
     if partial:
         raise ConflictError(f"Document is already partially assigned: dataset_id={dataset_id}, "
             f"document={partial[0]}. Reconcile its existing CVAT tasks before assigning the complete document.")
@@ -279,7 +285,7 @@ def _pending_unit_source(connection: Connection, dataset_id: UUID, task: str) ->
 def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int) -> list[bytes]:
     """Pack whole documents and standalone images up to the requested capacity."""
     with pool.connection() as connection:
-        source = _pending_unit_source(connection, dataset_id, task)
+        source = _pending_unit_source(connection, dataset_id)
         rows = connection.execute(source + """
             , packed AS (
                 SELECT unit,sum(pages) OVER (ORDER BY unit) AS total,
@@ -289,7 +295,7 @@ def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int
             SELECT a.content_sha256 FROM assets a JOIN packed p USING(unit)
             WHERE p.total<=%s OR p.position=1
             ORDER BY a.unit,a.page,a.original_name,a.content_sha256
-        """, (task, dataset_id, limit)).fetchall()
+        """, (dataset_id, limit)).fetchall()
     return [row[0] for row in rows]
 
 
@@ -298,7 +304,7 @@ def balanced_pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, r
     if remaining_jobs < 1:
         raise ValueError(f"remaining_jobs must be positive: remaining_jobs={remaining_jobs}")
     with pool.connection() as connection:
-        source = _pending_unit_source(connection, dataset_id, task)
+        source = _pending_unit_source(connection, dataset_id)
         rows = connection.execute(source + """
             , pending AS (
                 SELECT unit,row_number() OVER (ORDER BY unit) AS position,
@@ -307,13 +313,13 @@ def balanced_pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, r
             SELECT a.content_sha256 FROM assets a JOIN pending p USING(unit)
             WHERE p.position <= (p.unit_count + %s - 1) / %s
             ORDER BY a.unit,a.page,a.original_name,a.content_sha256
-        """, (task, dataset_id, remaining_jobs, remaining_jobs)).fetchall()
+        """, (dataset_id, remaining_jobs, remaining_jobs)).fetchall()
     return [row[0] for row in rows]
 
 
-def create_task(pool: ConnectionPool, task_id: int, dataset_id: UUID, task: str, title: str, actor: str, hashes: list[bytes]) -> None:
+def create_task(pool: ConnectionPool, task_id: int, dataset_id: UUID, task: str, title: str, actor: str, hashes: list[bytes], label_tasks: list[str]) -> None:
     with pool.connection() as connection:
-        connection.execute("INSERT INTO cvat_tasks(task_id, dataset_id, task, title, created_by) VALUES (%s,%s,%s,%s,%s)", (task_id, dataset_id, task, title, actor))
+        connection.execute("INSERT INTO cvat_tasks(task_id, dataset_id, task, title, created_by, label_tasks) VALUES (%s,%s,%s,%s,%s,%s)", (task_id, dataset_id, task, title, actor, label_tasks))
         with connection.cursor() as cursor:
             cursor.executemany("INSERT INTO cvat_task_assets(task_id, content_sha256, page_order) VALUES (%s,%s,%s)", [(task_id, value, index) for index, value in enumerate(hashes)])
 

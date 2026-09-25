@@ -168,3 +168,57 @@ def test_mixed_shape_group_survives_without_merging_objects() -> None:
     assert len(restored) == 3
     assert [shape["group"] for shape in restored] == [7, 7, 7]
     assert [shape["type"] for shape in restored] == ["rectangle", "polygon", "polygon"]
+
+
+def test_mixed_labels_roundtrip_and_deleted_scope() -> None:
+    from storage_api.cvat_annotations import coco_to_annotations
+    from storage_api.cvat_label_bundle import partition_labels
+
+    documents = parse_coco_documents([json.dumps({
+        "images": [{"id": 1, "file_name": "page.png"}],
+        "categories": [{"id": 1, "name": "Table"}, {"id": 2, "name": "QA"},
+                       {"id": 3, "name": "KIE"}, {"id": 4, "name": "Region"}],
+        "annotations": [
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [1, 2, 30, 40], "text": "<table>original</table>"},
+            {"id": 2, "image_id": 1, "category_id": 2, "text": "42", "document_annotation": {"kind": "qa", "key": "Total?"}},
+            {"id": 3, "image_id": 1, "category_id": 3, "text": "ABC", "document_annotation": {"kind": "kie", "key": "Name"}},
+            {"id": 4, "image_id": 1, "category_id": 4, "segmentation": [[1, 1, 10, 1, 10, 10]]},
+        ],
+    }).encode()])
+    frames = [CVATFrame(name=HASH, width=100, height=100)]
+    labels = {"Table": 1, "QA": 2, "KIE": 3, "Region": 4}
+    converted = coco_to_annotations(documents, {"page.png": HASH}, frames, labels,
+                                    "object-detection", {"Table": 10, "QA": 20, "KIE": 30})
+    assert len(converted.shapes) == 2 and len(converted.tags) == 2
+    content, _ = annotations_to_coco(converted, CVATDataMeta(frames=frames, deleted_frames=[]),
+                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30})
+    scopes = ["object-detection", "key-information-extraction", "visual-question-answering", "image-segmentation"]
+    parts = partition_labels(content, scopes, "object-detection")
+    assert set(parts) == set(scopes)
+    assert all(len(json.loads(part)["annotations"]) == 1 for part in parts.values())
+    restored = coco_to_annotations(parse_coco_documents(list(parts.values())), {HASH: HASH}, frames,
+                                  labels, "object-detection", {"Table": 10, "QA": 20, "KIE": 30})
+    assert len(restored.shapes) == 2 and len(restored.tags) == 2
+    deleted = converted.model_copy(update={"tags": [tag for tag in converted.tags if tag.label_id != 2]})
+    content, _ = annotations_to_coco(deleted, CVATDataMeta(frames=frames, deleted_frames=[]),
+                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30})
+    parts = partition_labels(content, scopes, "object-detection")
+    assert json.loads(parts["visual-question-answering"])["annotations"] == []
+    assert sum(len(json.loads(part)["annotations"]) for part in parts.values()) == 3
+
+
+def test_label_comparison_ignores_storage_task_partition() -> None:
+    from datetime import datetime, timezone
+    from uuid import uuid4
+    from storage_api.label_semantics import label_content
+    from storage_api.workspace_models import ImageLabels
+
+    entry = ImageLabels(annotation_set_id=uuid4(), task="object-detection", source_system="test",
+        created_by="test", created_at=datetime.now(timezone.utc), review_status="pending",
+        annotation_format="coco", label={"annotations": [{"category_name": "QA", "text": "42",
+            "document_annotation": {"kind": "qa", "key": "Total?"}}]})
+    saved = entry.model_copy(update={"task": "visual-question-answering", "source_system": "cvat"})
+    assert label_content([entry]) == label_content([saved])
+    edited = saved.model_copy(update={"label": {"annotations": [{"category_name": "QA", "text": "43",
+        "document_annotation": {"kind": "qa", "key": "Total?"}}]}})
+    assert label_content([entry]) != label_content([edited])

@@ -1,4 +1,4 @@
-"""Persistent comparison index contracts; v1 pins the normalization algorithm."""
+"""Persistent comparison index contracts; v2 pins the normalization algorithm."""
 
 from typing import Literal
 from uuid import UUID

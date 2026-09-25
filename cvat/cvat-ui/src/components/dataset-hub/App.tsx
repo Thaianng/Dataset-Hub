@@ -11,6 +11,7 @@ import DatasetDetailPage from "./pages/DatasetDetailPage";
 import NewDatasetPage from "./pages/NewDatasetPage";
 import TrashPage from "./pages/TrashPage";
 import GuideRoadmapPage from "./pages/GuideRoadmapPage";
+import TrainingPage from "./pages/TrainingPage";
 import HubQueryProvider from "./api/HubQueryProvider";
 
 function Page({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -51,6 +52,7 @@ export default function App() {
             <Route exact path="/admin/users"><Page className="catalog-page"><AdminUsersPage /></Page></Route>
             <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
             <Route exact path="/docs/guide"><Page className="catalog-page"><GuideRoadmapPage /></Page></Route>
+            <Route exact path="/training"><Page className="catalog-page"><TrainingPage /></Page></Route>
             <Route path="/datasets/:slug"><Page className="detail-page"><DatasetDetailPage /></Page></Route>
           </Switch>
         </ApiKeyGate></HubQueryProvider>

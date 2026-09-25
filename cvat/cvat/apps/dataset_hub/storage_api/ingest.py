@@ -18,7 +18,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from psycopg import Connection
 
@@ -288,48 +288,31 @@ def report_source_outcomes(
         except (ValueError, TypeError):
             continue
         if batch_item.result_status == "quarantined":
-            database.mark_source_item_quarantined(
+            updated_source = database.mark_source_item_quarantined(
                 source_id, source_item_index, batch_item.error or "corrupt"
             )
         else:
             updated_source = database.mark_source_item_landed(source_id, source_item_index)
-            maybe_trigger_huggingface_label_source(database, updated_source)
+        maybe_trigger_huggingface_label_source(database, updated_source)
 
 
 def maybe_trigger_huggingface_label_source(
     database: DatabaseConnector, updated_source: dict[str, object] | None
 ) -> None:
-    """PHA 2: khi nguồn ẢNH huggingface vừa kéo xong (status='done'), tự
-    đăng ký một nguồn NHÃN cùng repo — commit_annotation() đòi ảnh đã active
-    trong dataset trước khi chấp nhận annotation set tham chiếu tới chúng,
-    nên không thể liệt kê/kéo nhãn cùng lúc với ảnh (xem
-    storage_api/sources.py::list_huggingface_label_source).
-
-    Nguồn nhãn dựng ra ở đây KHÔNG mặc định chạy ngay: nó thừa hưởng
-    `needs_review` của nguồn ảnh cha — xem lời giải thích ở chỗ gọi
-    create_source() bên dưới.
-
-    Idempotent tự nhiên: nếu nguồn nhãn cho (dataset_id, uri) đã tồn tại từ
-    lần gọi trước (item cuối của batch trước cũng có thể đã trigger), lần
-    gọi lại chỉ tạo thêm một source_id khác trỏ cùng nội dung — vô hại
-    nhưng không lý tưởng. Chấp nhận trade-off này vì item cuối cùng landed
-    trong một nguồn ảnh chỉ xảy ra đúng một lần theo thiết kế (mỗi item chỉ
-    landed_at một lần, WHERE landed_at IS NULL chặn double-mark).
-    """
+    """Register the label phase once a Hugging Face image source finishes."""
     if updated_source is None or updated_source.get("kind") != "huggingface":
         return
     if updated_source.get("status") != "done":
         return
-    uri = str(updated_source["uri"])
-    try:
-        repo = parse_huggingface_dataset_url(uri)
-        label_items = list_huggingface_label_source(repo)
-    except Exception:  # noqa: BLE001 — không có nhãn phát hiện được không phải lỗi fatal
-        logging.getLogger(__name__).info(
-            "no auto-detected label files for Hugging Face source",
-            extra={"uri": uri},
-        )
+    child_id = uuid5(UUID(str(updated_source["source_id"])), "huggingface-labels")
+    if any(
+        source["source_id"] == child_id
+        for source in database.sources(UUID(str(updated_source["dataset_id"])))
+    ):
         return
+    uri = str(updated_source["uri"])
+    repo = parse_huggingface_dataset_url(uri)
+    label_items = list_huggingface_label_source(repo)
     if not label_items:
         return
     # Nguồn nhãn THỪA HƯỞNG chính sách duyệt của nguồn ảnh cha, không tự chọn.
@@ -346,7 +329,7 @@ def maybe_trigger_huggingface_label_source(
     # `needs_review` tới từ RETURNING của _recompute_source_progress — đọc lại
     # dòng nguồn lần nữa chỉ để lấy một cột boolean là thừa.
     database.create_source(
-        uuid4(),
+        child_id,
         updated_source["dataset_id"],
         "huggingface-labels",
         uri,
@@ -373,6 +356,15 @@ def run_batch(
     state = database.batch_state(request.batch_id)
     replay = _replay_if_successful(database, request, state)
     if replay is not None:
+        source_ids = {
+            str(item.attrs["source_id"])
+            for item in request.items
+            if item.attrs.get("source_id")
+        }
+        if source_ids:
+            for source in database.sources(request.dataset_id):
+                if str(source["source_id"]) in source_ids:
+                    maybe_trigger_huggingface_label_source(database, source)
         return replay
 
     # Từ đây trở đi, MỘT connection duy nhất giữ suốt vòng đời request, khoá

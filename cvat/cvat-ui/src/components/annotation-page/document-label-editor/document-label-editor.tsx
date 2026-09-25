@@ -83,13 +83,15 @@ export default function DocumentLabelEditor(): JSX.Element {
     const states: ObjectState[] = useSelector((state: CombinedState) => state.annotation.annotations.states);
     const labels = useSelector((state: CombinedState) => state.annotation.job.labels);
     const uploading = useSelector((state: CombinedState) => state.annotation.annotations.saving.uploading || !!state.annotation.historyPreview?.loading);
-    const [kind, setKind] = useState<Kind>('kie');
+    const [selectedKind, setKind] = useState<Kind | null>(null);
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState('');
     const [enabling, setEnabling] = useState(false);
+    const fields = states.filter((item) => item.objectType === ObjectType.TAG && ['KIE', 'QA'].includes(item.label.name));
+    const kind: Kind = selectedKind ?? (fields.some((item) => item.label.name === 'QA') &&
+        !fields.some((item) => item.label.name === 'KIE') ? 'qa' : 'kie');
     const label = labels.find((item) => item.name === kind.toUpperCase());
     const attribute = label?.attributes.find((item) => item.name === 'content');
-    const fields = states.filter((item) => item.objectType === ObjectType.TAG && ['KIE', 'QA'].includes(item.label.name));
     const enable = async (): Promise<void> => {
         if (!job) return;
         setError('');

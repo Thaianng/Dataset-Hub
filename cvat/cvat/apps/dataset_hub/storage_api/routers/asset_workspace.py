@@ -189,13 +189,27 @@ def image_workspace(dataset_id: UUID, content_hash: Sha256Path, body: ImageSelec
         if row is None:
             raise HTTPException(404, f"Label revision not found: annotation_set_id={body.revision}")
         descriptors = {body.revision: row}
-        assets = [assets[0].model_copy(update={"annotation_set_ids": [body.revision]})]
+        bundle = row.metadata.get("cvat_bundle_id")
+        if row.source_system == "cvat" and isinstance(bundle, str):
+            with storage.database.comparison_connection() as connection:
+                siblings = connection.execute("""SELECT s.annotation_set_id FROM annotation_sets s
+                    JOIN annotation_set_assets sa USING(annotation_set_id)
+                    WHERE s.dataset_id=%s AND s.source_system='cvat' AND s.metadata->>'cvat_bundle_id'=%s
+                        AND sa.content_sha256=%s AND NOT (s.metadata ? 'cvat_pending_snapshot')""",
+                    (dataset_id, bundle, bytes.fromhex(content_hash))).fetchall()
+            for (identifier,) in siblings:
+                sibling = storage.database.annotation_set_metadata(identifier)
+                if sibling is None:
+                    raise HTTPException(409, f"Label bundle disappeared: annotation_set_id={identifier}")
+                descriptors[identifier] = sibling
+        assets = [assets[0].model_copy(update={"annotation_set_ids": list(descriptors)})]
     try:
         history = storage.database.search_annotation_sets(AnnotationSetSearchRequest(
             dataset_id=dataset_id, asset_sha256=content_hash, limit=20, cursor=body.history_cursor)) if body.version is None else None
     except CursorValidationError as error:
         raise HTTPException(422, str(error)) from error
     return ImageWorkspace(labels=read_labels(storage, assets, descriptors, frozen_reference_rows(storage, dataset_id, body.version, descriptors))[content_hash],
-        history=[image_revision(row) for row in history.items] if history is not None else [],
+        history=[image_revision(row) for row in history.items
+                 if row.source_system != "cvat" or row.metadata.get("cvat_bundle_anchor") is not False] if history is not None else [],
         history_cursor=history.next_cursor if history is not None else None,
         edit_targets=edit_targets(storage, dataset_id, assets[0]) if can_edit else [], can_edit=can_edit)

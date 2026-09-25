@@ -1,0 +1,289 @@
+"""Admin-only setup while one shared Coder credential is configured."""
+
+import threading
+import time
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+import yaml
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+from psycopg.types.json import Jsonb
+
+from storage_api.auth import CurrentUser
+from storage_api.coder_client import CoderConnectionError, CoderWorkspace, configured_coder
+from storage_api.deps import current_user, context, require_owner
+from storage_api.gpu_status import GPU_SCRIPT, GpuStatus, parse_gpu_status
+from storage_api.training import TrainingDraft, TrainingPinnedSource, TrainingPlan, parse_training_yaml
+from storage_api.training_convert import KIE_PROMPT, LAYOUT_PROMPT
+from storage_api.training_launch import LaunchOutcome, launch_script as train_launch_script, parse_launch
+from storage_api.training_prepare import PrepareStatus, hub_url_for_workspace, launch_script, parse_status, status_script
+from storage_api.training_tokens import issue_run_token, revoke_run_tokens
+from storage_api.training_runs import (LIST_SCRIPT, RUN_NAME, STOP_GRACE_SECONDS, RunMetrics, RunSummary, StopOutcome,
+    metrics_script, parse_run_list, parse_run_metrics, parse_stop, stop_script)
+from storage_api.versioning import describe_version
+
+router = APIRouter()
+
+
+def training_admin(request: Request) -> CurrentUser:
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Training setup with the shared Coder workspace requires Admin Hub")
+    return user
+
+
+def connected_workspace() -> CoderWorkspace:
+    try:
+        return configured_coder().workspace()
+    except CoderConnectionError as error:
+        raise HTTPException(502, str(error)) from error
+
+
+@router.get("/v1/training/connection", response_model=CoderWorkspace)
+def connection(request: Request) -> CoderWorkspace:
+    training_admin(request)
+    return connected_workspace()
+
+
+class TrainingDefaults(BaseModel):
+    layout_prompt: str
+    kie_prompt: str
+
+
+@router.get("/v1/training/defaults", response_model=TrainingDefaults)
+def defaults(request: Request) -> TrainingDefaults:
+    """Built-in prompts the converter uses when a plan leaves its own empty."""
+    training_admin(request)
+    return TrainingDefaults(layout_prompt=LAYOUT_PROMPT, kie_prompt=KIE_PROMPT)
+
+
+# Every open Training tab polls; one nvidia-smi round trip per few seconds is enough for all of them.
+GPU_CACHE_SECONDS = 3
+_gpu_lock = threading.Lock()
+_gpu_cache: tuple[float, GpuStatus] | None = None
+
+
+def read_gpus() -> GpuStatus:
+    global _gpu_cache
+    with _gpu_lock:
+        if _gpu_cache is not None and time.monotonic() - _gpu_cache[0] < GPU_CACHE_SECONDS:
+            return _gpu_cache[1]
+        try:
+            coder = configured_coder()
+            workspace = coder.workspace()
+            output = coder.run(workspace, GPU_SCRIPT, timeout=20)
+            status = parse_gpu_status(output, f"{workspace.owner_name}/{workspace.name}", datetime.now(UTC))
+        except CoderConnectionError as error:
+            raise HTTPException(502, str(error)) from error
+        except ValueError as error:
+            raise HTTPException(502, f"Unexpected nvidia-smi output: {error}") from error
+        _gpu_cache = (time.monotonic(), status)
+        return status
+
+
+@router.get("/v1/training/gpus", response_model=GpuStatus)
+def gpus(request: Request) -> GpuStatus:
+    training_admin(request)
+    return read_gpus()
+
+
+class TrainingPlanListItem(TrainingPlan):
+    # Lets the UI ask the workspace for status only for plans that were ever prepared.
+    prepare_started_at: datetime | None = None
+
+
+@router.get("/v1/training/plans", response_model=list[TrainingPlanListItem])
+def plans(request: Request) -> list[TrainingPlanListItem]:
+    training_admin(request)
+    with context(request).database._pool.connection() as conn:
+        rows = conn.execute("SELECT p.payload, (SELECT max(t.created_at) FROM training_run_tokens t WHERE t.plan_id=p.id) "
+            "FROM training_plans p ORDER BY p.created_at DESC LIMIT 50").fetchall()
+    return [TrainingPlanListItem.model_validate({**row[0], "prepare_started_at": row[1]}) for row in rows]
+
+
+@router.post("/v1/training/plans", response_model=TrainingPlan, status_code=201)
+def create_plan(body: TrainingDraft, request: Request) -> TrainingPlan:
+    user = training_admin(request)
+    try:
+        config = parse_training_yaml(body.yaml_config, body.base_model)
+    except (ValueError, TypeError, yaml.YAMLError) as error:
+        raise HTTPException(422, f"Invalid training YAML: {error}") from error
+    storage = context(request)
+    sources: list[TrainingPinnedSource] = []
+    for source in body.sources:
+        require_owner(storage, request, source.dataset_id, min_role="viewer")
+        raw = storage.database.version_by_dataset(source.dataset_id, source.version)
+        if raw is None:
+            raise HTTPException(404, f"Version does not exist: dataset={source.dataset_id}, version={source.version}")
+        version = describe_version(raw)
+        if version.release_status != "approved":
+            raise HTTPException(409, f"Version must be approved: dataset={source.dataset_id}, version={source.version}")
+        if version.member_count == 0:
+            raise HTTPException(422, f"Version is empty: dataset={source.dataset_id}, version={source.version}")
+        sources.append(TrainingPinnedSource(**source.model_dump(), content_digest=version.content_digest,
+            members_snapshot_id=version.members_snapshot_id, member_count=version.member_count))
+    workspace = connected_workspace()
+    plan = TrainingPlan(id=uuid4(), created_at=datetime.now(UTC), created_by=user.user_id,
+        workspace_id=workspace.id, workspace=f"{workspace.owner_name}/{workspace.name}",
+        status="draft", draft=body, sources=sources, config=config)
+    with storage.database._pool.connection() as conn:
+        conn.execute("INSERT INTO training_plans(id, created_by, payload) VALUES (%s, %s, %s)",
+            (plan.id, user.user_id, Jsonb(plan.model_dump(mode="json"))))
+    return plan
+
+
+def load_plan(request: Request, plan_id: UUID) -> TrainingPlan:
+    with context(request).database._pool.connection() as conn:
+        row = conn.execute("SELECT payload FROM training_plans WHERE id=%s", (plan_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, f"Training plan does not exist: {plan_id}")
+    return TrainingPlan.model_validate(row[0])
+
+
+def read_prepare_status(request: Request, plan_id: UUID) -> PrepareStatus:
+    pool = context(request).database._pool
+    try:
+        coder = configured_coder()
+        status = parse_status(coder.run(coder.workspace(), status_script(plan_id), timeout=30))
+    except CoderConnectionError as error:
+        raise HTTPException(502, str(error)) from error
+    if status.state in ("succeeded", "failed"):
+        revoke_run_tokens(pool, plan_id)
+    with pool.connection() as conn:
+        started = conn.execute("SELECT u.display_name, t.created_at FROM training_run_tokens t "
+            "JOIN users u ON u.user_id=t.user_id WHERE t.plan_id=%s ORDER BY t.created_at DESC LIMIT 1", (plan_id,)).fetchone()
+    if started is not None:
+        status = status.model_copy(update={"started_by": started[0], "started_at": started[1]})
+    return status
+
+
+@router.get("/v1/training/plans/{plan_id}/prepare", response_model=PrepareStatus)
+def prepare_status(plan_id: UUID, request: Request) -> PrepareStatus:
+    training_admin(request)
+    load_plan(request, plan_id)
+    return read_prepare_status(request, plan_id)
+
+
+def launch_prepare(request: Request, user: CurrentUser, plan: TrainingPlan) -> None:
+    """Download the plan's pinned versions in the workspace as `user`, with a run token scoped to them."""
+    storage = context(request)
+    pool = storage.database._pool
+    token = issue_run_token(pool, plan.id, user.user_id, [(source.dataset_id, source.version) for source in plan.sources])
+    try:
+        coder = configured_coder()
+        output = coder.run(coder.workspace(), launch_script(plan, hub_url_for_workspace()), timeout=60,
+            stdin_text=token + "\n")
+    except CoderConnectionError as error:
+        revoke_run_tokens(pool, plan.id)
+        raise HTTPException(502, str(error)) from error
+    words = output.split()
+    if "STARTED" not in words:
+        revoke_run_tokens(pool, plan.id)
+        raise HTTPException(409, "This plan is training; wait for it to end before downloading again" if "TRAINING" in words
+            else "Data preparation for this plan is already running")
+    storage.database.record_audit(user.user_id, "training.prepare_started", None, {"plan_id": str(plan.id),
+        "sources": [{"dataset_id": str(source.dataset_id), "version": source.version} for source in plan.sources]})
+
+
+@router.post("/v1/training/plans/{plan_id}/prepare", response_model=PrepareStatus, status_code=202)
+def start_prepare(plan_id: UUID, request: Request) -> PrepareStatus:
+    user = training_admin(request)
+    plan = load_plan(request, plan_id)
+    if read_prepare_status(request, plan_id).state in ("queued", "running"):
+        raise HTTPException(409, "Data preparation for this plan is already running")
+    launch_prepare(request, user, plan)
+    return read_prepare_status(request, plan_id)
+
+
+class TrainLaunch(BaseModel):
+    # The run directory, named after the plan id: what the monitor selects.
+    run: str
+    outcome: LaunchOutcome
+
+
+@router.post("/v1/training/plans/{plan_id}/train", response_model=TrainLaunch, status_code=202)
+def start_training(plan_id: UUID, request: Request) -> TrainLaunch:
+    """Start ms-swift for the plan; without prepared data, download first and train when that succeeds."""
+    user = training_admin(request)
+    plan = load_plan(request, plan_id)
+    usable = read_gpus().free_count
+    if usable < plan.draft.gpu_count:
+        raise HTTPException(409, f"The plan needs {plan.draft.gpu_count} GPU(s) but only {usable} are unreserved with VRAM used <= 75%")
+    try:
+        outcome = parse_launch(_run_in_workspace(train_launch_script(plan), timeout=60))
+    except ValueError as error:
+        raise HTTPException(502, str(error)) from error
+    if outcome == "busy":
+        raise HTTPException(409, "This plan is already training")
+    if outcome == "need_prepare":
+        launch_prepare(request, user, plan)
+        outcome = "waiting_data"
+    context(request).database.record_audit(user.user_id, "training.run_started", None,
+        {"plan_id": str(plan.id), "gpu_count": plan.draft.gpu_count, "outcome": outcome})
+    return TrainLaunch(run=str(plan.id), outcome=outcome)
+
+
+class TrainingRun(RunSummary):
+    # Name of the plan when the run directory is a plan id (runs started by Hub).
+    plan_name: str | None = None
+
+
+def _run_in_workspace(script: str, timeout: int = 30) -> str:
+    try:
+        coder = configured_coder()
+        return coder.run(coder.workspace(), script, timeout=timeout)
+    except CoderConnectionError as error:
+        raise HTTPException(502, str(error)) from error
+
+
+@router.get("/v1/training/runs", response_model=list[TrainingRun])
+def training_runs(request: Request) -> list[TrainingRun]:
+    """Every run directory in the workspace that has ms-swift metrics, running ones first."""
+    training_admin(request)
+    runs = parse_run_list(_run_in_workspace(LIST_SCRIPT))
+    plan_ids = []
+    for run in runs:
+        try:
+            plan_ids.append(UUID(run.name.split("--", 1)[0]))
+        except ValueError:
+            pass
+    names: dict[str, str] = {}
+    if plan_ids:
+        with context(request).database._pool.connection() as conn:
+            names = {str(row[0]): row[1] for row in conn.execute(
+                "SELECT id, payload->'draft'->>'name' FROM training_plans WHERE id = ANY(%s)", (plan_ids,)).fetchall()}
+    return [TrainingRun(**run.model_dump(), plan_name=names.get(run.name.split("--", 1)[0])) for run in runs]
+
+
+@router.get("/v1/training/runs/{name}/metrics", response_model=RunMetrics)
+def training_run_metrics(name: str, request: Request) -> RunMetrics:
+    training_admin(request)
+    if not RUN_NAME.fullmatch(name):
+        raise HTTPException(422, f"Invalid run name: {name!r}")
+    metrics = parse_run_metrics(name, _run_in_workspace(metrics_script(name)))
+    if metrics is None:
+        raise HTTPException(404, f"Training run has no ms-swift metrics yet: {name}")
+    return metrics
+
+
+class RunStop(BaseModel):
+    outcome: StopOutcome
+
+
+@router.post("/v1/training/runs/{name}/stop", response_model=RunStop)
+def stop_training_run(name: str, request: Request) -> RunStop:
+    """Stop a live run (or cancel one waiting for its data); checkpoints already saved stay in place."""
+    user = training_admin(request)
+    if not RUN_NAME.fullmatch(name):
+        raise HTTPException(422, f"Invalid run name: {name!r}")
+    try:
+        outcome = parse_stop(_run_in_workspace(stop_script(name), timeout=STOP_GRACE_SECONDS + 30))
+    except ValueError as error:
+        raise HTTPException(502, str(error)) from error
+    if outcome == "missing":
+        raise HTTPException(404, f"Training run does not exist: {name}")
+    if outcome == "not_running":
+        raise HTTPException(409, "This run is not training")
+    context(request).database.record_audit(user.user_id, "training.run_stopped", None, {"run": name, "outcome": outcome})
+    return RunStop(outcome=outcome)

@@ -117,21 +117,19 @@ def coco_to_shapes(
                 continue
             points_list: list[list[float]]
             shape_type: Literal["rectangle", "polygon"]
-            if task in {"object-detection", "zero-shot-object-detection", "key-information-extraction", "visual-question-answering"}:
-                if annotation.bbox is None:
-                    raise CVATAnnotationError(f"COCO annotation lacks bbox: id={annotation.id}")
+            if annotation.segmentation:
+                if not isinstance(annotation.segmentation, list):
+                    raise CVATAnnotationError(f"COCO segmentation requires polygons; RLE is not supported: id={annotation.id}")
+                points_list = annotation.segmentation
+                shape_type = "polygon"
+            elif annotation.bbox is not None:
                 x, y, width, height = annotation.bbox
                 if width <= 0 or height <= 0:
                     raise CVATAnnotationError(f"COCO bbox is empty: id={annotation.id}")
                 points_list = [[x, y, x + width, y + height]]
                 shape_type = "rectangle"
-            elif task == "image-segmentation":
-                if not isinstance(annotation.segmentation, list) or not annotation.segmentation:
-                    raise CVATAnnotationError(f"COCO segmentation requires polygons; RLE is not supported: id={annotation.id}")
-                points_list = annotation.segmentation
-                shape_type = "polygon"
             else:
-                raise CVATAnnotationError(f"Unsupported COCO task: {task!r}")
+                raise CVATAnnotationError(f"COCO annotation requires bbox, polygon or KIE/QA content: id={annotation.id}")
             group += 1
             for points in points_list:
                 if len(points) % 2 or (shape_type == "polygon" and len(points) < 6):

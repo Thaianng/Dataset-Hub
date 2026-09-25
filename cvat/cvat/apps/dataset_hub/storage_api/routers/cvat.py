@@ -42,7 +42,7 @@ class DeleteCVATAssignmentResponse(BaseModel):
     deleted_project: bool
 
 
-def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes: list[str]) -> tuple[list[CocoDocument], dict[str, str]]:
+def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes: list[str]) -> tuple[list[CocoDocument], dict[str, str], list[str]]:
     """Assign the exact working labels, including unreviewed imports, to CVAT."""
     assets = storage.database.workspace_assets(dataset_id, hashes)
     descriptors: dict[UUID, AnnotationSetRow] = {}
@@ -54,15 +54,13 @@ def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes:
     documents: list[CocoDocument] = []
     for digest, entries in read_labels(storage, assets, descriptors, None).items():
         for entry in entries:
-            if entry.task != task:
-                continue
             if entry.annotation_format != "coco":
-                raise CVATAnnotationError(f"CVAT assignment requires COCO shapes: format={entry.annotation_format}")
+                raise CVATAnnotationError(f"CVAT assignment requires COCO annotations: format={entry.annotation_format}, task={entry.task}")
             parsed = ImageCOCO.model_validate(entry.label)
             documents.append(CocoDocument(images=[CocoImage(id=0, file_name=digest)],
                 annotations=[value.model_copy(update={"image_id": 0, "category_id": index}) for index, value in enumerate(parsed.annotations)],
                 categories=[CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]))
-    return documents, {digest: digest for digest in hashes}
+    return documents, {digest: digest for digest in hashes}, sorted({task, *(row.task for row in descriptors.values())})
 
 
 def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
@@ -86,7 +84,7 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
         request_id = row.request_id
     client.wait_for_request(request_id)
     meta = CVATDataMeta.model_validate_json(client.request("GET", f"tasks/{row.task_id}/data/meta", None).content)
-    documents, references = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
+    documents, references, label_tasks = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
     attributes = ensure_content_attributes(row.task_id, text_categories | {"KIE", "QA"})
@@ -103,6 +101,8 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
             raise CVATError(f"CVAT task {row.task_id} contains different annotations while provisioning is unfinished")
     elif converted.shapes or converted.tags:
         client.request("PUT", f"tasks/{row.task_id}/annotations", converted.model_dump(mode="json", exclude_none=True))
+    with storage.database.comparison_connection() as connection:
+        connection.execute("UPDATE cvat_tasks SET label_tasks=%s WHERE task_id=%s", (label_tasks, row.task_id))
     storage.database.finish_cvat_upload(row.task_id)
 
 
@@ -196,7 +196,7 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             finish_task(storage, row)
     else:
         if hashes:
-            documents, references = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
+            documents, references, label_tasks = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
             labels = sorted(({"KIE", "QA"} if task_type in {"key-information-extraction", "visual-question-answering"} else set()) | set(labels_requested) | {category.name for document in documents for category in document.categories})
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
@@ -208,7 +208,7 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             title = f"{slug} / {task_type} / {len(rows) + 1}"
             project = ensure_provision_project(storage, dataset_id, slug, labels)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)
-            storage.database.create_cvat_task(task.id, dataset_id, task_type, title, actor, hashes)
+            storage.database.create_cvat_task(task.id, dataset_id, task_type, title, actor, hashes, label_tasks)
             row = next(row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task.id)
             finish_task(storage, row)
         elif rows:

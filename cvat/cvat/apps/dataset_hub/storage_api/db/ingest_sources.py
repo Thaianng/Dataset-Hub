@@ -111,12 +111,13 @@ def create_source(
     maybe_trigger_huggingface_label_source) đều không có ai ngồi bấm nút.
     """
     with pool.connection() as connection:
-        connection.execute(
+        inserted = connection.execute(
             """
             INSERT INTO ingest_sources (
                 source_id, dataset_id, kind, uri, source_system,
                 status, n_items, created_by, needs_review
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (source_id) DO NOTHING
             """,
             (
                 source_id,
@@ -130,6 +131,8 @@ def create_source(
                 not auto_start,
             ),
         )
+        if inserted.rowcount == 0:
+            return
         with connection.cursor() as cursor:
             cursor.executemany(
                 """

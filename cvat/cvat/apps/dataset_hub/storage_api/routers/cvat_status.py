@@ -39,8 +39,6 @@ def history_shapes(task_id: int, name: str, revision: UUID, request: Request) ->
     rows = [row for row in storage.database.cvat_tasks(item.dataset_id) if row.task_id == task_id]
     workspace = image_workspace(item.dataset_id, item.content_sha256,
         ImageSelection(version=None, revision=revision, history_cursor=None), request)
-    if any(entry.task != rows[0].task for entry in workspace.labels):
-        raise HTTPException(422, "This revision belongs to a different annotation task")
     try:
         plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
         labels = configured_cvat().labels(task_id)

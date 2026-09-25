@@ -11,7 +11,7 @@ from storage_api.errors import (
     NotFoundError,
     ObjectMissingError,
 )
-from storage_api.ingest import run_batch
+from storage_api.ingest import maybe_trigger_huggingface_label_source, run_batch
 from storage_api.models import (
     AutoLabelCommitRequest,
     AutoLabelCommitResult,
@@ -388,7 +388,8 @@ def mark_source_item_quarantined(
     storage = context(request)
     # Trả về nguồn vừa cập nhật, trước đây dùng để thử auto-freeze v1; đường đó
     # đã bỏ nên chỉ còn cần chính tác dụng phụ ghi sổ.
-    storage.database.mark_source_item_quarantined(source_id, item_index, reason)
+    updated_source = storage.database.mark_source_item_quarantined(source_id, item_index, reason)
+    maybe_trigger_huggingface_label_source(storage.database, updated_source)
 
 
 @router.post(

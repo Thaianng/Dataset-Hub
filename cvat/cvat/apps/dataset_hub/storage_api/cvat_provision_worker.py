@@ -29,7 +29,7 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
         if database.cvat_assignment_deletion(dataset_id) is not None or database.working_state(dataset_id).reverting_to is not None:
             raise ConflictError("Dataset is being deleted or restored. Finish that operation and restart job creation.")
         plan = ProvisionRunConfig.model_validate(row[0])
-        tasks = [task for task in database.cvat_tasks(dataset_id) if task.task == plan.task]
+        tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         processed = False
         if any(not task.ready for task in tasks):
@@ -40,7 +40,7 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
             if hashes:
                 provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, hashes, row[1], row[2])
                 processed = True
-        tasks = [task for task in database.cvat_tasks(dataset_id) if task.task == plan.task]
+        tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         if remaining_jobs > 0:
             state = "queued" if processed else "completed"

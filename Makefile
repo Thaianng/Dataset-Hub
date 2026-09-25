@@ -1,4 +1,4 @@
-.PHONY: up down build logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
+.PHONY: up down build deploy image-drift logs smoke status register-local-dataset bootstrap-nifi upload purge-landing apply-lifecycle
 
 # Hardcode theo yêu cầu — secret THẬT, có quyền ghi vào bucket dùng chung với
 # hệ khác (Gitea backup, Loki...). Đừng commit file này lên remote công khai.
@@ -26,6 +26,22 @@ up:
 
 build:
 	$(CVAT_COMPOSE) build
+
+# Server và các worker CVAT dùng CHUNG tag dataset-hub-cvat-server:local. Build chỉ đổi tag;
+# container chạy image cũ tới khi được recreate. `up --no-deps cvat_server` bỏ quên worker,
+# nên luôn deploy bằng target này: `up` không nêu tên service thì compose tự recreate MỌI
+# container có image đã đổi, rồi image-drift xác nhận không còn container nào lệch.
+deploy: build
+	$(CVAT_COMPOSE) up -d --wait
+	$(MAKE) image-drift
+
+image-drift:
+	@stale=0; for c in $$($(CVAT_COMPOSE) ps -q); do \
+	  name=$$(docker inspect -f '{{.Name}}' $$c | tr -d /); \
+	  running=$$(docker inspect -f '{{.Image}}' $$c); \
+	  tagged=$$(docker image inspect -f '{{.Id}}' $$(docker inspect -f '{{.Config.Image}}' $$c)); \
+	  if [ "$$running" != "$$tagged" ]; then echo "STALE $$name"; stale=1; fi; \
+	done; [ $$stale -eq 0 ] && echo "All containers run their current image"; exit $$stale
 
 down:
 	$(CVAT_COMPOSE) down

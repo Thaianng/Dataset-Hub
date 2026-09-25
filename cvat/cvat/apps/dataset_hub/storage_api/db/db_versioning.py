@@ -106,7 +106,11 @@ def _member_statement(
     annotation_condition = "s.review_status IN ('accepted', 'pending') AND " + ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")
     if selector.cvat_reviewed_only:
         annotation_condition = USABLE_ANNOTATION_SET_CONDITION.format(alias="s")
-        reviewed_annotations = "AND s.annotation_set_id IN (SELECT annotation_set_id FROM cvat_job_sync WHERE approved)"
+        reviewed_annotations = """AND EXISTS (SELECT 1 FROM cvat_job_sync js
+            JOIN annotation_sets anchor ON anchor.annotation_set_id=js.annotation_set_id
+            WHERE js.approved AND anchor.dataset_id=s.dataset_id AND (
+                s.annotation_set_id=anchor.annotation_set_id OR
+                s.metadata->>'cvat_bundle_id'=anchor.metadata->>'cvat_bundle_id'))"""
     # original_split: đọc từ image_aliases.attrs->>'split' của alias ACTIVE
     # thuộc ĐÚNG dataset đang freeze — chỉ có ý nghĩa khi selector giới hạn
     # một dataset_id cụ thể (không cố tính split "gộp" khi freeze cắt qua

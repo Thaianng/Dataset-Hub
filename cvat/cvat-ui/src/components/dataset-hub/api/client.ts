@@ -1,5 +1,51 @@
 import type { AliasItem } from "./types";
 
+export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
+export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
+  layout_prompt: string; kie_prompt: string; base_model?: string };
+export type TrainingDefaults = { layout_prompt: string; kie_prompt: string };
+export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
+export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; draft: TrainingDraft; prepare_started_at?: string | null;
+  sources: Array<TrainingSource & { content_digest: string; members_snapshot_id: string; member_count: number }> };
+export type TrainingConnection = { id: string; name: string; owner_name: string; template_name: string; latest_build: { status: string } };
+export function getTrainingConnection(): Promise<TrainingConnection> { return request("/v1/training/connection"); }
+export type GpuProcess = { pid: number; name: string; memory_mib: number; uptime_seconds: number | null; folder: string | null };
+export type GpuCard = { index: number; uuid: string; name: string; memory_used_mib: number; memory_total_mib: number;
+  utilization_percent: number | null; memory_utilization_percent: number | null; temperature_c: number | null;
+  power_w: number | null; power_limit_w: number | null; processes: GpuProcess[]; free: boolean; reserved: boolean };
+export type GpuStatus = { workspace: string; collected_at: string; gpus: GpuCard[]; free_count: number };
+export function getTrainingGpus(): Promise<GpuStatus> { return request("/v1/training/gpus"); }
+export type PrepareStatus = { state: "none" | "queued" | "running" | "succeeded" | "failed"; step: string | null;
+  updated_at: string | null; data_bytes: number | null; log_tail: string; started_by: string | null; started_at: string | null };
+export function getPrepareStatus(planId: string): Promise<PrepareStatus> { return request(`/v1/training/plans/${planId}/prepare`); }
+export function startPrepare(planId: string): Promise<PrepareStatus> {
+  return request(`/v1/training/plans/${planId}/prepare`, { method: "POST" });
+}
+export type RunPhase = "waiting_data" | "starting" | "training" | "finished" | "failed" | "stopped";
+export type TrainLaunch = { run: string; outcome: "started" | "waiting_data" };
+export function startTraining(planId: string): Promise<TrainLaunch> {
+  return request(`/v1/training/plans/${planId}/train`, { method: "POST" });
+}
+export type TrainingRun = { name: string; plan_name: string | null; updated_at: string; phase: RunPhase; running: boolean;
+  step: number | null; max_steps: number | null };
+export type MetricPoint = { step: number; epoch: number | null; loss: number | null; eval_loss: number | null;
+  token_acc: number | null; eval_token_acc: number | null; learning_rate: number | null; grad_norm: number | null;
+  memory_gib: number | null };
+export type RunMetrics = { name: string; phase: RunPhase; running: boolean; exit_code: number | null; step: number | null; max_steps: number | null;
+  elapsed: string | null; remaining: string | null; devices: string | null; config: Record<string, unknown>;
+  sources: TrainingSource[]; artifact_directory: string; points: MetricPoint[]; best_checkpoint: string | null; last_checkpoint: string | null; log_tail: string };
+export function stopTrainingRun(name: string): Promise<{ outcome: "stopped" | "cancelled" }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/stop`, { method: "POST" });
+}
+export function getTrainingRuns(): Promise<TrainingRun[]> { return request("/v1/training/runs"); }
+export function getTrainingRunMetrics(name: string): Promise<RunMetrics> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/metrics`);
+}
+export function getTrainingPlans(): Promise<TrainingPlan[]> { return request("/v1/training/plans"); }
+export function createTrainingPlan(body: TrainingDraft): Promise<TrainingPlan> {
+  return request("/v1/training/plans", { method: "POST", body: JSON.stringify(body) });
+}
+
 export type StudioResult = {
   state: "building" | "failed" | "ready";
   error: string | null;
