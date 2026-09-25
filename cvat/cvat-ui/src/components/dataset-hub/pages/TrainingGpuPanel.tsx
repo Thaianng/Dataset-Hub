@@ -36,7 +36,8 @@ function GpuRow({ gpu }: { gpu: GpuCard }) {
     </div>
     <Meter label="VRAM" percent={memoryPercent} text={`${gib(gpu.memory_used_mib)} / ${gib(gpu.memory_total_mib)} GiB`} />
     <Meter label="GPU" percent={gpu.utilization_percent} text={gpu.utilization_percent === null ? "—" : `${gpu.utilization_percent}%`} />
-    {gpu.processes.length > 0 && <ul className="training-gpu-processes">
+    {gpu.processes.length > 0 && <ul className="training-gpu-processes" tabIndex={0}
+      aria-label={`Tiến trình GPU ${gpu.index}`} data-testid={`training-gpu-processes-${gpu.index}`}>
       {gpu.processes.map((process) => <li key={process.pid}>
         <span className="training-gpu-process-name" title={process.name}>{process.name}</span>
         <span>{gib(process.memory_mib)} GiB</span>

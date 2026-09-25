@@ -5,7 +5,7 @@ export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: s
   layout_prompt: string; kie_prompt: string; base_model?: string };
 export type TrainingDefaults = { layout_prompt: string; kie_prompt: string };
 export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
-export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; draft: TrainingDraft; prepare_started_at?: string | null;
+export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?: string }; draft: TrainingDraft; prepare_started_at?: string | null;
   sources: Array<TrainingSource & { content_digest: string; members_snapshot_id: string; member_count: number }> };
 export type TrainingConnection = { id: string; name: string; owner_name: string; template_name: string; latest_build: { status: string } };
 export function getTrainingConnection(): Promise<TrainingConnection> { return request("/v1/training/connection"); }

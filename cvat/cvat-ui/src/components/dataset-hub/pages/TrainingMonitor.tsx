@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Popconfirm, Progress, Select, Tag } from "antd";
+import { Alert, Button, Popconfirm, Progress, Tag } from "antd";
 import { StopOutlined } from "@ant-design/icons";
 import {
   Chart as ChartJS, CategoryScale, Filler, Legend, LinearScale, LineElement, PointElement, Tooltip,
 } from "chart.js";
 import type { ChartOptions, Plugin } from "chart.js";
 import { Line } from "react-chartjs-2";
-import { getTrainingRunMetrics, getTrainingRuns, stopTrainingRun } from "../api/client";
+import { getTrainingRunMetrics, stopTrainingRun } from "../api/client";
 import type { MetricPoint, RunMetrics, RunPhase } from "../api/client";
 
 ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip, Legend, Filler);
@@ -212,32 +212,18 @@ function RunView({ metrics }: { metrics: RunMetrics }) {
   </>;
 }
 
-export default function TrainingMonitor({ selected, onSelect }: { selected?: string; onSelect: (name: string) => void }) {
-  const runs = useQuery({ queryKey: ["training", "runs"], queryFn: getTrainingRuns, retry: false,
-    refetchInterval: (query) => (query.state.data?.some((run) => run.running) ? 10000 : 30000) });
-  const name = selected ?? runs.data?.[0]?.name;
-  const metrics = useQuery({ queryKey: ["training", "run", name], queryFn: () => getTrainingRunMetrics(name as string),
-    enabled: !!name, retry: false,
+export default function TrainingMonitor({ selected }: { selected: string }) {
+  const metrics = useQuery({ queryKey: ["training", "run", selected], queryFn: () => getTrainingRunMetrics(selected),
+    retry: false,
     refetchInterval: (query) => (query.state.data?.phase === "training" ? 10000 : query.state.data?.running ? 5000 : false) });
-  const options = useMemo(() => {
-    const items = (runs.data ?? []).map((run) => ({ value: run.name,
-      label: `${run.plan_name ?? run.name} · ${new Date(run.updated_at).toLocaleString("vi-VN")} · ${PHASES[run.phase][0].toLowerCase()}${run.step && run.max_steps ? ` · ${run.step}/${run.max_steps}` : ""}` }));
-    // A run just started from Hub may not be in a list fetched a moment earlier.
-    return name && !items.some((item) => item.value === name) ? [{ value: name, label: name }, ...items] : items;
-  }, [runs.data, name]);
   return <section className="training-card training-monitor" data-testid="training-monitor">
     <div className="training-gpu-summary">
-      <h3>Theo dõi training</h3>
-      {options.length > 0 && <Select aria-label="Lượt training" data-testid="training-run-select" value={name} options={options}
-        onChange={(value: string) => onSelect(value)} className="training-run-select" />}
+      <h3>Tiến trình & kết quả</h3>
       {metrics.data?.running && <span className="training-hint">
         tự làm mới mỗi {metrics.data.phase === "training" ? 10 : 5} giây</span>}
     </div>
-    {runs.error && <Alert type="error" message={`Không đọc được danh sách lượt train: ${runs.error.message}`} />}
-    {runs.isPending && !name && <p role="status">Đang tìm các lượt train…</p>}
-    {runs.data && !runs.data.length && !name && <p className="training-hint">Chưa có lượt train nào. Bấm Train ở một cấu hình đã lưu.</p>}
     {metrics.error && <Alert type="error" message={metrics.error.message} />}
-    {metrics.isPending && name && <p role="status">Đang đọc số liệu…</p>}
+    {metrics.isPending && <p role="status">Đang đọc số liệu…</p>}
     {metrics.data && <RunView metrics={metrics.data} />}
   </section>;
 }

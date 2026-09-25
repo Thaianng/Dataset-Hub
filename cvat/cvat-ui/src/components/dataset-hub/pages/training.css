@@ -18,18 +18,18 @@
 .training-prepare summary { cursor: pointer; color: var(--color-muted-foreground); font-size: 13px; }
 .training-log { margin: 8px 0 0; padding: 12px; max-height: 240px; overflow: auto; border-radius: 8px; background: var(--color-surface-sunken); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .training-gpu-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
-.training-gpu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
-.training-gpu { border: 1px solid var(--color-border); border-radius: 12px; padding: 16px; display: grid; gap: 10px; background: var(--color-background); }
+.training-gpu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.training-gpu { min-width: 0; grid-template-rows: max-content max-content max-content 132px; align-content: start; border: 1px solid var(--color-border); border-radius: 12px; padding: 16px; display: grid; gap: 10px; background: var(--color-background); }
 .training-gpu-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .training-gpu-head .ant-tag { margin: 0; }
 .training-gpu-sensors { margin-left: auto; display: flex; gap: 12px; color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
-.training-meter { display: grid; grid-template-columns: 48px 1fr 150px; align-items: center; gap: 10px; font-size: 13px; }
+.training-meter { display: grid; grid-template-columns: 48px minmax(0, 1fr) 150px; align-items: center; gap: 10px; font-size: 13px; }
 .training-meter-label { color: var(--color-muted-foreground); }
 .training-meter-track { height: 10px; border-radius: 5px; background: var(--color-surface-sunken); overflow: hidden; }
 .training-meter-fill { height: 100%; background: var(--color-info); transition: width 300ms ease-out; }
 .training-meter-fill.is-high { background: var(--color-warning); }
 .training-meter-value { text-align: right; font-variant-numeric: tabular-nums; }
-.training-gpu-processes { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--color-border); display: grid; gap: 6px; font-size: 12px; }
+.training-gpu-processes { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; align-content: start; list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--color-border); display: grid; gap: 6px; font-size: 12px; }
 .training-gpu-processes li { display: grid; grid-template-columns: minmax(0, 1.4fr) 72px 110px minmax(0, 2fr); gap: 8px; font-family: monospace; }
 .training-gpu-process-name, .training-gpu-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .training-gpu-folder { color: var(--color-muted-foreground); }
@@ -57,7 +57,11 @@
 .training-monitor code { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .training-meter-fill { transition: none; } }
 @media (max-width: 1000px) { .training-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .training-charts { grid-template-columns: 1fr; } .training-source-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .training-page, .training-card { padding: 16px; } .training-details { grid-template-columns: 1fr; } .training-gpu-list { grid-template-columns: 1fr; } .training-meter { grid-template-columns: 40px 1fr 120px; } .training-gpu-processes li { grid-template-columns: minmax(0, 1fr) 72px; } .training-gpu-folder { grid-column: 1 / -1; } .training-plan-head { align-items: flex-start; flex-direction: column; } .training-prepare-row .ant-btn { margin-left: 0; } .training-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .training-run-select { min-width: 0; width: 100%; } }
+@media (max-width: 600px) { .training-page, .training-card { padding: 16px; } .training-details { grid-template-columns: 1fr; } .training-gpu-list { grid-template-columns: 1fr; } .training-meter { grid-template-columns: 40px minmax(0, 1fr) 120px; } .training-gpu-processes li { grid-template-columns: minmax(0, 1fr) 72px; } .training-gpu-folder { grid-column: 1 / -1; } .training-plan-head { align-items: flex-start; flex-direction: column; } .training-prepare-row .ant-btn { margin-left: 0; } .training-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .training-run-select { min-width: 0; width: 100%; } }
 .training-prompts { display: grid; gap: 8px; }
 .training-prompts summary { cursor: pointer; font-weight: 600; }
 .training-prompts label { display: grid; gap: 4px; margin-top: 8px; }
+
+.training-form { padding: 0; max-width: none; }
+.training-form-actions, .training-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.training-form-actions { justify-content: flex-end; }

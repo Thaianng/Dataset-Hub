@@ -21,14 +21,13 @@ test('Train starts the run and switches to the monitor', async ({ browser }) => 
     const response = await started;
     expect(response.status()).toBe(202);
     expect((await response.json()).run).toBe(fixture.plan);
-    await expect(page).toHaveURL(new RegExp(`/training\\?view=monitor&run=${fixture.plan}$`));
+    await expect(page).toHaveURL(new RegExp(`/training\\?run=${fixture.plan}$`));
     await expect(page.getByTestId('training-monitor')).toBeVisible();
     await expect(page.getByTestId('training-run-phase')).toHaveText(/Đang tải dữ liệu|Đang khởi động|Đang train/, { timeout: 60000 });
     await page.screenshot({ path: '/tmp/training-train-started.png', fullPage: true });
-    // The saved plan now offers to watch the live run instead of starting another.
-    await page.getByRole('tab', { name: 'Cấu hình & chạy' }).click();
-    await expect(page.getByTestId(`training-watch-${fixture.plan}`)).toBeVisible({ timeout: 60000 });
-    await page.getByTestId(`training-watch-${fixture.plan}`).click();
+    await page.getByTestId('training-detail-close').click();
+    await expect(page.getByTestId('training-list')).toBeVisible();
+    await page.getByTestId(`training-open-${fixture.plan}`).click();
     await expect(page).toHaveURL(new RegExp(`run=${fixture.plan}$`));
     expect(errors).toEqual([]);
     await context.close();
@@ -57,7 +56,7 @@ test('a live run can be stopped from the monitor', async ({ browser }) => {
     await expect(page.getByTestId('training-run-phase')).toHaveText('Đang train', { timeout: 800_000 });
     await page.getByTestId('training-run-stop').click();
     const stopped = page.waitForResponse((response) => response.url().endsWith(`/v1/training/runs/${fixture.plan}/stop`));
-    await page.getByRole('button', { name: 'Dừng', exact: true }).last().click();
+    await page.locator('#training-confirm-stop').click();
     expect((await stopped).status()).toBe(200);
     await expect(page.getByTestId('training-run-phase')).toHaveText('Đã dừng', { timeout: 60_000 });
     await expect(page.getByTestId('training-run-stop')).toHaveCount(0);

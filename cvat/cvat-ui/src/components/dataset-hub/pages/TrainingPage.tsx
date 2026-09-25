@@ -1,20 +1,27 @@
 import { useState } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, AutoComplete, Button, Input, InputNumber, Select, Tabs, Tag } from "antd";
-import { DeleteOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { createTrainingPlan, getTrainingConnection, getTrainingDefaults, getTrainingGpus, getTrainingPlans, getTrainingRuns, listDatasetVersions, searchDatasets } from "../api/client";
-import type { TrainingDraft, TrainingSource } from "../api/client";
+import { Alert, AutoComplete, Button, Input, InputNumber, Select, Drawer, Table, Tag } from "antd";
+import { CloseOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import { createTrainingPlan, getTrainingConnection, getTrainingDefaults, getTrainingGpus, getTrainingPlans, getTrainingRuns, listDatasetVersions, searchDatasets, startTraining } from "../api/client";
+import type { TrainingDraft, TrainingSource, TrainingPlan, TrainingRun } from "../api/client";
 import { useCurrentUser } from "../api/useCurrentUser";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import TrainingGpuPanel from "./TrainingGpuPanel";
 import TrainingMonitor from "./TrainingMonitor";
-import TrainingPrepare from "./TrainingPrepare";
 import "./training.css";
 
 // Only suggestions: the user may type any task name.
+const RUN_LABELS = { waiting_data: "Đang tải dữ liệu", starting: "Đang khởi động", training: "Đang train",
+  finished: "Hoàn tất", failed: "Lỗi", stopped: "Đã dừng" };
+type TrainingItem = { key: string; plan?: TrainingPlan; run?: TrainingRun; date: string };
+
 const RECIPE_SUGGESTIONS = ["KIE · Key–value", "QA · Hỏi đáp", "Bảng · HTML"];
+
+const NEW_DRAFT: TrainingDraft = { name: "", sources: [], recipe: "", seed: 42, gpu_count: 1,
+    layout_prompt: "", kie_prompt: "",
+    yaml_config: "model: Qwen/Qwen2.5-VL-3B-Instruct\ntuner_type: lora\nlearning_rate: 0.0001\nnum_train_epochs: 1\nper_device_train_batch_size: 1\ngradient_accumulation_steps: 8\n" };
 
 function SourceRow({ value, onChange, onRemove, index }: {
   value: TrainingSource; onChange: (next: TrainingSource) => void; onRemove: () => void; index: number;
@@ -61,13 +68,11 @@ export default function TrainingPage() {
   // The view and the watched run live in the URL, so a reload or a shared link opens the same chart.
   const history = useHistory();
   const params = new URLSearchParams(useLocation().search);
-  const view = params.get("view") === "monitor" ? "monitor" : "setup";
   const watched = params.get("run") ?? undefined;
-  const openView = (next: string, run?: string) => history.push(`/training${next === "monitor"
-    ? `?view=monitor${run ? `&run=${encodeURIComponent(run)}` : ""}` : ""}`);
-  const [draft, setDraft] = useState<TrainingDraft>({ name: "", sources: [], recipe: "", seed: 42, gpu_count: 1,
-    layout_prompt: "", kie_prompt: "",
-    yaml_config: "model: Qwen/Qwen2.5-VL-3B-Instruct\ntuner_type: lora\nlearning_rate: 0.0001\nnum_train_epochs: 1\nper_device_train_batch_size: 1\ngradient_accumulation_steps: 8\n" });
+  const openRun = (run: string) => history.push(`/training?run=${encodeURIComponent(run)}`);
+  const [creating, setCreating] = useState(false);
+  const [launching, setLaunching] = useState<string | null>(null);
+  const [draft, setDraft] = useState<TrainingDraft>(NEW_DRAFT);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,11 +81,36 @@ export default function TrainingPage() {
   async function save(): Promise<void> {
     setBusy(true); setError(""); setSaved("");
     try {
-      const plan = await createTrainingPlan(draft);
-      setSaved(`Đã lưu cấu hình ${plan.draft.name}. Bấm Train ở danh sách bên dưới để chạy.`);
+      await createTrainingPlan(draft);
+      setCreating(false);
+      setSaved("Đã lưu lượt training dưới dạng nháp.");
       await cache.invalidateQueries({ queryKey: ["training", "plans"] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
+  }
+  async function launch(planId: string): Promise<void> {
+    setLaunching(planId); setError("");
+    try {
+      const result = await startTraining(planId);
+      await Promise.all([cache.invalidateQueries({ queryKey: ["training", "runs"] }),
+        cache.invalidateQueries({ queryKey: ["training", "run", result.run] })]);
+      openRun(result.run);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setLaunching(null); }
+  }
+  async function createAndStart(): Promise<void> {
+    setBusy(true); setError(""); setSaved("");
+    try {
+      const plan = await createTrainingPlan(draft);
+      setCreating(false);
+      await cache.invalidateQueries({ queryKey: ["training", "plans"] });
+      await launch(plan.id);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); }
+  }
+  function reuse(plan: TrainingPlan): void {
+    setDraft({ ...plan.draft, name: `${plan.draft.name} · bản sao` });
+    history.replace("/training"); setError(""); setSaved(""); setCreating(true);
   }
   async function readYaml(file: File): Promise<void> {
     setError("");
@@ -91,19 +121,53 @@ export default function TrainingPage() {
   // Saving a draft does not require GPUs to be available right now.
   const freeCards = gpus.data?.free_count ?? 0;
   const valid = draft.name.trim() && draft.recipe.trim() && draft.sources.length && draft.sources.every((source) => source.dataset_id && source.version && source.train + source.val + source.test === 100);
+  const items: TrainingItem[] = [
+    ...(runs.data ?? []).map((run) => ({ key: run.name, run,
+      plan: plans.data?.find((plan) => plan.id === run.name.split("--")[0]), date: run.updated_at })),
+    ...(runs.data ? plans.data ?? [] : []).filter((plan) => !runs.data?.some((run) => run.name === plan.id))
+      .map((plan) => ({ key: plan.id, plan, date: plan.created_at })),
+  ].sort((a, b) => Number(!!b.run?.running) - Number(!!a.run?.running) || Date.parse(b.date) - Date.parse(a.date));
   return <main className="hub-management-page training-page" data-testid="training-page">
-    <DatasetTabHeader title="Training" description="Cấu hình, chạy và theo dõi training MS-Swift trên workspace Coder."
-      actions={<Button icon={<ReloadOutlined />} onClick={() => { void connection.refetch(); void gpus.refetch(); void plans.refetch(); void runs.refetch(); }}>Làm mới</Button>} />
+    <DatasetTabHeader title="Training" description="Tạo lượt training, theo dõi tiến trình và xem lại kết quả."
+      actions={<><Button icon={<ReloadOutlined />} onClick={() => { void connection.refetch(); void gpus.refetch(); void plans.refetch(); void runs.refetch(); }}>Làm mới</Button>
+        <Button type="primary" icon={<PlusOutlined />} data-testid="training-create" onClick={() => {
+          setDraft(NEW_DRAFT);
+          setError(""); setSaved(""); setCreating(true);
+        }}>Tạo lượt training</Button></>} />
     <TrainingGpuPanel connection={connection} gpus={gpus} />
-    <Tabs className="training-views" activeKey={view} onChange={(next) => openView(next, watched)} items={[
-      { key: "setup", label: "Cấu hình & chạy" },
-      { key: "monitor", label: <span data-testid="training-view-monitor">Theo dõi training</span> },
-    ]} />
-    {view === "monitor" ? <TrainingMonitor selected={watched} onSelect={(run) => openView("monitor", run)} /> : <>
-    <Alert type="info" showIcon message="Lưu cấu hình rồi bấm Train"
-      description="Hub tải các phiên bản dữ liệu vào workspace bằng quyền của bạn (token tạm, hết hạn sau 12 giờ) nếu chưa tải, chia train/val/test với seed đã chọn, chọn đủ số card có VRAM đã dùng ≤ 75% rồi chạy ms-swift. Màn hình tự chuyển sang Theo dõi training." />
-    <section className="training-card">
-      <h3>Dữ liệu & cấu hình</h3>
+    {error && !creating && <Alert type="error" showIcon message={error} description="Nếu lượt training đã được lưu, bạn có thể bấm Bắt đầu tại dòng đó để thử lại." />}
+    {saved && <Alert type="success" showIcon message={saved} />}
+    <section className="training-card" data-testid="training-list"><h3>Các lần training</h3>
+      {(plans.error || runs.error) && <Alert type="error" message={plans.error?.message ?? runs.error?.message} />}
+      <Table<TrainingItem> rowKey="key" dataSource={items} loading={plans.isPending || runs.isPending}
+        scroll={{ x: 850 }} pagination={{ pageSize: 10, hideOnSinglePage: true }} locale={{ emptyText: "Chưa có lượt training. Bấm Tạo lượt training để bắt đầu." }}
+        columns={[
+          { title: "Lượt training", key: "name", width: 260, render: (_, item) => <strong>{item.plan?.draft.name ?? item.run?.plan_name ?? item.key}</strong> },
+          { title: "Model", key: "model", width: 220, ellipsis: true, render: (_, item) => item.plan?.draft.base_model || item.plan?.config.model || "—" },
+          { title: "GPU", key: "gpu", width: 70, render: (_, item) => item.plan?.draft.gpu_count ?? "—" },
+          { title: "Trạng thái", key: "state", width: 150, render: (_, item) => <Tag color={item.run?.running ? "processing" : item.run?.phase === "finished" ? "success" : item.run?.phase === "failed" ? "error" : "default"}>
+            {item.run ? RUN_LABELS[item.run.phase] : "Nháp"}</Tag> },
+          { title: "Thời gian", key: "date", width: 180, render: (_, item) => new Date(item.date).toLocaleString("vi-VN") },
+          { title: "", key: "actions", width: 240, render: (_, item) => <div className="training-list-actions">
+            {item.run ? <Button data-testid={`training-open-${item.key}`} onClick={() => openRun(item.key)}>Xem chi tiết</Button>
+              : <Button type="primary" data-testid={`training-train-${item.key}`} loading={launching === item.key} disabled={!!launching}
+                onClick={() => void launch(item.key)}>Bắt đầu</Button>}
+            {item.plan && <Button data-testid={`training-reuse-${item.key}`} onClick={() => reuse(item.plan!)}>{item.run ? "Chạy lại" : "Tạo bản sao"}</Button>}
+          </div> },
+        ]} />
+    </section>
+    <Drawer closeIcon={<CloseOutlined data-testid="training-detail-close" />} title="Chi tiết lượt training" width="min(1120px, 100vw)" open={!!watched}
+      onClose={() => history.push("/training")} destroyOnClose>
+      {watched && <TrainingMonitor selected={watched} />}
+    </Drawer>
+    <Drawer closeIcon={<CloseOutlined data-testid="training-form-close" />} title="Tạo lượt training" width="min(1000px, 100vw)" open={creating} onClose={() => { if (!busy) setCreating(false); }}
+      maskClosable={!busy} closable={!busy} destroyOnClose footer={<div className="training-form-actions">
+        <Button data-testid="training-save" loading={busy} disabled={!valid || !connection.data} onClick={() => void save()}>Lưu nháp</Button>
+        <Button type="primary" data-testid="training-start" loading={busy} disabled={!valid || !connection.data || !!launching}
+          onClick={() => void createAndStart()}>Bắt đầu training</Button>
+      </div>}>
+    <div className="training-page training-form">
+      <p className="training-hint">Chọn dữ liệu và model, rồi bấm Bắt đầu training. Hub tự chuẩn bị dữ liệu và mở tiến trình của lượt chạy.</p>
       <div className="training-details">
         <label>Tên lượt training<Input data-testid="training-name" value={draft.name} maxLength={160}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ví dụ: KIE hóa đơn · thử nghiệm 1" /></label>
@@ -150,20 +214,7 @@ export default function TrainingPage() {
         <p className="training-hint"><code>{"{keys}"}</code> được thay bằng tên các trường có trên trang.</p>
       </details>
       {error && <Alert type="error" showIcon message={error} />}
-      {saved && <Alert type="success" showIcon message={saved} />}
-      <Button type="primary" data-testid="training-save" loading={busy} disabled={!valid || !connection.data} onClick={() => void save()}>Lưu cấu hình nháp</Button>
-    </section>
-    <section className="training-card"><h3>Cấu hình đã lưu</h3>
-      {plans.error && <Alert type="error" message={plans.error.message} />}
-      {plans.isPending ? <p>Đang tải…</p> : !plans.data?.length ? <p>Chưa có cấu hình training.</p> : plans.data.map((plan) =>
-        <article className="training-plan" key={plan.id}>
-          <div className="training-plan-head"><div><strong>{plan.draft.name}</strong> <Tag>Bản nháp</Tag>
-            <p>{plan.workspace} · {plan.sources.length} nguồn · {plan.draft.gpu_count} GPU · {new Date(plan.created_at).toLocaleString("vi-VN")}</p></div>
-            <Button onClick={() => { setDraft(plan.draft); setSaved(""); setError(""); }} data-testid={`training-reuse-${plan.id}`}>Dùng làm mẫu</Button></div>
-          <TrainingPrepare plan={plan} run={runs.data?.find((run) => run.name === plan.id)}
-            onMonitor={(run) => openView("monitor", run)} />
-        </article>)}
-    </section>
-    </>}
+    </div>
+    </Drawer>
   </main>;
 }

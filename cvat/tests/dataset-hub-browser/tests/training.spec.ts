@@ -17,6 +17,7 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     await expect(page.getByTestId('training-page')).toBeVisible();
     await expect(page.getByTestId('training-gpu-0')).toBeVisible({ timeout: 30000 });
     await expect(page.getByTestId('training-gpu-free')).toHaveText(/Dùng được \d+\/\d+ card/);
+    await page.getByTestId('training-create').click();
     await page.getByTestId('training-name').fill('training-check-browser');
     await page.getByRole('combobox', { name: 'Bài toán' }).fill('KIE hóa đơn thử nghiệm');
     await page.getByTestId('training-add-source').click();
@@ -45,7 +46,7 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     expect(plan.sources[0].version).toBe(fixture.version);
     await page.reload();
     await page.getByTestId(`training-reuse-${plan.id}`).click();
-    await expect(page.getByTestId('training-name')).toHaveValue('training-check-browser');
+    await expect(page.getByTestId('training-name')).toHaveValue('training-check-browser · bản sao');
     await expect(page.getByRole('combobox', { name: 'Bài toán' })).toHaveValue('KIE hóa đơn thử nghiệm');
     await page.screenshot({ path: '/tmp/training-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 600, height: 1000 });
