@@ -2,7 +2,7 @@ import type { AliasItem } from "./types";
 
 export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
 export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
-  layout_prompt: string; kie_prompt: string; base_model?: string };
+  layout_prompt: string; kie_prompt: string; base_model?: string; model_repository?: string };
 export type TrainingDefaults = { layout_prompt: string; kie_prompt: string };
 export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
 export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?: string }; draft: TrainingDraft; prepare_started_at?: string | null;
@@ -44,6 +44,37 @@ export function getTrainingRunMetrics(name: string): Promise<RunMetrics> {
 export function getTrainingPlans(): Promise<TrainingPlan[]> { return request("/v1/training/plans"); }
 export function createTrainingPlan(body: TrainingDraft): Promise<TrainingPlan> {
   return request("/v1/training/plans", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type ModelPublication = {
+  id: string; run_name: string; repository: string;
+  state: "waiting_training" | "exporting" | "uploading" | "uploaded" | "ready" | "released" | "failed";
+  checkpoint: string | null; revision_id: string | null; deployment_id: string | null;
+  verified_at: string | null; released_at: string | null; error: string | null;
+};
+export type IvpRevision = { id: string; repository: string; revision_id: string; status: string;
+  manifest: { file_count: number; total_size: number } };
+export type IvpRepository = { repository: string; revisions: IvpRevision[] };
+export type IvpDeployment = { id: string; deployment_name: string; model_repository: string | null;
+  model_revision: string | null; status: string; openai_compatible: boolean };
+export type DeployRequest = { repository: string; revision_id: string; template_deployment_id: string; template_id: string; name: string };
+export type InferResult = { text: string; elapsed_ms: number };
+export function getIvpConnection(): Promise<{ username: string; permissions: string[] }> { return request("/v1/mlops/connection"); }
+export function getModelPublications(): Promise<ModelPublication[]> { return request("/v1/mlops/publications"); }
+export function getIvpModels(): Promise<IvpRepository[]> { return request("/v1/mlops/models"); }
+export function getIvpDeployments(): Promise<IvpDeployment[]> { return request("/v1/mlops/deployments"); }
+export function getIvpTemplates(): Promise<Array<{ id: string; name: string }>> { return request("/v1/mlops/templates"); }
+export function publishTrainingRun(name: string, repository: string): Promise<ModelPublication> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, { method: "POST", body: JSON.stringify({ repository }) });
+}
+export function releaseTrainingCheckpoint(name: string): Promise<ModelPublication> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/release`, { method: "POST" });
+}
+export function deployIvpModel(body: DeployRequest): Promise<IvpDeployment> {
+  return request("/v1/mlops/deployments", { method: "POST", body: JSON.stringify(body) });
+}
+export function inferIvpModel(id: string, body: { prompt: string; image: string | null; max_tokens: number; temperature: number }): Promise<InferResult> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export type StudioResult = {

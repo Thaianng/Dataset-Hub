@@ -74,6 +74,15 @@ test("working dataset uploads images and labels, compares and removes images", a
     await page.reload();
     await page.getByTestId(`image-open-${digest}`).click();
     await expect(page.getByTestId("image-overlay-0")).toBeVisible();
+    await page.getByTestId("image-object-0").click();
+    const selectedLabel = await page.getByTestId("image-object-details").elementHandle();
+    if (!selectedLabel) throw new Error("Selected label details are missing");
+    const pollUrl = `/workspace/images/${digest}`;
+    const pollResponse = page.waitForResponse((response) => response.url().endsWith(pollUrl));
+    await page.waitForRequest((request) => request.url().endsWith(pollUrl));
+    expect(await selectedLabel.evaluate((element) => element.isConnected)).toBe(true);
+    expect((await pollResponse).ok()).toBe(true);
+    expect(await selectedLabel.evaluate((element) => element.isConnected)).toBe(true);
     await page.getByTestId("image-remove").click();
     const removed = page.waitForResponse((response) => response.url().includes("/api/dataset-hub/v1/") && ((response.url().endsWith(`/datasets/${datasetId}/workspace/updates`) && response.request().method() === "POST") || response.status() >= 400));
     await page.getByTestId("workspace-update-submit").click();

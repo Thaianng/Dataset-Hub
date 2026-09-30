@@ -1,4 +1,7 @@
 from storage_api.routers import documents, label_search, data_studio, training
+from storage_api.routers import mlops
+from storage_api.ivp import IvpAuthenticationError, IvpError
+from storage_api.coder_client import CoderConnectionError
 from storage_api.training_tokens import RUN_TOKEN_PREFIX, resolve_run_token, run_token_allows
 import hmac
 import logging
@@ -109,6 +112,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     allocation_worker = start_allocation_worker(app.state.storage, sync_stopped)
     from storage_api.cvat_provision_worker import start_provision_worker
     provision_worker = start_provision_worker(app.state.storage, sync_stopped)
+    from storage_api.publication_worker import start_publication_worker
+    publication_worker = start_publication_worker(app.state.storage, sync_stopped)
     try:
         yield
     finally:
@@ -119,6 +124,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         upload_batch_worker.join(timeout=65)
         allocation_worker.join(timeout=65)
         provision_worker.join(timeout=65)
+        publication_worker.join(timeout=65)
         database.close()
 
 
@@ -308,3 +314,16 @@ app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
 app.include_router(versions.router)
 app.include_router(training.router)
+app.include_router(mlops.router)
+
+
+@app.exception_handler(IvpError)
+@app.exception_handler(CoderConnectionError)
+async def mlops_service_error(request: Request, error: RuntimeError) -> JSONResponse:
+    return JSONResponse(status_code=502, content={"detail": str(error)})
+
+
+@app.exception_handler(IvpAuthenticationError)
+async def ivp_authentication_error(request: Request, error: IvpAuthenticationError) -> JSONResponse:
+    # This is an upstream credential failure, not a missing Hub login or a transient gateway failure.
+    return JSONResponse(status_code=424, content={"detail": str(error)})

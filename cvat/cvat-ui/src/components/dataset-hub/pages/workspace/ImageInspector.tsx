@@ -35,7 +35,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     gcTime: version === null ? 0 : 120_000,
     refetchInterval: version === null ? 5000 : false,
   });
-  const data = workspaceQuery.isError ? undefined : workspaceQuery.data;
+  const data = workspaceQuery.data;
   const objects = useMemo(() => labelObjects(data?.labels ?? []), [data]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
@@ -103,9 +103,9 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
       <div className="hub-inspector-body">
         <ImageCanvas item={item} objects={objects} selected={selected} onSelect={setSelected} />
         <div className="hub-inspector-sidebar">
-          {loading ? <Spin /> : <>
+          {workspaceQuery.isPending ? <Spin /> : <>
             {objects.length === 0 && data?.labels.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhãn được lưu" />}
-            {objects.length === 0 && data !== null && data.labels.length > 0 && <p>Bản nhãn đã được lưu. Xem nội dung bên dưới để kiểm tra dữ liệu.</p>}
+            {objects.length === 0 && data && data.labels.length > 0 && <p>Bản nhãn đã được lưu. Xem nội dung bên dưới để kiểm tra dữ liệu.</p>}
             <div className="hub-object-list">{objects.map((object, index) => <button type="button" key={object.key}
               data-testid={`image-object-${index}`} className={selected === object.key ? "selected" : ""}
               onClick={() => setSelected(object.key)} aria-pressed={selected === object.key}>

@@ -106,17 +106,19 @@ def ensure_existing_annotation_matches(
         "source_system": source_system,
         "original_name": source.name,
         "original_path": str(source.resolve()),
-        "created_by": created_by,
-        "assets": assets,
         "metadata": metadata,
-        "supersedes": None if supersedes is None else str(supersedes),
     }
+    # Creator and inferred supersedes belong to the server; empty assets request server resolution.
+    if supersedes is not None:
+        expected["supersedes"] = str(supersedes)
     mismatches = {
         field: {"expected": value, "actual": response.get(field)}
         for field, value in expected.items()
         if response.get(field) != value
     }
-    expected_hash = required_string(response, "content_sha256")
+    if assets and set(assets) != set(parse_annotation_result(response).assets):
+        mismatches["assets"] = {"expected": sorted(set(assets)), "actual": response.get("assets")}
+    expected_hash = str(metadata["cli_source_sha256"]) if "cli_source_sha256" in metadata else required_string(response, "content_sha256")
     actual_hash = file_sha256(source, chunk_size_bytes)
     if actual_hash != expected_hash:
         mismatches["content_sha256"] = {

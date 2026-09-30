@@ -125,7 +125,7 @@ export default function TrainingPage() {
     ...(runs.data ?? []).map((run) => ({ key: run.name, run,
       plan: plans.data?.find((plan) => plan.id === run.name.split("--")[0]), date: run.updated_at })),
     ...(runs.data ? plans.data ?? [] : []).filter((plan) => !runs.data?.some((run) => run.name === plan.id))
-      .map((plan) => ({ key: plan.id, plan, date: plan.created_at })),
+      .map<TrainingItem>((plan) => ({ key: plan.id, plan, date: plan.created_at })),
   ].sort((a, b) => Number(!!b.run?.running) - Number(!!a.run?.running) || Date.parse(b.date) - Date.parse(a.date));
   return <main className="hub-management-page training-page" data-testid="training-page">
     <DatasetTabHeader title="Training" description="Tạo lượt training, theo dõi tiến trình và xem lại kết quả."
@@ -156,20 +156,21 @@ export default function TrainingPage() {
           </div> },
         ]} />
     </section>
-    <Drawer closeIcon={<CloseOutlined data-testid="training-detail-close" />} title="Chi tiết lượt training" width="min(1120px, 100vw)" open={!!watched}
+    <Drawer rootClassName="dataset-hub-page" closeIcon={<CloseOutlined data-testid="training-detail-close" />} title="Chi tiết lượt training" width="min(1120px, 100vw)" open={!!watched}
       onClose={() => history.push("/training")} destroyOnClose>
       {watched && <TrainingMonitor selected={watched} />}
     </Drawer>
-    <Drawer closeIcon={<CloseOutlined data-testid="training-form-close" />} title="Tạo lượt training" width="min(1000px, 100vw)" open={creating} onClose={() => { if (!busy) setCreating(false); }}
+    <Drawer rootClassName="dataset-hub-page" closeIcon={<CloseOutlined data-testid="training-form-close" />} title="Tạo lượt training" width="min(1000px, 100vw)" open={creating} onClose={() => { if (!busy) setCreating(false); }}
       maskClosable={!busy} closable={!busy} destroyOnClose footer={<div className="training-form-actions">
         <Button data-testid="training-save" loading={busy} disabled={!valid || !connection.data} onClick={() => void save()}>Lưu nháp</Button>
         <Button type="primary" data-testid="training-start" loading={busy} disabled={!valid || !connection.data || !!launching}
           onClick={() => void createAndStart()}>Bắt đầu training</Button>
       </div>}>
     <div className="training-page training-form">
-      <p className="training-hint">Chọn dữ liệu và model, rồi bấm Bắt đầu training. Hub tự chuẩn bị dữ liệu và mở tiến trình của lượt chạy.</p>
+      <section className="training-form-section">
+      <h3>Thông tin lượt chạy</h3>
       <div className="training-details">
-        <label>Tên lượt training<Input data-testid="training-name" value={draft.name} maxLength={160}
+        <label className="training-name-field">Tên lượt training<Input data-testid="training-name" value={draft.name} maxLength={160}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Ví dụ: KIE hóa đơn · thử nghiệm 1" /></label>
         <label>Bài toán<AutoComplete aria-label="Bài toán" data-testid="training-recipe" value={draft.recipe} maxLength={80}
           placeholder="Ví dụ: KIE hóa đơn" options={RECIPE_SUGGESTIONS.map((value) => ({ value }))}
@@ -184,24 +185,38 @@ export default function TrainingPage() {
       {gpus.data && (freeCards === 0
         ? <p className="training-hint">Hiện không có card nào dưới 75% VRAM. Bạn vẫn có thể lưu cấu hình; chỉ chạy khi đủ card dùng được.</p>
         : draft.gpu_count > freeCards && <p role="alert" className="training-error">Chỉ còn {freeCards} card dùng được; cần đủ GPU trước khi chạy.</p>)}
+      </section>
+      <section className="training-form-section">
+      <h3>Dữ liệu training</h3>
+      {draft.sources.length === 0 && <p className="training-empty-source">Thêm dataset và chọn phiên bản để chia tập train, val, test.</p>}
       {draft.sources.map((source, index) => <SourceRow key={index} index={index} value={source}
         onChange={(next) => setDraft({ ...draft, sources: draft.sources.map((item, i) => i === index ? next : item) })}
         onRemove={() => setDraft({ ...draft, sources: draft.sources.filter((_, i) => i !== index) })} />)}
       <Button data-testid="training-add-source" icon={<PlusOutlined />} disabled={draft.sources.length >= 30} onClick={() => setDraft({ ...draft,
         sources: [...draft.sources, { dataset_id: "", version: "", take_percent: 100, train: 80, val: 10, test: 10 }] })}>Thêm dataset</Button>
-      <p className="training-hint">Các trang có document_id được giữ cùng tập; ảnh không có document_id được chia riêng. Tỷ lệ train/val/test áp dụng trên phần dữ liệu đã lấy. Chọn 100/0/0 để dùng riêng cho train; 0/100/0 cho val; 0/0/100 cho test.</p>
+      <p className="training-hint">Các trang cùng tài liệu luôn ở cùng một tập. Tỷ lệ train / val / test áp dụng trên phần dữ liệu được chọn.</p>
+      </section>
+      <section className="training-form-section">
+      <h3>Model & tham số</h3>
+      <label className="training-yaml" htmlFor="training-model-repository">Repository lưu model trên IVP
+        <Input id="training-model-repository" data-testid="training-model-repository" value={draft.model_repository ?? ""}
+          placeholder="username/model-name" onChange={(event) => setDraft({ ...draft, model_repository: event.target.value })} />
+      </label>
+      <p className="training-hint">Training xong sẽ tự đóng gói và upload một revision riêng tư. Dùng cùng repository để quản lý nhiều phiên bản; để trống để tạo repository riêng cho lượt này.</p>
       <label className="training-yaml">Model gốc trên server
         <Input aria-label="Model gốc" data-testid="training-base-model" value={draft.base_model ?? ""}
           placeholder="/home/jovyan/models/Qwen3.5-0.8B"
           onChange={(event) => setDraft({ ...draft, base_model: event.target.value })} />
       </label>
-      <p className="training-hint">Đường dẫn thư mục trên workspace Coder (có config.json), hoặc model ID. Nếu nhập, giá trị này thay thế model trong YAML; để trống để dùng YAML.</p>
-      <label className="training-yaml">Cấu hình MS-Swift (.yaml)
-        <input data-testid="training-yaml-file" type="file" accept=".yaml,.yml" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readYaml(file); }} />
-        <Input.TextArea data-testid="training-yaml" value={draft.yaml_config} rows={9} maxLength={65536}
+      <p className="training-hint">Đường dẫn model trên máy training hoặc model ID. Để trống để dùng model trong YAML.</p>
+      <div className="training-yaml">
+        <div className="training-yaml-header"><label htmlFor="training-yaml-editor">Cấu hình MS-Swift</label>
+        <label className="training-upload">Tải YAML lên<input data-testid="training-yaml-file" type="file" accept=".yaml,.yml" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readYaml(file); }} /></label></div>
+        <Input.TextArea id="training-yaml-editor" data-testid="training-yaml" value={draft.yaml_config} rows={9} maxLength={65536}
           onChange={(event) => setDraft({ ...draft, yaml_config: event.target.value })} />
-      </label>
+      </div>
       <p className="training-hint">YAML khai báo model và tham số học. Dataset, đường dẫn đầu ra và cách chia dữ liệu do Hub quản lý.</p>
+      </section>
       <details className="training-prompts" open={!!(draft.layout_prompt || draft.kie_prompt)}>
         <summary>Prompt cho mẫu train (tuỳ chọn)</summary>
         <p className="training-hint">Để trống thì dùng câu mặc định (hiện mờ trong ô). Mẫu QA luôn dùng câu hỏi có sẵn trong nhãn.</p>

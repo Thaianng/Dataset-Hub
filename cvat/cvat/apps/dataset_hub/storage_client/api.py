@@ -41,6 +41,31 @@ def validate_json_object(value: object, context: str) -> dict[str, object]:
     return value
 
 
+class StorageApiError(RuntimeError):
+    """An HTTP failure with enough context for callers to distinguish conflicts."""
+    def __init__(self, method: str, path: str, status: int, body: str):
+        self.status = status
+        self.path = path
+        super().__init__(f"Storage API {method} {path} failed: status={status}, response={body!r}")
+
+
+class StorageProtocolError(RuntimeError):
+    pass
+
+
+def decode_response(content: bytes, content_type: str, method: str, path: str, status: int, secret: str | None) -> object:
+    text = content.decode("utf-8", errors="replace")
+    detail = text.replace(secret, "<redacted>") if secret else text
+    if "application/json" not in content_type and "+json" not in content_type:
+        raise StorageProtocolError(f"Storage API {method} {path} returned non-JSON: status={status}, "
+            f"content_type={content_type!r}, response={detail[:1000]!r}. Check the API URL and server readiness.")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        raise StorageProtocolError(f"Storage API {method} {path} returned invalid JSON: status={status}, "
+            f"response={detail[:1000]!r}") from error
+
+
 class StorageApiConnector:
     def __init__(self, base_url: str, max_attempts: int, api_key: str | None = None) -> None:
         self._base_url = base_url.rstrip("/")
@@ -67,25 +92,22 @@ class StorageApiConnector:
             try:
                 # Commit đọc và probe từng ảnh nên chậm hơn presign nhiều.
                 with urllib.request.urlopen(request, timeout=600) as response:
-                    decoded: object = json.loads(response.read())
+                    decoded = decode_response(response.read(), response.headers.get("Content-Type", ""), "POST", path, response.status, self._api_key)
                     return validate_json_object(decoded, f"POST {path}")
             except urllib.error.HTTPError as error:
                 response_body = error.read().decode("utf-8", errors="replace")
-                if error.code < 500 and error.code != 429:
-                    raise RuntimeError(
-                        "Storage API rejected request: "
-                        f"path={path!r}, status={error.code}, response={response_body!r}"
-                    ) from error
-                last_error = RuntimeError(
-                    "Storage API transient failure: "
-                    f"path={path!r}, status={error.code}, response={response_body!r}"
-                )
+                if self._api_key:
+                    response_body = response_body.replace(self._api_key, "<redacted>")
+                failure = StorageApiError("POST", path, error.code, response_body[:2000])
+                if error.code not in {429, 502, 503, 504}:
+                    raise failure from error
+                last_error = failure
             except (TimeoutError, urllib.error.URLError) as error:
                 last_error = error
 
             logger.warning(
                 "Storage API request failed and will be retried",
-                extra={"attempt": attempt, "attempts": self._max_attempts, "path": path},
+                extra={"attempt": attempt, "attempts": self._max_attempts, "path": path, "error": str(last_error)},
             )
             if attempt < self._max_attempts:
                 time.sleep(retry_delay_seconds(attempt))
@@ -123,25 +145,22 @@ class StorageApiConnector:
             request = urllib.request.Request(url=url, method="GET", headers=self._auth_headers())
             try:
                 with urllib.request.urlopen(request, timeout=120) as response:
-                    return json.loads(response.read())
+                    return decode_response(response.read(), response.headers.get("Content-Type", ""), "GET", path, response.status, self._api_key)
             except urllib.error.HTTPError as error:
                 response_body = error.read().decode("utf-8", errors="replace")
+                if self._api_key:
+                    response_body = response_body.replace(self._api_key, "<redacted>")
                 if error.code == 404:
                     return None
-                if error.code < 500 and error.code != 429:
-                    raise RuntimeError(
-                        "Storage API rejected request: "
-                        f"path={path!r}, status={error.code}, response={response_body!r}"
-                    ) from error
-                last_error = RuntimeError(
-                    "Storage API transient failure: "
-                    f"path={path!r}, status={error.code}, response={response_body!r}"
-                )
+                failure = StorageApiError("GET", path, error.code, response_body[:2000])
+                if error.code not in {429, 502, 503, 504}:
+                    raise failure from error
+                last_error = failure
             except (TimeoutError, urllib.error.URLError) as error:
                 last_error = error
             logger.warning(
                 "Storage API request failed and will be retried",
-                extra={"attempt": attempt, "attempts": self._max_attempts, "path": path},
+                extra={"attempt": attempt, "attempts": self._max_attempts, "path": path, "error": str(last_error)},
             )
             if attempt < self._max_attempts:
                 time.sleep(retry_delay_seconds(attempt))

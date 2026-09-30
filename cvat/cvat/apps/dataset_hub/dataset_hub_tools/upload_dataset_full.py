@@ -14,13 +14,14 @@ Ví dụ:
 import argparse
 import json
 import logging
+import os
 import sys
 import uuid
 from pathlib import Path
 from uuid import UUID
 
 from storage_client.api import StorageApiConnector
-from storage_client.dataset_uploader import upload_dataset
+from storage_client.dataset_uploader import upload_dataset, validate_upload_inputs
 
 logger = logging.getLogger("upload_dataset_full")
 
@@ -43,7 +44,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--slug", required=True, help="danh tính bền của bộ, vd vtsai/dla-eval")
     parser.add_argument("--pretty-name", help="mặc định: lấy phần sau dấu / của slug")
     parser.add_argument("--api-url", required=True)
-    parser.add_argument("--api-key", required=True)
+    parser.add_argument("--api-key", default=os.environ.get("DATASET_HUB_API_KEY"))
     parser.add_argument("--source-system", default="cli")
     parser.add_argument(
         "--created-by",
@@ -179,26 +180,17 @@ def main() -> int:
         / f".{arguments.slug.replace('/', '_')}.checkpoint.sqlite"
     )
 
-    api = StorageApiConnector(arguments.api_url, arguments.max_attempts, arguments.api_key)
-    dataset_id, created = resolve_dataset_id(
-        api, arguments.slug, pretty_name, arguments.dataset_id
-    )
-
+    manifest = validate_upload_inputs(arguments.images, arguments.labels, arguments.manifest)
     if arguments.dry_run:
-        print(
-            json.dumps(
-                {
-                    "dry_run": True,
-                    "dataset_id": str(dataset_id),
-                    "slug": arguments.slug,
-                    "vừa_tạo_mới": created,
-                    "checkpoint": str(checkpoint),
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
+        print(json.dumps({"dry_run": True, "dataset_id": str(arguments.dataset_id) if arguments.dataset_id else None,
+            "slug": arguments.slug, "annotations": len(manifest.annotations), "checkpoint": str(checkpoint)},
+            ensure_ascii=False, indent=2))
         return 0
+
+    if not arguments.api_key:
+        raise ValueError("Set DATASET_HUB_API_KEY or supply --api-key")
+    api = StorageApiConnector(arguments.api_url, arguments.max_attempts, arguments.api_key)
+    dataset_id, created = resolve_dataset_id(api, arguments.slug, pretty_name, arguments.dataset_id)
 
     result = upload_dataset(
         images_root=arguments.images,

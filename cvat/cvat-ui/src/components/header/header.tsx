@@ -286,7 +286,7 @@ function HeaderComponent(props: Props): JSX.Element {
     const plugins = usePlugins((state: CombinedState) => state.plugins.components.header.userMenu.items, props);
 
     const annotator = user.accountType === 'annotator';
-    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|training(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
+    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
     const workspaceHome = annotator ? '/jobs' : isDatasetHub ? '/datasets' : '/projects';
     const menuItems: [NonNullable<MenuProps['items']>[0], number][] = [];
     menuItems.push([{
@@ -439,6 +439,9 @@ function HeaderComponent(props: Props): JSX.Element {
                         {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')} data-testid='hub-training'
                             aria-current={location.pathname === '/training' ? 'page' : undefined}
                             onClick={() => history.push('/training')}>Training</Button>}
+                        {user.isStaff && <Button type='link' className={getHubButtonClassName('/infer')} data-testid='hub-infer'
+                            aria-current={location.pathname === '/infer' ? 'page' : undefined}
+                            onClick={() => history.push('/infer')}>Infer</Button>}
                         <Button type='link' className={getHubButtonClassName('/datasets/trash')} data-testid='hub-trash'
                             aria-current={location.pathname === '/datasets/trash' ? 'page' : undefined}
                             onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>

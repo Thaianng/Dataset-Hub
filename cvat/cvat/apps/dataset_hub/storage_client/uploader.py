@@ -10,6 +10,8 @@ Khử trùng vẫn diễn ra, chỉ là ở phía server sau khi đã có hash t
 """
 
 import hashlib
+import json
+import sys
 import http.client
 import logging
 import os
@@ -92,8 +94,9 @@ class CheckpointHashes(Mapping[str, str]):
 
 
 def walk_images(source: Path) -> Iterator[FileRecord]:
-    source_root = str(source.resolve())
-    directories = [source.resolve()]
+    root = source.resolve()
+    source_root = str(root)
+    directories = [root]
     while directories:
         directory = directories.pop()
         with os.scandir(directory) as entries:
@@ -103,11 +106,17 @@ def walk_images(source: Path) -> Iterator[FileRecord]:
                 elif entry.is_file(follow_symlinks=False) and Path(entry.name).suffix.lower() in IMAGE_SUFFIXES:
                     stat = entry.stat(follow_symlinks=False)
                     path = Path(entry.path)
-                    yield FileRecord(source_root,path.relative_to(source).as_posix(),path,stat.st_size,stat.st_mtime_ns)
+                    yield FileRecord(source_root,path.relative_to(root).as_posix(),path,stat.st_size,stat.st_mtime_ns)
 
 
 def report_progress(api: StorageApiConnector, dataset_id: UUID, session_id: str,
-                    status: str, progress: dict[str, int], error: str | None) -> None:
+                    status: str, progress: dict[str, int], error: str | None, started_at: float, resumed_bytes: int) -> None:
+    elapsed = max(time.monotonic() - started_at, 0.001)
+    transferred = max(0, progress["uploaded_bytes"] - resumed_bytes)
+    rate = transferred / elapsed
+    print(json.dumps({"dataset_id": str(dataset_id), "phase": status, **progress,
+        "bytes_per_second": round(rate), "eta_seconds": round((progress["total_bytes"] - progress["uploaded_bytes"]) / rate)
+        if rate and status == "uploading" else None, "error": error}), file=sys.stderr, flush=True)
     api.post(f"/v1/datasets/{dataset_id}/upload-sessions/{session_id}/progress",
              {"status":status, **progress, "error":error})
 
@@ -266,6 +275,8 @@ def upload_directory(
     api = StorageApiConnector(api_url, max_attempts, api_key)
     api.require_dataset(dataset_id)
     checkpoint = CheckpointConnector(checkpoint_path)
+    started_at = time.monotonic()
+    resumed_bytes = 0
     session_id: str | None = None
     context_key: str | None = None
     try:
@@ -282,12 +293,13 @@ def upload_directory(
             if len(inventory_buffer) == 1000:
                 checkpoint.add_inventory(context_key, inventory_buffer)
                 inventory_buffer.clear()
-                report_progress(api,dataset_id,session_id,"scanning",checkpoint.inventory_progress(context_key),None)
+                report_progress(api,dataset_id,session_id,"scanning",checkpoint.inventory_progress(context_key),None,started_at,resumed_bytes)
         if inventory_buffer:
             checkpoint.add_inventory(context_key, inventory_buffer)
         checkpoint.finish_inventory(context_key)
         initial = checkpoint.inventory_progress(context_key)
-        report_progress(api,dataset_id,session_id,"uploading",initial,None)
+        resumed_bytes = initial["uploaded_bytes"]
+        report_progress(api,dataset_id,session_id,"uploading",initial,None,started_at,resumed_bytes)
         resumed_files = initial['committed_files']
         uploaded_files = 0
         committed_batches = 0
@@ -339,7 +351,7 @@ def upload_directory(
                             f"failed={len(upload_errors)}, first_path={failed_record.relative_path!r}, "
                             f"first_error={type(upload_error).__name__}: {upload_error}"
                         ) from upload_error
-                report_progress(api,dataset_id,session_id,"uploading",checkpoint.inventory_progress(context_key),None)
+                report_progress(api,dataset_id,session_id,"uploading",checkpoint.inventory_progress(context_key),None,started_at,resumed_bytes)
 
             page_keys = [keys[record.relative_path] for record in page]
             source_metadata = {
@@ -408,12 +420,12 @@ def upload_directory(
                     )
                 committed.append((record, result.content_sha256))
             checkpoint.mark_inventory_committed(context_key,committed)
-            report_progress(api,dataset_id,session_id,"uploading",checkpoint.inventory_progress(context_key),None)
+            report_progress(api,dataset_id,session_id,"uploading",checkpoint.inventory_progress(context_key),None,started_at,resumed_bytes)
 
         final_progress = checkpoint.inventory_progress(context_key)
         final_status = "completed" if not failed_files else "failed"
         report_progress(api,dataset_id,session_id,final_status,final_progress,
-                        None if not failed_files else f"{len(failed_files)} files failed")
+                        None if not failed_files else f"{len(failed_files)} files failed",started_at,resumed_bytes)
         return UploadSummary(
             scanned_files=final_progress['discovered_files'],
             resumed_files=resumed_files,
@@ -428,7 +440,7 @@ def upload_directory(
     except Exception as error:
         if session_id is not None and context_key is not None:
             try:
-                report_progress(api,dataset_id,session_id,"failed",checkpoint.inventory_progress(context_key),str(error)[:4096])
+                report_progress(api,dataset_id,session_id,"failed",checkpoint.inventory_progress(context_key),str(error)[:4096],started_at,resumed_bytes)
             except Exception as progress_error:
                 logger.warning(
                     "upload failed and progress could not be reported",

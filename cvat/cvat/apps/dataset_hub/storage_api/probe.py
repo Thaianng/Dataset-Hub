@@ -1,8 +1,7 @@
-"""Bước T2 của VERSIONING.md: mở ảnh, xác nhận toàn vẹn, rút metadata.
+"""Decode images and extract metadata, preserving valid small OCR crops.
 
-Media type lấy từ magic bytes qua Pillow, không tin đuôi file. Ảnh không mở
-được, quá nhỏ hoặc là bom giải nén đều ném ImageProbeError với lý do đi thẳng
-vào bảng quarantine.
+Detect media types from image content. Decoding failures and decompression
+bombs raise ImageProbeError and are quarantined by ingest.
 """
 
 import io
@@ -14,7 +13,6 @@ from PIL import ExifTags, Image
 
 from storage_api.errors import ImageProbeError
 
-MINIMUM_EDGE_PIXELS = 32
 EXIF_VALUE_LIMIT = 512
 EXIF_ENTRY_LIMIT = 64
 PHASH_IMAGE_EDGE = 32
@@ -122,8 +120,7 @@ def probe_image(content: bytes) -> ImageProbe:
         raise ImageProbeError(f"corrupt:{type(error).__name__}") from error
 
     width, height = image.size
-    if width < MINIMUM_EDGE_PIXELS or height < MINIMUM_EDGE_PIXELS:
-        raise ImageProbeError("corrupt:too_small")
+    # Decodable OCR crops can be narrower than the perceptual hash working size.
 
     exif = extract_exif(image)
     return ImageProbe(

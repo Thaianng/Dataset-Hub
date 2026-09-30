@@ -65,3 +65,26 @@
 .training-form { padding: 0; max-width: none; }
 .training-form-actions, .training-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .training-form-actions { justify-content: flex-end; }
+
+.training-form { gap: 24px; }
+.training-form-section { display: grid; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--color-border); }
+.training-form-section h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.training-form-section p { margin: 0; line-height: 1.6; }
+.training-form .training-details { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.training-name-field { grid-column: 1 / -1; }
+.training-form .training-source-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.training-form .training-source-fields > label:nth-child(-n+2) { grid-column: span 2; }
+.training-form-section > .ant-btn { justify-self: start; }
+.training-empty-source { padding: 24px; border: 1px dashed var(--color-border); border-radius: 12px; text-align: center; color: var(--color-muted-foreground); background: var(--color-background); }
+.training-yaml { display: grid; gap: 12px; min-width: 0; }
+.training-yaml-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.training-page .training-upload { position: relative; display: inline-flex; padding: 6px 12px; border: 1px solid var(--color-border); border-radius: 8px; cursor: pointer; font-size: 13px; }
+.training-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.training-upload:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.training-yaml textarea { line-height: 1.7; padding: 16px; background: var(--color-background); tab-size: 2; }
+.training-form-actions { padding: 8px 0; }
+@media (max-width: 600px) {
+ .training-form .training-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .training-form .training-details > label:nth-child(2) { grid-column: 1 / -1; }
+ .training-form .training-source-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

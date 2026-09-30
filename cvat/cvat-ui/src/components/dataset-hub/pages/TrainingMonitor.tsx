@@ -9,6 +9,7 @@ import type { ChartOptions, Plugin } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { getTrainingRunMetrics, stopTrainingRun } from "../api/client";
 import type { MetricPoint, RunMetrics, RunPhase } from "../api/client";
+import ModelPublication from "./ModelPublication";
 
 ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip, Legend, Filler);
 
@@ -162,6 +163,7 @@ function RunView({ metrics }: { metrics: RunMetrics }) {
       {metrics.devices && <span className="training-hint">{metrics.devices}</span>}
       {metrics.running && <StopButton metrics={metrics} />}
     </div>
+    <ModelPublication metrics={metrics} />
     {waiting && <p className="training-hint" role="status">{waiting}</p>}
     <details data-testid="training-run-config"><summary>Cấu hình & dữ liệu của lượt train</summary>
       <dl className="training-config">{Object.entries(metrics.config).map(([key, value]) =>

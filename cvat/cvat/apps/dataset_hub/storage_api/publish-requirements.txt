@@ -1,0 +1,2 @@
+ivp-sdk @ https://vts-aip-core-h200.vts-ai.space/api/v1/cli/sdk-package/ivp_sdk-0.1.4-py3-none-any.whl
+pydantic==2.13.4

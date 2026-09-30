@@ -1796,10 +1796,21 @@ FOR EACH ROW EXECUTE FUNCTION inherit_image_identity();
 CREATE TABLE IF NOT EXISTS workspace_updates (
     update_id UUID PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
-    payload JSONB NOT NULL,
+    payload JSON NOT NULL,
     completed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+
+-- Opaque plans retain original label text, including escaped U+0000 unsupported by JSONB.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema() AND table_name = 'workspace_updates'
+                 AND column_name = 'payload' AND data_type = 'jsonb') THEN
+        ALTER TABLE workspace_updates ALTER COLUMN payload TYPE JSON USING payload::json;
+    END IF;
+END;
+$$;
 
 -- Rebuildable indexes are separate from immutable Iceberg snapshots and S3 blobs.
 CREATE TABLE IF NOT EXISTS comparison_indexes (
@@ -2019,4 +2030,20 @@ CREATE TABLE IF NOT EXISTS cvat_provision_runs (
     state TEXT NOT NULL CHECK (state IN ('queued', 'completed', 'failed')),
     error TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS model_publications (
+    id uuid PRIMARY KEY,
+    run_name text NOT NULL UNIQUE,
+    repository text NOT NULL,
+    state text NOT NULL CHECK (state IN ('waiting_training','exporting','uploading','uploaded','ready','released','failed')),
+    checkpoint text,
+    revision_id text,
+    deployment_id text,
+    verified_model_version_id text,
+    verified_at timestamptz,
+    released_at timestamptz,
+    error text,
+    metrics jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );

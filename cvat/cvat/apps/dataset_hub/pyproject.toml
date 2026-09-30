@@ -27,4 +27,4 @@ dependencies = [
 include = ["storage_api*", "storage_client*", "dataset_hub_tools*"]
 
 [tool.setuptools.package-data]
-storage_api = ["schema.sql", "client_dist/*.whl"]
+storage_api = ["schema.sql", "client_dist/*.whl", "publish-requirements.txt"]

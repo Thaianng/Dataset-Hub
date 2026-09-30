@@ -6,6 +6,7 @@ method chỉ gọi thẳng hàm module tương ứng, không giữ logic nghiệ
 `self._pool` là state instance duy nhất, truyền xuống mọi hàm module con.
 """
 
+import hashlib
 import logging
 import os
 import time
@@ -135,8 +136,22 @@ class DatabaseConnector:
             # thay vì deadlock, ALTER TABLE thất bại sạch và ta thử lại. Worker
             # bên kia chỉ giữ lock trong một truy vấn ngắn nên lượt sau đi qua.
             connection.execute(f"SET LOCAL lock_timeout = '{SCHEMA_LOCK_TIMEOUT_MS}ms'")
-            self._apply_schema(connection, schema)
+            self._ensure_schema(connection, schema)
             self._bootstrap_admin(connection)
+
+    def _ensure_schema(self, connection: Connection, schema: str) -> None:
+        """Apply each schema revision once while open() holds the advisory lock."""
+        digest = hashlib.sha256(schema.encode("utf-8")).hexdigest()
+        exists = connection.execute("SELECT to_regclass('hub_schema_revision')").fetchone()[0]
+        if exists is not None:
+            current = connection.execute("SELECT digest FROM hub_schema_revision WHERE singleton").fetchone()
+            if current is not None and current[0] == digest:
+                return
+        self._apply_schema(connection, schema)
+        connection.execute("""CREATE TABLE IF NOT EXISTS hub_schema_revision (
+            singleton boolean PRIMARY KEY CHECK (singleton), digest text NOT NULL)""")
+        connection.execute("""INSERT INTO hub_schema_revision(singleton,digest) VALUES (true,%s)
+            ON CONFLICT (singleton) DO UPDATE SET digest=excluded.digest""", (digest,))
 
     def wait_for_schema(self, timeout_seconds: float = 120.0) -> None:
         """Chặn cho tới khi MỌI process đã chạy xong schema.sql.

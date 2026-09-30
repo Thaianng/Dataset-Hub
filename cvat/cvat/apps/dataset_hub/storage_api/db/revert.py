@@ -33,13 +33,16 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
         connection.execute("SELECT dataset_id FROM datasets WHERE dataset_id=%s FOR UPDATE", (dataset_id,))
         # Preserve ingest references and historical aliases while replacing the working set.
         connection.execute("UPDATE image_aliases SET discarded_at=clock_timestamp() WHERE dataset_id=%s AND discarded_at IS NULL", (dataset_id,))
-        with connection.cursor() as cursor:
-            cursor.executemany("""INSERT INTO image_aliases(alias_id, content_sha256, dataset_id, source_system,
+        identities: dict[UUID, UUID] = dict(connection.execute("SELECT alias_id, asset_id FROM image_aliases WHERE alias_id=ANY(%s)",
+            ([member.alias_id for member in members],)).fetchall())
+        # COPY fires statement-level readiness triggers once for the whole batch.
+        with connection.cursor().copy("""COPY image_aliases(alias_id, content_sha256, dataset_id, source_system,
                 original_name, original_path, landing_key, batch_id, attrs, ingested_at, ingest_date, asset_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,(SELECT asset_id FROM image_aliases WHERE alias_id=%s))""", [
-                (uuid4(), member.content_sha256, dataset_id, member.source_system, member.original_name,
+                FROM STDIN""") as copy:
+            for member in members:
+                copy.write_row((uuid4(), member.content_sha256, dataset_id, member.source_system, member.original_name,
                  member.original_path, f"version-revert/{operation}/{member.alias_id}", str(operation),
-                 Jsonb({**json.loads(member.attrs_json), "split": member.split}), member.ingested_at, member.ingested_at.date(), member.alias_id) for member in members])
+                 Jsonb({**json.loads(member.attrs_json), "split": member.split}), member.ingested_at, member.ingested_at.date(), identities[member.alias_id]))
         connection.execute("UPDATE annotation_sets SET discarded_at=clock_timestamp() WHERE dataset_id=%s AND discarded_at IS NULL", (dataset_id,))
         for label in labels:
             identifier = uuid4()
@@ -52,9 +55,9 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
                 (identifier, "workspace-update" if version.startswith("@update/") else "version-revert", f"version-revert/{operation}/{identifier}", actor,
                  Jsonb({**label.metadata, "reverted_from_version": version, "reverted_from_annotation_set": str(label.annotation_set_id)}),
                  label.review_status, sum(label.annotation_set_id in member.annotation_set_ids for member in members), label.annotation_set_id, dataset_id))
-            with connection.cursor() as cursor:
-                cursor.executemany("INSERT INTO annotation_set_assets(annotation_set_id, asset_index, content_sha256) VALUES (%s,%s,%s)",
-                    [(identifier, index, member.content_sha256) for index, member in enumerate(member for member in members if label.annotation_set_id in member.annotation_set_ids)])
+            with connection.cursor().copy("COPY annotation_set_assets(annotation_set_id, asset_index, content_sha256) FROM STDIN") as copy:
+                for index, member in enumerate(member for member in members if label.annotation_set_id in member.annotation_set_ids):
+                    copy.write_row((identifier, index, member.content_sha256))
         connection.execute("""UPDATE cvat_tasks t SET label_tasks=ARRAY(
             SELECT DISTINCT s.task FROM annotation_sets s
             JOIN annotation_set_assets sa USING(annotation_set_id)

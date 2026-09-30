@@ -2,7 +2,7 @@
 
 from uuid import UUID
 from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
+from psycopg.types.json import Json, Jsonb
 from psycopg_pool import ConnectionPool
 from pydantic import JsonValue
 
@@ -21,7 +21,7 @@ def store_update(pool: ConnectionPool, update_id: UUID, dataset_id: UUID, payloa
         if row != (generation, None, revision):
             raise ConflictError("Working data changed or an operation is pending; refresh before updating")
         connection.execute("INSERT INTO workspace_updates(update_id,dataset_id,payload) VALUES (%s,%s,%s)",
-            (update_id, dataset_id, Jsonb(payload)))
+            (update_id, dataset_id, Json(payload)))
         connection.execute("UPDATE datasets SET working_revert_version=%s WHERE dataset_id=%s", (f"@update/{update_id}", dataset_id))
 
 

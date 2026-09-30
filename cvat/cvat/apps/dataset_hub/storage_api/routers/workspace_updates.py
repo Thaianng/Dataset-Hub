@@ -15,6 +15,7 @@ from storage_api.annotation import validate_against_dataset
 from storage_api.models import Sha256Hex, AnnotationValidateRequest
 from storage_api.revert_models import RevertLabel, WorkingState
 from storage_api.db.asset_workspace import WorkspaceAsset
+from storage_api.db.annotations import AnnotationSetRow
 from storage_api.workspace_models import ImageLabels, WorkspaceSelection
 from storage_api.workspace_state import WorkspaceMember, working_members
 from storage_api.routers.asset_workspace import selected_assets, read_labels
@@ -28,6 +29,57 @@ class WorkspaceUpdateRequest(BaseModel):
     expected_generation: int = Field(ge=0)
     remove_hashes: list[Sha256Hex] = Field(max_length=10000)
     annotation_set_ids: list[UUID] = Field(max_length=100)
+
+
+class WorkspacePreflightRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    task: str = Field(min_length=1)
+    annotation_references: list[str] = Field(max_length=100000)
+    remove_hashes: list[Sha256Hex] = Field(max_length=10000)
+
+
+class WorkspacePreflightResponse(BaseModel):
+    generation: int
+    affected_jobs: list[int]
+
+
+@router.post("/v1/datasets/{dataset_id}/workspace/preflight", response_model=WorkspacePreflightResponse)
+def preflight_update(dataset_id: UUID, body: WorkspacePreflightRequest, request: Request) -> WorkspacePreflightResponse:
+    from storage_api.workspace_preflight import reopening_jobs, assignment_loads, capacity_conflicts
+    from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, CapacityUnavailable
+    try:
+        storage = context(request)
+        require_owner(storage, request, dataset_id)
+        if current_user(request) is None:
+            raise HTTPException(403, "Workspace updates require an authenticated user")
+        state = storage.database.working_state(dataset_id)
+        if state.reverting_to is not None:
+            raise HTTPException(409, f"Resume the pending operation before uploading: {state.reverting_to}")
+        if storage.database.active_prelabel_run_for_dataset(dataset_id) is not None:
+            raise HTTPException(409, "Finish the active prelabel run before uploading")
+        storage.database.assert_task_accepts_format(body.task, "coco")
+        resolved, ambiguous, _ = storage.database.resolve_asset_references(dataset_id, set(body.annotation_references))
+        if ambiguous:
+            raise HTTPException(422, f"Ambiguous annotation image references: {sorted(ambiguous)[:20]}")
+        if body.remove_hashes:
+            active = storage.database.active_dataset_image_hashes(dataset_id, [bytes.fromhex(value) for value in body.remove_hashes])
+            missing = set(body.remove_hashes) - {value.hex() for value in active}
+            if missing:
+                raise HTTPException(409, f"Images selected for removal are no longer active: {sorted(missing)[:20]}")
+        jobs = reopening_jobs(storage, dataset_id, set(resolved.values()) | set(body.remove_hashes), body.task)
+        conflicts = capacity_conflicts(jobs, assignment_loads(jobs))
+        if conflicts:
+            raise HTTPException(409, {"code": "annotator_capacity_exceeded", "conflicts": conflicts,
+                "action": "Reassign or unassign the affected jobs before uploading, or adjust their capacity"})
+        return WorkspacePreflightResponse(generation=state.generation, affected_jobs=[job.job_id for job in jobs])
+    except (ConflictError, CapacityConflict) as error:
+        raise HTTPException(409, str(error)) from error
+    except CapacityUnavailable as error:
+        raise HTTPException(503, str(error)) from error
+    except AnnotationValidationError as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
 
 
 class UpdatePlan(BaseModel):
@@ -47,12 +99,16 @@ def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdate
     retained = [member for member in members if member.content_sha256.hex() not in removing]
     image_labels: dict[str, list[ImageLabels]] = {}
     descriptors: dict[UUID, RevertLabel] = {}
+    all_assets: list[WorkspaceAsset] = []
+    all_rows: dict[UUID, AnnotationSetRow] = {}
     for offset in range(0, len(retained), 60):
         hashes = [member.content_sha256.hex() for member in retained[offset:offset + 60]]
         assets, rows = selected_assets(storage, dataset_id, WorkspaceSelection(hashes=hashes, version=None))
-        image_labels.update(read_labels(storage, assets, rows, None))
+        all_assets.extend(assets)
+        all_rows.update(rows)
         descriptors.update({identifier: RevertLabel(annotation_set_id=identifier, review_status=row.review_status, metadata=row.metadata)
             for identifier, row in rows.items()})
+    image_labels = read_labels(storage, all_assets, all_rows, None)
     by_hash = {member.content_sha256.hex(): member for member in retained}
     for identifier in body.annotation_set_ids:
         row = storage.database.annotation_set_metadata(identifier)
@@ -90,6 +146,7 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
     from django.db import transaction
     from cvat.apps.engine import models
     from rest_framework.exceptions import ValidationError as NativeValidationError
+    from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, CapacityUnavailable
 
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
@@ -127,8 +184,10 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
             apply_plan(storage, dataset_id, body.update_id, plan, user.display_name, plans)
         storage.database.finish_workspace_update(body.update_id, dataset_id, user.user_id)
         return storage.database.working_state(dataset_id)
-    except ConflictError as error:
+    except (ConflictError, CapacityConflict) as error:
         raise HTTPException(409, str(error)) from error
+    except CapacityUnavailable as error:
+        raise HTTPException(503, str(error)) from error
     except (CVATAnnotationError, AnnotationValidationError, ValidationError, NativeValidationError) as error:
         raise HTTPException(422, str(error)) from error
     except ObjectMissingError as error:
@@ -144,6 +203,8 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
 @router.post("/v1/datasets/{dataset_id}/workspace/updates/{update_id}/resume", response_model=WorkingState)
 def resume_update(dataset_id: UUID, update_id: UUID, request: Request) -> WorkingState:
     from django.db import transaction
+    from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, CapacityUnavailable
+    from rest_framework.exceptions import ValidationError as NativeValidationError
 
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
@@ -165,9 +226,13 @@ def resume_update(dataset_id: UUID, update_id: UUID, request: Request) -> Workin
             apply_plan(storage, dataset_id, update_id, plan, user.display_name, plans)
         storage.database.finish_workspace_update(update_id, dataset_id, user.user_id)
         return storage.database.working_state(dataset_id)
-    except ConflictError as error:
+    except (ConflictError, CapacityConflict) as error:
         raise HTTPException(409, str(error)) from error
-    except (CVATError, CVATAnnotationError) as error:
+    except CapacityUnavailable as error:
+        raise HTTPException(503, str(error)) from error
+    except (CVATAnnotationError, NativeValidationError, ValidationError) as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
         raise HTTPException(502, str(error)) from error
     finally:
         storage.database.release_dataset_version_lock(lock, dataset_id)

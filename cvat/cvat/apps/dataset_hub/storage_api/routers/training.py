@@ -22,6 +22,8 @@ from storage_api.training_tokens import issue_run_token, revoke_run_tokens
 from storage_api.training_runs import (LIST_SCRIPT, RUN_NAME, STOP_GRACE_SECONDS, RunMetrics, RunSummary, StopOutcome,
     metrics_script, parse_run_list, parse_run_metrics, parse_stop, stop_script)
 from storage_api.versioning import describe_version
+from storage_api.ivp import configured_ivp
+from storage_api.model_publications import enqueue_publication, read_publication
 
 router = APIRouter()
 
@@ -207,18 +209,30 @@ def start_training(plan_id: UUID, request: Request) -> TrainLaunch:
     """Start ms-swift for the plan; without prepared data, download first and train when that succeeds."""
     user = training_admin(request)
     plan = load_plan(request, plan_id)
+    identity = configured_ivp().identity()
+    repository = plan.draft.model_repository or f"{identity.username}/dataset-hub-{plan_id}"
+    if repository.split("/", 1)[0] != identity.username:
+        raise HTTPException(422, f"Model repository owner must be {identity.username}")
+    missing = {"create:model", "read:model"} - set(identity.permissions)
+    if missing:
+        raise HTTPException(409, f"UPLOAD_TOKEN is missing permissions: {', '.join(sorted(missing))}")
     usable = read_gpus().free_count
     if usable < plan.draft.gpu_count:
         raise HTTPException(409, f"The plan needs {plan.draft.gpu_count} GPU(s) but only {usable} are unreserved with VRAM used <= 75%")
-    try:
-        outcome = parse_launch(_run_in_workspace(train_launch_script(plan), timeout=60))
-    except ValueError as error:
-        raise HTTPException(502, str(error)) from error
-    if outcome == "busy":
-        raise HTTPException(409, "This plan is already training")
-    if outcome == "need_prepare":
-        launch_prepare(request, user, plan)
-        outcome = "waiting_data"
+    with context(request).database._pool.connection() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (str(plan_id),))
+        if read_publication(conn, str(plan_id)) is not None:
+            raise HTTPException(409, "This run is pinned to a model publication; create a copy to train again")
+        try:
+            outcome = parse_launch(_run_in_workspace(train_launch_script(plan), timeout=60))
+        except ValueError as error:
+            raise HTTPException(502, str(error)) from error
+        if outcome == "busy":
+            raise HTTPException(409, "This plan is already training")
+        if outcome == "need_prepare":
+            launch_prepare(request, user, plan)
+            outcome = "waiting_data"
+        enqueue_publication(conn, str(plan_id), repository)
     context(request).database.record_audit(user.user_id, "training.run_started", None,
         {"plan_id": str(plan.id), "gpu_count": plan.draft.gpu_count, "outcome": outcome})
     return TrainLaunch(run=str(plan.id), outcome=outcome)

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from storage_client.annotation_uploader import AnnotationUploadResult, upload_annotation
 from storage_client.api import StorageApiConnector
-from storage_client.uploader import CheckpointHashes, UploadSummary, upload_directory
+from storage_client.uploader import CheckpointHashes, UploadSummary, upload_directory, walk_images
 
 
 class AnnotationManifestItem(BaseModel):
@@ -85,6 +85,27 @@ def resolve_asset_hashes(
     return [content_hashes[path] for path in asset_paths]
 
 
+def validate_upload_inputs(images_root: Path, labels_root: Path, manifest_path: Path) -> UploadManifest:
+    """Validate local inputs before registration, presigning, or uploading any bytes."""
+    if not images_root.is_dir() or not labels_root.is_dir():
+        raise ValueError(f"Image and label directories are required: images={images_root}, labels={labels_root}")
+    manifest = load_upload_manifest(manifest_path)
+    images = {record.relative_path for record in walk_images(images_root)}
+    if not images:
+        raise ValueError(f"No supported images found: {images_root}")
+    identifiers = [item.annotation_set_id for item in manifest.annotations]
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError(f"Duplicate annotation IDs in manifest: {manifest_path}")
+    for item in manifest.annotations:
+        label = resolve_annotation_path(labels_root, item.path)
+        if not label.is_file() or label.stat().st_size == 0:
+            raise ValueError(f"Annotation file is missing or empty: {label}")
+        missing = set(item.assets) - images
+        if missing:
+            raise ValueError(f"Annotation references missing local images: label={label}, examples={sorted(missing)[:20]}")
+    return manifest
+
+
 def upload_dataset(
     images_root: Path,
     labels_root: Path,
@@ -101,7 +122,7 @@ def upload_dataset(
     chunk_size_bytes: int,
     strict_match: bool = True,
 ) -> DatasetUploadResult:
-    manifest = load_upload_manifest(manifest_path)
+    manifest = validate_upload_inputs(images_root, labels_root, manifest_path)
     # Bắt buộc dataset đã đăng ký TRƯỚC khi tốn công upload — nếu không, ảnh và
     # nhãn vẫn commit được (image_aliases/annotation_sets không có FK tới
     # datasets) nhưng /v1/datasets/search sẽ không bao giờ thấy chúng, vì đó là

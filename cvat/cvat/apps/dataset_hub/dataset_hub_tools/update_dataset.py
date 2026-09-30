@@ -48,17 +48,20 @@ import argparse
 import json
 import logging
 import os
+import shutil
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import UUID, uuid4
+from uuid import UUID, uuid5
 from pydantic import BaseModel, ConfigDict
 
 from storage_client.api import StorageApiConnector
-from storage_client.annotation_uploader import upload_annotation
+from storage_client.annotation_uploader import upload_annotation, file_sha256
 from storage_client.dataset_downloader import download_dataset
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
+from storage_client.workspace_upload import operation_directory, operation_lock, read_operation, save_operation, new_operation, annotation_references
 
 
 class WorkingState(BaseModel):
@@ -83,42 +86,74 @@ def update(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
         raise ValueError(f"Image directory does not exist: {arguments.images}")
     if arguments.labels is not None and not arguments.labels.is_file():
         raise ValueError(f"COCO label file does not exist: {arguments.labels}")
-    state = WorkingState.model_validate(api.get_required(f"/v1/datasets/{arguments.dataset_id}/working-state"))
-    if state.reverting_to is not None:
-        raise ValueError(f"Finish the pending operation before uploading: {state.reverting_to}")
-    if arguments.images is not None:
-        summary = upload_directory(custom_sources=arguments.custom_sources, source=arguments.images, dataset_id=arguments.dataset_id,
-            source_system="workspace-cli", checkpoint_path=arguments.checkpoint or arguments.images.resolve().parent / f".workspace-{arguments.dataset_id}.sqlite",
-            api_url=arguments.api_url, api_key=arguments.api_key, batch_size=arguments.batch_size,
-            concurrency=arguments.concurrency, max_attempts=arguments.max_attempts,
-            chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024)
-        if summary.failed_files:
-            raise RuntimeError(f"Image ingest failed: {summary.failed_files}; accepted images remain in working data")
-    identifiers: list[str] = []
     if arguments.labels is not None:
         annotation_files = [arguments.labels]
-    def upload_shard(item: tuple[int, Path]) -> str:
-        shard_index, annotation_file = item
-        labels = upload_annotation(source=annotation_file, annotation_set_id=uuid4(), dataset_id=arguments.dataset_id,
-            task=arguments.task, annotation_format="coco", media_type="application/json", source_system="workspace-cli",
-            created_by="workspace-cli", assets=[], metadata={"input_format": "custom",
-                "custom_page": arguments.custom_page, "shard_index": shard_index,
-                "shard_count": len(annotation_files)} if arguments.label_format == "custom" else {},
-            supersedes=None, api_url=arguments.api_url,
-            api_key=arguments.api_key, max_attempts=arguments.max_attempts,
-            chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024, strict_match=True)
-        return str(labels.annotation_set_id)
-
-    if annotation_files:
-        with ThreadPoolExecutor(max_workers=min(arguments.concurrency, 4)) as executor:
-            identifiers.extend(executor.map(upload_shard, enumerate(annotation_files)))
-    update_id = uuid4()
-    logging.info("Applying workspace update", extra={"dataset_id": str(arguments.dataset_id), "update_id": str(update_id)})
-    result = api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/updates", {
-        "update_id": str(update_id), "expected_generation": state.generation,
-        "remove_hashes": arguments.remove, "annotation_set_ids": identifiers,
-    })
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if len(annotation_files) > 100:
+        raise ValueError("At most 100 annotation shards per update; increase --annotation-shard-size")
+    references = annotation_references(annotation_files)
+    checkpoint = arguments.checkpoint or (arguments.images.resolve().parent if arguments.images else Path.cwd()) / f".workspace-{arguments.dataset_id}.sqlite"
+    directory = operation_directory(checkpoint, arguments.api_url, arguments.dataset_id, arguments.images,
+                                    annotation_files, arguments.task, arguments.remove, arguments.label_format)
+    with operation_lock(directory):
+        operation = read_operation(directory)
+        state = WorkingState.model_validate(api.get_required(f"/v1/datasets/{arguments.dataset_id}/working-state"))
+        if operation is not None and operation.phase == "completed":
+            if state.generation != operation.completed_generation or state.reverting_to is not None:
+                raise ValueError("Dataset changed since this upload completed; use a new --checkpoint for a new operation")
+            print(json.dumps({"phase": "completed", "replayed": True, "update_id": str(operation.update_id)}))
+            return
+        if state.reverting_to is not None and (operation is None or state.reverting_to != f"@update/{operation.update_id}"):
+            raise ValueError(f"Another update is pending: {state.reverting_to}; use dataset-hub resume with its update ID")
+        if operation is None or operation.phase == "images":
+            preflight = api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/preflight", {
+                "task": arguments.task, "annotation_references": sorted(references), "remove_hashes": arguments.remove})
+            print(json.dumps({"phase": "preflight", **preflight}), file=sys.stderr, flush=True)
+            if operation is None:
+                operation = new_operation(state.generation)
+                save_operation(directory, operation)
+            if arguments.images is not None:
+                summary = upload_directory(custom_sources=arguments.custom_sources, source=arguments.images,
+                    dataset_id=arguments.dataset_id, source_system="workspace-cli", checkpoint_path=checkpoint,
+                    api_url=arguments.api_url, api_key=arguments.api_key, batch_size=arguments.batch_size,
+                    concurrency=arguments.concurrency, max_attempts=arguments.max_attempts,
+                    chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024)
+                if summary.failed_files:
+                    raise RuntimeError(f"Image ingest failed: {summary.failed_files}; accepted images remain in working data")
+            operation = operation.model_copy(update={"phase": "annotations"})
+            save_operation(directory, operation)
+        if operation.phase == "annotations":
+            staged: list[Path] = []
+            for index, source in enumerate(annotation_files):
+                target = directory / f"labels-{index:04d}.json"
+                shutil.copyfile(source, target)
+                staged.append(target)
+            update_id = operation.update_id
+            def upload_shard(item: tuple[int, Path]) -> str:
+                index, path = item
+                digest = file_sha256(path, arguments.chunk_size_mib * 1024 * 1024)
+                labels = upload_annotation(source=path, annotation_set_id=uuid5(update_id, f"{index}:{digest}"),
+                    dataset_id=arguments.dataset_id, task=arguments.task, annotation_format="coco",
+                    media_type="application/json", source_system="workspace-cli", created_by="workspace-cli", assets=[],
+                    metadata={"input_format": arguments.label_format, "custom_page": arguments.custom_page,
+                              "shard_index": index, "shard_count": len(staged), "cli_source_sha256": digest},
+                    supersedes=None, api_url=arguments.api_url, api_key=arguments.api_key,
+                    max_attempts=arguments.max_attempts, chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024,
+                    strict_match=True)
+                print(json.dumps({"phase": "annotations", "shard": index + 1, "total": len(staged),
+                    "annotation_id": str(labels.annotation_set_id)}), file=sys.stderr, flush=True)
+                return str(labels.annotation_set_id)
+            with ThreadPoolExecutor(max_workers=min(arguments.concurrency, 4)) as executor:
+                identifiers = list(executor.map(upload_shard, enumerate(staged)))
+            operation = operation.model_copy(update={"phase": "applying", "annotation_ids": identifiers})
+            save_operation(directory, operation)
+        print(json.dumps({"phase": "applying", "update_id": str(operation.update_id),
+                          "checkpoint": str(directory)}), file=sys.stderr, flush=True)
+        result = api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/updates", {
+            "update_id": str(operation.update_id), "expected_generation": operation.generation,
+            "remove_hashes": arguments.remove, "annotation_set_ids": operation.annotation_ids})
+        completed = WorkingState.model_validate(result)
+        save_operation(directory, operation.model_copy(update={"phase": "completed", "completed_generation": completed.generation}))
+        print(json.dumps({"phase": "completed", "update_id": str(operation.update_id), **result}, ensure_ascii=False, indent=2))
 
 
 def diff(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
@@ -169,7 +204,7 @@ def main() -> None:
     edit.add_argument("--labels", type=Path)
     edit.add_argument("--label-format", choices=["coco", "custom"], default="coco")
     edit.add_argument("--custom-page", help="Page key for paired Custom --images/--labels input; --samples imports all pages")
-    edit.add_argument("--dry-run", action="store_true", help="Validate Custom input without network requests")
+    edit.add_argument("--dry-run", action="store_true", help="Validate local input without network requests")
     edit.add_argument("--task", default="object-detection")
     edit.add_argument("--remove", action="append", default=[])
     edit.add_argument("--checkpoint", type=Path, help="Defaults to a dataset-specific checkpoint beside the image directory")
@@ -229,8 +264,17 @@ def main() -> None:
         return
     if getattr(arguments, "samples", None) is not None:
         parser.error("--samples applies to --label-format custom")
-    if getattr(arguments, "dry_run", False) or getattr(arguments, "custom_page", None) is not None:
-        parser.error("--dry-run and --custom-page apply to --label-format custom")
+    if getattr(arguments, "custom_page", None) is not None:
+        parser.error("--custom-page applies to --label-format custom")
+    if getattr(arguments, "dry_run", False):
+        if arguments.images is None and arguments.labels is None and not arguments.remove:
+            parser.error("Supply --images, --labels, or --remove")
+        if arguments.images is not None and not arguments.images.is_dir():
+            parser.error(f"Image directory does not exist: {arguments.images}")
+        references = annotation_references([arguments.labels] if arguments.labels else [])
+        print(json.dumps({"dry_run": True, "annotation_references": len(references),
+                          "remove_hashes": arguments.remove, "server_preflight": "not_run"}))
+        return
     arguments.handler(arguments, StorageApiConnector(
         arguments.api_url,
         getattr(arguments, "max_attempts", 5),
