@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, AutoComplete, Button, Input, InputNumber, Select, Drawer, Table, Tag } from "antd";
+import { Alert, AutoComplete, Button, Input, InputNumber, Select, Drawer, Table, Tag, Tabs } from "antd";
 import { CloseOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { createTrainingPlan, getTrainingConnection, getTrainingDefaults, getTrainingGpus, getTrainingPlans, getTrainingRuns, listDatasetVersions, searchDatasets, startTraining } from "../api/client";
 import type { TrainingDraft, TrainingSource, TrainingPlan, TrainingRun } from "../api/client";
@@ -10,11 +10,12 @@ import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import TrainingGpuPanel from "./TrainingGpuPanel";
 import TrainingMonitor from "./TrainingMonitor";
+import TrainingModels from "./TrainingModels";
 import "./training.css";
 
 // Only suggestions: the user may type any task name.
 const RUN_LABELS = { waiting_data: "Đang tải dữ liệu", starting: "Đang khởi động", training: "Đang train",
-  finished: "Hoàn tất", failed: "Lỗi", stopped: "Đã dừng" };
+  evaluating: "Đang eval", finished: "Hoàn tất", failed: "Lỗi", stopped: "Đã dừng" };
 type TrainingItem = { key: string; plan?: TrainingPlan; run?: TrainingRun; date: string };
 
 const RECIPE_SUGGESTIONS = ["KIE · Key–value", "QA · Hỏi đáp", "Bảng · HTML"];
@@ -69,7 +70,8 @@ export default function TrainingPage() {
   const history = useHistory();
   const params = new URLSearchParams(useLocation().search);
   const watched = params.get("run") ?? undefined;
-  const openRun = (run: string) => history.push(`/training?run=${encodeURIComponent(run)}`);
+  const tab = params.get("tab") === "models" ? "models" : "runs";
+  const openRun = (run: string) => history.push(`/training?tab=${tab}&run=${encodeURIComponent(run)}`);
   const [creating, setCreating] = useState(false);
   const [launching, setLaunching] = useState<string | null>(null);
   const [draft, setDraft] = useState<TrainingDraft>(NEW_DRAFT);
@@ -137,6 +139,11 @@ export default function TrainingPage() {
     <TrainingGpuPanel connection={connection} gpus={gpus} />
     {error && !creating && <Alert type="error" showIcon message={error} description="Nếu lượt training đã được lưu, bạn có thể bấm Bắt đầu tại dòng đó để thử lại." />}
     {saved && <Alert type="success" showIcon message={saved} />}
+    <Tabs activeKey={tab} onChange={(next) => history.push(`/training?tab=${next}`)} items={[
+      { key: "runs", label: <span data-testid="training-tab-runs">Training</span> },
+      { key: "models", label: <span data-testid="training-tab-models">Model & Eval</span> },
+    ]} />
+    {tab === "models" ? <TrainingModels runs={runs.data ?? []} plans={plans.data ?? []} onOpen={openRun} /> : <>
     <section className="training-card" data-testid="training-list"><h3>Các lần training</h3>
       {(plans.error || runs.error) && <Alert type="error" message={plans.error?.message ?? runs.error?.message} />}
       <Table<TrainingItem> rowKey="key" dataSource={items} loading={plans.isPending || runs.isPending}
@@ -156,8 +163,9 @@ export default function TrainingPage() {
           </div> },
         ]} />
     </section>
+    </>}
     <Drawer rootClassName="dataset-hub-page" closeIcon={<CloseOutlined data-testid="training-detail-close" />} title="Chi tiết lượt training" width="min(1120px, 100vw)" open={!!watched}
-      onClose={() => history.push("/training")} destroyOnClose>
+      onClose={() => history.push(`/training?tab=${tab}`)} destroyOnClose>
       {watched && <TrainingMonitor selected={watched} />}
     </Drawer>
     <Drawer rootClassName="dataset-hub-page" closeIcon={<CloseOutlined data-testid="training-form-close" />} title="Tạo lượt training" width="min(1000px, 100vw)" open={creating} onClose={() => { if (!busy) setCreating(false); }}
@@ -185,6 +193,10 @@ export default function TrainingPage() {
       {gpus.data && (freeCards === 0
         ? <p className="training-hint">Hiện không có card nào dưới 75% VRAM. Bạn vẫn có thể lưu cấu hình; chỉ chạy khi đủ card dùng được.</p>
         : draft.gpu_count > freeCards && <p role="alert" className="training-error">Chỉ còn {freeCards} card dùng được; cần đủ GPU trước khi chạy.</p>)}
+      <label>Token tối đa mỗi mẫu eval<InputNumber data-testid="training-eval-max-tokens" min={1} max={4096} precision={0}
+        value={draft.evaluation_max_new_tokens ?? 1024} onChange={(value) => {
+          if (value !== null) setDraft((current) => ({ ...current, evaluation_max_new_tokens: value }));
+        }} /></label>
       </section>
       <section className="training-form-section">
       <h3>Dữ liệu training</h3>

@@ -14,6 +14,11 @@ Không đoán bừa: định dạng nào không rút được tham chiếu thì 
 """
 
 import json
+import csv
+import io
+import pyarrow.parquet as parquet
+import pyarrow as arrow
+from storage_api.annotation_preview import json_value
 import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -51,6 +56,7 @@ class MatchReport:
     # tự chọn được, không được âm thầm chọn đại vì ảnh kia sẽ mất nhãn".
     ambiguous_references: list[str] = field(default_factory=list)
     dataset_asset_count: int = 0
+    record_count: int | None = None
 
     @property
     def matched_count(self) -> int:
@@ -78,7 +84,7 @@ class MatchReport:
         kể cả khi unmatched_count = 0 — không cho commit khi còn mơ hồ."""
         return (
             self.supported
-            and self.referenced_count > 0
+            and (self.referenced_count > 0 or (self.record_count is not None and self.record_count > 0))
             and self.unmatched_count == 0
             and self.ambiguous_count == 0
         )
@@ -111,20 +117,16 @@ def _coco_names(content: bytes) -> tuple[set[str], str]:
 
 def _jsonl_names(content: bytes) -> tuple[set[str], str]:
     names: set[str] = set()
-    bad_lines = 0
     for index, raw in enumerate(content.splitlines()):
         line = raw.strip()
         if not line:
             continue
         try:
             record = json.loads(line)
-        except json.JSONDecodeError:
-            bad_lines += 1
-            if index == 0:
-                return set(), "dòng đầu không phải JSON — file này có phải JSONL không?"
-            continue
+        except json.JSONDecodeError as error:
+            return set(), f"JSONL không hợp lệ ở dòng {index + 1}: {error}"
         if not isinstance(record, dict):
-            continue
+            return set(), f"JSONL dòng {index + 1} phải là JSON object"
         # `assets` là hash trực tiếp — đường tin cậy nhất, không phải đoán tên.
         assets = record.get("assets")
         if isinstance(assets, list):
@@ -135,8 +137,6 @@ def _jsonl_names(content: bytes) -> tuple[set[str], str]:
                 names.add(value)
             elif isinstance(value, list):
                 names.update(item for item in value if isinstance(item, str))
-    if bad_lines and not names:
-        return set(), f"không đọc được dòng nào ({bad_lines} dòng lỗi JSON)"
     if not names:
         return set(), f"không thấy khoá nào trong {IMAGE_KEYS} hay `assets`"
     return names, ""
@@ -169,6 +169,12 @@ def extract_references(
             names, reason = _coco_names(content)
         elif annotation_format == "jsonl":
             names, reason = _jsonl_names(content)
+        elif annotation_format == "csv":
+            records = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+            names, reason = _jsonl_names(b"\n".join(json.dumps(json_value(record)).encode() for record in records))
+        elif annotation_format == "parquet":
+            records = parquet.read_table(io.BytesIO(content)).to_pylist()
+            names, reason = _jsonl_names(b"\n".join(json.dumps(json_value(record)).encode() for record in records))
         elif annotation_format == "voc-xml":
             names, reason = _voc_names(content)
         elif annotation_format in ("yolo", "mask-png"):
@@ -179,7 +185,7 @@ def extract_references(
                 f"chưa hỗ trợ đọc tham chiếu từ định dạng {annotation_format!r}",
                 False,
             )
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+    except (json.JSONDecodeError, UnicodeDecodeError, arrow.ArrowInvalid) as error:
         return set(), f"không phân tích được nội dung: {type(error).__name__}: {error}", False
     if reason:
         return set(), reason, False

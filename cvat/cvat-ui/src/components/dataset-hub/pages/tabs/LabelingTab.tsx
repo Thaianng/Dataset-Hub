@@ -4,7 +4,7 @@ import { useCurrentUser } from "../../api/useCurrentUser";
 import { useHistory } from "react-router-dom";
 import { Alert, Button, Empty, Form, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import { DeleteOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT } from "../../api/client";
+import { listTasks, deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT } from "../../api/client";
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
@@ -29,6 +29,9 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
     refetchInterval: (query) => creating || query.state.data?.some((task) => !task.ready) ? 2000 : 30_000,
   });
   const tasks = tasksQuery.data ?? [];
+  const definitions = useQuery({ queryKey: ["hub", user?.user_id, "tasks"], queryFn: listTasks, staleTime: Infinity });
+  const editableTasks = (definitions.data ?? []).filter((entry) => entry.annotation_contract.cvat_formats.length > 0);
+  const preferredTask = dataset.task_categories.find((task) => editableTasks.some((entry) => entry.task === task)) ?? "object-detection";
   const [configure, setConfigure] = useState(false);
   const planningQuery = useQuery({ queryKey: ["workforce-planning", user?.user_id, dataset.dataset_id],
     queryFn: () => getWorkforcePlanning(dataset.dataset_id), enabled: configure });
@@ -131,9 +134,9 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
       <p>{planningQuery.data?.team ? `Hệ thống chia ảnh hoặc tài liệu chưa giao thành tối đa ${planningQuery.data.team.annotator_ids.length} job, cân bằng theo ${planningQuery.data.team.annotator_ids.length} annotator.` : "Lưu đội ngũ annotator trong tab Nhân sự trước khi tạo job."} Các trang của cùng tài liệu luôn ở chung một job.</p>
       {planningQuery.error && <Alert type="error" message={planningQuery.error.message} showIcon style={{ marginBottom: 16 }} />}
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-      <p data-testid="cvat-label-scope">Tự lấy toàn bộ nhãn hiện tại của dataset: vùng ảnh, nội dung bảng, KIE và QA.</p>
-      <Form layout="vertical" onFinish={provision} initialValues={{ task: "object-detection", labels: [] }}>
-        <Form.Item name="task" hidden><input /></Form.Item>
+      <p data-testid="cvat-label-scope">Tự lấy toàn bộ nhãn hiện tại của dataset: vùng ảnh, nội dung bảng, OCR toàn ảnh, KIE và QA.</p>
+      <Form layout="vertical" onFinish={provision} initialValues={{ task: preferredTask, labels: [] }}>
+        <Form.Item name="task" label="Tác vụ gán nhãn"><Select data-testid="cvat-task-type" options={editableTasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></Form.Item>
         <Form.Item name="labels" label="Lớp nhãn bổ sung" tooltip="Tự lấy các lớp nhãn đã nhập. Chỉ điền khi cần thêm lớp mới.">
           <Select mode="tags" data-testid="cvat-labels" placeholder="Tự lấy từ nhãn đã nhập" />
         </Form.Item>

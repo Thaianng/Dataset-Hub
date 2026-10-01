@@ -33,7 +33,8 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     enabled: tab === "labels",
     staleTime: version === null ? 0 : 30_000,
     gcTime: version === null ? 0 : 120_000,
-    refetchInterval: version === null ? 5000 : false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const data = workspaceQuery.data;
   const objects = useMemo(() => labelObjects(data?.labels ?? []), [data]);

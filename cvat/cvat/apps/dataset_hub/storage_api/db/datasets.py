@@ -387,6 +387,9 @@ def search_datasets(
     # Hai chế độ loại trừ nhau: Trash là một view khác hẳn danh sách sống,
     # không phải một facet cộng thêm — xem models.py::DatasetSearchRequest.
     conditions.append("d.deleted_at IS NOT NULL" if request.include_trashed else "d.deleted_at IS NULL")
+    if request.owner_ids:
+        conditions.append("d.owner_id = ANY(%s)")
+        parameters.append(list(request.owner_ids))
     if request.query:
         conditions.append(
             "(d.pretty_name ILIKE '%%' || %s || '%%' "
@@ -406,15 +409,26 @@ def search_datasets(
     if request.readiness is not None:
         conditions.append("r.readiness = ANY(%s)")
         parameters.append(list(request.readiness))
-    for field, values in (
-        ("tags", request.tags),
-        ("task_categories", request.task_categories),
-        ("languages", request.languages),
-    ):
-        if values:
-            # @> chứ không &&: "có đủ mọi tag đang lọc", không phải "có ít nhất một".
-            conditions.append(f"d.{field} @> %s")
-            parameters.append(list(values))
+    if request.tags:
+        conditions.append("d.tags @> %s")
+        parameters.append(list(request.tags))
+    if request.languages:
+        conditions.append("d.languages && %s")
+        parameters.append(list(request.languages))
+    if request.task_categories:
+        # Imported labels carry their task even when dataset metadata is empty.
+        # Choices within a facet are OR; separate facets are AND.
+        conditions.append("""(d.task_categories && %s OR EXISTS (
+            SELECT 1 FROM annotation_sets s
+            WHERE s.dataset_id = d.dataset_id AND s.task = ANY(%s)
+              AND s.discarded_at IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM annotation_sets newer
+                WHERE newer.supersedes = s.annotation_set_id
+                  AND newer.discarded_at IS NULL
+              )
+        ))""")
+        parameters.extend([list(request.task_categories), list(request.task_categories)])
     if request.metadata_contains is not None:
         conditions.append("d.metadata @> %s")
         parameters.append(Jsonb(request.metadata_contains))

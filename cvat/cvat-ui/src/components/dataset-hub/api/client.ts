@@ -2,8 +2,8 @@ import type { AliasItem } from "./types";
 
 export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
 export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
-  layout_prompt: string; kie_prompt: string; base_model?: string; model_repository?: string };
-export type TrainingDefaults = { layout_prompt: string; kie_prompt: string };
+  layout_prompt: string; kie_prompt: string; base_model?: string; model_repository?: string; evaluation_max_new_tokens?: number };
+export type TrainingDefaults = { layout_prompt: string; kie_prompt: string; detection_prompt: string; text_detection_prompt: string };
 export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
 export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?: string }; draft: TrainingDraft; prepare_started_at?: string | null;
   sources: Array<TrainingSource & { content_digest: string; members_snapshot_id: string; member_count: number }> };
@@ -21,7 +21,7 @@ export function getPrepareStatus(planId: string): Promise<PrepareStatus> { retur
 export function startPrepare(planId: string): Promise<PrepareStatus> {
   return request(`/v1/training/plans/${planId}/prepare`, { method: "POST" });
 }
-export type RunPhase = "waiting_data" | "starting" | "training" | "finished" | "failed" | "stopped";
+export type RunPhase = "waiting_data" | "starting" | "training" | "evaluating" | "finished" | "failed" | "stopped";
 export type TrainLaunch = { run: string; outcome: "started" | "waiting_data" };
 export function startTraining(planId: string): Promise<TrainLaunch> {
   return request(`/v1/training/plans/${planId}/train`, { method: "POST" });
@@ -57,13 +57,28 @@ export type IvpRevision = { id: string; repository: string; revision_id: string;
 export type IvpRepository = { repository: string; revisions: IvpRevision[] };
 export type IvpDeployment = { id: string; deployment_name: string; model_repository: string | null;
   model_revision: string | null; status: string; openai_compatible: boolean };
-export type DeployRequest = { repository: string; revision_id: string; template_deployment_id: string; template_id: string; name: string };
-export type InferResult = { text: string; elapsed_ms: number };
+export type DeploymentResources = { cpu_request: number; cpu_limit: number; memory_request: number; memory_limit: number;
+  gpu_type: string | null; gpu_profile: string; gpu_limit: number | null };
+export type IvpTemplate = DeploymentResources & { id: string; name: string; openai_compatible: boolean };
+export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean };
+export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string; template_id: string; name: string };
+export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
+export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
+export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[] };
+export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number; cer: number | null;
+  detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
+export type EvaluationReport = { run_name: string; state: "running" | "succeeded" | "failed"; checkpoint: string | null;
+  started_at: string; completed_at: string | null; test_sha256: string; samples: number; train_samples: number; val_samples: number; suites: EvaluationSuite[]; error: string | null };
+export function getTrainingEvaluations(): Promise<EvaluationReport[]> { return request("/v1/training/evaluations"); }
+export function evaluateTrainingRun(name: string): Promise<{ run: string; state: string }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/evaluate`, { method: "POST" });
+}
 export function getIvpConnection(): Promise<{ username: string; permissions: string[] }> { return request("/v1/mlops/connection"); }
 export function getModelPublications(): Promise<ModelPublication[]> { return request("/v1/mlops/publications"); }
 export function getIvpModels(): Promise<IvpRepository[]> { return request("/v1/mlops/models"); }
 export function getIvpDeployments(): Promise<IvpDeployment[]> { return request("/v1/mlops/deployments"); }
-export function getIvpTemplates(): Promise<Array<{ id: string; name: string }>> { return request("/v1/mlops/templates"); }
+export function getIvpTemplates(): Promise<IvpTemplate[]> { return request("/v1/mlops/templates"); }
+export function getIvpClusters(): Promise<IvpCluster[]> { return request("/v1/mlops/clusters"); }
 export function publishTrainingRun(name: string, repository: string): Promise<ModelPublication> {
   return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, { method: "POST", body: JSON.stringify({ repository }) });
 }
@@ -73,7 +88,7 @@ export function releaseTrainingCheckpoint(name: string): Promise<ModelPublicatio
 export function deployIvpModel(body: DeployRequest): Promise<IvpDeployment> {
   return request("/v1/mlops/deployments", { method: "POST", body: JSON.stringify(body) });
 }
-export function inferIvpModel(id: string, body: { prompt: string; image: string | null; max_tokens: number; temperature: number }): Promise<InferResult> {
+export function inferIvpModel(id: string, body: { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number }): Promise<InferResult> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });
 }
 
@@ -374,6 +389,13 @@ export function listTasks(): Promise<TaskInfo[]> {
   return request<TaskInfo[]>("/v1/tasks");
 }
 
+export async function getLabelTemplate(task: string): Promise<Blob> {
+  const apiKey = getStoredApiKey();
+  const response = await fetchGetWithRetry(`/v1/tasks/${encodeURIComponent(task)}/template`, { headers: apiKey ? { "X-API-Key": apiKey } : {} });
+  if (!response.ok) throw new ApiError(response.status, await response.text());
+  return response.blob();
+}
+
 // ── Danh tính người dùng hiện tại ────────────────────────────────────────────
 export function getCurrentUser(signal: AbortSignal): Promise<CurrentUserResponse> {
   return request<CurrentUserResponse>("/v1/me", { signal });
@@ -516,6 +538,10 @@ export function createDataset(body: DatasetCreateRequest): Promise<DatasetRespon
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function getDatasetOwners(): Promise<Array<{ user_id: string; display_name: string }>> {
+  return request("/v1/datasets/owners");
 }
 
 export function getDataset(datasetId: string, signal: AbortSignal): Promise<DatasetResponse> {

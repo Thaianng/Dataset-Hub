@@ -36,6 +36,7 @@ class TrainingDraft(BaseModel):
     seed: int = Field(ge=0, le=2147483647, strict=True)
     # Number of whole cards; which cards are free is only known when the run is launched.
     gpu_count: int = Field(default=1, ge=1, le=8, strict=True)
+    evaluation_max_new_tokens: int = Field(default=1024, ge=1, le=4096, strict=True)
     base_model: str = Field(default="", max_length=4096)
     model_repository: str = Field(default="", max_length=240,
         pattern=r"^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$")

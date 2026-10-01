@@ -1,3 +1,6 @@
+import TaskIllustration from "../components/TaskIllustration";
+import AnnotationGuide from "../components/AnnotationGuide";
+import "../components/task-cards.css";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import { useEffect, useMemo, useState } from "react";
@@ -147,6 +150,10 @@ export default function NewDatasetPage() {
   async function finish(id: string) {
     setStep("done");
     if (!id || !labelTask) return;
+    if (!activeTask?.annotation_contract.cvat_formats.includes(labelFormat)) {
+      setLabelNote(activeTask?.annotation_contract.limitations ?? "Chọn task để xem khả năng gán nhãn.");
+      return;
+    }
     setProvisioning(true);
     setLabelNote(null);
     try {
@@ -200,7 +207,7 @@ export default function NewDatasetPage() {
       });
       setDatasetId(id);
       push(`Đã đăng ký dataset ${effectiveSlug}`);
-      setStep("images");
+      setStep(activeTask && !activeTask.modalities.includes("image") ? "labels" : "images");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     } finally {
@@ -589,12 +596,14 @@ export default function NewDatasetPage() {
             {taskGroups.map(([category, items]) => (
               <div key={category} className="section">
                 <h3>{category}</h3>
-                <div className="task-grid">
+                <div className="task-visual-grid">
                   {items.map((task) => (
                     <button
                       type="button"
                       key={task.task}
-                      className={`pill ${selectedTasks.includes(task.task) ? "selected" : ""}`}
+                      className={`task-visual-card ${selectedTasks.includes(task.task) ? "selected" : ""}`}
+                      data-testid={`task-card-${task.task}`}
+                      aria-pressed={selectedTasks.includes(task.task)}
                       onClick={() => {
                         const next = toggle(selectedTasks, task.task);
                         setSelectedTasks(next);
@@ -603,7 +612,11 @@ export default function NewDatasetPage() {
                           setLabelTask(next[0] ?? "");
                       }}
                     >
-                      {task.label}
+                      <TaskIllustration task={task.task} />
+                      <span className="task-card-check" aria-hidden="true">{selectedTasks.includes(task.task) ? "✓" : ""}</span>
+                      <strong>{task.label}</strong>
+                      <small>{task.annotation_contract.description}</small>
+                      <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? "Gán nhãn · Save · Version" : task.task === "video-classification" ? "Chưa có ingest video" : "Nhận file · chưa có editor"}</span>
                     </button>
                   ))}
                 </div>
@@ -621,6 +634,7 @@ export default function NewDatasetPage() {
                       <button
                         type="button"
                         key={key}
+                        data-testid={`label-task-${key}`}
                         className={`pill ${labelTask === key ? "selected" : ""}`}
                         onClick={() => setLabelTask(key)}
                       >
@@ -643,6 +657,7 @@ export default function NewDatasetPage() {
                         >
                           <input
                             type="radio"
+                            data-testid={`label-format-${format.annotation_format}`}
                             name="labelFormat"
                             checked={labelFormat === format.annotation_format}
                             onChange={() => setLabelFormat(format.annotation_format)}
@@ -663,10 +678,7 @@ export default function NewDatasetPage() {
                         </label>
                       ))}
                     </div>
-                    <p className="empty-hint">
-                      Danh sách này do backend quy định (bảng <code>task_definitions</code>) —
-                      nộp sai cặp task/format sẽ bị từ chối ở API, không chỉ ở UI.
-                    </p>
+                    <AnnotationGuide key={activeTask.task} task={activeTask} />
                   </>
                 )}
               </div>
@@ -830,6 +842,7 @@ export default function NewDatasetPage() {
             ) : (
               <p className="empty-hint">Chưa chọn task/format ở bước 2 — bỏ qua bước này.</p>
             )}
+            {activeTask && <AnnotationGuide key={activeTask.task} task={activeTask} />}
             <label className={`upload-zone compact ${labelFiles.length > 0 ? "has-files" : ""}`}>
               <input
                 type="file"
@@ -853,7 +866,7 @@ export default function NewDatasetPage() {
               </span>
               <em>Duyệt file</em>
             </label>
-            {uploadedHashes.length === 0 && labelFiles.length > 0 && (
+            {activeTask?.modalities.includes("image") && uploadedHashes.length === 0 && labelFiles.length > 0 && (
               <div className="note error">
                 Chưa có ảnh nào trong bộ này nên nhãn không có gì để trỏ tới. Quay lại
                 bước 3 upload ảnh trước.
@@ -870,7 +883,7 @@ export default function NewDatasetPage() {
                       ? "Nhãn khớp bộ dữ liệu"
                       : "Nhãn KHÔNG khớp bộ dữ liệu"}
                 </b>
-                {match.supported ? (
+                {match.record_count !== null ? <p>{match.reason}</p> : match.supported ? (
                   <p>
                     File nhãn nhắc tới {match.referenced_count} ảnh: khớp{" "}
                     {match.matched_count}, không tìm thấy {match.unmatched_count}. Phủ{" "}
@@ -917,7 +930,7 @@ export default function NewDatasetPage() {
               <button
                 className="btn primary"
                 onClick={handleUploadLabels}
-                disabled={busy || checking || (labelFiles.length > 0 && uploadedHashes.length === 0)}
+                disabled={busy || checking || (activeTask?.modalities.includes("image") && labelFiles.length > 0 && uploadedHashes.length === 0)}
               >
                 {busy ? "Đang nộp…" : "Nộp nhãn & hoàn tất →"}
               </button>

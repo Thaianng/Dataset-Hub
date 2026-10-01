@@ -92,6 +92,7 @@ def validate_annotation(
         matched_hashes=report.matched_hashes,
         dataset_asset_count=report.dataset_asset_count,
         coverage_pct=report.coverage_pct,
+        record_count=report.record_count,
     )
 
 

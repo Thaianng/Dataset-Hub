@@ -156,7 +156,9 @@ export default function ViewerTab({
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     maxPages: 3,
     enabled: isLive && view !== "documents",
-    refetchInterval: 30_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const frozenQuery = useInfiniteQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "members", versionName],
@@ -189,7 +191,9 @@ export default function ViewerTab({
       return Object.fromEntries(rows.map((row) => [row.content_sha256, row]));
     },
     enabled: hashes.length > 0 && view !== "documents",
-    refetchInterval: isLive ? 30_000 : false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const summaries = summariesQuery.data ?? {};
   const summaryError = summariesQuery.error?.message;
@@ -295,7 +299,7 @@ export default function ViewerTab({
             Lọc
             {advancedCount > 0 && <span className="viewer-more-count">{advancedCount}</span>}
           </button>
-          <button className="btn btn-primary" type="submit" disabled={loading}>
+          <button className="btn btn-primary" data-testid="viewer-search-submit" type="submit" disabled={loading}>
             {loading ? "Đang tìm..." : "Tìm"}
           </button>
           <div className="viewer-advanced" id="viewer-advanced" hidden={!advancedOpen}>

@@ -11,6 +11,7 @@ from storage_api.database import AnnotationSetRow, DatabaseConnector
 from storage_api.errors import AnnotationValidationError, ConflictError, NotFoundError
 from storage_api.models import AnnotationCommitRequest, AnnotationValidateRequest
 from storage_api.s3 import S3Connector
+from storage_api.task_contracts import TEXT_TASKS, validate_records
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,22 @@ def commit_annotation(
             request = request.model_copy(update={"supersedes": inferred})
 
     content = s3.read_annotation_landing(request.landing_key, max_bytes)
+    validate_records(content, request.task, request.annotation_format)
+    if request.supersedes is not None and request.annotation_format in {"jsonl", "csv", "parquet"}:
+        previous = database.annotation_set(request.supersedes)
+        if previous is None:
+            raise NotFoundError(f"Superseded annotation set does not exist: annotation_set_id={request.supersedes}")
+        missing = set(previous.assets) - set(request.assets)
+        if missing:
+            raise AnnotationValidationError(f"Replacing this label file would remove labels for {len(missing)} images; upload the complete file or use a different filename for a partial update")
+    if request.annotation_format in {"jsonl", "csv", "parquet"}:
+        references, reason, supported = extract_references(content, request.annotation_format, request.original_name)
+        if references:
+            resolved, ambiguous, _total = database.resolve_asset_references(request.dataset_id, references)
+            if references - resolved.keys() or ambiguous or set(resolved.values()) != set(request.assets):
+                raise AnnotationValidationError("Record image references must resolve uniquely and match submitted assets; validate the file and submit matched_hashes")
+        elif not supported and request.task in {"text-recognition", "image-classification"}:
+            raise AnnotationValidationError(f"Cannot validate image references: task={request.task}: {reason}")
     if request.annotation_format == "coco":
         references = validate_coco(content)
         resolved, ambiguous, _total = database.resolve_asset_references(request.dataset_id, references)
@@ -222,6 +239,9 @@ def validate_against_dataset(
     database.require_dataset(request.dataset_id)
     database.assert_task_accepts_format(request.task, request.annotation_format)
     content = s3.read_annotation_landing(request.landing_key, max_bytes)
+    record_count = validate_records(content, request.task, request.annotation_format)
+    if record_count is not None and request.task in TEXT_TASKS:
+        return MatchReport(supported=True, reason=f"Validated {record_count} text records; no image references required", record_count=record_count)
     if request.annotation_format == "coco":
         validate_coco(content)
     references, reason, supported = extract_references(

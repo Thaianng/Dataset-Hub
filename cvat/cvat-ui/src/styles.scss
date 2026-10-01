@@ -32,6 +32,10 @@ html, body {
     background-color: $background-color-1;
 }
 
+.dataset-hub-page.ant-drawer {
+    background: transparent;
+}
+
 .cvat-spinner {
     position: absolute;
     top: 50%;
@@ -160,6 +164,13 @@ html, body {
     height: 100%;
     display: grid;
     min-width: 1024px;
+}
+
+@media (max-width: 560px) {
+  /* The native CVAT shell requires 1024px; let this creation wizard shrink. */
+  #root:has(.wizard.hub-management-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has(.wizard.hub-management-page) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has(.wizard.hub-management-page) .cvat-right-header { flex: 0 0 auto; }
 }
 
 #layout-grid {

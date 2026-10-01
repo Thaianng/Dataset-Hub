@@ -27,6 +27,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _RUN_STATE = """run_state() {
   local run="$1" alive=no requested=no code= prepare= prepare_alive=no version
   if [ -f "$run/train.pid" ] && kill -0 "$(cat "$run/train.pid")" 2>/dev/null; then alive=yes; fi
+  if [ "$alive" = yes ] && [ -f "$run/eval.started" ] && [ "$run/eval.started" -nt "$run/train.started" ]; then alive=eval; fi
   [ -f "$run/train.requested" ] && requested=yes
   [ -f "$run/train.exit" ] && code=$(tr -dc 0-9 < "$run/train.exit")
   prepare=$(sed -n 's/.*"state":"\\([a-z]*\\)".*/\\1/p' "$run/status.json" 2>/dev/null | head -n 1)
@@ -49,8 +50,8 @@ for run in *; do
 done
 """
 
-RunPhase = Literal["waiting_data", "starting", "training", "finished", "failed", "stopped"]
-ACTIVE_PHASES = ("waiting_data", "starting", "training")
+RunPhase = Literal["waiting_data", "starting", "training", "evaluating", "finished", "failed", "stopped"]
+ACTIVE_PHASES = ("waiting_data", "starting", "training", "evaluating")
 
 
 def run_phase(alive: bool, requested: bool, exit_code: int | None, prepare_alive: bool, has_points: bool) -> RunPhase:
@@ -155,7 +156,7 @@ if ! {{ [ -f train.pid ] && kill -0 "$(cat train.pid)" 2>/dev/null; }}; then
 fi
 pid=$(cat train.pid)
 # Never signal an unrelated process after a stale PID was reused.
-if [ "$(readlink "/proc/$pid/cwd")" != "$PWD" ] || [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" != "$pid" ]; then
+if [ "$(readlink "/proc/$pid/cwd")" != "$(pwd -P)" ] || [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" != "$pid" ]; then
   echo "Refusing to stop PID $pid: it does not belong to run {name}" >&2; exit 4
 fi
 kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid"
@@ -180,6 +181,8 @@ def _phase(state: str, has_points: bool) -> tuple[RunPhase, int | None]:
     """Phase and exit code from one `run_state` line."""
     fields = (state.split("\t") + [""] * 6)[:6]
     exit_code = int(fields[2]) if fields[2].isdecimal() else None
+    if fields[0] == "eval":
+        return "evaluating", exit_code
     return run_phase(fields[0] == "yes", fields[1] == "yes", exit_code, fields[4] == "yes", has_points), exit_code
 
 

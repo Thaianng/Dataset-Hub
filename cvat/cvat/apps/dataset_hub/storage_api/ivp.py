@@ -7,7 +7,8 @@ from typing import Literal, TypeVar
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, ValidationError
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, JsonValue, SecretStr, ValidationError, model_validator
+from storage_api.inference_geometry import PredictedRegion, parse_regions
 
 logger = logging.getLogger(__name__)
 DEFAULT_IVP_SERVER = "https://vts-aip-core-h200.vts-ai.space/api/v1"
@@ -99,6 +100,36 @@ class DeploymentChoice(BaseModel):
 class DeploymentTemplate(BaseModel):
     id: str
     name: str
+    openai_compatible: bool = Field(validation_alias=AliasPath("default_values", "openai_compatible"))
+    cpu_request: float = Field(validation_alias=AliasPath("default_values", "resources", "cpu", "request"))
+    cpu_limit: float = Field(validation_alias=AliasPath("default_values", "resources", "cpu", "limit"))
+    memory_request: float = Field(validation_alias=AliasPath("default_values", "resources", "memory", "request"))
+    memory_limit: float = Field(validation_alias=AliasPath("default_values", "resources", "memory", "limit"))
+    gpu_type: str | None = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "type"))
+    gpu_profile: str = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "profile"))
+    gpu_limit: int | None = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "limit"))
+
+
+class TemplateRuntime(BaseModel):
+    inference_service: str = Field(validation_alias=AliasPath("default_values", "inference_service"))
+    runtime_uri: str = Field(validation_alias=AliasPath("default_values", "runtime", "image"))
+    envs: dict[str, str] = Field(validation_alias=AliasPath("default_values", "runtime", "envs"))
+    command: list[str] = Field(validation_alias=AliasPath("default_values", "runtime", "command"))
+    arguments: list[str] = Field(validation_alias=AliasPath("default_values", "runtime", "arguments"))
+    replicas: int = Field(validation_alias=AliasPath("default_values", "scaling", "replicas"))
+    openai_compatible: bool = Field(validation_alias=AliasPath("default_values", "openai_compatible"))
+
+
+class IvpCluster(BaseModel):
+    id: str
+    name: str
+    cluster_url: str = Field(min_length=1)
+    is_active: bool
+
+
+class ClusterPage(BaseModel):
+    items: list[IvpCluster]
+    total: int
 
 
 class TemplatePage(BaseModel):
@@ -109,16 +140,36 @@ class TemplatePage(BaseModel):
 class DeployRequest(BaseModel):
     repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
     revision_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
-    template_deployment_id: str = Field(min_length=1, max_length=160)
+    cluster_id: str = Field(min_length=1, max_length=160)
     template_id: str = Field(min_length=1, max_length=160)
     name: str = Field(min_length=1, max_length=120, pattern=r"^[a-z0-9][a-z0-9-]*$")
+    cpu_request: float = Field(gt=0, allow_inf_nan=False)
+    cpu_limit: float = Field(gt=0, allow_inf_nan=False)
+    memory_request: float = Field(gt=0, allow_inf_nan=False)
+    memory_limit: float = Field(gt=0, allow_inf_nan=False)
+    gpu_type: str | None
+    gpu_profile: str = Field(min_length=1)
+    gpu_limit: int | None = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_resources(self) -> "DeployRequest":
+        if self.cpu_request > self.cpu_limit or self.memory_request > self.memory_limit:
+            raise ValueError("CPU and memory requests must not exceed their limits")
+        return self
 
 
 class InferRequest(BaseModel):
+    task: Literal["question-answering", "object-detection", "text-detection", "document-layout"] = "question-answering"
     prompt: str = Field(min_length=1, max_length=16000, pattern=r"\S")
     image: str | None = Field(max_length=14000000)
     max_tokens: int = Field(ge=1, le=4096)
     temperature: float = Field(ge=0, le=2)
+
+    @model_validator(mode="after")
+    def box_image_required(self) -> "InferRequest":
+        if self.task != "question-answering" and not self.image:
+            raise ValueError("Box inference requires an attached image")
+        return self
 
 
 class ChatMessage(BaseModel):
@@ -136,6 +187,7 @@ class ChatResponse(BaseModel):
 class InferResult(BaseModel):
     text: str
     elapsed_ms: int
+    regions: list[PredictedRegion] = Field(default_factory=list)
 
 
 class IvpConnector:
@@ -149,7 +201,7 @@ class IvpConnector:
         for attempt in range(1, 4):
             try:
                 response = httpx.request(method, self.server + path, json=body,
-                    headers={"Secret-key": token, "Authorization": f"Bearer {token}"},
+                    headers={"Secret-key": token},
                     timeout=180 if path.endswith("test-endpoint") else 30, follow_redirects=False)
                 response.raise_for_status()
                 return response_model.model_validate_json(response.content)
@@ -216,12 +268,27 @@ class IvpConnector:
         revision = self.revision(body.repository, body.revision_id)
         if revision.status != "COMPLETED" or revision.manifest.file_count == 0:
             raise IvpError(f"Revision is not ready: {body.repository}@{body.revision_id}, status={revision.status}")
-        template = self.deployment(body.template_deployment_id)
+        template = self.request("GET", f"/templates/{quote(body.template_id, safe='')}", None, TemplateRuntime)
         if not template.openai_compatible:
-            raise IvpError("Select an OpenAI-compatible deployment as the runtime template for SFT models")
-        payload = DeploymentConfig.model_validate(template.model_dump()).model_dump(mode="json")
+            raise IvpError("Select an OpenAI-compatible runtime template for SFT models")
+        cluster = next((item for item in self.clusters() if item.id == body.cluster_id), None)
+        if cluster is None or not cluster.is_active:
+            raise IvpError(f"Cluster {body.cluster_id} is missing or inactive")
+        payload = {**template.model_dump(mode="json"),
+            **body.model_dump(mode="json", exclude={"repository", "revision_id", "name"}),
+            "cluster_url": cluster.cluster_url}
         return self.request("POST", "/deployments/", {**payload,
             "model_version_id": revision.id, "deployment_name": body.name, "template_id": body.template_id}, IvpDeployment)
+
+    def clusters(self) -> list[IvpCluster]:
+        items: list[IvpCluster] = []
+        while True:
+            page = self.request("GET", f"/clusters/?limit=100&offset={len(items)}", None, ClusterPage)
+            items = [*items, *page.items]
+            if len(items) >= page.total:
+                return items
+            if not page.items:
+                raise IvpError("IVP cluster pagination returned an empty page before total was reached")
 
     def infer(self, deployment: IvpDeployment, body: InferRequest) -> InferResult:
         if deployment.status != "RUNNING" or not deployment.openai_compatible:
@@ -250,7 +317,8 @@ class IvpConnector:
         text = result.choices[0].message.content
         if not text.strip():
             raise IvpError(f"Deployment {deployment.id} returned an empty completion")
-        return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000))
+        regions = parse_regions(text) if body.task != "question-answering" else []
+        return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions)
 
 
 def configured_ivp() -> IvpConnector:

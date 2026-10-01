@@ -134,7 +134,10 @@ export default function DatasetDetailPage() {
   const datasetQuery = useQuery({
     queryKey: ["dataset", userId, datasetId],
     queryFn: ({ signal }) => getDataset(datasetId, signal),
-    refetchInterval: 30_000,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: "always",
   });
   const dataset = datasetQuery.isError ? undefined : datasetQuery.data;
   const error = datasetQuery.error?.message;

@@ -27,6 +27,7 @@ OUTCOMES: dict[str, LaunchOutcome] = {"TRAIN_STARTED": "started", "TRAIN_WAITING
 
 def hub_plan(plan: TrainingPlan) -> dict:
     return {"plan_id": str(plan.id), "name": plan.draft.name, "seed": plan.draft.seed, "gpu_count": plan.draft.gpu_count,
+        "evaluation_max_new_tokens": plan.draft.evaluation_max_new_tokens,
         "sources": [source.model_dump(mode="json") for source in plan.sources],
         "prompts": {"layout": plan.draft.layout_prompt, "kie": plan.draft.kie_prompt}, "config": plan.config}
 
@@ -66,6 +67,10 @@ if [ "$GPU_COUNT" -gt 1 ]; then
 fi
 echo "== $(date -u +%FT%TZ) CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES NPROC_PER_NODE=${{NPROC_PER_NODE:-1}}"
 "$VENV/bin/swift" sft config.yaml
+touch eval.started
+unset NPROC_PER_NODE WORLD_SIZE RANK LOCAL_RANK NNODES NODE_RANK MASTER_ADDR MASTER_PORT
+echo "== $(date -u +%FT%TZ) evaluate held-out test split"
+"$VENV/bin/python" evaluate.py > eval.log 2>&1 || echo "Evaluation failed; inspect evaluation.json and eval.log" >&2
 """
 
 
@@ -93,6 +98,8 @@ def _heredoc(path: str, content: str, marker: str) -> str:
 
 def launch_script(plan: TrainingPlan) -> str:
     """Write the job files and start training now, after the running download, or report that data is missing."""
+    from storage_api.training_evaluation import evaluator_files_script
+
     return f"""set -eu
 RUN={run_directory(plan.id)}
 mkdir -p "$RUN" && cd "$RUN" && umask 077
@@ -102,7 +109,7 @@ if [ -f train.pid ] && kill -0 "$(cat train.pid)" 2>/dev/null; then echo TRAIN_B
 # Keep completed attempts addressable in the monitor; checkpoints stay at their original paths.
 if [ -f train.log ] && [ ! -f train.requested ]; then
   archive=$(mktemp -d "../{plan.id}--$(date -u +%Y%m%dT%H%M%S)--XXXXXX")
-  for file in train.log train.exit train.started hub-plan.json config.yaml sources.json split-manifest.json; do
+  for file in train.log train.exit train.started hub-plan.json config.yaml sources.json split-manifest.json evaluation.json evaluation-predictions.jsonl eval.log; do
     if [ -f "$file" ]; then cp -p "$file" "$archive/"; fi
   done
   mkdir "$archive/output"
@@ -112,6 +119,8 @@ if [ -f train.log ] && [ ! -f train.requested ]; then
   fi
   rm -f train.log train.exit train.pid
 fi
+rm -f evaluation.json eval.started eval.pid
+{evaluator_files_script()}
 {_heredoc("hub-plan.json", json.dumps(hub_plan(plan), ensure_ascii=False, indent=2), "DATASET_HUB_PLAN")}\
 {_heredoc("convert.py", CONVERT_SOURCE.read_text(encoding="utf-8"), "DATASET_HUB_CONVERT")}\
 {_heredoc("run.sh", run_script(plan.draft.gpu_count), "DATASET_HUB_RUN")}\

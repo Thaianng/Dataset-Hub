@@ -3,6 +3,7 @@
 import json
 from pydantic import JsonValue
 from storage_api.workspace_models import ImageLabels
+from storage_api.task_contracts import Classification, VisualQA
 
 def normalize_geometry(value: JsonValue) -> JsonValue:
     """Normalize sub-micropixel float noise from CVAT's corner-to-width conversion."""
@@ -20,6 +21,23 @@ def label_content(labels: list[ImageLabels]) -> list[str]:
     values: list[str] = []
     for entry in labels:
         label = entry.label
+        if entry.task == "image-classification" and entry.annotation_format in {"jsonl", "csv"}:
+            if entry.annotation_format == "csv" and isinstance(label, dict) and isinstance(label.get("labels"), str):
+                label = {**label, "labels": json.loads(label["labels"])}
+            for category in Classification.model_validate(label).labels:
+                values.append(json.dumps({"category": category, "bbox": None, "segmentation": [], "iscrowd": 0}, sort_keys=True, separators=(",", ":")))
+            continue
+        if entry.task == "visual-question-answering" and entry.annotation_format == "jsonl" and isinstance(label, dict) and "question" in label:
+            record = VisualQA.model_validate(label)
+            values.append(json.dumps({"category": "QA", "bbox": None, "segmentation": [], "iscrowd": 0,
+                "text": record.answer, "document_annotation": {"kind": "qa", "key": record.question}}, sort_keys=True, separators=(",", ":")))
+            continue
+        if entry.task == "text-recognition" and entry.annotation_format == "jsonl":
+            if not isinstance(label, dict) or not isinstance(label.get("text"), str):
+                raise ValueError("OCR label requires a text string")
+            values.append(json.dumps({"category": "OCR", "bbox": None, "segmentation": [],
+                "iscrowd": 0, "text": label["text"]}, sort_keys=True, separators=(",", ":")))
+            continue
         if entry.annotation_format == "coco" and isinstance(label, dict) and isinstance(label.get("annotations"), list):
             for annotation in label["annotations"]:
                 if not isinstance(annotation, dict):
@@ -35,6 +53,4 @@ def label_content(labels: list[ImageLabels]) -> list[str]:
         else:
             values.append(json.dumps([entry.task, entry.annotation_format, label], sort_keys=True, separators=(",", ":")))
     return sorted(values)
-
-
 

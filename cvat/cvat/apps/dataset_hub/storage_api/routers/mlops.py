@@ -7,7 +7,7 @@ from psycopg.rows import dict_row
 from storage_api.coder_client import configured_coder
 from storage_api.deps import context
 from storage_api.ivp import (DeployRequest, DeploymentChoice, DeploymentTemplate, InferRequest, InferResult, IvpIdentity,
-    IvpRepository, configured_ivp)
+    IvpRepository, IvpCluster, configured_ivp)
 from storage_api.model_publications import Publication, enqueue_publication, read_publication, release_script, validate_release
 from storage_api.routers.training import training_admin
 from storage_api.training_runs import RUN_NAME, metrics_script, parse_run_metrics
@@ -41,6 +41,12 @@ def deployments(request: Request) -> list[DeploymentChoice]:
 def templates(request: Request) -> list[DeploymentTemplate]:
     training_admin(request)
     return configured_ivp().templates()
+
+
+@router.get("/v1/mlops/clusters", response_model=list[IvpCluster])
+def clusters(request: Request) -> list[IvpCluster]:
+    training_admin(request)
+    return configured_ivp().clusters()
 
 
 @router.post("/v1/mlops/deployments", response_model=DeploymentChoice, status_code=201)

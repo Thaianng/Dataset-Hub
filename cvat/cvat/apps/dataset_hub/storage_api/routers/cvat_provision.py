@@ -1,6 +1,7 @@
 """Durable full-dataset provisioning using the existing batch and allocation paths."""
 
 from typing import Literal
+from storage_api.task_contracts import CVAT_FORMATS
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -46,7 +47,7 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
     planning = settings(dataset_id, request)
-    if body.task not in {"object-detection", "zero-shot-object-detection", "image-segmentation", "key-information-extraction", "visual-question-answering"}:
+    if body.task not in CVAT_FORMATS:
         raise HTTPException(422, f"Unsupported annotation task: {body.task}")
     if planning.team is None or planning.quota is None:
         raise HTTPException(409, "Hãy lưu đội ngũ và kích hoạt quota trước khi tạo toàn bộ job.")

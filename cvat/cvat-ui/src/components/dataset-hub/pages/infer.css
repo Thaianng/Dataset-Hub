@@ -9,3 +9,10 @@
 .infer-result { min-height: 280px; }
 .infer-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; line-height: 1.7; margin: 0; }
 @media (max-width: 800px) { .infer-columns { grid-template-columns: 1fr; } }
+.infer-boxes { display: grid; grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr); gap: 16px; }
+.infer-boxes .hub-image-canvas { height: min(70vh, 640px); min-height: 440px; }
+.infer-boxes .hub-object-list { max-height: 640px; overflow: auto; }
+.infer-boxes .hub-object-list button { display: grid; gap: 8px; text-align: left; }
+.infer-boxes code { overflow-wrap: anywhere; }
+.infer-form > label > select { padding: 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-foreground); }
+@media (max-width: 700px) { .infer-boxes { grid-template-columns: minmax(0, 1fr); } }

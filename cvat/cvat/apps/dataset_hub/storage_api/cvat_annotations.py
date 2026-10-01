@@ -83,7 +83,7 @@ def coco_to_shapes(
         images = {image.id: image.file_name for image in document.images}
         categories = {category.id: category.name for category in document.categories}
         for annotation in document.annotations:
-            if annotation.document_annotation is not None:
+            if annotation.document_annotation is not None or annotation.label_task == "image-classification":
                 continue
             if annotation.image_id not in images or annotation.category_id not in categories:
                 raise CVATAnnotationError(f"COCO annotation has an unknown image or category: id={annotation.id}")
@@ -91,6 +91,8 @@ def coco_to_shapes(
             if content_hash not in positions:
                 continue
             category = categories[annotation.category_id]
+            if category == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
+                continue
             if category not in labels:
                 raise CVATAnnotationError(f"CVAT task lacks category: {category!r}")
             frame = positions[content_hash]
@@ -203,12 +205,22 @@ def annotations_to_coco(
     for tag in annotations.tags:
         if tag.frame not in keep:
             continue
+        if tag.label_id not in labels:
+            raise CVATAnnotationError(f"Unknown CVAT tag label: label_id={tag.label_id}")
+        if not tag.attributes and not tag.group and labels[tag.label_id] not in {"OCR", "KIE", "QA"}:
+            converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
+                "label_task": "image-classification", **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
+            continue
         content_id = content_attributes.get(tag.label_id)
         if len(tag.attributes) != 1 or tag.attributes[0].get("spec_id") != content_id or tag.group:
             raise CVATAnnotationError(f"KIE/QA tag requires a content attribute and no group: tag_id={tag.id}")
         value = tag.attributes[0].get("value")
         if not isinstance(value, str):
             raise CVATAnnotationError(f"KIE/QA tag content must be JSON text: tag_id={tag.id}")
+        if labels.get(tag.label_id) == "OCR":
+            converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
+                "text": value, **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
+            continue
         field = DocumentValue.model_validate_json(value)
         if labels.get(tag.label_id) != field.kind.upper():
             raise CVATAnnotationError(f"KIE/QA tag category does not match kind: tag_id={tag.id}")
@@ -284,6 +296,26 @@ def coco_to_annotations(
         categories = {category.id: category.name for category in document.categories}
         for annotation in document.annotations:
             field = annotation.document_annotation
+            if annotation.label_task == "image-classification":
+                if annotation.bbox is not None or annotation.segmentation or annotation.text is not None:
+                    raise CVATAnnotationError(f"Classification requires a whole-image class without geometry or text: id={annotation.id}")
+                if annotation.image_id not in images or annotation.category_id not in categories:
+                    raise CVATAnnotationError(f"Classification references an unknown image/category: id={annotation.id}")
+                digest = references.get(images[annotation.image_id])
+                if digest in positions:
+                    tags.append(CVATTag(frame=positions[digest], label_id=labels[categories[annotation.category_id]], attributes=[]))
+                continue
+            if field is None and categories.get(annotation.category_id) == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
+                if annotation.image_id not in images:
+                    raise CVATAnnotationError(f"OCR references an unknown image: id={annotation.id}")
+                digest = references.get(images[annotation.image_id])
+                if digest not in positions:
+                    continue
+                if annotation.text is None or len(annotation.text) > MAX_CONTENT_CHARACTERS or "OCR" not in labels or "OCR" not in content_attributes:
+                    raise CVATAnnotationError(f"OCR requires text up to {MAX_CONTENT_CHARACTERS} characters and an OCR content attribute: id={annotation.id}")
+                tags.append(CVATTag(frame=positions[digest], label_id=labels["OCR"],
+                    attributes=[{"spec_id": content_attributes["OCR"], "value": annotation.text}]))
+                continue
             if field is None:
                 continue
             if annotation.image_id not in images or annotation.category_id not in categories:

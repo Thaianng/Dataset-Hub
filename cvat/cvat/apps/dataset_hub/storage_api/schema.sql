@@ -303,6 +303,8 @@ VALUES
     ('visual-document-retrieval', 'Visual Document Retrieval', 'Multimodal', '{image,text}', '{jsonl,parquet}',        'jsonl',   12),
     -- Computer Vision
     ('object-detection',          'Object Detection',          'Computer Vision', '{image}', '{coco,yolo,voc-xml}',    'coco',    20),
+    ('text-recognition',          'Nhận dạng chữ (OCR)',         'Computer Vision', '{image,text}', '{jsonl,coco}',          'jsonl',   29),
+    ('text-detection',            'Phát hiện vùng chữ',          'Computer Vision', '{image,text}', '{coco}',                'coco',    30),
     ('image-classification',      'Image Classification',      'Computer Vision', '{image}', '{coco,jsonl,csv}',       'jsonl',   21),
     ('image-segmentation',        'Image Segmentation',        'Computer Vision', '{image}', '{coco,mask-png}',        'coco',    22),
     ('depth-estimation',          'Depth Estimation',          'Computer Vision', '{image}', '{mask-png,parquet}',     'mask-png',23),

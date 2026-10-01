@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from storage_api.task_contracts import TaskContract
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -148,6 +149,7 @@ class DatasetSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     query: Annotated[str, Field(min_length=1, max_length=256)] | None = None
+    owner_ids: Annotated[list[UUID], Field(min_length=1, max_length=64)] | None = None
     status: DatasetStatus | None = None
     visibility: Visibility | None = None
     is_synthetic: bool | None = None
@@ -275,6 +277,7 @@ class TaskInfo(BaseModel):
     allowed_formats: list[str]
     default_format: str
     formats: list[AnnotationFormatInfo]
+    annotation_contract: TaskContract
 
 
 # ── Danh tính gọi API ──────────────────────────────────────────────────────────
@@ -943,6 +946,7 @@ class AnnotationMatchReport(BaseModel):
     matched_hashes: list[Sha256Hex]
     dataset_asset_count: int
     coverage_pct: float
+    record_count: int | None = None
 
 
 class AnnotationSetResponse(BaseModel):

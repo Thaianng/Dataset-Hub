@@ -21,6 +21,8 @@ def validate_coco(content: bytes) -> set[str]:
     image_ids = {image.id for image in document.images}
     category_ids = {category.id for category in document.categories}
     for annotation in document.annotations:
+        if annotation.label_task == "image-classification" and (annotation.bbox is not None or annotation.segmentation or annotation.text is not None):
+            raise AnnotationValidationError(f"Classification annotation id={annotation.id} must have no geometry or text")
         if annotation.image_id not in image_ids or annotation.category_id not in category_ids:
             raise AnnotationValidationError(
                 f"COCO annotation id={annotation.id} references an unknown image_id={annotation.image_id} "

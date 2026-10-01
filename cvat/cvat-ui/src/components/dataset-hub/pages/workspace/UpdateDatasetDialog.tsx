@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Modal, Select, message } from "antd";
-import { applyWorkspaceUpdate, commitAnnotation, commitIngest, getWorkingState, listTasks, resumeWorkspaceUpdate, uploadDirect, validateAnnotation } from "../../api/client";
+import { applyWorkspaceUpdate, commitAnnotation, commitIngest, getDataset, getWorkingState, listTasks, resumeWorkspaceUpdate, uploadDirect, validateAnnotation } from "../../api/client";
 import type { TaskInfo, WorkingState } from "../../api/types";
 import { FileImageOutlined, FileTextOutlined } from "@ant-design/icons";
+import AnnotationGuide from "../../components/AnnotationGuide";
 import { uuid4 } from "../../uuid";
 
 export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, onUpdated }: {
@@ -12,16 +13,23 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
   const [labels, setLabels] = useState<File | null>(null);
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
   const [task, setTask] = useState("object-detection");
+  const [format, setFormat] = useState("coco");
+  const activeTask = tasks.find((entry) => entry.task === task);
+  const activeFormat = activeTask?.formats.find((entry) => entry.annotation_format === format);
   const [state, setState] = useState<WorkingState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
   useEffect(() => {
     let active = true;
-    Promise.all([getWorkingState(datasetId), listTasks()]).then(([working, definitions]) => {
-      if (active) { setState(working); setTasks(definitions); }
+    const controller = new AbortController();
+    Promise.all([getWorkingState(datasetId), listTasks(), getDataset(datasetId, controller.signal)]).then(([working, definitions, dataset]) => {
+      if (active) { setState(working); setTasks(definitions);
+        const selected = definitions.find((entry) => dataset.task_categories.includes(entry.task));
+        if (selected) { setTask(selected.task); setFormat(selected.default_format); }
+      }
     }).catch((reason) => { if (active) setError(String(reason)); });
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [datasetId]);
 
   async function submit(): Promise<void> {
@@ -40,14 +48,15 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
         }
         const identifiers: string[] = [];
         if (labels) {
-          setProgress("Đang kiểm tra và cập nhật nhãn COCO");
+          if (!activeFormat) throw new Error("Chọn tác vụ và định dạng nhãn trước khi upload.");
+          setProgress("Đang kiểm tra và cập nhật nhãn");
           const landed = await uploadDirect(datasetId, "workspace-upload", [labels], false);
           const file = landed.items[0];
           if (!file) throw new Error("Upload nhãn không trả về file đã lưu.");
-          const validation = await validateAnnotation({ dataset_id: datasetId, task, annotation_format: "coco", landing_key: file.landing_key, original_name: file.original_name });
+          const validation = await validateAnnotation({ dataset_id: datasetId, task, annotation_format: format, landing_key: file.landing_key, original_name: file.original_name });
           if (!validation.supported || !validation.fits) throw new Error(`Nhãn không khớp ảnh: ${JSON.stringify(validation)}`);
           const annotation = await commitAnnotation({ annotation_set_id: uuid4(), dataset_id: datasetId, task,
-            annotation_format: "coco", media_type: "application/json", source_system: "workspace-upload",
+            annotation_format: format, media_type: activeFormat.media_type, source_system: "workspace-upload",
             landing_key: file.landing_key, original_name: file.original_name, created_by: "workspace",
             assets: validation.matched_hashes, metadata: {} });
           identifiers.push(annotation.annotation_set_id);
@@ -80,11 +89,13 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
             onChange={(event) => setImages(Array.from(event.target.files ?? []))} /></label>
         <small>Có thể chọn nhiều ảnh cùng lúc.</small></section>
         <section className="hub-workspace-upload-section"><h4><FileTextOutlined /> Nhãn <small>Không bắt buộc</small></h4>
-        <label>File COCO (.json)
-          <input type="file" accept=".json" data-testid="workspace-update-labels" disabled={busy || !!pending}
+        <label>File nhãn {activeFormat?.label}
+          <input type="file" accept={activeFormat?.file_extensions.join(",")} data-testid="workspace-update-labels" disabled={busy || !!pending}
             onChange={(event) => setLabels(event.target.files?.[0] ?? null)} /></label>
         <label>Tác vụ nhãn<Select aria-label="Tác vụ nhãn" data-testid="workspace-update-task" value={task} disabled={busy || !!pending}
-          onChange={setTask} options={tasks.map((entry) => ({ value: entry.task, label: entry.task }))} /></label>
+          onChange={(value) => { setTask(value); setLabels(null); const selected = tasks.find((entry) => entry.task === value); if (selected) setFormat(selected.default_format); }} options={tasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></label>
+        <label>Định dạng<Select data-testid="workspace-update-format" value={format} disabled={busy || !!pending} onChange={(value) => { setFormat(value); setLabels(null); }} options={activeTask?.formats.map((entry) => ({ value: entry.annotation_format, label: entry.label }))} /></label>
+        {activeTask && <AnnotationGuide key={task} task={activeTask} />}
         <small>Chỉ cập nhật nhãn của các ảnh có trong file.</small></section>
       </div>}
     {pending && <Alert type="warning" message="Có cập nhật chưa hoàn tất. Tiếp tục để đồng bộ lại đúng dữ liệu đã nhận." />}

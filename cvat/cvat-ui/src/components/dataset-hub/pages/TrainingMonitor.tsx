@@ -106,6 +106,7 @@ const PHASES: Record<RunPhase, [string, string]> = {
   waiting_data: ["Đang tải dữ liệu", "processing"],
   starting: ["Đang khởi động", "processing"],
   training: ["Đang train", "processing"],
+  evaluating: ["Đang eval", "processing"],
   finished: ["Hoàn tất", "success"],
   failed: ["Lỗi", "error"],
   stopped: ["Đã dừng", "default"],
@@ -115,6 +116,7 @@ const PHASES: Record<RunPhase, [string, string]> = {
 const WAITING: Partial<Record<RunPhase, string>> = {
   waiting_data: "Đang tải các phiên bản dữ liệu vào workspace; training tự bắt đầu khi tải xong.",
   starting: "Đang chia dữ liệu train/val/test, tải model và nạp lên GPU. Biểu đồ xuất hiện sau bước log đầu tiên.",
+  evaluating: "Training đã xong. Đang sinh câu trả lời trên tập test; xem kết quả tại tab Model & Eval.",
 };
 
 function StopButton({ metrics }: { metrics: RunMetrics }) {
@@ -172,7 +174,7 @@ function RunView({ metrics }: { metrics: RunMetrics }) {
         <code>{source.dataset_id}</code> · {source.version} · lấy {source.take_percent}% · train/val/test: {source.train}/{source.val}/{source.test}%
       </p>)}
       <p className="training-hint">Thư mục kết quả trên Coder: <code>{metrics.artifact_directory}</code></p>
-      <p className="training-hint">Giữ log, cấu hình, biểu đồ và checkpoint đã lưu khi kết thúc hoặc dừng. Tập test được xuất riêng; lượt SFT này chưa chạy đánh giá test.</p>
+      <p className="training-hint">Giữ log, cấu hình, biểu đồ và checkpoint đã lưu. Eval tự chạy sau SFT trên tập test riêng; báo cáo nằm ở tab Model & Eval.</p>
     </details>
     {!points.length && metrics.log_tail && <pre className="training-log" data-testid="training-run-log">{metrics.log_tail}</pre>}
     {points.length > 0 && <>

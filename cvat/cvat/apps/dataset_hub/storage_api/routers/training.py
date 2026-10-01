@@ -15,7 +15,7 @@ from storage_api.coder_client import CoderConnectionError, CoderWorkspace, confi
 from storage_api.deps import current_user, context, require_owner
 from storage_api.gpu_status import GPU_SCRIPT, GpuStatus, parse_gpu_status
 from storage_api.training import TrainingDraft, TrainingPinnedSource, TrainingPlan, parse_training_yaml
-from storage_api.training_convert import KIE_PROMPT, LAYOUT_PROMPT
+from storage_api.training_convert import BOX_RESPONSE_PROMPT, KIE_PROMPT, LAYOUT_PROMPT
 from storage_api.training_launch import LaunchOutcome, launch_script as train_launch_script, parse_launch
 from storage_api.training_prepare import PrepareStatus, hub_url_for_workspace, launch_script, parse_status, status_script
 from storage_api.training_tokens import issue_run_token, revoke_run_tokens
@@ -24,6 +24,9 @@ from storage_api.training_runs import (LIST_SCRIPT, RUN_NAME, STOP_GRACE_SECONDS
 from storage_api.versioning import describe_version
 from storage_api.ivp import configured_ivp
 from storage_api.model_publications import enqueue_publication, read_publication
+from storage_api.evaluation_metrics import EvaluationReport
+from storage_api.training_evaluation import EVALUATIONS_SCRIPT, launch_evaluation_script
+from pydantic import TypeAdapter
 
 router = APIRouter()
 
@@ -51,13 +54,17 @@ def connection(request: Request) -> CoderWorkspace:
 class TrainingDefaults(BaseModel):
     layout_prompt: str
     kie_prompt: str
+    detection_prompt: str
+    text_detection_prompt: str
 
 
 @router.get("/v1/training/defaults", response_model=TrainingDefaults)
 def defaults(request: Request) -> TrainingDefaults:
     """Built-in prompts the converter uses when a plan leaves its own empty."""
     training_admin(request)
-    return TrainingDefaults(layout_prompt=LAYOUT_PROMPT, kie_prompt=KIE_PROMPT)
+    return TrainingDefaults(layout_prompt=LAYOUT_PROMPT, kie_prompt=KIE_PROMPT,
+        detection_prompt="Phát hiện các đối tượng trong ảnh. " + BOX_RESPONSE_PROMPT,
+        text_detection_prompt="Phát hiện các vùng chữ trong ảnh, dùng label Text. " + BOX_RESPONSE_PROMPT)
 
 
 # Every open Training tab polls; one nvidia-smi round trip per few seconds is enough for all of them.
@@ -268,6 +275,30 @@ def training_runs(request: Request) -> list[TrainingRun]:
             names = {str(row[0]): row[1] for row in conn.execute(
                 "SELECT id, payload->'draft'->>'name' FROM training_plans WHERE id = ANY(%s)", (plan_ids,)).fetchall()}
     return [TrainingRun(**run.model_dump(), plan_name=names.get(run.name.split("--", 1)[0])) for run in runs]
+
+
+@router.get("/v1/training/evaluations", response_model=list[EvaluationReport])
+def training_evaluations(request: Request) -> list[EvaluationReport]:
+    training_admin(request)
+    return TypeAdapter(list[EvaluationReport]).validate_json(_run_in_workspace(EVALUATIONS_SCRIPT))
+
+
+@router.post("/v1/training/runs/{name}/evaluate", status_code=202)
+def evaluate_training_run(name: str, request: Request) -> dict[str, str]:
+    user = training_admin(request)
+    if not RUN_NAME.fullmatch(name):
+        raise HTTPException(422, f"Invalid run name: {name!r}")
+    metrics = parse_run_metrics(name, _run_in_workspace(metrics_script(name)))
+    if metrics is None or metrics.phase != "finished":
+        raise HTTPException(409, f"Evaluation requires a completed training run: {name}")
+    cards = [card.index for card in read_gpus().gpus if card.free]
+    if not cards:
+        raise HTTPException(409, "No unreserved GPU with VRAM usage <= 75% is available for evaluation")
+    output = _run_in_workspace(launch_evaluation_script(name, cards[0]), timeout=60)
+    if output.strip() != "STARTED":
+        raise HTTPException(502, f"Evaluation did not start: run={name}, response={output[-500:]}")
+    context(request).database.record_audit(user.user_id, "training.evaluation_started", None, {"run": name})
+    return {"run": name, "state": "running"}
 
 
 @router.get("/v1/training/runs/{name}/metrics", response_model=RunMetrics)

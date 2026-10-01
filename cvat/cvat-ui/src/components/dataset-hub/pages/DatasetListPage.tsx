@@ -5,7 +5,7 @@ import "../components/hf/hf-list.css";
 import { Icon, type IconName } from "../components/hf/icons";
 import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
 import FilterSidebar, { type FilterGroup } from "../components/hf/FilterSidebar";
-import { listTasks, searchDatasets } from "../api/client";
+import { getDatasetOwners, listTasks, searchDatasets } from "../api/client";
 import type {
   DatasetSearchRequest,
   DatasetStatus,
@@ -51,6 +51,7 @@ const TASK_ICON: Record<string, IconName> = {
 };
 
 interface Filters {
+  owners: string[];
   modalities: string[];
   formats: string[];
   sizeBuckets: SizeBucket[];
@@ -64,6 +65,7 @@ interface Filters {
 }
 
 const EMPTY_FILTERS: Filters = {
+  owners: [],
   modalities: [],
   formats: [],
   sizeBuckets: [],
@@ -80,6 +82,7 @@ function toRequest(filters: Filters, query: string): DatasetSearchRequest {
   // Chỉ gửi field có giá trị: backend coi null là "không lọc", còn mảng rỗng
   // vẫn là một điều kiện nên gửi lên sẽ loại sạch kết quả.
   return {
+    owner_ids: filters.owners.length ? filters.owners : null,
     query: query.trim() || null,
     modalities: filters.modalities.length ? filters.modalities : null,
     formats: filters.formats.length ? filters.formats : null,
@@ -107,13 +110,23 @@ export default function DatasetListPage() {
   const tasksQuery = useQuery({
     queryKey: ["hub", user?.user_id, "tasks"],
     queryFn: () => listTasks(),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const request = toRequest(filters, debouncedQuery);
+  const ownersQuery = useQuery({
+    queryKey: ["hub", user?.user_id, "catalog-owners"], queryFn: getDatasetOwners,
+    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
   const datasetsQuery = useQuery({
     queryKey: ["hub", user?.user_id, "catalog", request],
     queryFn: ({ signal }) => searchDatasets(request, signal),
-    // Catalog mutations also happen outside this route.
-    staleTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: "always",
+    placeholderData: (previous) => previous,
   });
   const datasets = datasetsQuery.data?.items ?? [];
   const total = datasetsQuery.data?.total ?? 0;
@@ -132,6 +145,7 @@ export default function DatasetListPage() {
   }, [tasks]);
 
   const activeCount =
+    filters.owners.length +
     filters.modalities.length +
     filters.formats.length +
     filters.sizeBuckets.length +
@@ -152,6 +166,12 @@ export default function DatasetListPage() {
   }, [tasks]);
 
   const filterGroups: FilterGroup[] = [
+    {
+      id: "owners", label: "User · Chủ sở hữu", mode: "multi", searchable: true,
+      selected: filters.owners,
+      onToggle: (key) => setFilters((current) => ({ ...current, owners: toggle(current.owners, key) })),
+      options: (ownersQuery.data ?? []).map((owner) => ({ key: owner.user_id, label: owner.display_name })),
+    },
     {
       id: "modalities",
       label: "Kiểu dữ liệu",
@@ -192,7 +212,7 @@ export default function DatasetListPage() {
         color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
         hint: `Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
       })),
-      hint: tasksError !== null ? `Không tải được /v1/tasks: ${tasksError}` : undefined,
+      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : undefined,
     },
     {
       id: "size",
@@ -283,6 +303,7 @@ export default function DatasetListPage() {
             <label className="search catalog-search">
               <Icon name="search" />
               <input
+                data-testid="catalog-search"
                 placeholder="Tìm theo tên, slug hoặc chủ sở hữu…"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -296,6 +317,7 @@ export default function DatasetListPage() {
           </section>
 
           {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
+          {ownersQuery.error && <div className="note" role="alert">Không tải được User để lọc: {ownersQuery.error.message}</div>}
 
           <div className="cards catalog-cards">
             {/* Ba trạng thái loại trừ nhau. Trước đây bảng vẫn được vẽ

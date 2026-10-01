@@ -61,6 +61,7 @@ class CocoAnnotation(BaseModel):
     text: str | None = None
     cvat_geometry: list[NativeShapeGeometry] | None = None
     document_annotation: DocumentField | None = None
+    label_task: Literal["image-classification"] | None = None
 
 
 class CocoDocument(BaseModel):

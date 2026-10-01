@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
+from pydantic import BaseModel
 
 from storage_api.deps import (
     StorageContext,
@@ -36,6 +37,28 @@ from storage_api.versioning import describe_version
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+class DatasetOwner(BaseModel):
+    user_id: UUID
+    display_name: str
+
+
+@router.get("/v1/datasets/owners", response_model=list[DatasetOwner])
+def dataset_owners(request: Request) -> list[DatasetOwner]:
+    """List owners only for datasets the requester can see."""
+    user = current_user(request)
+    requester_id = None if user is None or user.is_admin else user.user_id
+    with context(request).database._pool.connection() as connection:
+        rows = connection.execute("""
+            SELECT DISTINCT u.user_id, u.display_name
+            FROM datasets d JOIN users u ON u.user_id = d.owner_id
+            WHERE d.deleted_at IS NULL AND (%s::uuid IS NULL OR d.owner_id = %s
+                OR EXISTS (SELECT 1 FROM dataset_members m
+                    WHERE m.dataset_id = d.dataset_id AND m.user_id = %s))
+            ORDER BY u.display_name, u.user_id
+        """, (requester_id, requester_id, requester_id)).fetchall()
+    return [DatasetOwner(user_id=row[0], display_name=row[1]) for row in rows]
 
 
 def _require_owner_or_admin(storage: StorageContext, request: Request, dataset_id: UUID) -> dict:

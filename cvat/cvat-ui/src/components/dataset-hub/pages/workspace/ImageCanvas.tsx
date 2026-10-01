@@ -6,7 +6,7 @@ import type { LabelObject } from "./labelObjects";
 import { categoryColor } from "./labelColors";
 
 export default function ImageCanvas({ item, objects, selected, onSelect }: {
-  item: AliasItem; objects: LabelObject[]; selected: string | null; onSelect: (key: string) => void;
+  item: Pick<AliasItem, "url" | "width" | "height" | "original_name">; objects: LabelObject[]; selected: string | null; onSelect: (key: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);

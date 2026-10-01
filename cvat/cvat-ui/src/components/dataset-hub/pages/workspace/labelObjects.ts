@@ -20,8 +20,25 @@ function numbers(value: JsonValue): value is number[] {
 }
 
 export function labelObjects(labels: ImageLabels[]): LabelObject[] {
-  return labels.flatMap((entry) => {
-    if (!isRecord(entry.label) || !Array.isArray(entry.label.annotations)) return [];
+  return labels.flatMap((entry): LabelObject[] => {
+    if (!isRecord(entry.label)) return [];
+    if (entry.task === "image-classification" && ["jsonl", "csv"].includes(entry.annotation_format)) {
+      const values: JsonValue = entry.annotation_format === "csv" && typeof entry.label.labels === "string" ? JSON.parse(entry.label.labels) : entry.label.labels;
+      if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) throw new Error("Nhãn phân loại phải có mảng labels.");
+      return values.map((category, index) => ({ key: `${entry.annotation_set_id}-${index}`, identity: null,
+        category: String(category), task: entry.task, bbox: null, polygons: [], geometry: "Lớp · Toàn ảnh", data: { labels: values } }));
+    }
+    if (entry.task === "visual-question-answering" && entry.annotation_format === "jsonl") {
+      if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") throw new Error("Nhãn VQA cần question và answer.");
+      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.label.question, task: entry.task,
+        bbox: null, polygons: [], geometry: "QA · Toàn ảnh", data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } } }];
+    }
+    if (entry.task === "text-recognition" && entry.annotation_format === "jsonl") {
+      if (typeof entry.label.text !== "string") throw new Error("Nhãn OCR phải có nội dung text.");
+      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: "OCR", task: entry.task,
+        bbox: null, polygons: [], geometry: "Text · Toàn ảnh", data: entry.label }];
+    }
+    if (!Array.isArray(entry.label.annotations)) return [];
     return entry.label.annotations.map((value, index) => {
       if (!isRecord(value)) throw new Error("Nhãn lưu trữ không hợp lệ: object phải là JSON object.");
       const bbox = value.bbox;
@@ -38,7 +55,7 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         key: `${entry.annotation_set_id}-${index}`,
         identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${value.cvat_tag_ids ? "tag:" : ""}${[...ids].sort((a, b) => a - b).join(",")}` : null,
         category: field && isRecord(field) && typeof field.key === "string" ? field.key : typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
-        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · Toàn trang` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : "Nhãn",
+        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · Toàn trang` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ? "Lớp · Toàn ảnh" : "Nhãn",
         task: entry.task, bbox: bbox === undefined ? null : bbox as number[], polygons: polygons as number[][], data: value,
       };
     });
@@ -89,7 +106,8 @@ export function compareLabels(before: LabelObject[], after: LabelObject[]): Labe
     const fields = candidates.filter(({ item }) => item.task === old.task &&
       old.data.document_annotation && item.data.document_annotation &&
       canonical(old.data.document_annotation) === canonical(item.data.document_annotation));
-    const same = fields.length === 1 ? fields[0] : identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
+    const recognition = candidates.filter(({ item }) => old.task === "text-recognition" && item.task === old.task && item.category === old.category);
+    const same = recognition.length === 1 ? recognition[0] : fields.length === 1 ? fields[0] : identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
     if (same) { pairs.set(index, same.candidate); matched.add(same.candidate); }
   });
   // Imported COCO has no native shape IDs. Pair only a unique mutual best overlap.

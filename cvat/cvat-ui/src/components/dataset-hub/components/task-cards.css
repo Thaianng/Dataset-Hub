@@ -1,0 +1,32 @@
+.task-visual-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.task-visual-card { position: relative; display: flex; flex-direction: column; gap: 9px; padding: 12px; text-align: left; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); color: var(--color-foreground); cursor: pointer; min-width: 0; }
+.task-visual-card:hover { border-color: var(--color-border-strong); background: var(--color-background); }
+.task-visual-card.selected { border: 2px solid var(--color-primary); padding: 11px; background: var(--color-primary-subtle); }
+.task-visual-card:focus-visible { outline: 3px solid var(--color-info); outline-offset: 3px; }
+.task-visual-card strong { font-size: 14px; padding-right: 22px; }
+.task-visual-card small { font-size: 12px; color: var(--color-muted-foreground); line-height: 1.6; }
+.task-card-check { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--color-border-strong); background: var(--color-surface); font-weight: 700; }
+.task-visual-card.selected .task-card-check { color: var(--color-on-primary); background: var(--color-primary); border-color: var(--color-primary); }
+.task-card-support { margin-top: auto; font-size: 11px; font-weight: 600; color: var(--color-muted-foreground); }
+.task-card-support.editable { color: var(--color-success); }
+.task-illustration { width: 100%; height: auto; aspect-ratio: 12 / 7; color: var(--color-foreground); }
+.task-illustration text { fill: currentColor; font: 11px var(--font-sans); }
+.task-art-bg { fill: var(--color-surface-sunken); }
+.task-art-sky { fill: var(--color-info-subtle); }
+.task-art-sun { fill: var(--color-warning); opacity: .5; }
+.task-art-mountain { fill: var(--color-info); opacity: .15; }
+.task-art-object { fill: var(--color-warning); opacity: .8; }
+.task-art-accent { fill: var(--color-primary); }
+.task-art-box { stroke: var(--color-primary); stroke-width: 2; fill: none; }
+.task-art-mask { fill: var(--color-primary); fill-opacity: .35; stroke: var(--color-primary); stroke-width: 2; }
+.task-art-paper { fill: var(--color-surface); stroke: var(--color-border); }
+.task-art-lines { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: .55; fill: none; }
+.task-illustration .task-art-on-accent { fill: var(--color-on-primary); font-size: 10px; }
+.task-illustration .task-art-handwriting { font: italic 16px var(--font-editorial); }
+.annotation-guide { padding: 18px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); margin: 18px 0; }
+.annotation-guide header { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.annotation-guide p { margin: 6px 0 12px; color: var(--color-muted-foreground); line-height: 1.6; }
+.annotation-guide summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.annotation-guide pre { padding: 14px; background: var(--color-background); border: 1px solid var(--color-border); border-radius: 6px; overflow: auto; font: 12px/1.7 var(--font-mono); max-height: 280px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annotation-guide ul { padding-left: 20px; font-size: 13px; line-height: 1.8; }
+@media (max-width: 560px) { .task-visual-grid { grid-template-columns: 1fr; } .annotation-guide { padding: 12px; } }

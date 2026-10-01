@@ -1,6 +1,7 @@
 """Restore managed CVAT shapes in one native database transaction."""
 
 from dataclasses import dataclass
+import json
 
 from pydantic import BaseModel, ConfigDict
 
@@ -9,6 +10,8 @@ from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVAT
 from storage_api.cvat_client import configured_cvat
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.workspace_models import ImageLabels
+from storage_api.task_contracts import Classification, ImageText, VisualQA
+from storage_client.document_labels import DocumentField
 
 
 class NamedAnnotation(CocoAnnotation):
@@ -18,6 +21,39 @@ class NamedAnnotation(CocoAnnotation):
 class ImageCOCO(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     annotations: list[NamedAnnotation]
+
+
+def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
+    """Use the same lossless import conversion for assignment and version restore."""
+    if entry.annotation_format in {"jsonl", "csv"}:
+        if entry.task == "text-recognition":
+            text = ImageText.model_validate(entry.label).text
+            annotations = [CocoAnnotation(id=0, image_id=0, category_id=0, text=text)]
+            categories = [CocoCategory(id=0, name="OCR")]
+        elif entry.task == "image-classification":
+            raw = entry.label
+            if entry.annotation_format == "csv" and isinstance(raw, dict) and isinstance(raw.get("labels"), str):
+                raw = {**raw, "labels": json.loads(raw["labels"])}
+            labels = Classification.model_validate(raw).labels
+            if any(name in {"OCR", "KIE", "QA"} for name in labels):
+                raise CVATAnnotationError("Classification classes OCR, KIE and QA are reserved; rename these classes before CVAT assignment")
+            annotations = [CocoAnnotation(id=index, image_id=0, category_id=index, label_task="image-classification") for index, _ in enumerate(labels)]
+            categories = [CocoCategory(id=index, name=name) for index, name in enumerate(labels)]
+        elif entry.task == "visual-question-answering":
+            record = VisualQA.model_validate(entry.label)
+            annotations = [CocoAnnotation(id=0, image_id=0, category_id=0, text=record.answer,
+                document_annotation=DocumentField(kind="qa", key=record.question))]
+            categories = [CocoCategory(id=0, name="QA")]
+        else:
+            raise CVATAnnotationError(f"No editable CVAT representation: task={entry.task}, format={entry.annotation_format}; see the task upload contract")
+    elif entry.annotation_format == "coco":
+        parsed = ImageCOCO.model_validate(entry.label)
+        annotations = [value.model_copy(update={"image_id": 0, "category_id": index,
+            **({"label_task": "image-classification"} if entry.task == "image-classification" else {})}) for index, value in enumerate(parsed.annotations)]
+        categories = [CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]
+    else:
+        raise CVATAnnotationError(f"Cannot edit task={entry.task}, format={entry.annotation_format} in CVAT; upload its recommended template format")
+    return CocoDocument(images=[CocoImage(id=0, file_name=digest)], annotations=annotations, categories=categories)
 
 
 @dataclass(frozen=True)
@@ -46,12 +82,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
             if entries and all(entry.review_status == "accepted" for entry in entries):
                 approved.add(digest)
             for entry in entries:
-                if entry.annotation_format != "coco":
-                    raise CVATAnnotationError(f"Cannot restore {entry.annotation_format} labels into CVAT task {row.task_id}; only COCO shapes are supported")
-                parsed = ImageCOCO.model_validate(entry.label)
-                documents.append(CocoDocument(images=[CocoImage(id=0, file_name=digest)],
-                    annotations=[value.model_copy(update={"image_id": 0, "category_id": index}) for index, value in enumerate(parsed.annotations)],
-                    categories=[CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]))
+                documents.append(image_label_document(entry, digest))
         categories = sorted({category.name for document in documents for category in document.categories})
         coco_to_annotations(documents, {digest: digest for digest in hashes}, meta.frames,
             {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)})

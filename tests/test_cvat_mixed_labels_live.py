@@ -22,6 +22,7 @@ from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext
 from storage_api.iceberg import IcebergConnector, sql_catalog
 from storage_api.label_semantics import label_content
+from storage_api.errors import AnnotationValidationError
 from storage_api.models import AnnotationCommitRequest, FreezeVersionRequest, VersionSelector
 from storage_api.routers.asset_workspace import read_labels, selected_assets
 from storage_api.routers.cvat import load_documents, provision_batch
@@ -66,11 +67,15 @@ def test_mixed_labels() -> None:
                     VALUES(%s,%s,%s,'test','page.png','page.png',%s,'mixed-test','{}',CURRENT_DATE)""",
                     (uuid4(), image[0], dataset, 'mixed-test/' + dataset.hex))
         lock = database.wait_for_dataset_version_lock(datasets[0], 30)
+        ocr_text = 'Tiếng Việt có dấu\nĐây là đoạn văn OCR.'
         examples = [
             (datasets[0], 'object-detection', 'Table', {"bbox": [1, 2, 30, 40], "text": '<table>before</table>'}),
             (datasets[0], 'image-segmentation', 'Region', {"bbox": [1, 1, 9, 9], "segmentation": [[1, 1, 10, 1, 10, 10]]}),
             (datasets[0], 'key-information-extraction', 'KIE', {"text": 'ABC', "document_annotation": {"kind": 'kie', "key": 'Name'}}),
-            (datasets[0], 'object-detection', 'QA', {"text": '42', "document_annotation": {"kind": 'qa', "key": 'Total?'}}),
+            (datasets[0], 'visual-question-answering', 'QA', {"text": '42', "document_annotation": {"kind": 'qa', "key": 'Total?'}}),
+            (datasets[0], 'text-recognition', 'OCR', {"text": ocr_text}),
+            (datasets[0], 'image-classification', 'Invoice', {}),
+            (datasets[0], 'text-detection', 'Text', {"bbox": [1, 2, 30, 10], "text": 'Vùng chữ'}),
             (datasets[1], 'visual-question-answering', 'QA', {"text": 'FOREIGN', "document_annotation": {"kind": 'qa', "key": 'Other dataset'}}),
         ]
         for dataset, task, category, annotation in examples:
@@ -78,16 +83,34 @@ def test_mixed_labels() -> None:
             content = json.dumps({"images": [{"id": 1, "file_name": "page.png"}],
                 "categories": [{"id": 1, "name": category}],
                 "annotations": [{"id": 1, "image_id": 1, "category_id": 1, **annotation}]}).encode()
+            annotation_format = 'jsonl' if task in {'text-recognition', 'image-classification', 'visual-question-answering'} and dataset == datasets[0] else 'coco'
+            media_type = 'application/x-ndjson' if task in {'text-recognition', 'image-classification', 'visual-question-answering'} and dataset == datasets[0] else 'application/json'
+            if task == 'text-recognition':
+                content = (json.dumps({'file_name': 'page.png', 'text': ocr_text}, ensure_ascii=False) + '\n').encode()
+            if task == 'image-classification':
+                content = (json.dumps({'file_name': 'page.png', 'labels': ['Invoice']}) + '\n').encode()
+            if task == 'visual-question-answering' and dataset == datasets[0]:
+                content = (json.dumps({'file_name': 'page.png', 'question': 'Total?', 'answer': '42'}) + '\n').encode()
             key = s3.raw_root + 'mixed-test/' + str(identifier) + '.json'
-            s3.put_landing(key, content, 'application/json')
-            commit_annotation(s3, database, AnnotationCommitRequest(annotation_set_id=identifier,
-                dataset_id=dataset, task=task, annotation_format='coco', media_type='application/json',
+            s3.put_landing(key, content, media_type)
+            body = AnnotationCommitRequest(annotation_set_id=identifier,
+                dataset_id=dataset, task=task, annotation_format=annotation_format, media_type=media_type,
                 source_system='test', original_name=str(identifier) + '.json', landing_key=key,
-                created_by=owner[1], assets=[digest], metadata={}), settings.max_annotation_bytes, 'accepted')
+                created_by=owner[1], assets=[digest], metadata={})
+            commit_annotation(s3, database, body, settings.max_annotation_bytes, 'accepted')
+            if task == 'text-recognition':
+                replacement = body.model_copy(update={'annotation_set_id': uuid4(), 'supersedes': identifier, 'assets': []})
+                try:
+                    commit_annotation(s3, database, replacement, settings.max_annotation_bytes, 'accepted')
+                except AnnotationValidationError as error:
+                    assert 'would remove labels' in str(error)
+                else:
+                    raise AssertionError('Partial replacement removed existing OCR labels')
+                assert database.annotation_set_metadata(replacement.annotation_set_id) is None
         documents, _, scopes = load_documents(storage, datasets[0], 'object-detection', [digest])
-        assert sum(len(document.annotations) for document in documents) == 4
+        assert sum(len(document.annotations) for document in documents) == 7
         assert 'FOREIGN' not in str(documents)
-        assert len(scopes) == 3
+        assert len(scopes) == 7
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
         original_content = label_content(read_labels(storage, assets, descriptors, None)[digest])
         provision_batch(storage, datasets[0], 'mixed-' + datasets[0].hex, 'object-detection', [], [image[0]], native_id, owner[1])
@@ -97,22 +120,26 @@ def test_mixed_labels() -> None:
         assert database.cvat_pending_assets(datasets[0], 'visual-question-answering', 10) == []
         job = client.jobs(row.task_id)[0]
         native = client.request('GET', f'jobs/{job.id}/annotations', None).json()
-        assert len(native['shapes']) == 2 and len(native['tags']) == 2
+        assert len(native['shapes']) == 3 and len(native['tags']) == 4
         assert 'FOREIGN' not in json.dumps(native)
         sync_task(storage, row, owner[1])
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
         saved = read_labels(storage, assets, descriptors, None)[digest]
-        assert len(saved) == 4 and sum(len(entry.label['annotations']) for entry in saved) == 4
+        assert len(saved) == 7 and sum(len(entry.label['annotations']) for entry in saved) == 7
         assert label_content(saved) == original_content
         bundle = database.cvat_job_sync(row.task_id)[0].annotation_set_id
         historical = client.request('GET', f'dataset-hub/v1/cvat/tasks/{row.task_id}/history-shapes?name={digest}&revision={bundle}', None).json()
-        assert len(historical['shapes']) == 2 and len(historical['tags']) == 2
+        assert len(historical['shapes']) == 3 and len(historical['tags']) == 4
         version = freeze_version(s3, database, iceberg, FreezeVersionRequest(dataset_id=datasets[0],
             dataset_name='mixed-' + datasets[0].hex, dataset_version='before', created_by=owner[1],
             selector=VersionSelector(dataset_id=datasets[0])))
         assert version.member_count == 1
         definitions = {label.name: label.id for label in client.labels(row.task_id)}
+        assert next(tag for tag in native['tags'] if tag['label_id'] == definitions['OCR'])['attributes'][0]['value'] == ocr_text
         native['tags'] = [tag for tag in native['tags'] if tag['label_id'] != definitions['QA']]
+        for tag in native['tags']:
+            if tag['label_id'] == definitions['OCR']:
+                tag['attributes'][0]['value'] = 'Nội dung đã sửa\nGiữ xuống dòng.'
         for shape in native['shapes']:
             if shape['label_id'] == definitions['Table']:
                 shape['attributes'][0]['value'] = '<table>after</table>'
@@ -122,12 +149,13 @@ def test_mixed_labels() -> None:
         sync_task(storage, database.cvat_tasks(datasets[0])[0], owner[1])
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
         saved = read_labels(storage, assets, descriptors, None)[digest]
-        assert sum(len(entry.label['annotations']) for entry in saved) == 3
+        assert sum(len(entry.label['annotations']) for entry in saved) == 6
+        assert 'Nội dung đã sửa' in str(saved) and 'Đây là đoạn văn OCR.' not in str(saved)
         assert '<table>after</table>' in str(saved) and '<table>before</table>' not in str(saved)
         assert next(entry for entry in saved if entry.task == 'visual-question-answering').label['annotations'] == []
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version='before'))
         frozen = read_labels(storage, assets, descriptors, None)[digest]
-        assert sum(len(entry.label['annotations']) for entry in frozen) == 4
+        assert sum(len(entry.label['annotations']) for entry in frozen) == 7
         assert '<table>before</table>' in str(frozen)
         assets, descriptors = selected_assets(storage, datasets[1], WorkspaceSelection(hashes=[digest], version=None))
         other = read_labels(storage, assets, descriptors, None)[digest]
@@ -136,7 +164,7 @@ def test_mixed_labels() -> None:
         client.request('PUT', f'jobs/{job.id}/annotations', restored.model_dump(mode='json', exclude_none=True))
         sync_task(storage, database.cvat_tasks(datasets[0])[0], owner[1])
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
-        assert sum(len(entry.label['annotations']) for entry in read_labels(storage, assets, descriptors, None)[digest]) == 4
+        assert sum(len(entry.label['annotations']) for entry in read_labels(storage, assets, descriptors, None)[digest]) == 7
         Job.objects.filter(pk=job.id).update(stage='acceptance', state='completed')
         sync_task(storage, database.cvat_tasks(datasets[0])[0], owner[1])
         reviewed = freeze_version(s3, database, iceberg, FreezeVersionRequest(dataset_id=datasets[0],
@@ -144,8 +172,8 @@ def test_mixed_labels() -> None:
             selector=VersionSelector(dataset_id=datasets[0], cvat_reviewed_only=True)))
         assert reviewed.member_count == 1
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version='reviewed'))
-        assert sum(len(entry.label['annotations']) for entry in read_labels(storage, assets, descriptors, None)[digest]) == 4
-        print('PASS: provision mixed labels; dataset isolation; no duplicate assignment; Save; delete QA; complete history; freeze including reviewed-only; restore; no duplicate labels')
+        assert sum(len(entry.label['annotations']) for entry in read_labels(storage, assets, descriptors, None)[digest]) == 7
+        print('PASS: classification JSONL and VQA JSONL -> native tags; text detection bbox/text; OCR JSONL -> editable native tag -> Save, multiline Vietnamese, immutable history and restore; provision mixed labels; dataset isolation; no duplicate assignment; Save; delete QA; complete history; freeze including reviewed-only; restore; no duplicate labels')
     finally:
         if lock is not None:
             database.release_dataset_version_lock(lock, datasets[0])

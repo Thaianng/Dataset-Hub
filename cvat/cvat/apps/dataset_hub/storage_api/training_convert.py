@@ -17,8 +17,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-LAYOUT_PROMPT = ("Phân tích bố cục trang tài liệu. Trả về JSON là danh sách các vùng, mỗi vùng gồm "
-                 "\"label\" và \"bbox_2d\" [x1, y1, x2, y2] chuẩn hoá theo thang 0-1000.")
+BOX_RESPONSE_PROMPT = ('Trả về JSON là danh sách các vùng, mỗi vùng gồm "label" và '
+                       '"bbox_2d" [x1, y1, x2, y2] chuẩn hoá theo thang 0-1000.')
+LAYOUT_PROMPT = "Phân tích bố cục trang tài liệu. " + BOX_RESPONSE_PROMPT
 KIE_PROMPT = "Trích xuất thông tin từ tài liệu. Trả về JSON với các trường: {keys}."
 SPLITS = ("train", "val", "test")
 

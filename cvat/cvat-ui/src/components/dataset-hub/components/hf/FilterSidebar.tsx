@@ -63,7 +63,7 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
   return (
     <section className="fs-group">
       <h3>
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <button type="button" data-testid={`filter-group-${group.id}`} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           {group.label}
           {group.selected.length > 0 && <span className="fs-count">{group.selected.length}</span>}
           <span className={`fs-caret${open ? " on" : ""}`} aria-hidden="true">
@@ -92,6 +92,7 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
                 <button
                   type="button"
                   key={o.key}
+                  data-testid={`filter-${group.id}-${o.key}`}
                   className={`fs-option${on ? " on" : ""}`}
                   onClick={() => group.onToggle(o.key)}
                   title={o.hint}
@@ -175,7 +176,7 @@ export default function FilterSidebar({
           <strong>Bộ lọc</strong>
         )}
         {activeCount > 0 && (
-          <button type="button" className="fs-clear" onClick={onClear}>
+          <button type="button" data-testid="filter-clear" className="fs-clear" onClick={onClear}>
             Xoá {activeCount}
           </button>
         )}

@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
 from storage_api.auth import CurrentUser, hash_api_key
 from storage_api.deps import context, current_user
-from storage_api.errors import ConflictError, NotFoundError
+from storage_api.errors import AnnotationValidationError, ConflictError, NotFoundError
+from storage_api.task_contracts import task_contract, template_bytes, validate_records
 from storage_api.models import (
     AdminUserResponse,
     PendingVersionReviews,
@@ -202,7 +203,20 @@ def delete_user(user_id: UUID, request: Request) -> None:
 def list_tasks(request: Request) -> list[TaskInfo]:
     """Từ vựng để UI dựng bộ chọn nhãn: mỗi task kèm những định dạng hợp lệ và
     cardinality của chúng (COCO là một file chung, YOLO là một file mỗi ảnh)."""
-    return [TaskInfo(**row) for row in context(request).database.task_catalog()]
+    return [TaskInfo(**row, annotation_contract=task_contract(row["task"])) for row in context(request).database.task_catalog()]
+
+
+@router.get("/v1/tasks/{task}/template")
+def download_label_template(task: str, request: Request) -> Response:
+    """Download a server-validated example for the selected task."""
+    try:
+        contract = task_contract(task)
+        context(request).database.assert_task_accepts_format(task, contract.example_format)
+    except AnnotationValidationError as error:
+        raise HTTPException(422, str(error)) from error
+    content, filename, media_type = template_bytes(task)
+    validate_records(content, task, contract.example_format)
+    return Response(content, media_type=media_type, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @router.get("/v1/admin/version-reviews", response_model=PendingVersionReviews)

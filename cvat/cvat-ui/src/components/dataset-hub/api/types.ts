@@ -20,6 +20,15 @@ export interface TaskInfo {
   allowed_formats: string[];
   default_format: string;
   formats: AnnotationFormatInfo[];
+  annotation_contract: {
+    description: string;
+    example_format: string;
+    example: { [key: string]: JsonValue };
+    schema: { [key: string]: JsonValue };
+    cvat_formats: string[];
+    limitations: string;
+    rules: string[];
+  };
 }
 
 // ── Metadata bộ dữ liệu ───────────────────────────────────────────────────────
@@ -83,6 +92,7 @@ export interface DatasetResponse {
 }
 
 export interface DatasetSearchRequest {
+  owner_ids?: string[] | null;
   query?: string | null;
   status?: DatasetStatus | null;
   visibility?: Visibility | null;
@@ -686,6 +696,7 @@ export interface StatsResponse {
 
 /** Kết quả đối chiếu nhãn với ảnh thật trong bộ (POST /v1/annotations/validate). */
 export interface AnnotationMatchReport {
+  record_count: number | null;
   /** false = KHÔNG kiểm được, khác hẳn "kiểm rồi và khớp 0". */
   supported: boolean;
   reason: string;
