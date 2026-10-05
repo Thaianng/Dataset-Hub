@@ -166,6 +166,24 @@ html, body {
     min-width: 1024px;
 }
 
+@media (max-width: 980px) {
+  #root:has([data-testid="dataset-content-info"]) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has([data-testid="dataset-content-info"]) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has([data-testid="dataset-content-info"]) .cvat-left-header > * { flex-shrink: 0; }
+  #root:has([data-testid="dataset-content-info"]) .cvat-right-header { flex: 0 0 auto; }
+  /* Allow the inference workspace to fit tablet and mobile viewports. */
+  #root:has(.infer-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has(.infer-page) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has(.infer-page) .cvat-right-header { flex: 0 0 auto; }
+}
+
+@media (max-width: 1200px) {
+  #root:has(.training-workspace) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has(.training-workspace) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has(.training-workspace) .cvat-left-header > * { flex-shrink: 0; }
+  #root:has(.training-workspace) .cvat-right-header { flex: 0 0 auto; }
+}
+
 @media (max-width: 560px) {
   /* The native CVAT shell requires 1024px; let this creation wizard shrink. */
   #root:has(.wizard.hub-management-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }

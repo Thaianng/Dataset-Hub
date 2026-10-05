@@ -79,6 +79,12 @@ class StorageApiConnector:
         return {"X-API-Key": self._api_key} if self._api_key else {}
 
     def post(self, path: str, payload: Mapping[str, object]) -> dict[str, object]:
+        return self._write_json("POST", path, payload)
+
+    def patch(self, path: str, payload: Mapping[str, object]) -> dict[str, object]:
+        return self._write_json("PATCH", path, payload)
+
+    def _write_json(self, method: Literal["POST", "PATCH"], path: str, payload: Mapping[str, object]) -> dict[str, object]:
         url = f"{self._base_url}{path}"
         body = json.dumps(payload).encode("utf-8")
         last_error: Exception | None = None
@@ -86,19 +92,19 @@ class StorageApiConnector:
             request = urllib.request.Request(
                 url=url,
                 data=body,
-                method="POST",
+                method=method,
                 headers={"Content-Type": "application/json", **self._auth_headers()},
             )
             try:
                 # Commit đọc và probe từng ảnh nên chậm hơn presign nhiều.
                 with urllib.request.urlopen(request, timeout=600) as response:
-                    decoded = decode_response(response.read(), response.headers.get("Content-Type", ""), "POST", path, response.status, self._api_key)
-                    return validate_json_object(decoded, f"POST {path}")
+                    decoded = decode_response(response.read(), response.headers.get("Content-Type", ""), method, path, response.status, self._api_key)
+                    return validate_json_object(decoded, f"{method} {path}")
             except urllib.error.HTTPError as error:
                 response_body = error.read().decode("utf-8", errors="replace")
                 if self._api_key:
                     response_body = response_body.replace(self._api_key, "<redacted>")
-                failure = StorageApiError("POST", path, error.code, response_body[:2000])
+                failure = StorageApiError(method, path, error.code, response_body[:2000])
                 if error.code not in {429, 502, 503, 504}:
                     raise failure from error
                 last_error = failure
@@ -107,7 +113,7 @@ class StorageApiConnector:
 
             logger.warning(
                 "Storage API request failed and will be retried",
-                extra={"attempt": attempt, "attempts": self._max_attempts, "path": path, "error": str(last_error)},
+                extra={"attempt": attempt, "attempts": self._max_attempts, "method": method, "path": path, "error": str(last_error)},
             )
             if attempt < self._max_attempts:
                 time.sleep(retry_delay_seconds(attempt))

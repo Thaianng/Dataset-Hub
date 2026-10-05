@@ -167,6 +167,7 @@ export default function DatasetDetailPage() {
 
   function setDataset(updated: DatasetResponse): void {
     queryClient.setQueryData(["dataset", userId, updated.dataset_id], updated);
+    void queryClient.invalidateQueries({ queryKey: ["hub", userId, "catalog"] });
   }
 
   if (loading) {

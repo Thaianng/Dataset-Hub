@@ -2037,7 +2037,7 @@ CREATE TABLE IF NOT EXISTS model_publications (
     id uuid PRIMARY KEY,
     run_name text NOT NULL UNIQUE,
     repository text NOT NULL,
-    state text NOT NULL CHECK (state IN ('waiting_training','exporting','uploading','uploaded','ready','released','failed')),
+    state text NOT NULL CHECK (state IN ('waiting_training','exporting','uploading','uploaded','ready','released','failed','removed')),
     checkpoint text,
     revision_id text,
     deployment_id text,
@@ -2049,3 +2049,6 @@ CREATE TABLE IF NOT EXISTS model_publications (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE model_publications DROP CONSTRAINT IF EXISTS model_publications_state_check;
+ALTER TABLE model_publications ADD CONSTRAINT model_publications_state_check
+    CHECK (state IN ('waiting_training','exporting','uploading','uploaded','ready','released','failed','removed'));

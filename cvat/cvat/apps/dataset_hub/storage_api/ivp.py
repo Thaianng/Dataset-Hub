@@ -7,7 +7,7 @@ from typing import Literal, TypeVar
 from urllib.parse import quote
 
 import httpx
-from pydantic import AliasPath, BaseModel, ConfigDict, Field, JsonValue, SecretStr, ValidationError, model_validator
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, SecretStr, ValidationError, model_validator
 from storage_api.inference_geometry import PredictedRegion, parse_regions
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,15 @@ class IvpRevision(BaseModel):
 class IvpRepository(BaseModel):
     repository: str
     revisions: list[IvpRevision]
+
+
+class DeletedRepository(BaseModel):
+    status: Literal["DELETED"]
+    repository: str
+
+
+class DeletedRevision(DeletedRepository):
+    revision_id: str
 
 
 class RepositoryPage(BaseModel):
@@ -87,6 +96,11 @@ class DeploymentPage(BaseModel):
     total: int
 
 
+class DeleteDeploymentResponse(BaseModel):
+    success: bool
+    message: str
+
+
 class DeploymentChoice(BaseModel):
     """Only public deployment metadata crosses the Hub API boundary."""
     id: str
@@ -108,6 +122,7 @@ class DeploymentTemplate(BaseModel):
     gpu_type: str | None = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "type"))
     gpu_profile: str = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "profile"))
     gpu_limit: int | None = Field(validation_alias=AliasPath("default_values", "resources", "gpu", "limit"))
+    replicas: int = Field(gt=0, validation_alias=AliasPath("default_values", "scaling", "replicas"))
 
 
 class TemplateRuntime(BaseModel):
@@ -120,11 +135,19 @@ class TemplateRuntime(BaseModel):
     openai_compatible: bool = Field(validation_alias=AliasPath("default_values", "openai_compatible"))
 
 
+class ClusterResources(BaseModel):
+    cpu: float = Field(ge=0, allow_inf_nan=False)
+    memory: float = Field(ge=0, allow_inf_nan=False)
+    gpuDetail: dict[str, dict[str, NonNegativeInt]]
+
+
 class IvpCluster(BaseModel):
     id: str
     name: str
     cluster_url: str = Field(min_length=1)
     is_active: bool
+    total_resources: ClusterResources | None
+    used_resources: ClusterResources | None
 
 
 class ClusterPage(BaseModel):
@@ -241,6 +264,16 @@ class IvpConnector:
         return self.request("GET",
             f"/models/{quote(repository, safe='/')}/revisions/{quote(revision_id, safe='')}", None, IvpRevision)
 
+    def delete_repository(self, repository: str) -> None:
+        result = self.request("DELETE", f"/models/{quote(repository, safe='/')}", None, DeletedRepository)
+        if result.repository != repository:
+            raise IvpError(f"IVP deleted an unexpected repository: requested={repository}, response={result.repository}")
+
+    def delete_revision(self, repository: str, revision_id: str) -> None:
+        result = self.request("DELETE", f"/models/{quote(repository, safe='/')}/revisions/{quote(revision_id, safe='')}", None, DeletedRevision)
+        if result.repository != repository or result.revision_id != revision_id:
+            raise IvpError(f"IVP deleted an unexpected revision: requested={repository}@{revision_id}, response={result.repository}@{result.revision_id}")
+
     def deployments(self) -> list[IvpDeployment]:
         items: list[IvpDeployment] = []
         while True:
@@ -253,6 +286,17 @@ class IvpConnector:
 
     def deployment(self, identifier: str) -> IvpDeployment:
         return self.request("GET", f"/deployments/{quote(identifier, safe='')}", None, IvpDeployment)
+
+    def delete_deployment(self, identifier: str) -> None:
+        result = self.request("DELETE", f"/deployments/{quote(identifier, safe='')}", None, DeleteDeploymentResponse)
+        if not result.success:
+            raise IvpError(f"IVP could not delete deployment {identifier}: {result.message}")
+
+    def start_deployment(self, identifier: str) -> IvpDeployment:
+        return self.request("PATCH", f"/deployments/{quote(identifier, safe='')}/start", None, IvpDeployment)
+
+    def stop_deployment(self, identifier: str) -> IvpDeployment:
+        return self.request("PATCH", f"/deployments/{quote(identifier, safe='')}/stop", None, IvpDeployment)
 
     def templates(self) -> list[DeploymentTemplate]:
         items: list[DeploymentTemplate] = []
@@ -274,6 +318,21 @@ class IvpConnector:
         cluster = next((item for item in self.clusters() if item.id == body.cluster_id), None)
         if cluster is None or not cluster.is_active:
             raise IvpError(f"Cluster {body.cluster_id} is missing or inactive")
+        if body.gpu_limit:
+            if cluster.total_resources is None or cluster.used_resources is None:
+                raise IvpError(f"Cluster {cluster.name} has no GPU capacity data; refresh resources before deploying")
+            profiles = cluster.total_resources.gpuDetail.get(body.gpu_type or "", {})
+            if body.gpu_profile not in profiles:
+                raise IvpError(f"Cluster {cluster.name} does not support GPU {body.gpu_type}, profile {body.gpu_profile}")
+            total = profiles[body.gpu_profile]
+            used_profiles = cluster.used_resources.gpuDetail.get(body.gpu_type or "", {})
+            if body.gpu_profile not in used_profiles:
+                raise IvpError(f"Cluster {cluster.name} has no usage data for {body.gpu_type}/{body.gpu_profile}")
+            available = max(0, total - used_profiles[body.gpu_profile])
+            requested = body.gpu_limit * template.replicas
+            if requested > available:
+                raise IvpError(f"Cluster {cluster.name}: {body.gpu_type}/{body.gpu_profile} has {available}/{total} free; "
+                    f"requested {body.gpu_limit} GPU x {template.replicas} replicas = {requested}. Choose another profile or cluster")
         payload = {**template.model_dump(mode="json"),
             **body.model_dump(mode="json", exclude={"repository", "revision_id", "name"}),
             "cluster_url": cluster.cluster_url}

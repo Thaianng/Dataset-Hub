@@ -2,17 +2,12 @@ import { useEffect, useState } from "react";
 import { ApiError, listPiiScanRuns, updateDataset } from "../../api/client";
 import { useToast } from "../../components/ui/toast";
 import type { DatasetResponse, DatasetStatus, DatasetUpdateRequest, Gated, PiiScanRunResponse, Visibility } from "../../api/types";
-import { DATASET_STATUS, LANGUAGES, LICENSES, toggle } from "../../vocab";
+import { DATASET_STATUS, GATED, GATED_BY_KEY, LANGUAGES, LICENSES, toggle } from "../../vocab";
 import { Icon } from "../../components/hf/icons";
+import DatasetTaskPicker from "./DatasetTaskPicker";
+import "./edit-dataset.css";
 
-/**
- * Sửa lại đúng những field đã khai lúc tạo dataset (NewDatasetPage bước 1) —
- * không đụng task/ảnh/nhãn, những cái đó có luồng riêng vì chúng ghi ra
- * blobs/annotation_sets chứ không phải bảng `datasets`.
- *
- * slug KHÔNG có mặt ở đây: backend cấm sửa nó qua PATCH (extra="forbid") vì
- * nó là định danh trong URL, đổi sẽ phá link cũ.
- */
+/** Edit dataset metadata and intended tasks while retaining its URL and annotations. */
 export default function EditDatasetPanel({
   dataset,
   onSaved,
@@ -21,7 +16,7 @@ export default function EditDatasetPanel({
   dataset: DatasetResponse;
   onSaved: (next: DatasetResponse) => void;
   onCancel: () => void;
-}) {
+}): JSX.Element {
   const [prettyName, setPrettyName] = useState(dataset.pretty_name);
   const [description, setDescription] = useState(dataset.description);
   const [license, setLicense] = useState(dataset.license ?? "internal");
@@ -31,6 +26,7 @@ export default function EditDatasetPanel({
   const [isSynthetic, setIsSynthetic] = useState(dataset.is_synthetic);
   const [languages, setLanguages] = useState<string[]>(dataset.languages);
   const [tagInput, setTagInput] = useState(dataset.tags.join(", "));
+  const [selectedTasks, setSelectedTasks] = useState<string[]>(dataset.task_categories);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
@@ -44,7 +40,7 @@ export default function EditDatasetPanel({
 
   const valid = prettyName.trim() !== "";
 
-  async function handleSave() {
+  async function handleSave(): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -52,11 +48,7 @@ export default function EditDatasetPanel({
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean);
-      // Chỉ field thật sự đổi mới gửi lên — không phải để tối ưu payload, mà
-      // vì backend dùng exclude_unset: field VẮNG MẶT nghĩa là "giữ nguyên",
-      // còn gửi `null` (với license/card_markdown/metadata) nghĩa là "xoá".
-      // Gửi mọi field kể cả không đổi vẫn đúng ngữ nghĩa, chỉ là thừa việc so
-      // sánh phía server — giữ vậy cho đơn giản và không có rủi ro xoá nhầm.
+      // Omit fields managed elsewhere so their stored values are preserved.
       const body: DatasetUpdateRequest = {
         pretty_name: prettyName.trim(),
         description,
@@ -67,6 +59,7 @@ export default function EditDatasetPanel({
         is_synthetic: isSynthetic,
         languages,
         tags,
+        task_categories: selectedTasks,
       };
       onSaved(await updateDataset(dataset.dataset_id, body));
       toast.success("Đã lưu thay đổi");
@@ -78,13 +71,13 @@ export default function EditDatasetPanel({
   }
 
   return (
-    <div className="edit-dataset-panel">
+    <form className="edit-dataset-panel" data-testid="dataset-edit-form" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
       <header className="metadata-edit-hero">
         <span className="metadata-edit-hero-icon"><Icon name="table" /></span>
         <div>
-          <span>Chỉnh sửa metadata</span>
+          <span>Thông tin dataset</span>
           <h2>Sửa thông tin dataset</h2>
-          <p>Cập nhật thông tin mô tả, quyền truy cập và phân loại dataset.</p>
+          <p>Chọn bài toán AI, cập nhật mô tả và quyền truy cập.</p>
         </div>
         <button type="button" className="btn metadata-edit-close" onClick={onCancel} disabled={busy}>
           Huỷ chỉnh sửa
@@ -99,9 +92,9 @@ export default function EditDatasetPanel({
         </div>
       </div>
 
-      {error && <div className="note error">{error}</div>}
+      {error && <div className="note error" role="alert" data-testid="dataset-edit-error">{error}</div>}
 
-      <div className="metadata-edit-content">
+      <fieldset className="metadata-edit-content" disabled={busy}>
         <section className="metadata-edit-section">
           <div className="metadata-edit-section-heading">
             <span>01</span>
@@ -110,7 +103,7 @@ export default function EditDatasetPanel({
           <div className="metadata-edit-form-grid">
             <label>
               <span>Tên hiển thị <b>*</b></span>
-              <input value={prettyName} onChange={(event) => setPrettyName(event.target.value)} />
+              <input data-testid="dataset-edit-name" required maxLength={256} value={prettyName} onChange={(event) => setPrettyName(event.target.value)} />
               <small>Tên được hiển thị trong danh sách và trang chi tiết.</small>
             </label>
             <label>
@@ -122,6 +115,8 @@ export default function EditDatasetPanel({
               <span>Mô tả</span>
               <textarea
                 rows={4}
+                maxLength={4096}
+                data-testid="dataset-edit-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="Mô tả nội dung, mục đích và phạm vi sử dụng dataset"
@@ -130,9 +125,17 @@ export default function EditDatasetPanel({
           </div>
         </section>
 
-        <section className="metadata-edit-section">
+        <section className="metadata-edit-section" aria-labelledby="metadata-tasks-heading">
           <div className="metadata-edit-section-heading">
             <span>02</span>
+            <div><h3 id="metadata-tasks-heading">Bài toán AI</h3><p>Chọn các bài toán dataset phục vụ. Dùng để tìm dataset qua bộ lọc Task.</p></div>
+          </div>
+          <DatasetTaskPicker selected={selectedTasks} onChange={setSelectedTasks} disabled={busy} />
+        </section>
+
+        <section className="metadata-edit-section">
+          <div className="metadata-edit-section-heading">
+            <span>03</span>
             <div><h3>Quản trị và truy cập</h3><p>Thiết lập vòng đời, phạm vi và chính sách truy cập.</p></div>
           </div>
           <div className="metadata-edit-form-grid metadata-edit-governance-grid">
@@ -171,10 +174,9 @@ export default function EditDatasetPanel({
             <label>
               <span>Kiểm soát truy cập</span>
               <select value={gated} onChange={(event) => setGated(event.target.value as Gated)}>
-                <option value="none">none</option>
-                <option value="auto">auto</option>
-                <option value="manual">manual</option>
+                {GATED.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
               </select>
+              <small>{GATED_BY_KEY.get(gated)!.hint}</small>
             </label>
             <label className="metadata-synthetic-toggle span-2">
               <input
@@ -199,7 +201,7 @@ export default function EditDatasetPanel({
 
         <section className="metadata-edit-section">
           <div className="metadata-edit-section-heading">
-            <span>03</span>
+            <span>04</span>
             <div><h3>Phân loại</h3><p>Thêm từ khoá và ngôn ngữ để dataset dễ tìm kiếm hơn.</p></div>
           </div>
           <div className="metadata-edit-form-grid">
@@ -242,12 +244,12 @@ export default function EditDatasetPanel({
           <span>{valid ? "Sẵn sàng lưu thay đổi" : "Tên hiển thị không được để trống"}</span>
           <div>
             <button type="button" className="btn" onClick={onCancel} disabled={busy}>Huỷ</button>
-            <button type="button" className="btn primary" onClick={handleSave} disabled={busy || !valid}>
+            <button type="submit" className="btn primary" data-testid="dataset-edit-save" disabled={busy || !valid}>
               {busy ? "Đang lưu…" : "Lưu thay đổi"}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </fieldset>
+    </form>
   );
 }

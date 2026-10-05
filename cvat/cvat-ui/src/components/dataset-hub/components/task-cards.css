@@ -9,20 +9,7 @@
 .task-visual-card.selected .task-card-check { color: var(--color-on-primary); background: var(--color-primary); border-color: var(--color-primary); }
 .task-card-support { margin-top: auto; font-size: 11px; font-weight: 600; color: var(--color-muted-foreground); }
 .task-card-support.editable { color: var(--color-success); }
-.task-illustration { width: 100%; height: auto; aspect-ratio: 12 / 7; color: var(--color-foreground); }
-.task-illustration text { fill: currentColor; font: 11px var(--font-sans); }
-.task-art-bg { fill: var(--color-surface-sunken); }
-.task-art-sky { fill: var(--color-info-subtle); }
-.task-art-sun { fill: var(--color-warning); opacity: .5; }
-.task-art-mountain { fill: var(--color-info); opacity: .15; }
-.task-art-object { fill: var(--color-warning); opacity: .8; }
-.task-art-accent { fill: var(--color-primary); }
-.task-art-box { stroke: var(--color-primary); stroke-width: 2; fill: none; }
-.task-art-mask { fill: var(--color-primary); fill-opacity: .35; stroke: var(--color-primary); stroke-width: 2; }
-.task-art-paper { fill: var(--color-surface); stroke: var(--color-border); }
-.task-art-lines { stroke: var(--color-muted-foreground); stroke-width: 2; opacity: .55; fill: none; }
-.task-illustration .task-art-on-accent { fill: var(--color-on-primary); font-size: 10px; }
-.task-illustration .task-art-handwriting { font: italic 16px var(--font-editorial); }
+.task-illustration { display: block; width: 100%; height: auto; aspect-ratio: 12 / 7; object-fit: contain; border-radius: 8px; background: #faf8f2; }
 .annotation-guide { padding: 18px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); margin: 18px 0; }
 .annotation-guide header { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
 .annotation-guide p { margin: 6px 0 12px; color: var(--color-muted-foreground); line-height: 1.6; }

@@ -119,9 +119,26 @@ def create_plan(body: TrainingDraft, request: Request) -> TrainingPlan:
     except (ValueError, TypeError, yaml.YAMLError) as error:
         raise HTTPException(422, f"Invalid training YAML: {error}") from error
     storage = context(request)
+    if body.task is not None and body.task not in {item["task"] for item in storage.database.task_catalog()}:
+        raise HTTPException(422, f"Unknown training task: task={body.task}")
     sources: list[TrainingPinnedSource] = []
     for source in body.sources:
         require_owner(storage, request, source.dataset_id, min_role="viewer")
+        if body.task is not None:
+            with storage.database._pool.connection() as conn:
+                matches = conn.execute("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM datasets d WHERE d.dataset_id = %s
+                        AND (%s = ANY(d.task_categories) OR EXISTS (
+                            SELECT 1 FROM annotation_sets s WHERE s.dataset_id = d.dataset_id
+                            AND s.task = %s AND s.discarded_at IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM annotation_sets newer
+                                WHERE newer.supersedes = s.annotation_set_id AND newer.discarded_at IS NULL)
+                        ))
+                    )
+                """, (source.dataset_id, body.task, body.task)).fetchone()
+            if not matches[0]:
+                raise HTTPException(422, f"Dataset does not match training task: dataset={source.dataset_id}, task={body.task}")
         raw = storage.database.version_by_dataset(source.dataset_id, source.version)
         if raw is None:
             raise HTTPException(404, f"Version does not exist: dataset={source.dataset_id}, version={source.version}")
@@ -216,17 +233,21 @@ def start_training(plan_id: UUID, request: Request) -> TrainLaunch:
     """Start ms-swift for the plan; without prepared data, download first and train when that succeeds."""
     user = training_admin(request)
     plan = load_plan(request, plan_id)
-    identity = configured_ivp().identity()
-    repository = plan.draft.model_repository or f"{identity.username}/dataset-hub-{plan_id}"
-    if repository.split("/", 1)[0] != identity.username:
-        raise HTTPException(422, f"Model repository owner must be {identity.username}")
-    missing = {"create:model", "read:model"} - set(identity.permissions)
-    if missing:
-        raise HTTPException(409, f"UPLOAD_TOKEN is missing permissions: {', '.join(sorted(missing))}")
+    repository: str | None = None
+    if plan.draft.publish_to_ivp:
+        identity = configured_ivp().identity()
+        repository = plan.draft.model_repository or f"{identity.username}/dataset-hub-{plan_id}"
+        if repository.split("/", 1)[0] != identity.username:
+            raise HTTPException(422, f"Model repository owner must be {identity.username}")
+        missing = {"create:model", "read:model"} - set(identity.permissions)
+        if missing:
+            raise HTTPException(409, f"UPLOAD_TOKEN is missing permissions: {', '.join(sorted(missing))}")
     usable = read_gpus().free_count
     if usable < plan.draft.gpu_count:
         raise HTTPException(409, f"The plan needs {plan.draft.gpu_count} GPU(s) but only {usable} are unreserved with VRAM used <= 75%")
     with context(request).database._pool.connection() as conn:
+        if repository is not None:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (repository,))
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (str(plan_id),))
         if read_publication(conn, str(plan_id)) is not None:
             raise HTTPException(409, "This run is pinned to a model publication; create a copy to train again")
@@ -239,7 +260,8 @@ def start_training(plan_id: UUID, request: Request) -> TrainLaunch:
         if outcome == "need_prepare":
             launch_prepare(request, user, plan)
             outcome = "waiting_data"
-        enqueue_publication(conn, str(plan_id), repository)
+        if repository is not None:
+            enqueue_publication(conn, str(plan_id), repository, None)
     context(request).database.record_audit(user.user_id, "training.run_started", None,
         {"plan_id": str(plan.id), "gpu_count": plan.draft.gpu_count, "outcome": outcome})
     return TrainLaunch(run=str(plan.id), outcome=outcome)

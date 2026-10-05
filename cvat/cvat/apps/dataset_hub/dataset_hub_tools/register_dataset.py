@@ -3,6 +3,7 @@ import json
 from uuid import UUID
 
 from storage_client.api import StorageApiConnector
+from storage_client.dataset_tasks import add_dataset_tasks, validate_task_categories
 
 
 def positive_integer(value: str) -> int:
@@ -20,6 +21,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--api-url", required=True)
     parser.add_argument("--api-key", required=True)
     parser.add_argument("--max-attempts", type=positive_integer, required=True)
+    parser.add_argument("--dataset-task", action="append", help="Add an intended task to dataset metadata; repeat for multiple tasks")
     return parser.parse_args()
 
 
@@ -30,8 +32,10 @@ def register_dataset(
     api_url: str,
     api_key: str,
     max_attempts: int,
+    task_categories: list[str],
 ) -> dict[str, object]:
     api = StorageApiConnector(api_url, max_attempts, api_key)
+    selected_tasks = validate_task_categories(api, task_categories)
     existing = api.get_optional(f"/v1/datasets/{str(dataset_id)}")
     # owner không còn trong expected: server tự gán owner_id từ API key đã xác
     # thực (không phải client-supplied nữa), nên CLI không kiểm tra lại giá trị này.
@@ -41,7 +45,7 @@ def register_dataset(
         "pretty_name": pretty_name,
     }
     if existing is None:
-        return api.post("/v1/datasets", expected)
+        return api.post("/v1/datasets", {**expected, "task_categories": selected_tasks})
 
     mismatches = {
         field: {"expected": value, "actual": existing.get(field)}
@@ -53,7 +57,8 @@ def register_dataset(
             "dataset is already registered with different identity fields: "
             f"dataset_id={str(dataset_id)!r}, mismatches={mismatches!r}"
         )
-    return existing
+    add_dataset_tasks(api, dataset_id, selected_tasks)
+    return api.get_required(f"/v1/datasets/{dataset_id}")
 
 
 def main() -> None:
@@ -65,6 +70,7 @@ def main() -> None:
         api_url=arguments.api_url,
         api_key=arguments.api_key,
         max_attempts=arguments.max_attempts,
+        task_categories=arguments.dataset_task or [],
     )
     print(json.dumps(dataset, indent=2))
 

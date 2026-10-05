@@ -3,6 +3,7 @@
 Example plan: {"datasets": [{"directory": "dla/hitab", "slug": "dla-table-hitab",
 "pretty_name": "Hitab", "label_format": "custom", "labels": "labels",
 "task": "object-detection"}]}. Every images/ directory under --root must be mapped.
+task declares the dataset purpose and label task; task_categories adds other intended tasks.
 Use label_format=manifest and manifest="labels/manifest.json" for original formats.
 --dry-run validates every entry locally without registering datasets or contacting Hub.
 """
@@ -21,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from storage_client.api import StorageApiConnector
 from storage_client.custom_labels import stream_custom_to_coco
 from storage_client.dataset_uploader import validate_upload_inputs
+from storage_client.dataset_tasks import validate_task_categories
 from storage_client.uploader import walk_images
 from storage_client.workspace_upload import annotation_references
 from dataset_hub_tools.upload_dataset_full import resolve_dataset_id
@@ -34,6 +36,7 @@ class BatchDataset(BaseModel):
     label_format: Literal["custom", "coco", "manifest"]
     labels: str
     task: str
+    task_categories: list[str] = Field(default_factory=list)
     manifest: str | None = None
     dataset_id: UUID | None = None
 
@@ -143,7 +146,8 @@ def main() -> None:
     api = StorageApiConnector(args.api_url, 5, key)
     for index, item in enumerate(plan.datasets):
         try:
-            identifier, _ = resolve_dataset_id(api, item.slug, item.pretty_name, item.dataset_id)
+            selected_tasks = validate_task_categories(api, [item.task, *item.task_categories])
+            identifier, _ = resolve_dataset_id(api, item.slug, item.pretty_name, item.dataset_id, selected_tasks)
             results[index] = results[index].model_copy(update={"dataset_id": identifier, "status": "running"})
             write_report(args.report, results)
             work = args.checkpoint_dir.resolve() / str(identifier)
@@ -162,6 +166,8 @@ def main() -> None:
                 command = [sys.executable, "-m", "dataset_hub_tools.update_dataset", *common, "update",
                     "--images", str(source/"images"), "--labels", str(under_root(source, item.labels)),
                     "--label-format", item.label_format, "--task", item.task, "--checkpoint", checkpoint]
+            for task in selected_tasks:
+                command.extend(["--dataset-task", task])
             run_cli(command, work/"cli.log", dict(os.environ), key)
             results[index] = results[index].model_copy(update={"status": "completed"})
         except (RuntimeError, ValueError, OSError) as error:

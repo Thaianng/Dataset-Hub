@@ -78,6 +78,8 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
             <label className="fs-search">
               <Icon name="search" />
               <input
+                data-testid={`filter-search-${group.id}`}
+                aria-label={`Tìm ${group.label.toLowerCase()}`}
                 placeholder={`Tìm ${group.label.toLowerCase()}`}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}

@@ -22,6 +22,7 @@ from uuid import UUID
 
 from storage_client.api import StorageApiConnector
 from storage_client.dataset_uploader import upload_dataset, validate_upload_inputs
+from storage_client.dataset_tasks import add_dataset_tasks, validate_task_categories
 
 logger = logging.getLogger("upload_dataset_full")
 
@@ -41,6 +42,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--images", type=Path, required=True, help="thư mục ảnh")
     parser.add_argument("--labels", type=Path, required=True, help="thư mục chứa file nhãn")
     parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--dataset-task", action="append", help="Add an intended dataset task; repeat for multiple tasks. Omit to use manifest tasks")
     parser.add_argument("--slug", required=True, help="danh tính bền của bộ, vd vtsai/dla-eval")
     parser.add_argument("--pretty-name", help="mặc định: lấy phần sau dấu / của slug")
     parser.add_argument("--api-url", required=True)
@@ -110,7 +112,7 @@ def find_dataset_by_slug(api: StorageApiConnector, slug: str) -> dict[str, objec
 
 
 def resolve_dataset_id(
-    api: StorageApiConnector, slug: str, pretty_name: str, forced_id: UUID | None
+    api: StorageApiConnector, slug: str, pretty_name: str, forced_id: UUID | None, task_categories: list[str]
 ) -> tuple[UUID, bool]:
     """Trả (dataset_id, vừa tạo mới hay không).
 
@@ -131,14 +133,16 @@ def resolve_dataset_id(
                     f"slug_trên_server={actual_slug!r}, slug_bạn_truyền={slug!r}"
                 )
             logger.info("dùng dataset đã có (theo --dataset-id): %s", forced_id)
+            add_dataset_tasks(api, forced_id, task_categories)
             return forced_id, False
-        create_dataset(api, forced_id, slug, pretty_name)
+        create_dataset(api, forced_id, slug, pretty_name, task_categories)
         return forced_id, True
 
     found = find_dataset_by_slug(api, slug)
     if found is not None:
         dataset_id = UUID(str(found["dataset_id"]))
         logger.info("slug %r đã tồn tại -> dùng lại dataset_id=%s", slug, dataset_id)
+        add_dataset_tasks(api, dataset_id, task_categories)
         return dataset_id, False
 
     # Chỉ tới đây mới sinh ID mới. uuid4() là đúng thứ UI cũng làm
@@ -146,14 +150,14 @@ def resolve_dataset_id(
     # ràng buộc PRIMARY KEY bên server vẫn chặn trùng.
     dataset_id = uuid.uuid4()
     logger.info("slug %r chưa có -> sinh dataset_id mới=%s", slug, dataset_id)
-    create_dataset(api, dataset_id, slug, pretty_name)
+    create_dataset(api, dataset_id, slug, pretty_name, task_categories)
     return dataset_id, True
 
 
-def create_dataset(api: StorageApiConnector, dataset_id: UUID, slug: str, pretty_name: str) -> None:
+def create_dataset(api: StorageApiConnector, dataset_id: UUID, slug: str, pretty_name: str, task_categories: list[str]) -> None:
     api.post(
         "/v1/datasets",
-        {"dataset_id": str(dataset_id), "slug": slug, "pretty_name": pretty_name},
+        {"dataset_id": str(dataset_id), "slug": slug, "pretty_name": pretty_name, "task_categories": task_categories},
     )
     logger.info("đã đăng ký dataset: slug=%s dataset_id=%s", slug, dataset_id)
 
@@ -183,14 +187,16 @@ def main() -> int:
     manifest = validate_upload_inputs(arguments.images, arguments.labels, arguments.manifest)
     if arguments.dry_run:
         print(json.dumps({"dry_run": True, "dataset_id": str(arguments.dataset_id) if arguments.dataset_id else None,
-            "slug": arguments.slug, "annotations": len(manifest.annotations), "checkpoint": str(checkpoint)},
+            "slug": arguments.slug, "annotations": len(manifest.annotations), "checkpoint": str(checkpoint),
+            "task_categories": list(dict.fromkeys(arguments.dataset_task or [item.task for item in manifest.annotations]))},
             ensure_ascii=False, indent=2))
         return 0
 
     if not arguments.api_key:
         raise ValueError("Set DATASET_HUB_API_KEY or supply --api-key")
     api = StorageApiConnector(arguments.api_url, arguments.max_attempts, arguments.api_key)
-    dataset_id, created = resolve_dataset_id(api, arguments.slug, pretty_name, arguments.dataset_id)
+    selected_tasks = validate_task_categories(api, arguments.dataset_task or [item.task for item in manifest.annotations])
+    dataset_id, created = resolve_dataset_id(api, arguments.slug, pretty_name, arguments.dataset_id, selected_tasks)
 
     result = upload_dataset(
         images_root=arguments.images,

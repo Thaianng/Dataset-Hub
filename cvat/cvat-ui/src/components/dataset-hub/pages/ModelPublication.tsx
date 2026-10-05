@@ -1,25 +1,33 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Input, Popconfirm, Tag } from "antd";
-import { getModelPublications, publishTrainingRun, releaseTrainingCheckpoint } from "../api/client";
+import { Alert, Button, Input, Popconfirm, Select, Tag } from "antd";
+import { getIvpConnection, getModelPublications, publishTrainingRun, releaseTrainingCheckpoint } from "../api/client";
 import type { ModelPublication as Publication, RunMetrics } from "../api/client";
 
 export const PUBLICATION_LABELS: Record<Publication["state"], string> = {
   waiting_training: "Chờ training", exporting: "Đang đóng gói model", uploading: "Đang upload",
   uploaded: "Đã lưu trên IVP · chờ test", ready: "Đã infer thành công", released: "Đã giải phóng checkpoint", failed: "Upload lỗi",
+  removed: "Đã gỡ khỏi IVP",
 };
 
-export default function ModelPublication({ metrics }: { metrics: RunMetrics }) {
+export default function ModelPublication({ metrics }: { metrics: RunMetrics }): JSX.Element {
   const cache = useQueryClient();
   const publications = useQuery({ queryKey: ["mlops", "publications"], queryFn: getModelPublications, refetchInterval: 10000 });
   const item = publications.data?.find((entry) => entry.run_name === metrics.name);
-  const [repository, setRepository] = useState("");
+  const identity = useQuery({ queryKey: ["mlops", "connection"], queryFn: getIvpConnection, retry: false, staleTime: 60000 });
+  const [repository, setRepository] = useState<string | null>(null);
+  const [checkpoint, setCheckpoint] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const targetRepository = repository ?? item?.repository ?? "";
+  const checkpoints = [...new Set([metrics.best_checkpoint, metrics.last_checkpoint].filter((value): value is string => !!value))];
+  const selectedCheckpoint = checkpoint ?? item?.checkpoint ?? metrics.best_checkpoint ?? metrics.last_checkpoint;
+  const canUpload = metrics.phase === "finished" && !metrics.name.includes("--") && !item?.released_at
+    && (!item || item.state === "failed" || item.state === "removed");
   async function publish(): Promise<void> {
     setBusy(true); setError("");
-    try { await publishTrainingRun(metrics.name, item?.repository ?? repository); await cache.invalidateQueries({ queryKey: ["mlops"] }); }
+    try { await publishTrainingRun(metrics.name, targetRepository, selectedCheckpoint!); await cache.invalidateQueries({ queryKey: ["mlops"] }); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   }
@@ -38,22 +46,31 @@ export default function ModelPublication({ metrics }: { metrics: RunMetrics }) {
         {item.revision_id && <code>{item.revision_id}</code>}</div>
       {item.error && <Alert type="error" showIcon message={item.error} />}
       <div className="training-list-actions">
-        {item.revision_id && <Link data-testid="publication-infer" to={`/infer?repository=${encodeURIComponent(item.repository)}&revision=${encodeURIComponent(item.revision_id)}${item.deployment_id ? `&deployment=${encodeURIComponent(item.deployment_id)}` : ""}`}>Triển khai & thử model</Link>}
-        {item.state === "failed" && <Button data-testid="publication-retry" loading={busy} onClick={() => void publish()}>Thử upload lại</Button>}
+        {item.revision_id && item.state !== "removed" && <Link data-testid="publication-infer" to={`/infer?repository=${encodeURIComponent(item.repository)}&revision=${encodeURIComponent(item.revision_id)}${item.deployment_id ? `&deployment=${encodeURIComponent(item.deployment_id)}` : ""}`}>Triển khai & thử model</Link>}
         {item.state === "ready" && <Popconfirm title="Giải phóng checkpoint trên server training?"
           description="Xoá checkpoint đã upload và bản model đã đóng gói. Giữ log, metric, dataset và các checkpoint khác."
-          okText="Giải phóng" cancelText="Giữ lại" okButtonProps={{ danger: true, id: "publication-confirm-release" }} onConfirm={release}>
+          okText="Giải phóng" cancelText="Giữ lại" okButtonProps={{ danger: true, id: `publication-confirm-release-${metrics.name}`, 'data-testid': "publication-confirm-release" }} onConfirm={release}>
           <Button danger data-testid="publication-release" loading={busy}>Giải phóng checkpoint</Button>
         </Popconfirm>}
       </div>
       {item.checkpoint && <p className="training-hint">Checkpoint: <code>{item.checkpoint}</code></p>}
-      {item.state !== "ready" && item.state !== "released" && <p className="training-hint">Chỉ được giải phóng sau khi revision đã upload, triển khai và infer thành công.</p>}
-    </> : metrics.phase === "finished" && !metrics.name.includes("--") && !publications.isPending && !publications.error ? <>
-      <label className="training-yaml" htmlFor="publication-repository">Repository đích trên IVP
-        <Input id="publication-repository" data-testid="publication-repository" value={repository} placeholder="username/model-name"
+      {item.state !== "ready" && item.state !== "released" && item.state !== "removed" && <p className="training-hint">Upload → Deploy → Infer thành công mới được giải phóng checkpoint.</p>}
+    </> : null}
+    {canUpload && !publications.isPending && !publications.error && <>
+      <label htmlFor={`publication-checkpoint-${metrics.name}`}>Checkpoint<Select id={`publication-checkpoint-${metrics.name}`} data-testid="publication-checkpoint"
+        value={selectedCheckpoint ?? undefined} disabled={busy || !checkpoints.length} placeholder="Không còn checkpoint"
+        options={checkpoints.map((value) => ({ value, label: `${value === metrics.best_checkpoint ? "Tốt nhất" : "Cuối cùng"} · ${value.split("/").pop()}`,
+          'data-testid': `publication-checkpoint-option-${value.split("/").pop()}` }))} onChange={setCheckpoint} /></label>
+      <label className="training-yaml" htmlFor={`publication-repository-${metrics.name}`}>Repository đích trên IVP
+        <Input id={`publication-repository-${metrics.name}`} data-testid="publication-repository" value={targetRepository} disabled={busy || item?.state === "failed"}
+          placeholder={identity.data ? `${identity.data.username}/model-name` : "username/model-name"}
           onChange={(event) => setRepository(event.target.value)} /></label>
-      <Button data-testid="publication-upload" loading={busy} disabled={!/^[\w.-]+\/[\w.-]+$/.test(repository)} onClick={() => void publish()}>Upload model</Button>
-    </> : <p className="training-hint">Các lượt training mới tự upload checkpoint tốt nhất sau khi hoàn tất.</p>}
+      {identity.error && <Alert type="error" message={identity.error.message} />}
+      <Button data-testid="publication-upload" loading={busy} disabled={!/^[\w.-]+\/[\w.-]+$/.test(targetRepository) || !selectedCheckpoint || !checkpoints.includes(selectedCheckpoint) || !identity.data?.permissions.includes("create:model")}
+        onClick={() => void publish()}>{item ? "Upload lại" : "Upload IVP"}</Button>
+    </>}
+    {!item && !canUpload && <p className="training-hint">Chọn model đã train xong để upload.</p>}
+    {item?.state === "removed" && item.released_at && <p className="training-hint">Checkpoint đã giải phóng; không còn bản local để upload lại.</p>}
     {error && <Alert type="error" showIcon message={error} />}
   </section>;
 }

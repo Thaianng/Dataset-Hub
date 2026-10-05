@@ -22,7 +22,7 @@ class Publication(BaseModel):
     id: UUID
     run_name: str
     repository: str
-    state: Literal["waiting_training", "exporting", "uploading", "uploaded", "ready", "released", "failed"]
+    state: Literal["waiting_training", "exporting", "uploading", "uploaded", "ready", "released", "failed", "removed"]
     checkpoint: str | None
     revision_id: str | None
     deployment_id: str | None
@@ -40,9 +40,9 @@ def read_publication(conn: Connection, run_name: str) -> Publication | None:
     return Publication.model_validate(row) if row else None
 
 
-def enqueue_publication(conn: Connection, run_name: str, repository: str) -> Publication:
-    conn.execute("INSERT INTO model_publications(id,run_name,repository,state) VALUES (%s,%s,%s,'waiting_training')",
-        (uuid4(), run_name, repository))
+def enqueue_publication(conn: Connection, run_name: str, repository: str, checkpoint: str | None) -> Publication:
+    conn.execute("INSERT INTO model_publications(id,run_name,repository,checkpoint,state) VALUES (%s,%s,%s,%s,'waiting_training')",
+        (uuid4(), run_name, repository, checkpoint))
     result = read_publication(conn, run_name)
     if result is None:
         raise RuntimeError(f"Publication insert disappeared: run={run_name}")
@@ -125,7 +125,7 @@ def advance_publication(conn: Connection, publication: Publication, coder: Coder
             return
         if metrics.phase != "finished":
             raise ValueError(f"Only successful training runs can be published: run={publication.run_name}, phase={metrics.phase}")
-        checkpoint = metrics.best_checkpoint or metrics.last_checkpoint
+        checkpoint = publication.checkpoint or metrics.best_checkpoint or metrics.last_checkpoint
         if not checkpoint:
             raise ValueError(f"Finished training run has no checkpoint: {publication.run_name}")
         if not metrics.artifact_directory:

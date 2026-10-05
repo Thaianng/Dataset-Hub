@@ -1,4 +1,5 @@
 import { Alert, Tag } from "antd";
+import { CloudServerOutlined } from "@ant-design/icons";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GpuCard, GpuStatus, TrainingConnection } from "../api/client";
 
@@ -52,18 +53,23 @@ export default function TrainingGpuPanel({ connection, gpus }: {
   connection: UseQueryResult<TrainingConnection>; gpus: UseQueryResult<GpuStatus>;
 }) {
   const status = gpus.data;
-  return <section className="training-card" data-testid="training-gpus" aria-busy={gpus.isFetching}>
-    <div className="training-gpu-summary">
-      <h3>Máy training</h3>
-      {connection.data && <span className="training-hint">{connection.data.owner_name}/{connection.data.name} · {connection.data.template_name}</span>}
+  return <>
+    {connection.error && <Alert type="error" showIcon message={connection.error.message} />}
+    {gpus.error && <Alert type="error" showIcon message={`Không đọc được GPU: ${gpus.error.message}`} />}
+    <details className="training-resource-panel" data-testid="training-gpus" aria-busy={gpus.isFetching}>
+    <summary data-testid="training-gpus-toggle">
+      <span className="training-overview-icon"><CloudServerOutlined aria-hidden="true" /></span>
+      <div><h3>Máy training</h3><p>{connection.data ? `${connection.data.owner_name}/${connection.data.name} · ${connection.data.template_name}` : "Đang kết nối workspace…"}</p></div>
+      <div className="training-gpu-summary">
       {connection.data && <Tag>{connection.data.latest_build.status}</Tag>}
       {status && <strong data-testid="training-gpu-free">Dùng được {status.free_count}/{status.gpus.length} card</strong>}
-      {status && <span className="training-hint">Cập nhật {new Date(status.collected_at).toLocaleTimeString("vi-VN")} · tự làm mới mỗi 5 giây</span>}
-    </div>
-    {connection.error && <Alert type="error" message={connection.error.message} />}
-    {gpus.error && <Alert type="error" message={`Không đọc được GPU: ${gpus.error.message}`} />}
+      {gpus.isPending && !gpus.error && <span role="status">Đang đọc GPU…</span>}
+      </div>
+    </summary>
+    <div className="training-gpu-content">
     {gpus.isPending && !gpus.error && <p role="status">Đang đọc trạng thái GPU…</p>}
-    {status && <p className="training-hint">Card dùng được để train khi VRAM đã dùng không quá 75%, và chưa được lượt train khác của Hub giữ chỗ.</p>}
+    {status && <p className="training-hint">VRAM đã dùng không quá 75% và chưa được Hub giữ chỗ. Cập nhật {new Date(status.collected_at).toLocaleTimeString("vi-VN")} · mỗi 5 giây.</p>}
     {status && <div className="training-gpu-list">{status.gpus.map((gpu) => <GpuRow key={gpu.uuid} gpu={gpu} />)}</div>}
-  </section>;
+    </div>
+  </details></>;
 }

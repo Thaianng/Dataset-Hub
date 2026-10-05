@@ -45,7 +45,7 @@ for run in *; do
   version=${{state##*$'\\t'}}
   [ -n "$version" ] || [ -f "$run/train.log" ] || [ -f "$run/train.requested" ] || continue
   stamp=$(stat -c %Y "$run/train.requested" "$run/train.log" ${{version:+"$version/logging.jsonl"}} 2>/dev/null | sort -n | tail -n 1)
-  last=$([ -n "$version" ] && tail -n 1 "$version/logging.jsonl" 2>/dev/null || true)
+  last=$([ -n "$version" ] && grep -F '"global_step/max_steps"' "$version/logging.jsonl" 2>/dev/null | tail -n 1 || true)
   printf '%s\\t%s\\t%s\\t%s\\n' "$run" "${{stamp:-0}}" "$state" "$last"
 done
 """
@@ -177,12 +177,14 @@ def parse_stop(output: str) -> StopOutcome:
     raise ValueError(f"unexpected stop output: {output[-300:]!r}")
 
 
-def _phase(state: str, has_points: bool) -> tuple[RunPhase, int | None]:
-    """Phase and exit code from one `run_state` line."""
+def _phase(state: str, has_points: bool, last: dict[str, object]) -> tuple[RunPhase, int | None]:
+    """Read wrapper state; a terminal ms-swift summary also identifies completed manual runs."""
     fields = (state.split("\t") + [""] * 6)[:6]
     exit_code = int(fields[2]) if fields[2].isdecimal() else None
     if fields[0] == "eval":
         return "evaluating", exit_code
+    if fields[0] == "no" and fields[1] == "no" and exit_code is None and {"train_runtime", "train_loss"} <= last.keys():
+        return "finished", None
     return run_phase(fields[0] == "yes", fields[1] == "yes", exit_code, fields[4] == "yes", has_points), exit_code
 
 
@@ -211,7 +213,7 @@ def parse_run_list(output: str) -> list[RunSummary]:
         except json.JSONDecodeError:
             last = {}
         step, max_steps = _steps(last.get("global_step/max_steps") if isinstance(last, dict) else None)
-        phase, _ = _phase("\t".join(parts[2:8]), bool(parts[7]))
+        phase, _ = _phase("\t".join(parts[2:8]), bool(parts[7]), last if isinstance(last, dict) else {})
         runs.append(RunSummary(name=parts[0], updated_at=datetime.fromtimestamp(int(parts[1]), UTC), phase=phase,
             running=phase in ACTIVE_PHASES, step=step, max_steps=max_steps))
     return sorted(runs, key=lambda run: (not run.running, -run.updated_at.timestamp()))
@@ -239,6 +241,7 @@ def parse_run_metrics(name: str, output: str) -> RunMetrics | None:
         args = {}
     plan = json.loads("\n".join(sections.get("plan", [])) or "{}")
     points: list[MetricPoint] = []
+    latest_metric: dict[str, object] = {}
     step = max_steps = None
     elapsed = remaining = best = last = None
     for line in sections.get("logging", []):
@@ -251,6 +254,7 @@ def parse_run_metrics(name: str, output: str) -> RunMetrics | None:
         done, total = _steps(row.get("global_step/max_steps"))
         if done is None:
             continue
+        latest_metric = row
         step, max_steps = done, total
         elapsed = row.get("elapsed_time") or elapsed
         remaining = row.get("remaining_time") or remaining
@@ -259,7 +263,7 @@ def parse_run_metrics(name: str, output: str) -> RunMetrics | None:
             eval_token_acc=_float(row, "eval_token_acc"), learning_rate=_float(row, "learning_rate"),
             grad_norm=_float(row, "grad_norm"), memory_gib=_float(row, "memory(GiB)")))
     devices = " ".join(sections.get("devices", [])).strip() or None
-    phase, exit_code = _phase("".join(sections.get("state", [])), bool(points))
+    phase, exit_code = _phase("".join(sections.get("state", [])), bool(points), latest_metric)
     return RunMetrics(name=name, phase=phase, running=phase in ACTIVE_PHASES, exit_code=exit_code, step=step,
         max_steps=max_steps, elapsed=elapsed, remaining=remaining, devices=devices,
         config={**plan.get("config", {}), **{key: args[key] for key in CONFIG_KEYS if key in args}}, points=points,

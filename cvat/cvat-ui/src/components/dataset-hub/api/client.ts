@@ -2,7 +2,7 @@ import type { AliasItem } from "./types";
 
 export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
 export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
-  layout_prompt: string; kie_prompt: string; base_model?: string; model_repository?: string; evaluation_max_new_tokens?: number };
+  layout_prompt: string; kie_prompt: string; task?: string | null; base_model?: string; model_repository?: string; publish_to_ivp?: boolean; evaluation_max_new_tokens?: number };
 export type TrainingDefaults = { layout_prompt: string; kie_prompt: string; detection_prompt: string; text_detection_prompt: string };
 export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
 export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?: string }; draft: TrainingDraft; prepare_started_at?: string | null;
@@ -48,19 +48,21 @@ export function createTrainingPlan(body: TrainingDraft): Promise<TrainingPlan> {
 
 export type ModelPublication = {
   id: string; run_name: string; repository: string;
-  state: "waiting_training" | "exporting" | "uploading" | "uploaded" | "ready" | "released" | "failed";
+  state: "waiting_training" | "exporting" | "uploading" | "uploaded" | "ready" | "released" | "failed" | "removed";
   checkpoint: string | null; revision_id: string | null; deployment_id: string | null;
   verified_at: string | null; released_at: string | null; error: string | null;
 };
 export type IvpRevision = { id: string; repository: string; revision_id: string; status: string;
   manifest: { file_count: number; total_size: number } };
 export type IvpRepository = { repository: string; revisions: IvpRevision[] };
-export type IvpDeployment = { id: string; deployment_name: string; model_repository: string | null;
+export type IvpDeployment = { id: string; deployment_name: string; model_version_id: string; model_repository: string | null;
   model_revision: string | null; status: string; openai_compatible: boolean };
 export type DeploymentResources = { cpu_request: number; cpu_limit: number; memory_request: number; memory_limit: number;
   gpu_type: string | null; gpu_profile: string; gpu_limit: number | null };
-export type IvpTemplate = DeploymentResources & { id: string; name: string; openai_compatible: boolean };
-export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean };
+export type IvpTemplate = DeploymentResources & { id: string; name: string; openai_compatible: boolean; replicas: number };
+export type IvpClusterResources = { cpu: number; memory: number; gpuDetail: Record<string, Record<string, number>> };
+export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean;
+  total_resources: IvpClusterResources | null; used_resources: IvpClusterResources | null };
 export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string; template_id: string; name: string };
 export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
 export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
@@ -77,16 +79,40 @@ export function getIvpConnection(): Promise<{ username: string; permissions: str
 export function getModelPublications(): Promise<ModelPublication[]> { return request("/v1/mlops/publications"); }
 export function getIvpModels(): Promise<IvpRepository[]> { return request("/v1/mlops/models"); }
 export function getIvpDeployments(): Promise<IvpDeployment[]> { return request("/v1/mlops/deployments"); }
+export async function deleteIvpDeployment(id: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/deployments/${encodeURIComponent(id)}`);
+}
+export function deleteIvpRepository(repository: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join("/")}`);
+}
+export function deleteIvpRevision(repository: string, revision: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join("/")}/revisions/${encodeURIComponent(revision)}`);
+}
+async function deleteIvpResource(path: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch(path, {
+    method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, await responseErrorMessage(response));
+  }
+}
 export function getIvpTemplates(): Promise<IvpTemplate[]> { return request("/v1/mlops/templates"); }
 export function getIvpClusters(): Promise<IvpCluster[]> { return request("/v1/mlops/clusters"); }
-export function publishTrainingRun(name: string, repository: string): Promise<ModelPublication> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, { method: "POST", body: JSON.stringify({ repository }) });
+export function publishTrainingRun(name: string, repository: string, checkpoint: string): Promise<ModelPublication> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, { method: "POST", body: JSON.stringify({ repository, checkpoint }) });
 }
 export function releaseTrainingCheckpoint(name: string): Promise<ModelPublication> {
   return request(`/v1/training/runs/${encodeURIComponent(name)}/release`, { method: "POST" });
 }
 export function deployIvpModel(body: DeployRequest): Promise<IvpDeployment> {
   return request("/v1/mlops/deployments", { method: "POST", body: JSON.stringify(body) });
+}
+export function startIvpDeployment(id: string): Promise<IvpDeployment> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/start`, { method: "PATCH" });
+}
+export function stopIvpDeployment(id: string): Promise<IvpDeployment> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/stop`, { method: "PATCH" });
 }
 export function inferIvpModel(id: string, body: { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number }): Promise<InferResult> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });

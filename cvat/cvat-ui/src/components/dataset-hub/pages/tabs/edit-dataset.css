@@ -1,0 +1,47 @@
+.detail-page .edit-dataset-panel { box-shadow: none; }
+.detail-page .edit-dataset-panel .metadata-edit-hero { padding: 20px 24px; background: var(--color-surface); }
+.detail-page .edit-dataset-panel .metadata-edit-hero p { font-size: 13px; line-height: 1.6; }
+.detail-page .edit-dataset-panel .metadata-edit-content { border: 0; margin: 0; min-width: 0; padding: 20px; gap: 20px; }
+.detail-page .edit-dataset-panel .metadata-edit-section-heading { background: var(--color-surface); padding: 16px 18px; }
+.detail-page .edit-dataset-panel .metadata-edit-section-heading h3 { font-size: 15px; }
+.detail-page .edit-dataset-panel .metadata-edit-section-heading p { font-size: 13px; line-height: 1.6; color: var(--color-muted-foreground); }
+.detail-page .edit-dataset-panel .metadata-edit-section-heading > span { border-color: var(--color-border); color: var(--color-primary); background: var(--color-primary-subtle); }
+.detail-page .edit-dataset-panel .metadata-edit-form-grid label > small { font-size: 12px; line-height: 1.6; color: var(--color-muted-foreground); }
+.detail-page .edit-dataset-panel .metadata-edit-form-grid label > span { font-size: 13px; }
+.detail-page .edit-dataset-panel .metadata-edit-form-grid :is(input:not([type="checkbox"]), select, textarea) { font-size: 14px; background: var(--color-surface); }
+.detail-page .edit-dataset-panel :is(input, select, textarea, button, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.detail-page .edit-dataset-panel .metadata-edit-actions { background: var(--color-surface); }
+.detail-page .edit-dataset-panel .metadata-edit-actions .btn { min-height: 44px; font-size: 14px; }
+.detail-page .edit-dataset-panel :is(.metadata-synthetic-toggle small, .metadata-edit-note p, .metadata-edit-actions > span) { font-size: 12px; line-height: 1.6; }
+
+.metadata-task-picker { display: grid; gap: 16px; min-width: 0; padding: 18px; }
+.metadata-task-toolbar { display: flex; align-items: end; gap: 16px; justify-content: space-between; }
+.metadata-task-toolbar > label { display: grid; gap: 8px; flex: 1; max-width: 440px; font-size: 13px; font-weight: 600; }
+.metadata-task-toolbar input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-foreground); font: inherit; font-size: 14px; font-weight: 400; }
+.metadata-task-toolbar > span { padding-bottom: 12px; font-size: 12px; color: var(--color-muted-foreground); white-space: nowrap; }
+.metadata-task-selected { display: flex; flex-wrap: wrap; gap: 8px; }
+.metadata-task-selected button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-primary-subtle); color: var(--color-foreground); font: inherit; font-size: 12px; cursor: pointer; }
+.metadata-task-selected button > span { color: var(--color-primary); font-size: 18px; }
+.metadata-task-group { border-top: 1px solid var(--color-border); }
+.metadata-task-group summary { padding: 14px 0; font-size: 14px; font-weight: 600; cursor: pointer; }
+.metadata-task-group summary > span { margin-left: 12px; color: var(--color-muted-foreground); font-size: 12px; font-weight: 400; }
+.metadata-task-picker .task-visual-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.metadata-task-picker .task-visual-card { display: grid; grid-template-columns: 80px minmax(0, 1fr) 22px; gap: 12px; align-items: center; min-height: 100px; border-radius: 10px; }
+.metadata-task-picker .metadata-task-copy { display: grid; gap: 5px; min-width: 0; }
+.metadata-task-picker .task-visual-card strong { padding-right: 0; font-size: 13px; line-height: 1.5; }
+.metadata-task-picker .task-visual-card small { font-size: 12px; }
+.metadata-task-picker .task-card-check { position: static; align-self: start; }
+.metadata-task-picker .task-visual-card:disabled { cursor: wait; opacity: .65; }
+.metadata-task-picker > p { margin: 0; color: var(--color-muted-foreground); font-size: 13px; }
+
+@media (max-width: 600px) {
+  .detail-page:has(.edit-dataset-panel) .detail-sidenav { display: none; }
+  .detail-page .edit-dataset-panel .metadata-edit-hero { padding: 16px; }
+  .detail-page .edit-dataset-panel .metadata-edit-content { padding: 12px; }
+  .metadata-task-picker { padding: 14px; }
+  .metadata-task-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+  .metadata-task-toolbar > label { max-width: none; }
+  .metadata-task-toolbar > span { padding-bottom: 0; }
+  .metadata-task-picker .task-visual-card { grid-template-columns: 64px minmax(0, 1fr) 22px; gap: 10px; }
+  .detail-page .edit-dataset-panel .metadata-edit-form-grid :is(input:not([type="checkbox"]), select, textarea), .metadata-task-toolbar input { font-size: 16px; }
+}

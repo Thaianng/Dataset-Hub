@@ -1,5 +1,6 @@
 """ms-swift logging.jsonl read back from the workspace must become chart series and run summaries."""
 
+import json
 import pytest
 
 from storage_api.training_runs import metrics_script, parse_run_list, parse_run_metrics, run_phase
@@ -31,6 +32,22 @@ def test_metrics_become_series_and_ignore_partial_line() -> None:
 
 def test_missing_run() -> None:
     assert parse_run_metrics("x", "@@missing\n") is None
+
+
+@pytest.mark.parametrize(("state", "row", "phase"), [
+    ("no\tno\t\t\tno\tsmoke/output/v0", {"train_runtime": "723.8", "train_loss": "0.4891"}, "finished"),
+    ("no\tno\t\t\tno\tsmoke/output/v0", {"loss": "0.4891"}, "stopped"),
+    ("no\tno\t3\t\tno\tsmoke/output/v0", {"train_runtime": "723.8", "train_loss": "0.4891"}, "failed"),
+    ("yes\tno\t\t\tno\tsmoke/output/v0", {"train_runtime": "723.8", "train_loss": "0.4891"}, "training"),
+])
+def test_manual_completion_matches_list_and_metrics(state: str, row: dict[str, str], phase: str) -> None:
+    summary = json.dumps({**row, "global_step/max_steps": "146/146"})
+    [run] = parse_run_list(f"smoke\t100\t{state}\t{summary}\n")
+    metrics = parse_run_metrics("smoke", f"@@state\n{state}\n@@logging\n{summary}\n"
+        '{"last_model_checkpoint": "/r/output/v0/checkpoint-146"}\n')
+    assert metrics is not None
+    assert run.phase == metrics.phase == phase
+    assert run.step == metrics.step == 146
 
 
 def test_run_list_puts_running_first() -> None:

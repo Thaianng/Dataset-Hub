@@ -18,6 +18,10 @@ def test_valid_multi_dataset_draft() -> None:
         ]})
     assert parse_training_yaml(draft.yaml_config, "")["learning_rate"] == 0.0001
     assert TrainingDraft.model_validate_json(draft.model_dump_json()) == draft
+    assert draft.task is None
+    assert not draft.publish_to_ivp
+    selected = draft.model_copy(update={"task": "text-recognition"})
+    assert TrainingDraft.model_validate_json(selected.model_dump_json()).task == "text-recognition"
 
 
 @pytest.mark.parametrize("content", [

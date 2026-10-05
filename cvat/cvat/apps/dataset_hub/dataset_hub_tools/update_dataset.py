@@ -35,7 +35,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.7-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.9-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -59,6 +59,7 @@ from pydantic import BaseModel, ConfigDict
 from storage_client.api import StorageApiConnector
 from storage_client.annotation_uploader import upload_annotation, file_sha256
 from storage_client.dataset_downloader import download_dataset
+from storage_client.dataset_tasks import add_dataset_tasks, validate_task_categories
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
 from storage_client.workspace_upload import operation_directory, operation_lock, read_operation, save_operation, new_operation, annotation_references
@@ -91,6 +92,8 @@ def update(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
     if len(annotation_files) > 100:
         raise ValueError("At most 100 annotation shards per update; increase --annotation-shard-size")
     references = annotation_references(annotation_files)
+    selected_tasks = validate_task_categories(api, arguments.dataset_task or ([arguments.task] if annotation_files else []))
+    add_dataset_tasks(api, arguments.dataset_id, selected_tasks)
     checkpoint = arguments.checkpoint or (arguments.images.resolve().parent if arguments.images else Path.cwd()) / f".workspace-{arguments.dataset_id}.sqlite"
     directory = operation_directory(checkpoint, arguments.api_url, arguments.dataset_id, arguments.images,
                                     annotation_files, arguments.task, arguments.remove, arguments.label_format)
@@ -206,6 +209,7 @@ def main() -> None:
     edit.add_argument("--custom-page", help="Page key for paired Custom --images/--labels input; --samples imports all pages")
     edit.add_argument("--dry-run", action="store_true", help="Validate local input without network requests")
     edit.add_argument("--task", default="object-detection")
+    edit.add_argument("--dataset-task", action="append", help="Add an intended dataset task; repeat for multiple tasks. Omit to use the uploaded label task")
     edit.add_argument("--remove", action="append", default=[])
     edit.add_argument("--checkpoint", type=Path, help="Defaults to a dataset-specific checkpoint beside the image directory")
     edit.add_argument("--batch-size", type=positive_integer, default=500, help="Files per server batch (maximum 1000)")
@@ -254,7 +258,8 @@ def main() -> None:
             if arguments.dry_run:
                 print(json.dumps({"format": "custom", "images_with_labels": conversion.image_count,
                     "documents": conversion.document_count, "boxes": conversion.box_count,
-                    "annotation_shards": len(conversion.shards), "categories": list(conversion.categories)},
+                    "annotation_shards": len(conversion.shards), "categories": list(conversion.categories),
+                    "task_categories": list(dict.fromkeys(arguments.dataset_task or [arguments.task]))},
                     ensure_ascii=False, indent=2))
                 return
             converted_arguments = argparse.Namespace(**{**vars(arguments), "labels": None,
@@ -273,7 +278,8 @@ def main() -> None:
             parser.error(f"Image directory does not exist: {arguments.images}")
         references = annotation_references([arguments.labels] if arguments.labels else [])
         print(json.dumps({"dry_run": True, "annotation_references": len(references),
-                          "remove_hashes": arguments.remove, "server_preflight": "not_run"}))
+                          "remove_hashes": arguments.remove, "server_preflight": "not_run",
+                          "task_categories": list(dict.fromkeys(arguments.dataset_task or ([arguments.task] if arguments.labels else [])))}))
         return
     arguments.handler(arguments, StorageApiConnector(
         arguments.api_url,

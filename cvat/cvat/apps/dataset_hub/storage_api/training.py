@@ -33,6 +33,8 @@ class TrainingDraft(BaseModel):
     sources: list[TrainingSource] = Field(min_length=1, max_length=30)
     # Free text typed by the user (e.g. "KIE hóa đơn"); it labels the run and does not select a converter.
     recipe: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    # Older saved plans did not declare a catalog task.
+    task: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     seed: int = Field(ge=0, le=2147483647, strict=True)
     # Number of whole cards; which cards are free is only known when the run is launched.
     gpu_count: int = Field(default=1, ge=1, le=8, strict=True)
@@ -40,6 +42,7 @@ class TrainingDraft(BaseModel):
     base_model: str = Field(default="", max_length=4096)
     model_repository: str = Field(default="", max_length=240,
         pattern=r"^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$")
+    publish_to_ivp: bool = Field(default=False, strict=True)
     yaml_config: str = Field(min_length=1, max_length=65536)
     # User turn for samples whose labels carry no question; empty keeps the built-in wording (training_convert).
     # `{keys}` in the KIE prompt becomes the field names of the page.

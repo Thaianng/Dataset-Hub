@@ -212,7 +212,7 @@ export default function DatasetListPage() {
         color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
         hint: `Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
       })),
-      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : undefined,
+      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : "Bài toán đã khai báo hoặc task của bộ nhãn đã nộp.",
     },
     {
       id: "size",
