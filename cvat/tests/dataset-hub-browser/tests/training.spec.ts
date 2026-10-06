@@ -6,14 +6,17 @@ if (!fixturePath) throw new Error('TRAINING_FIXTURE must point to disposable tra
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 
 test('admin prepares a Coder training draft from an approved version and YAML', async ({ browser }) => {
+    test.setTimeout(180_000);
     const context = await browser.newContext({ viewport: { width: 1500, height: 1100 },
         extraHTTPHeaders: { Authorization: `Token ${fixture.admin_token}` } });
     const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const dataset = await (await page.request.get(`/api/dataset-hub/v1/datasets/${fixture.dataset}`)).json();
     const tasks = await (await page.request.get('/api/dataset-hub/v1/tasks')).json();
     const taskLabel = tasks.find((task: { task: string }) => task.task === fixture.task).label;
+    const otherTaskLabel = tasks.find((task: { task: string }) => task.task === fixture.other_task).label;
     await page.goto('/datasets');
     await page.getByTestId('hub-training').click();
     await expect(page.getByTestId('training-page')).toBeVisible();
@@ -21,7 +24,21 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     await page.getByTestId('training-gpus-toggle').click();
     await expect(page.getByTestId('training-gpu-0')).toBeVisible({ timeout: 30000 });
     await expect(page.getByTestId('training-gpu-free')).toHaveText(/Dùng được \d+\/\d+ card/);
+    await page.getByTestId('training-gpus-toggle').click();
     await page.getByTestId('training-create').click();
+    await expect(page.getByTestId('training-setup-form')).toBeVisible();
+    await expect(page.getByTestId('training-task-choices').locator('button')).toHaveCount(4);
+    await expect(page.getByTestId('training-yaml')).toBeVisible();
+    await expect(page.getByTestId('training-yaml')).toHaveValue(/model: Qwen\/Qwen2.5-VL-3B-Instruct/);
+    expect(await page.getByTestId('training-setup-form').evaluate(element => {
+        const content = element.querySelector('.training-session-layout');
+        return content !== null && content.getBoundingClientRect().width > element.clientWidth * .9;
+    })).toBe(true);
+    await page.screenshot({ path: '/tmp/training-initial-desktop.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: '/tmp/training-initial-mobile.png', fullPage: true });
+    await page.setViewportSize({ width: 1500, height: 1100 });
     await expect(page.getByTestId('training-auto-publish')).not.toBeChecked();
     await expect(page.getByTestId('training-model-repository')).toHaveCount(0);
     await page.getByTestId('training-auto-publish').check();
@@ -30,7 +47,11 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     await page.getByTestId('training-name').fill('training-check-browser');
     await expect(page.getByTestId('training-recipe')).toHaveCount(0);
     await expect(page.getByTestId('training-add-source')).toBeDisabled();
+    await page.getByTestId('training-task-quick-text-recognition').click();
+    await expect(page.getByTestId('training-task-quick-text-recognition')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('training-add-source')).toBeEnabled();
     await page.getByTestId('training-task').click();
+    await page.getByTestId('training-task').locator('input').fill(taskLabel);
     await page.getByTestId(`training-task-option-${fixture.task}`).click();
     await page.getByTestId('training-add-source').click();
     await page.getByTestId('training-dataset-0').click();
@@ -48,7 +69,6 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     const versionInput = page.getByTestId('training-version-0').locator('input');
     for (let n = 0; n < index; n++) await versionInput.press('ArrowDown');
     await versionInput.press('Enter');
-    await page.getByTestId('training-yaml-toggle').click();
     await page.getByTestId('training-yaml-file').setInputFiles({ name: 'train.yaml', mimeType: 'application/yaml',
         buffer: Buffer.from('model: Qwen/Qwen2.5-VL-3B-Instruct\ntuner_type: lora\nnum_train_epochs: 1\n') });
     await expect(page.getByTestId('training-yaml')).toHaveValue(/tuner_type: lora/);
@@ -82,14 +102,13 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     await expect(page.getByTestId('training-seed')).toHaveValue('27');
     await expect(page.getByTestId('training-auto-publish')).not.toBeChecked();
     await expect(page.getByTestId('training-eval-max-tokens')).toHaveValue('1536');
-    await page.getByTestId('training-yaml-toggle').click();
     await expect(page.getByTestId('training-yaml')).toHaveValue(/num_train_epochs: 1/);
-    await page.getByTestId('training-yaml-toggle').click();
     await expect(page.getByTestId('training-task-preview')).toBeVisible();
     await expect(page.getByTestId('training-dataset-0').locator('.ant-select-selection-item')).toHaveText(dataset.pretty_name);
     await page.getByTestId('training-name').scrollIntoViewIfNeeded();
     await page.screenshot({ path: '/tmp/training-desktop.png', fullPage: true });
     await page.getByTestId('training-task').click();
+    await page.getByTestId('training-task').locator('input').fill(otherTaskLabel);
     await page.getByTestId(`training-task-option-${fixture.other_task}`).click();
     await expect(page.getByTestId('training-dataset-0').locator('.ant-select-selection-item')).toHaveCount(0);
     await expect(page.getByTestId('training-version-0')).toHaveClass(/ant-select-disabled/);
@@ -98,13 +117,17 @@ test('admin prepares a Coder training draft from an approved version and YAML', 
     await expect(page.getByTestId(`training-dataset-option-${fixture.other_dataset}`)).toBeVisible();
     await expect(page.getByTestId(`training-dataset-option-${fixture.matching_dataset}`)).toHaveCount(0);
     await page.getByTestId('training-dataset-0').locator('input').press('Escape');
+    await expect(page.getByTestId(`training-dataset-option-${fixture.other_dataset}`)).toBeHidden();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('training-start')).toBeVisible();
-    expect(await page.locator('.training-session-drawer .ant-drawer-body').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.getByTestId('training-setup-form').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.getByTestId('training-page').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByTestId('training-name').scrollIntoViewIfNeeded();
     await page.screenshot({ path: '/tmp/training-mobile.png', fullPage: true });
-    await page.getByTestId('training-form-close').click();
+    await page.getByTestId('training-tab-scripts').click();
+    await expect(page.getByTestId('training-script-file')).toBeAttached();
+    await page.getByTestId('training-tab-runs').click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByTestId('training-gpus-toggle').click();
     await expect(page.getByTestId('training-gpu-0')).toBeVisible();

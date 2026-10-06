@@ -80,7 +80,8 @@ def indexed_page(storage: StorageContext, before: ComparisonIndex, after: Compar
                         (reference.artifact,reference.reference)).fetchone()
                     if cached is None:
                         raise ValueError(f"Indexed label row disappeared: artifact={reference.artifact},reference={reference.reference}")
-                    labels.append(ImageLabels.model_validate({**reference.revision,"label":cached[0]}))
+                    records=cached[0] if isinstance(cached[0],list) else [cached[0]]
+                    labels.extend(ImageLabels.model_validate({**reference.revision,"label":record}) for record in records)
                 sides.append(labels)
             old_image=member_image(storage,old) if old else None
             new_image=member_image(storage,new) if new else None
@@ -99,10 +100,10 @@ def indexed_page(storage: StorageContext, before: ComparisonIndex, after: Compar
 def select_index(storage: StorageContext,dataset_id: UUID,version: str | None,kind: str) -> ComparisonIndex:
     if version is not None:
         row=_require_version_by_dataset(storage,dataset_id,version)
-        key=f"v2:{dataset_id}:{row['members_snapshot_id']}:{row['manifest_sha256']}"
+        key=f"v3:{dataset_id}:{row['members_snapshot_id']}:{row['manifest_sha256']}"
         return queue_index(storage.database,key,dataset_id,version,"version",None,int(row["member_count"]))
     if kind=="empty":
-        return queue_index(storage.database,f"v2:{dataset_id}:empty",dataset_id,None,"empty",None,0)
+        return queue_index(storage.database,f"v3:{dataset_id}:empty",dataset_id,None,"empty",None,0)
     key,revision=working_key(storage,dataset_id)
     return queue_index(storage.database,key,dataset_id,None,"working",revision,0)
 

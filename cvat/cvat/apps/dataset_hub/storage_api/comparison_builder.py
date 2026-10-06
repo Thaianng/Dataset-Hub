@@ -29,7 +29,7 @@ def working_key(storage: StorageContext, dataset_id: UUID) -> tuple[str,int]:
     if state.reverting_to is not None:
         raise ValueError("Working data is being restored or updated; finish that operation before comparison")
     revision=storage.database.workspace_content_revision(dataset_id)
-    return f"v2:{dataset_id}:working:{state.generation}:{revision}",revision
+    return f"v3:{dataset_id}:working:{state.generation}:{revision}",revision
 
 
 def members(storage: StorageContext, index: ComparisonIndex) -> Iterator[WorkspaceMember]:
@@ -88,7 +88,9 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
             key=ensure_artifact(storage,row,stopped)
             with storage.database.comparison_connection() as connection:
                 refs=[value[0] for value in connection.execute("SELECT reference FROM comparison_label_rows WHERE artifact_key=%s",(key,)).fetchall()]
-                resolved,ambiguous=resolve_reference_rows(set(refs),reference_rows)
+                scoped_hashes={value[0] for value in stage.execute("SELECT DISTINCT m.digest FROM members m JOIN links l USING(asset_id) WHERE l.annotation_id=?",(identifier,))}
+                saved_references=storage.database.annotation_reference_rows(index.dataset_id,UUID(identifier))
+                resolved,ambiguous=resolve_reference_rows(set(refs),saved_references+[value for value in reference_rows if value[2] in scoped_hashes])
                 if ambiguous:
                     raise ValueError(f"Ambiguous comparison label references: annotation={identifier},references={ambiguous[:10]}")
                 revision={**image_revision(row).model_dump(mode="json"),"annotation_format":row.annotation_format}
@@ -101,11 +103,15 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
                         if digest is None:
                             continue
                         encoded=json.dumps([bytes(value).hex() for value in hashes])
-                        stage.execute("UPDATE links SET reference=?,artifact=?,hashes=?,revision=? WHERE annotation_id=? "
-                            "AND asset_id IN (SELECT asset_id FROM members WHERE digest=?)",(reference,key,encoded,json.dumps(revision),identifier,digest))
+                        stage.execute("INSERT INTO links SELECT l.asset_id,l.annotation_id,?,?,?,? FROM links l JOIN members m USING(asset_id) "
+                            "WHERE l.annotation_id=? AND l.reference IS NULL AND m.digest=?",(reference,key,encoded,json.dumps(revision),identifier,digest))
+            stage.execute("DELETE FROM links WHERE annotation_id=? AND reference IS NULL AND EXISTS (SELECT 1 FROM links found "
+                "WHERE found.asset_id=links.asset_id AND found.annotation_id=links.annotation_id AND found.reference IS NOT NULL)",(identifier,))
             stage.commit()
-        if stage.execute("SELECT 1 FROM links WHERE reference IS NULL LIMIT 1").fetchone():
-            raise ValueError("A snapshot label reference could not be indexed; no partial comparison was published")
+        missing=stage.execute("SELECT l.annotation_id,m.member FROM links l JOIN members m USING(asset_id) WHERE l.reference IS NULL LIMIT 5").fetchall()
+        if missing:
+            samples=[{"annotation_set_id":identifier,"image":WorkspaceMember.model_validate_json(raw).original_name} for identifier,raw in missing]
+            raise ValueError(f"Stored annotation file does not reference its linked images: dataset={index.dataset_id}, samples={samples}")
         if index.kind=="working" and working_key(storage,index.dataset_id)[0]!=index.index_key:
             raise ValueError("Working data changed while indexing; refresh the comparison")
         completed=0
@@ -132,4 +138,7 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
                             progress.execute("UPDATE comparison_indexes SET processed=%s WHERE index_key=%s",(completed,index.index_key))
             if index.kind=="working" and working_key(storage,index.dataset_id)[0]!=index.index_key:
                 raise ValueError("Working data changed while indexing; refresh the comparison")
+            if index.kind=="working":
+                from storage_api.dataset_coverage import cache_task_coverage
+                cache_task_coverage(connection, index.index_key)
             connection.execute("UPDATE comparison_indexes SET state='ready',processed=%s,error=NULL WHERE index_key=%s",(total,index.index_key))

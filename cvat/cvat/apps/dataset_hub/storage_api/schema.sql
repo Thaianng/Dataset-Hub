@@ -119,6 +119,17 @@ CREATE TABLE IF NOT EXISTS training_plans (
 -- Token tạm cho job training tải dữ liệu thay mặt admin đã bấm chạy. Hub không
 -- giữ API key gốc (chỉ hash) nên không thể truyền key của người đó; token này
 -- chỉ đọc đúng các cặp dataset/version của plan, hết hạn và bị thu hồi khi job xong.
+CREATE TABLE IF NOT EXISTS training_scripts (
+    id UUID PRIMARY KEY,
+    created_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    payload JSONB NOT NULL,
+    sync_result JSONB,
+    launch_error TEXT,
+    token_hash BYTEA UNIQUE,
+    token_expires_at TIMESTAMPTZ
+);
+
 CREATE TABLE IF NOT EXISTS training_run_tokens (
     token_hash BYTEA PRIMARY KEY,
     plan_id UUID NOT NULL REFERENCES training_plans(id) ON DELETE CASCADE,
@@ -129,6 +140,12 @@ CREATE TABLE IF NOT EXISTS training_run_tokens (
     revoked_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS training_run_tokens_plan_idx ON training_run_tokens (plan_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS training_run_deletions (
+    run_name TEXT PRIMARY KEY,
+    deleted_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    deleted_by UUID REFERENCES users(user_id) ON DELETE SET NULL
+);
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cvat_user_id BIGINT UNIQUE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS keycloak_subject UUID UNIQUE;
@@ -1865,6 +1882,7 @@ ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_requested BOOLEAN
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_linked BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_cursor UUID;
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_error TEXT;
+ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS task_coverage JSONB;
 CREATE TABLE IF NOT EXISTS annotation_search_members (
     index_key TEXT NOT NULL,
     asset_id UUID NOT NULL,
@@ -1897,7 +1915,7 @@ CREATE OR REPLACE FUNCTION queue_version_comparison() RETURNS trigger LANGUAGE p
 BEGIN
     IF NEW.dataset_id IS NOT NULL AND NEW.members_snapshot_id IS NOT NULL THEN
         INSERT INTO comparison_indexes(index_key,dataset_id,version_name,kind,total)
-        VALUES ('v2:'||NEW.dataset_id||':'||NEW.members_snapshot_id||':'||encode(NEW.manifest_sha256,'hex'),
+        VALUES ('v3:'||NEW.dataset_id||':'||NEW.members_snapshot_id||':'||encode(NEW.manifest_sha256,'hex'),
                 NEW.dataset_id,NEW.dataset_version,'version',NEW.member_count)
         ON CONFLICT DO NOTHING;
     END IF;
@@ -1910,7 +1928,7 @@ CREATE TRIGGER queue_version_comparison AFTER INSERT ON dataset_versions
 CREATE OR REPLACE FUNCTION queue_annotation_comparison() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO comparison_artifacts(artifact_key,annotation_set_id)
-    VALUES ('v2:'||encode(NEW.content_sha256,'hex')||':'||NEW.task||':'||NEW.annotation_format,NEW.annotation_set_id)
+    VALUES ('v3:'||encode(NEW.content_sha256,'hex')||':'||NEW.task||':'||NEW.annotation_format,NEW.annotation_set_id)
     ON CONFLICT DO NOTHING;
     RETURN NEW;
 END;

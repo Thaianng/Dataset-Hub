@@ -14,7 +14,7 @@ from pydantic_core import from_json
 
 from storage_api.errors import AnnotationPreviewError
 
-IMAGE_KEYS = ("file_name", "filename", "image", "image_path", "img_path", "path")
+IMAGE_KEYS = ("file_name", "filename", "image", "images", "image_path", "img_path", "path", "assets")
 ScalarId = str | int | float | bool
 
 
@@ -44,12 +44,23 @@ def json_value(value: object) -> JsonValue:
     return cast(JsonValue, json.loads(json.dumps(value, default=serialize_value)))
 
 
-def asset_reference(record: dict[str, object]) -> str | None:
+def asset_references(record: dict[str, object]) -> list[str]:
+    """Return every image in a record, including pages shared by one conversation."""
+    references: list[str] = []
     for key in IMAGE_KEYS:
         value = record.get(key)
         if isinstance(value, str) and value:
-            return value
-    return None
+            references.append(value)
+        elif isinstance(value, list):
+            if not all(isinstance(item, str) and item for item in value):
+                raise AnnotationPreviewError(f"Image references must be nonempty strings: field={key}")
+            references.extend(cast(list[str], value))
+    return list(dict.fromkeys(references))
+
+
+def record_rows(record: dict[str, object]) -> list[PreviewRecord]:
+    label = json_value(record)
+    return [PreviewRecord(reference, label) for reference in asset_references(record)] or [PreviewRecord(None, label)]
 
 
 def scalar_id(value: object) -> ScalarId | None:
@@ -58,7 +69,7 @@ def scalar_id(value: object) -> ScalarId | None:
     return None
 
 
-def parse_coco(content: bytes, limit: int, allowed_references: set[str] | None) -> PreviewResult:
+def parse_coco(content: bytes, limit: int | None, allowed_references: set[str] | None) -> PreviewResult:
     document = from_json(content)
     if not isinstance(document, dict):
         raise AnnotationPreviewError("COCO root must be a JSON object")
@@ -129,8 +140,8 @@ def parse_coco(content: bytes, limit: int, allowed_references: set[str] | None) 
     return PreviewResult(rows=rows, total_rows=len(selected_images))
 
 
-def parse_jsonl(content: bytes, limit: int, allowed_references: set[str] | None) -> PreviewResult:
-    records: list[dict[str, object]] = []
+def parse_jsonl(content: bytes, limit: int | None, allowed_references: set[str] | None) -> PreviewResult:
+    records: list[PreviewRecord] = []
     for line_number, raw_line in enumerate(content.decode("utf-8-sig").splitlines(), start=1):
         line = raw_line.strip()
         if not line:
@@ -138,31 +149,24 @@ def parse_jsonl(content: bytes, limit: int, allowed_references: set[str] | None)
         value = json.loads(line)
         if not isinstance(value, dict):
             raise AnnotationPreviewError(f"JSONL row must be an object: line={line_number}")
-        reference = asset_reference(value)
-        if allowed_references is None or reference is None or reference in allowed_references:
-            records.append(value)
+        records.extend(row for row in record_rows(value)
+            if allowed_references is None or row.asset_reference is None or row.asset_reference in allowed_references)
     return PreviewResult(
-        rows=[
-            PreviewRecord(asset_reference(record), json_value(record))
-            for record in records[:limit]
-        ],
+        rows=records[:limit],
         total_rows=len(records),
     )
 
 
-def parse_csv(content: bytes, limit: int, allowed_references: set[str] | None) -> PreviewResult:
-    records = [dict(row) for row in csv.DictReader(io.StringIO(content.decode("utf-8-sig")))]
+def parse_csv(content: bytes, limit: int | None, allowed_references: set[str] | None) -> PreviewResult:
+    records = [entry for row in csv.DictReader(io.StringIO(content.decode("utf-8-sig"))) for entry in record_rows(dict(row))]
     if allowed_references is not None:
         records = [
             record
             for record in records
-            if asset_reference(record) is None or asset_reference(record) in allowed_references
+            if record.asset_reference is None or record.asset_reference in allowed_references
         ]
     return PreviewResult(
-        rows=[
-            PreviewRecord(asset_reference(record), json_value(record))
-            for record in records[:limit]
-        ],
+        rows=records[:limit],
         total_rows=len(records),
     )
 
@@ -227,16 +231,13 @@ def parse_voc(content: bytes, original_name: str) -> PreviewResult:
     )
 
 
-def parse_parquet(content: bytes, limit: int) -> PreviewResult:
+def parse_parquet(content: bytes, limit: int | None, allowed_references: set[str] | None) -> PreviewResult:
     table = parquet.read_table(io.BytesIO(content))
-    records = table.slice(0, limit).to_pylist()
+    records = [entry for record in table.to_pylist() for entry in record_rows(record)
+        if allowed_references is None or entry.asset_reference is None or entry.asset_reference in allowed_references]
     return PreviewResult(
-        rows=[
-            PreviewRecord(asset_reference(record), json_value(record))
-            for record in records
-            if isinstance(record, dict)
-        ],
-        total_rows=table.num_rows,
+        rows=records[:limit],
+        total_rows=len(records),
     )
 
 
@@ -244,7 +245,7 @@ def parse_annotation_preview(
     content: bytes,
     annotation_format: str,
     original_name: str,
-    limit: int,
+    limit: int | None,
     allowed_references: set[str] | None,
 ) -> PreviewResult:
     try:
@@ -259,7 +260,7 @@ def parse_annotation_preview(
         if annotation_format == "voc-xml":
             return parse_voc(content, original_name)
         if annotation_format == "parquet":
-            return parse_parquet(content, limit)
+            return parse_parquet(content, limit, allowed_references)
         if annotation_format == "mask-png":
             return PreviewResult(
                 rows=[PreviewRecord(original_name, {"mask_file": original_name})],

@@ -173,10 +173,27 @@ class DatasetSearchRequest(BaseModel):
     offset: Annotated[int, Field(ge=0, le=100_000)] = 0
 
 
+class DatasetTaskCoverage(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    task: str
+    label: str
+    n_labeled_assets: Annotated[int, Field(ge=0)] | None
+
+
+TaskCoverageState = Literal["ready", "pending", "failed", "updating"]
+
+
+class DatasetCatalogItem(DatasetResponse):
+    task_coverage: list[DatasetTaskCoverage]
+    task_coverage_state: TaskCoverageState
+    task_coverage_error: str | None
+
+
 class DatasetSearchResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    items: list[DatasetResponse]
+    items: list[DatasetCatalogItem]
     total: int
 
 

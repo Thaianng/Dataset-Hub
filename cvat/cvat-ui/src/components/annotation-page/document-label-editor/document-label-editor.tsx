@@ -6,6 +6,7 @@ import { CombinedState } from 'reducers';
 import { getCore, ObjectState, ObjectType } from 'cvat-core-wrapper';
 import { createAnnotationsAsync, updateAnnotationsAsync, removeObject } from 'actions/annotation-actions';
 import { enableDocumentLabels } from 'components/dataset-hub/api/client';
+import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
 import './styles.scss';
 
 type Kind = 'kie' | 'qa';
@@ -69,7 +70,13 @@ function FieldCard({ state, disabled }: { state: ObjectState; disabled: boolean 
             await dispatch(updateAnnotationsAsync([state]));
             setEditing(false);
         }} /> : <>
-            <strong>{value.key}</strong><p className='cvat-document-value'>{value.value || '—'}</p>
+            {hasAnnotationHtml(value.key) ? <details open className='cvat-annotation-html-preview' data-testid='document-html-preview'>
+                <summary>{value.kind === 'qa' ? 'Câu hỏi' : 'Tên trường'}</summary>
+                <AnnotationContent content={value.key} />
+            </details> : <strong>{value.key}</strong>}
+            {hasAnnotationHtml(value.value) ? <details open className='cvat-annotation-html-preview' data-testid='document-html-preview'>
+                <summary>Xem nội dung</summary><AnnotationContent content={value.value} />
+            </details> : <p className='cvat-document-value'>{value.value || '—'}</p>}
             <Button size='small' data-testid='document-edit' disabled={disabled || state.lock}
                 onClick={() => setEditing(true)}>Chỉnh sửa</Button>
         </>}

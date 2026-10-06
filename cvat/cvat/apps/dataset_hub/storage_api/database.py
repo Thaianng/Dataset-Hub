@@ -535,6 +535,9 @@ class DatabaseConnector:
     ) -> tuple[dict[str, str], list[str], int]:
         return db_assets.resolve_asset_references(self._pool, dataset_id, references)
 
+    def annotation_reference_rows(self, dataset_id: UUID, annotation_set_id: UUID) -> list[tuple[str | None, str, str]]:
+        return db_assets.annotation_reference_rows(self._pool, dataset_id, annotation_set_id)
+
     # ── Nguồn ingest xa (NiFi kéo) ─────────────────────────────────────────────
     def create_source(
         self,

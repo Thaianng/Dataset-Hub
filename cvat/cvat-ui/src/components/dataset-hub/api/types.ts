@@ -112,8 +112,20 @@ export interface DatasetSearchRequest {
   offset?: number;
 }
 
+export interface DatasetTaskCoverage {
+  task: string;
+  label: string;
+  n_labeled_assets: number | null;
+}
+
+export interface DatasetCatalogItem extends DatasetResponse {
+  task_coverage: DatasetTaskCoverage[];
+  task_coverage_state: "ready" | "pending" | "failed" | "updating";
+  task_coverage_error: string | null;
+}
+
 export interface DatasetSearchResponse {
-  items: DatasetResponse[];
+  items: DatasetCatalogItem[];
   total: number;
 }
 

@@ -11,6 +11,7 @@ import InputNumber from 'antd/lib/input-number';
 import Text from 'antd/lib/typography/Text';
 
 import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
+import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
 import config from 'config';
 import { clamp } from 'utils/math';
 import TextArea, { TextAreaRef } from 'antd/lib/input/TextArea';
@@ -203,6 +204,12 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                     value={localAttrValue}
                     className='cvat-object-item-text-attribute'
                 />
+                {hasAnnotationHtml(localAttrValue) && (
+                    <details open className='cvat-annotation-html-preview' data-testid='attribute-html-preview'>
+                        <summary>Xem nội dung</summary>
+                        <AnnotationContent content={localAttrValue} />
+                    </details>
+                )}
                 <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={setAttributeValue} />
             </Col>
         </>

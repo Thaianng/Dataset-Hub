@@ -19,9 +19,31 @@ function numbers(value: JsonValue): value is number[] {
   return Array.isArray(value) && value.every((item) => typeof item === "number" && Number.isFinite(item));
 }
 
+function conversationText(value: JsonValue, annotationId: string): string {
+  if (!Array.isArray(value) || value.length < 2) {
+    throw new Error(`Hội thoại cần ít nhất hai lượt: annotation_set_id=${annotationId}.`);
+  }
+  const roles: Readonly<Record<string, string>> = { system: "Hệ thống", user: "Người dùng", assistant: "Trợ lý" };
+  return value.map((message, index) => {
+    if (!isRecord(message) || typeof message.role !== "string" || !["system", "user", "assistant"].includes(message.role)
+      || typeof message.content !== "string" || !message.content.length) {
+      throw new Error(`Lượt hội thoại ${index + 1} cần role (system/user/assistant) và content dạng chuỗi không rỗng: annotation_set_id=${annotationId}.`);
+    }
+    return `${roles[message.role]}:\n${message.content}`;
+  }).join("\n\n");
+}
+
 export function labelObjects(labels: ImageLabels[]): LabelObject[] {
   return labels.flatMap((entry): LabelObject[] => {
     if (!isRecord(entry.label)) return [];
+    if (["visual-question-answering", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl"
+      && ("messages" in entry.label || "conversations" in entry.label)) {
+      // Imported datasets store the same role/content turns under conversations.
+      const turns = "messages" in entry.label ? entry.label.messages : entry.label.conversations;
+      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: "Hội thoại", task: entry.task,
+        bbox: null, polygons: [], geometry: "Hội thoại · Toàn ảnh",
+        data: { ...entry.label, text: conversationText(turns, entry.annotation_set_id) } }];
+    }
     if (entry.task === "image-classification" && ["jsonl", "csv"].includes(entry.annotation_format)) {
       const values: JsonValue = entry.annotation_format === "csv" && typeof entry.label.labels === "string" ? JSON.parse(entry.label.labels) : entry.label.labels;
       if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) throw new Error("Nhãn phân loại phải có mảng labels.");
@@ -29,7 +51,9 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         category: String(category), task: entry.task, bbox: null, polygons: [], geometry: "Lớp · Toàn ảnh", data: { labels: values } }));
     }
     if (entry.task === "visual-question-answering" && entry.annotation_format === "jsonl") {
-      if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") throw new Error("Nhãn VQA cần question và answer.");
+      if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") {
+        throw new Error(`Nhãn VQA cần question/answer hoặc hội thoại messages/conversations: annotation_set_id=${entry.annotation_set_id}.`);
+      }
       return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.label.question, task: entry.task,
         bbox: null, polygons: [], geometry: "QA · Toàn ảnh", data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } } }];
     }

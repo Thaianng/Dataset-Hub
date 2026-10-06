@@ -23,7 +23,24 @@ JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
 def artifact_key(row: AnnotationSetRow) -> str:
-    return f"v2:{row.content_sha256}:{row.task}:{row.annotation_format}"
+    return f"v3:{row.content_sha256}:{row.task}:{row.annotation_format}"
+
+
+def grouped_rows(records: Iterator[PreviewRecord], staging: Path, stopped: Event) -> Iterator[tuple[str, list[JsonValue]]]:
+    """Keep every record for each image without loading the whole annotation file into memory."""
+    with sqlite3.connect(staging) as database:
+        database.execute("CREATE TABLE records(reference TEXT NOT NULL, payload TEXT NOT NULL)")
+        for record in records:
+            if stopped.is_set():
+                raise InterruptedError("Comparison worker stopped")
+            if record.asset_reference is None:
+                raise ValueError("Stored label row has no image reference")
+            database.execute("INSERT INTO records VALUES (?,?)", (record.asset_reference, json.dumps(record.label)))
+        database.execute("CREATE INDEX record_reference ON records(reference)")
+        database.commit()
+        for (reference,) in database.execute("SELECT DISTINCT reference FROM records ORDER BY reference"):
+            yield reference, [json.loads(row[0]) for row in database.execute(
+                "SELECT payload FROM records WHERE reference=? ORDER BY rowid", (reference,))]
 
 
 def coco_rows(path: Path, staging: Path, stopped: Event) -> Iterator[PreviewRecord]:
@@ -83,19 +100,17 @@ def ensure_artifact(storage: StorageContext, row: AnnotationSetRow, stopped: Eve
             else:
                 if path.stat().st_size>storage.settings.max_annotation_bytes:
                     raise ValueError(f"Non-COCO comparison exceeds MAX_ANNOTATION_BYTES: {row.original_name}")
-                records = iter(parse_annotation_preview(path.read_bytes(),row.annotation_format,row.original_name,5_000_000,None).rows)
+                records = iter(parse_annotation_preview(path.read_bytes(),row.annotation_format,row.original_name,None,None).rows)
             count = 0
             with storage.database.comparison_connection() as connection:
                 connection.execute("DELETE FROM annotation_search_jobs WHERE artifact_key=%s", (key,))
                 connection.execute("DELETE FROM comparison_label_rows WHERE artifact_key=%s",(key,))
                 with connection.cursor().copy("COPY comparison_label_rows(artifact_key,reference,object_hashes,label_count,label) FROM STDIN") as copy:
-                    for record in records:
-                        if record.asset_reference is None:
-                            raise ValueError(f"Label row has no image reference: annotation_set_id={row.annotation_set_id}")
-                        entry = ImageLabels(**image_revision(row).model_dump(),annotation_format=row.annotation_format,label=record.label)
-                        objects = label_content([entry])
+                    for reference, labels in grouped_rows(records,Path(directory)/"grouped.sqlite",stopped):
+                        entries = [ImageLabels(**image_revision(row).model_dump(),annotation_format=row.annotation_format,label=label) for label in labels]
+                        objects = label_content(entries)
                         hashes = [hashlib.sha256(value.encode()).digest() for value in objects]
-                        copy.write_row((key,record.asset_reference,hashes,len(objects),Jsonb(record.label)))
+                        copy.write_row((key,reference,hashes,len(objects),Jsonb(labels[0] if len(labels)==1 else labels)))
                         count+=1
                 connection.execute("UPDATE comparison_artifacts SET state='ready',row_count=%s,error=NULL WHERE artifact_key=%s",(count,key))
     except Exception as error:

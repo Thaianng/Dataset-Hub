@@ -196,6 +196,17 @@ def resolve_asset_references(
     return resolved, ambiguous, int(total[0]) if total else 0
 
 
+def annotation_reference_rows(pool: ConnectionPool, dataset_id: UUID, annotation_set_id: UUID) -> list[tuple[str | None, str, str]]:
+    """Resolve saved labels through historical names, pinned to their committed image hashes."""
+    with pool.connection() as connection:
+        return connection.execute("""
+            SELECT DISTINCT a.original_path, a.original_name, encode(a.content_sha256, 'hex')
+            FROM annotation_sets s JOIN annotation_set_assets link USING(annotation_set_id)
+            JOIN image_aliases a ON a.dataset_id = s.dataset_id AND a.content_sha256 = link.content_sha256
+            WHERE s.dataset_id = %s AND s.annotation_set_id = %s AND a.ingested_at <= s.created_at
+        """, (dataset_id, annotation_set_id)).fetchall()
+
+
 def resolve_reference_rows(references: set[str], rows: list[tuple[str | None, str, str]]) -> tuple[dict[str, str], list[str]]:
     """Use the same unambiguous reference matching for live aliases and frozen names."""
     hex_refs = {value for value in references if SHA256_PATTERN.match(value)}

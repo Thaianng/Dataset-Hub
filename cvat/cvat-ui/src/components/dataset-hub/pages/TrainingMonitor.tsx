@@ -115,7 +115,7 @@ const PHASES: Record<RunPhase, [string, string]> = {
 // What the run is doing before the first logging step puts a point on the charts.
 const WAITING: Partial<Record<RunPhase, string>> = {
   waiting_data: "Đang tải các phiên bản dữ liệu vào workspace; training tự bắt đầu khi tải xong.",
-  starting: "Đang chia dữ liệu train/val/test, tải model và nạp lên GPU. Biểu đồ xuất hiện sau bước log đầu tiên.",
+  starting: "Đang khởi động training. Xem log để biết tiến trình; biểu đồ xuất hiện khi có dữ liệu metrics.",
   evaluating: "Training đã xong. Đang sinh câu trả lời trên tập test; xem kết quả tại tab Model & Eval.",
 };
 
@@ -137,7 +137,7 @@ function StopButton({ metrics }: { metrics: RunMetrics }) {
     <Popconfirm title={waiting ? "Huỷ lượt train này?" : "Dừng lượt train này?"} okText={waiting ? "Huỷ lượt" : "Dừng"} cancelText="Không"
       okButtonProps={{ danger: true, id: "training-confirm-stop" }} onConfirm={() => stop()}
       description={waiting ? "Dữ liệu vẫn tiếp tục tải; training sẽ không tự bắt đầu."
-        : "ms-swift bị dừng ngay; các checkpoint đã lưu vẫn giữ nguyên."}>
+        : "Tiến trình training bị dừng; các checkpoint đã lưu vẫn giữ nguyên."}>
       <Button size="small" danger icon={<StopOutlined />} loading={busy} data-testid="training-run-stop">
         {waiting ? "Huỷ" : "Dừng"}</Button>
     </Popconfirm>

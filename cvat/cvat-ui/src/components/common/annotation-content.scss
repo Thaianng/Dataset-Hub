@@ -1,0 +1,53 @@
+@import '../../base';
+
+.cvat-annotation-content {
+    min-width: 0;
+    max-height: 440px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: 14px;
+    line-height: 1.6;
+
+    p, div, ul, ol, dl, blockquote { margin-block: 0 12px; }
+    h1, h2, h3, h4, h5, h6 { margin-block: 20px 8px; line-height: 1.35; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 20px; }
+    h3 { font-size: 18px; }
+    h4, h5, h6 { font-size: 16px; }
+    ul, ol { padding-inline-start: 24px; }
+    li { margin-block: 4px; }
+    dt { font-weight: 600; }
+    dd { margin-inline-start: 20px; }
+    blockquote { padding-inline-start: 12px; border-inline-start: 1px solid $border-color-1; }
+    pre { padding: 12px; background: $background-color-2; white-space: pre-wrap; }
+    hr { border: 0; border-top: 1px solid $border-color-1; margin-block: 16px; }
+    table { width: 100%; border-collapse: collapse; white-space: normal; }
+    th, td { padding: 8px 10px; border: 1px solid $border-color-1; min-width: 80px; vertical-align: top; }
+    th { background: $background-color-2; font-weight: 600; text-align: start; }
+    td p, th p { margin: 0; color: inherit; font-size: inherit; }
+    caption { padding: 8px; font-weight: 600; }
+    > :first-child { margin-block-start: 0; }
+    > :last-child { margin-block-end: 0; }
+}
+
+.cvat-annotation-html-preview {
+    margin-block: 8px;
+    min-width: 0;
+
+    > summary {
+        cursor: pointer;
+        font-size: 14px;
+        color: $text-color;
+        padding-block: 4px;
+
+        &:focus-visible { outline: 2px solid $border-color-hover; outline-offset: 2px; }
+    }
+
+    > .cvat-annotation-content {
+        padding: 10px;
+        background: $background-color-1;
+        border: 1px solid $border-color-1;
+        border-radius: 8px;
+    }
+}

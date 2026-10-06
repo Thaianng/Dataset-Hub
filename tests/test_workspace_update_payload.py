@@ -6,6 +6,35 @@ import pytest
 from psycopg_pool import ConnectionPool
 
 from storage_api.db.workspace_updates import read_update, store_update
+from storage_api.db.assets import annotation_reference_rows, resolve_reference_rows
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requires PostgreSQL")
+def test_saved_labels_keep_historical_names_without_crossing_committed_hashes() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    dataset_id, other_dataset, annotation_id = uuid4(), uuid4(), uuid4()
+    digest, other_digest = bytes([1]) * 32, bytes([2]) * 32
+    created = datetime.now(UTC)
+    with ConnectionPool(os.environ["DATABASE_URL"], min_size=1, max_size=1) as pool:
+        with pool.connection() as connection:
+            connection.execute("CREATE TEMP TABLE annotation_sets(annotation_set_id UUID, dataset_id UUID, created_at TIMESTAMPTZ)")
+            connection.execute("CREATE TEMP TABLE annotation_set_assets(annotation_set_id UUID, content_sha256 BYTEA)")
+            connection.execute("CREATE TEMP TABLE image_aliases(dataset_id UUID, content_sha256 BYTEA, original_name TEXT, original_path TEXT, ingested_at TIMESTAMPTZ, discarded_at TIMESTAMPTZ)")
+            connection.execute("INSERT INTO annotation_sets VALUES(%s,%s,%s)", (annotation_id, dataset_id, created))
+            connection.execute("INSERT INTO annotation_set_assets VALUES(%s,%s)", (annotation_id, digest))
+            for scope, content, name, ingested, discarded in [
+                (dataset_id, digest, "old.png", created - timedelta(days=1), created),
+                (dataset_id, digest, "representative.png", created - timedelta(days=1), None),
+                (dataset_id, other_digest, "old.png", created - timedelta(days=1), None),
+                (dataset_id, digest, "later.png", created + timedelta(days=1), None),
+                (other_dataset, digest, "foreign.png", created - timedelta(days=1), None),
+            ]:
+                connection.execute("INSERT INTO image_aliases VALUES(%s,%s,%s,NULL,%s,%s)", (scope, content, name, ingested, discarded))
+        rows = annotation_reference_rows(pool, dataset_id, annotation_id)
+        resolved, ambiguous = resolve_reference_rows({"old.png", "representative.png", "later.png", "foreign.png"}, rows)
+        assert resolved == {"old.png": digest.hex(), "representative.png": digest.hex()}
+        assert not ambiguous
 
 
 @pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requires PostgreSQL")

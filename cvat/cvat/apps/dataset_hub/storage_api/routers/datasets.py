@@ -33,6 +33,7 @@ from storage_api.models import (
     VersionResponse,
 )
 from storage_api.versioning import describe_version
+from storage_api.dataset_coverage import catalog_item
 
 logger = logging.getLogger(__name__)
 
@@ -332,7 +333,7 @@ def search_datasets(body: DatasetSearchRequest, request: Request) -> DatasetSear
     requester_id = None if user is None or user.is_admin else user.user_id
     rows, total = storage.database.search_datasets(body, requester_id)
     return DatasetSearchResponse(
-        items=[DatasetResponse(**row) for row in rows],
+        items=[catalog_item(storage, DatasetResponse(**row)) for row in rows],
         total=total,
     )
 

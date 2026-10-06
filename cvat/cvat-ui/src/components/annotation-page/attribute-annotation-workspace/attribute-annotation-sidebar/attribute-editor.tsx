@@ -13,6 +13,7 @@ import { TextAreaRef } from 'antd/lib/input/TextArea';
 import InputNumber from 'antd/lib/input-number';
 import GlobalHotKeys, { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
 import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
+import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
 import config from 'config';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -185,6 +186,12 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
                     }}
                     onKeyDown={handleKeydown}
                 />
+                {hasAnnotationHtml(localAttrValue) && (
+                    <details open className='cvat-annotation-html-preview' data-testid='attribute-html-preview'>
+                        <summary>Xem nội dung</summary>
+                        <AnnotationContent content={localAttrValue} />
+                    </details>
+                )}
                 <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={false} onChange={setAttributeValue} />
             </div>
         </>

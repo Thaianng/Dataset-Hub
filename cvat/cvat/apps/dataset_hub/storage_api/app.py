@@ -2,6 +2,7 @@ from storage_api.routers import documents, label_search, data_studio, training
 from storage_api.routers import mlops
 from storage_api.ivp import IvpAuthenticationError, IvpError
 from storage_api.coder_client import CoderConnectionError
+from storage_api.training_scripts import SYNC_TOKEN_PREFIX, resolve_sync_token, sync_token_allows
 from storage_api.training_tokens import RUN_TOKEN_PREFIX, resolve_run_token, run_token_allows
 import hmac
 import logging
@@ -238,6 +239,15 @@ async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-
                 return JSONResponse(status_code=403, content={"detail": "Annotator accounts can access assigned CVAT jobs only"})
             request.state.current_user = cvat_user
             return await call_next(request)
+    if raw_key and raw_key.startswith(SYNC_TOKEN_PREFIX):
+        sync = resolve_sync_token(storage.database._pool, raw_key)
+        if sync is None:
+            return JSONResponse(status_code=401, content={"detail": "data synchronization token is invalid, expired or revoked"})
+        sync_user, sync_run = sync
+        if not sync_token_allows(request.method, path, sync_run):
+            return JSONResponse(status_code=403, content={"detail": "data synchronization token cannot access this path"})
+        request.state.current_user = sync_user
+        return await call_next(request)
     if raw_key and raw_key.startswith(RUN_TOKEN_PREFIX):
         run = resolve_run_token(storage.database._pool, raw_key)
         if run is None:
@@ -313,7 +323,9 @@ app.include_router(workforce_transfer.router)
 app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
 app.include_router(versions.router)
+from storage_api.routers import training_scripts
 app.include_router(training.router)
+app.include_router(training_scripts.router)
 app.include_router(mlops.router)
 
 

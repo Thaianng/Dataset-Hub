@@ -29,7 +29,10 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const scope = ["dataset", user?.user_id, datasetId];
   const workspaceQuery = useQuery({
     queryKey: [...scope, "image-workspace", item.content_sha256, version],
-    queryFn: ({ signal }) => getImageWorkspace(datasetId, item.content_sha256, version, null, null, signal),
+    queryFn: async ({ signal }) => {
+      const workspace = await getImageWorkspace(datasetId, item.content_sha256, version, null, null, signal);
+      return { ...workspace, objects: labelObjects(workspace.labels) };
+    },
     enabled: tab === "labels",
     staleTime: version === null ? 0 : 30_000,
     gcTime: version === null ? 0 : 120_000,
@@ -37,7 +40,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     refetchOnReconnect: false,
   });
   const data = workspaceQuery.data;
-  const objects = useMemo(() => labelObjects(data?.labels ?? []), [data]);
+  const objects = useMemo(() => data?.objects ?? [], [data]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;
@@ -92,7 +95,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
         {tab === "labels" && data?.can_edit && data.edit_targets.length === 0 && <Button data-testid="image-assign" onClick={onAssignment}>Phân công để gán nhãn</Button>}
       </div>
     </div>
-    {tab === "labels" && error && <Alert type="error" showIcon message="Không tải được chi tiết nhãn" description={error} />}
+    {tab === "labels" && error && <Alert type="error" showIcon data-testid="image-label-error" message="Không tải được chi tiết nhãn" description={error} />}
     {tab === "labels" && version && <div className="hub-inspector-readonly">Phiên bản đã chốt · Chỉ xem · Nhãn giữ nguyên tại thời điểm tạo phiên bản</div>}
     <Tabs className="hub-inspector-tabs" activeKey={tab} onChange={setTab} items={[
       { key: "labels", label: <span data-testid="image-tab-labels">Nhãn ({objects.length})</span> },

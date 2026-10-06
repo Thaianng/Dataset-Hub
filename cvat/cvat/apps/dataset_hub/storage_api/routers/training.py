@@ -20,7 +20,7 @@ from storage_api.training_launch import LaunchOutcome, launch_script as train_la
 from storage_api.training_prepare import PrepareStatus, hub_url_for_workspace, launch_script, parse_status, status_script
 from storage_api.training_tokens import issue_run_token, revoke_run_tokens
 from storage_api.training_runs import (LIST_SCRIPT, RUN_NAME, STOP_GRACE_SECONDS, RunMetrics, RunSummary, StopOutcome,
-    metrics_script, parse_run_list, parse_run_metrics, parse_stop, stop_script)
+    deletion_check_script, metrics_script, parse_run_list, parse_run_metrics, parse_stop, stop_script)
 from storage_api.versioning import describe_version
 from storage_api.ivp import configured_ivp
 from storage_api.model_publications import enqueue_publication, read_publication
@@ -107,7 +107,8 @@ def plans(request: Request) -> list[TrainingPlanListItem]:
     training_admin(request)
     with context(request).database._pool.connection() as conn:
         rows = conn.execute("SELECT p.payload, (SELECT max(t.created_at) FROM training_run_tokens t WHERE t.plan_id=p.id) "
-            "FROM training_plans p ORDER BY p.created_at DESC LIMIT 50").fetchall()
+            "FROM training_plans p WHERE NOT EXISTS (SELECT 1 FROM training_run_deletions d WHERE d.run_name=p.id::text) "
+            "ORDER BY p.created_at DESC LIMIT 50").fetchall()
     return [TrainingPlanListItem.model_validate({**row[0], "prepare_started_at": row[1]}) for row in rows]
 
 
@@ -161,7 +162,8 @@ def create_plan(body: TrainingDraft, request: Request) -> TrainingPlan:
 
 def load_plan(request: Request, plan_id: UUID) -> TrainingPlan:
     with context(request).database._pool.connection() as conn:
-        row = conn.execute("SELECT payload FROM training_plans WHERE id=%s", (plan_id,)).fetchone()
+        row = conn.execute("SELECT payload FROM training_plans p WHERE id=%s AND NOT EXISTS "
+            "(SELECT 1 FROM training_run_deletions d WHERE d.run_name=p.id::text)", (plan_id,)).fetchone()
     if row is None:
         raise HTTPException(404, f"Training plan does not exist: {plan_id}")
     return TrainingPlan.model_validate(row[0])
@@ -284,7 +286,8 @@ def _run_in_workspace(script: str, timeout: int = 30) -> str:
 def training_runs(request: Request) -> list[TrainingRun]:
     """Every run directory in the workspace that has ms-swift metrics, running ones first."""
     training_admin(request)
-    runs = parse_run_list(_run_in_workspace(LIST_SCRIPT))
+    deleted = deleted_run_names(request)
+    runs = [run for run in parse_run_list(_run_in_workspace(LIST_SCRIPT)) if run.name not in deleted]
     plan_ids = []
     for run in runs:
         try:
@@ -296,13 +299,57 @@ def training_runs(request: Request) -> list[TrainingRun]:
         with context(request).database._pool.connection() as conn:
             names = {str(row[0]): row[1] for row in conn.execute(
                 "SELECT id, payload->'draft'->>'name' FROM training_plans WHERE id = ANY(%s)", (plan_ids,)).fetchall()}
+    with context(request).database._pool.connection() as conn:
+        names.update({str(row[0]): row[1] for row in conn.execute("SELECT id,payload->>'filename' FROM training_scripts")})
     return [TrainingRun(**run.model_dump(), plan_name=names.get(run.name.split("--", 1)[0])) for run in runs]
 
 
 @router.get("/v1/training/evaluations", response_model=list[EvaluationReport])
 def training_evaluations(request: Request) -> list[EvaluationReport]:
     training_admin(request)
-    return TypeAdapter(list[EvaluationReport]).validate_json(_run_in_workspace(EVALUATIONS_SCRIPT))
+    deleted = deleted_run_names(request)
+    return [report for report in TypeAdapter(list[EvaluationReport]).validate_json(_run_in_workspace(EVALUATIONS_SCRIPT))
+        if report.run_name not in deleted]
+
+
+def deleted_run_names(request: Request) -> set[str]:
+    with context(request).database._pool.connection() as conn:
+        return {row[0] for row in conn.execute("SELECT run_name FROM training_run_deletions")}
+
+
+@router.delete("/v1/training/runs/{name}")
+def delete_training_run(name: str, request: Request) -> dict[str, str]:
+    """Remove completed runs and drafts from Training, retaining local artifacts and IVP models."""
+    user = training_admin(request)
+    if not RUN_NAME.fullmatch(name):
+        raise HTTPException(422, f"Invalid run name: {name!r}")
+    storage = context(request)
+    with storage.database._pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM training_run_deletions WHERE run_name=%s", (name,)).fetchone():
+            return {"run": name, "state": "deleted"}
+        plan = conn.execute("SELECT 1 FROM training_plans WHERE id::text=%s UNION ALL SELECT 1 FROM training_scripts WHERE id::text=%s", (name,name)).fetchone()
+        script_job = conn.execute("SELECT launch_error FROM training_scripts WHERE id::text=%s", (name,)).fetchone()
+        publication = conn.execute("SELECT state FROM model_publications WHERE run_name=%s", (name,)).fetchone()
+    if publication and publication[0] in {"waiting_training", "exporting", "uploading"}:
+        raise HTTPException(409, f"Finish the IVP upload before deleting this training job: run={name}, publication={publication[0]}")
+    run = next((item for item in parse_run_list(_run_in_workspace(LIST_SCRIPT)) if item.name == name), None)
+    if run is None and script_job is not None and script_job[0] is None:
+        raise HTTPException(409, f"Training script launch is still pending: run={name}")
+    if run is None and plan is None:
+        raise HTTPException(404, f"Training job does not exist: run={name}")
+    if run is not None and run.running:
+        raise HTTPException(409, f"Stop training before deleting this job: run={name}, phase={run.phase}")
+    state = _run_in_workspace(deletion_check_script(name)).strip()
+    if state == "ACTIVE":
+        raise HTTPException(409, f"Data synchronization, preparation, training or evaluation is still running: run={name}")
+    if state != "IDLE":
+        raise HTTPException(502, f"Cannot verify training job state: run={name}, response={state!r}")
+    with storage.database._pool.connection() as conn:
+        conn.execute("INSERT INTO training_run_deletions(run_name,deleted_by) VALUES(%s,%s) ON CONFLICT DO NOTHING", (name,user.user_id))
+        conn.execute("UPDATE training_run_tokens SET revoked_at=clock_timestamp() WHERE plan_id::text=%s AND revoked_at IS NULL", (name,))
+        conn.execute("INSERT INTO audit_log(actor_id,action,detail) VALUES(%s,'training.run_deleted',%s)",
+            (user.user_id, Jsonb({"run": name, "artifacts_retained": True})))
+    return {"run": name, "state": "deleted"}
 
 
 @router.post("/v1/training/runs/{name}/evaluate", status_code=202)

@@ -76,26 +76,20 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
     try:
         for annotation_id, members in linked.items():
             row = descriptors[annotation_id]
-            references: dict[str, set[str]] = defaultdict(set)
-            for asset in members:
-                for reference in [asset.content_sha256, *asset.references]:
-                    references[reference].add(asset.content_sha256)
             content = storage.s3.read_annotation_preview(row.s3_bucket, row.s3_key,
                 storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES",
                 row.content_sha256, row.size_bytes)
-            if row.annotation_format == "coco" and row.source_system != "cvat":
-                names, reason, supported = extract_references(content, row.annotation_format, row.original_name)
-                if not supported:
-                    raise HTTPException(422, f"Cannot inspect imported COCO image references: {reason}")
-                if frozen_references is None:
-                    resolved, ambiguous, _ = storage.database.resolve_asset_references(row.dataset_id, names)
-                else:
-                    resolved, ambiguous = resolve_reference_rows(names, frozen_references)
-                if ambiguous:
-                    raise HTTPException(409, f"Ambiguous imported label references: annotation_set_id={annotation_id}, references={ambiguous}")
-                selected_hashes = {asset.content_sha256 for asset in members}
-                references = {name: {digest} for name, digest in resolved.items() if digest in selected_hashes}
-            preview = parse_annotation_preview(content, row.annotation_format, row.original_name, len(references) + 1, set(references))
+            names, reason, supported = extract_references(content, row.annotation_format, row.original_name)
+            if not supported:
+                raise HTTPException(422, f"Cannot inspect stored image references: annotation_set_id={annotation_id}, reason={reason}")
+            saved_references = storage.database.annotation_reference_rows(row.dataset_id, annotation_id)
+            selected_hashes = {asset.content_sha256 for asset in members}
+            scoped_frozen = [value for value in frozen_references or [] if value[2] in selected_hashes]
+            resolved, ambiguous = resolve_reference_rows(names, saved_references + scoped_frozen)
+            if ambiguous:
+                raise HTTPException(409, f"Ambiguous stored label references: annotation_set_id={annotation_id}, references={ambiguous}")
+            references: dict[str, set[str]] = {name: {digest} for name, digest in resolved.items() if digest in selected_hashes}
+            preview = parse_annotation_preview(content, row.annotation_format, row.original_name, None, set(references))
             found: set[str] = set()
             for entry in preview.rows:
                 if entry.asset_reference not in references:

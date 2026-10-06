@@ -18,7 +18,8 @@ import csv
 import io
 import pyarrow.parquet as parquet
 import pyarrow as arrow
-from storage_api.annotation_preview import json_value
+from storage_api.annotation_preview import IMAGE_KEYS, asset_references, json_value
+from storage_api.errors import AnnotationPreviewError
 import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -35,9 +36,6 @@ SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 #
 # Nhánh list ở dưới đã xử lý được nhiều ảnh mỗi record, nên chỉ cần thêm tên
 # khoá; không phải thêm mã.
-IMAGE_KEYS = (
-    "file_name", "filename", "image", "images", "image_path", "img_path", "path",
-)
 
 
 @dataclass(frozen=True)
@@ -127,16 +125,7 @@ def _jsonl_names(content: bytes) -> tuple[set[str], str]:
             return set(), f"JSONL không hợp lệ ở dòng {index + 1}: {error}"
         if not isinstance(record, dict):
             return set(), f"JSONL dòng {index + 1} phải là JSON object"
-        # `assets` là hash trực tiếp — đường tin cậy nhất, không phải đoán tên.
-        assets = record.get("assets")
-        if isinstance(assets, list):
-            names.update(str(value) for value in assets if isinstance(value, str))
-        for key in IMAGE_KEYS:
-            value = record.get(key)
-            if isinstance(value, str):
-                names.add(value)
-            elif isinstance(value, list):
-                names.update(item for item in value if isinstance(item, str))
+        names.update(asset_references(record))
     if not names:
         return set(), f"không thấy khoá nào trong {IMAGE_KEYS} hay `assets`"
     return names, ""
@@ -185,7 +174,7 @@ def extract_references(
                 f"chưa hỗ trợ đọc tham chiếu từ định dạng {annotation_format!r}",
                 False,
             )
-    except (json.JSONDecodeError, UnicodeDecodeError, arrow.ArrowInvalid) as error:
+    except (AnnotationPreviewError, json.JSONDecodeError, UnicodeDecodeError, arrow.ArrowInvalid) as error:
         return set(), f"không phân tích được nội dung: {type(error).__name__}: {error}", False
     if reason:
         return set(), reason, False

@@ -137,6 +137,32 @@ STOP_OUTCOMES: dict[str, StopOutcome] = {"STOPPED": "stopped", "CANCELLED": "can
 STOP_GRACE_SECONDS = 30
 
 
+def deletion_check_script(name: str) -> str:
+    """Check every background phase before removing a run from the catalog."""
+    if not RUN_NAME.fullmatch(name):
+        raise ValueError(f"invalid run name: {name!r}")
+    return f"""python3 - <<'HUB_TRAINING_DELETE_CHECK'
+from pathlib import Path
+root = Path.home() / 'Dataset-Hub' / 'runs' / '{name}'
+if (root / 'launch.pending').exists():
+    print('ACTIVE')
+    raise SystemExit(0)
+for filename in ('train.pid', 'job.pid', 'eval.pid', 'sync.pid'):
+    path = root / filename
+    if path.exists():
+        pid = path.read_text().strip()
+        if not pid.isdecimal():
+            raise ValueError(f'Invalid process ID in {{path}}')
+        cwd = Path('/proc') / pid / 'cwd'
+        if cwd.exists() and cwd.resolve() == root.resolve():
+            print('ACTIVE')
+            break
+else:
+    print('IDLE')
+HUB_TRAINING_DELETE_CHECK
+"""
+
+
 def stop_script(name: str) -> str:
     """Stop a run: SIGTERM to its whole process group (torchrun, workers), SIGKILL after a grace period.
 

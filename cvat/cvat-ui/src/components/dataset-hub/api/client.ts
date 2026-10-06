@@ -1,5 +1,28 @@
 import type { AliasItem } from "./types";
 
+export type ScriptTrainingRequest = { filename: string; content: string; working_directory: string; data_root: string;
+  gpu_devices: number[]; environment: Record<string, string> };
+export type SyncedTrainingDataset = { directory: string; dataset_id: string; version: string; fingerprint: string;
+  generation: number; images: number; uploaded_files: number; reused: boolean };
+export type TrainingSyncReport = { state: "running" | "succeeded" | "failed"; datasets: SyncedTrainingDataset[]; error: string | null };
+export type ScriptTrainingRun = { id: string; filename: string; created_at: string; working_directory: string; data_root: string;
+  gpu_devices: number[]; phase: "starting" | "training" | "finished" | "failed" | "stopped";
+  sync_running: boolean; sync: TrainingSyncReport | null; sync_log: string; launch_error: string | null };
+export function startScriptTraining(body: ScriptTrainingRequest): Promise<{ run: string; state: string }> {
+  return request("/v1/training/scripts", { method: "POST", body: JSON.stringify(body) });
+}
+export function getScriptTrainingRuns(): Promise<ScriptTrainingRun[]> { return request("/v1/training/scripts"); }
+export function retryTrainingSync(id: string): Promise<{ state: string }> {
+  return request(`/v1/training/scripts/${encodeURIComponent(id)}/sync`, { method: "POST" });
+}
+export type InspectedScriptPath = { kind: "working_directory" | "data_root" | "model" | "output" | "environment_file" | "virtual_environment" | "train_dataset" | "val_dataset";
+  name: string; expression: string; path: string | null; status: "declared" | "unresolved" | "directory" | "file" | "missing"; line: number | null };
+export type ScriptInspection = { working_directory: string; data_root: string | null; data_root_valid: boolean; paths: InspectedScriptPath[]; notes: string[] };
+export function inspectTrainingScript(body: { filename: string; content: string; working_directory: string | null;
+  data_root: string | null; environment: Record<string, string> }): Promise<ScriptInspection> {
+  return request("/v1/training/scripts/inspect", { method: "POST", body: JSON.stringify(body) });
+}
+
 export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
 export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
   layout_prompt: string; kie_prompt: string; task?: string | null; base_model?: string; model_repository?: string; publish_to_ivp?: boolean; evaluation_max_new_tokens?: number };
@@ -38,6 +61,9 @@ export function stopTrainingRun(name: string): Promise<{ outcome: "stopped" | "c
   return request(`/v1/training/runs/${encodeURIComponent(name)}/stop`, { method: "POST" });
 }
 export function getTrainingRuns(): Promise<TrainingRun[]> { return request("/v1/training/runs"); }
+export function deleteTrainingRun(name: string): Promise<{ run: string; state: "deleted" }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}`, { method: "DELETE" });
+}
 export function getTrainingRunMetrics(name: string): Promise<RunMetrics> {
   return request(`/v1/training/runs/${encodeURIComponent(name)}/metrics`);
 }

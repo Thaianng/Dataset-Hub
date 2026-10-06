@@ -204,3 +204,103 @@
  .training-form-status { flex-basis: 100%; }
  .training-form-actions .ant-btn { flex: 1; }
 }
+
+/* Bash upload and confirmation reuse the training workspace tokens. */
+.training-setup-form { width: 100%; min-width: 0; display: grid; gap: 24px; padding: 28px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.training-setup-form .training-session-intro h2 { font-size: 22px; }
+.training-setup-form .training-session-intro p { max-width: 72ch; }
+.training-setup-form .training-session-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; }
+.training-setup-form .training-session-main { gap: 28px; }
+.training-setup-form .training-form-section { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.training-setup-form .training-form-section + .training-form-section { padding-top: 24px; border-top: 1px solid var(--color-border); }
+.training-setup-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.training-setup-form .ant-input::placeholder, .training-setup-form .ant-select-selection-placeholder { color: var(--color-muted-foreground); }
+.training-task-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.training-task-choice { position: relative; min-width: 0; display: grid; align-content: start; gap: 8px; padding: 8px 12px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-foreground); text-align: left; cursor: pointer; }
+.training-task-choice:hover { border-color: var(--color-border-strong); background: var(--color-background); }
+.training-task-choice.selected { border-color: var(--color-primary); background: var(--color-primary-subtle); }
+.training-task-choice:disabled { cursor: not-allowed; opacity: .6; }
+.training-task-choice .task-illustration { height: 64px; border-radius: 4px; aspect-ratio: auto; background: transparent; }
+.training-task-choice > span:not(.anticon) { min-height: 18px; padding-right: 12px; font-size: 12px; line-height: 1.5; font-weight: 600; }
+.training-task-choice > .anticon { position: absolute; bottom: 12px; right: 8px; color: var(--color-primary); }
+.training-setup-source-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.training-setup-source-heading p { margin-top: 4px; }
+.training-setup-data-empty { display: flex; align-items: center; gap: 16px; padding: 16px 20px; background: var(--color-background); border-radius: 8px; }
+.training-setup-data-empty > .anticon { flex-shrink: 0; color: var(--color-muted-foreground); font-size: 24px; }
+.training-setup-data-empty strong { font-size: 13px; font-weight: 500; }
+.training-setup-data-empty p { margin-top: 4px; color: var(--color-muted-foreground); font-size: 13px; }
+.training-setup-form .training-yaml { gap: 8px; }
+.training-setup-form .training-yaml textarea { font: 13px/1.7 var(--font-mono); padding: 16px; border-color: var(--color-border); background: var(--color-background); }
+.training-field-optional { margin-left: 8px; color: var(--color-muted-foreground); font-weight: 400; font-size: 12px; }
+.training-setup-form .training-setup-aside { top: 80px; gap: 24px; padding: 20px; border-radius: 8px; background: var(--color-background); }
+.training-setup-gpu-note { color: var(--color-warning); font-size: 12px; }
+.training-setup-checklist { display: grid; gap: 12px; list-style: none; padding: 0; margin: 0; }
+.training-setup-checklist li { display: flex; align-items: baseline; gap: 8px; color: var(--color-muted-foreground); font-size: 13px; }
+.training-setup-checklist .anticon { flex-shrink: 0; }
+.training-setup-checklist .is-ready { color: var(--color-foreground); }
+.training-setup-checklist .is-ready .anticon { color: var(--color-success); }
+.training-setup-form .training-form-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -28px -28px; padding: 16px 28px; border-top: 1px solid var(--color-border); border-radius: 0 0 12px 12px; background: var(--color-surface); }
+@media (max-width: 1000px) { .training-setup-form .training-session-layout { gap: 24px; grid-template-columns: minmax(0, 1fr) 240px; } .training-task-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 820px) { .training-setup-form .training-session-layout { grid-template-columns: minmax(0, 1fr); } .training-setup-form .training-setup-aside { position: static; grid-template-columns: minmax(0, 1fr); } .training-task-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+ .training-setup-form { padding: 16px; }
+ .training-setup-identity { grid-template-columns: minmax(0, 1fr); }
+ .training-task-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+ .training-setup-source-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+ .training-setup-data-empty { padding: 16px; align-items: flex-start; gap: 12px; }
+ .training-setup-form .training-form-actions { margin: 0 -16px -16px; padding: 12px 16px; }
+ .training-setup-form .training-yaml-header { flex-wrap: wrap; }
+}
+.training-script-form { padding: 24px; }
+.training-script-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; margin: 24px 0; }
+.training-script-form .training-script-upload { position: relative; display: flex; align-items: center; gap: 16px; min-height: 112px; padding: 24px; border: 1px dashed var(--color-border); border-radius: 12px; background: var(--color-background); cursor: pointer; }
+.training-script-upload:focus-within { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.training-script-upload.has-file { border-style: solid; }
+.training-script-file-icon { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 12px; background: var(--color-background); color: var(--color-primary); font-size: 24px; }
+.training-script-upload strong, .training-script-upload small { display: block; overflow-wrap: anywhere; }
+.training-script-upload small { margin-top: 6px; color: var(--color-muted-foreground); font-size: 13px; }
+.training-script-file-action { flex-shrink: 0; margin-left: auto; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-background); font-size: 13px; }
+.training-script-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.training-script-main { min-width: 0; }
+.training-script-fields label.ant-checkbox-wrapper { display: inline-flex; align-items: flex-start; gap: 8px; }
+.training-script-fields { display: grid; gap: 16px; margin-top: 24px; }
+.training-script-section-title { display: flex; align-items: center; gap: 8px; }
+.training-script-section-title h4 { margin: 0; font-size: 16px; }
+.training-script-section-title .ant-btn { margin-left: auto; }
+.training-script-directories, .training-script-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.training-script-directories label, .training-script-env, .training-script-summary > label { display: grid; gap: 8px; font-weight: 500; }
+.training-script-directories small { color: var(--color-muted-foreground); font-size: 12px; font-weight: 400; }
+.training-script-directories .ant-input { min-height: 40px; }
+.training-script-path { min-width: 0; padding: 16px; border: 1px solid var(--color-border); border-radius: 8px; }
+.training-script-path > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
+.training-script-path > div > span:first-child { font-weight: 500; }
+.training-script-path code { display: block; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.training-script-path small { display: block; margin-top: 8px; color: var(--color-muted-foreground); font-size: 12px; }
+.training-script-preview { max-height: 320px; overflow: auto; padding: 16px; margin: 0; border-radius: 8px; background: var(--color-background); color: var(--color-foreground); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.training-script-env { padding: 0 12px 12px; }
+.training-script-summary { align-self: start; position: sticky; top: 80px; padding: 20px; background: var(--color-background); border: 1px solid var(--color-border); border-radius: 12px; }
+.training-script-summary h4 { margin: 0 0 20px; font-size: 16px; }
+.training-script-summary .ant-select { width: 100%; }
+.training-script-summary dl { margin: 20px 0; }
+.training-script-summary dl div { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; font-size: 13px; }
+.training-script-summary dd { margin: 0; font-weight: 500; }
+.training-script-summary p { color: var(--color-muted-foreground); font-size: 13px; line-height: 1.6; }
+.training-script-summary-status { display: flex; gap: 8px; padding-top: 16px; margin-top: 20px; border-top: 1px solid var(--color-border); font-size: 13px; }
+.training-script-main > details { margin-top: 16px; }
+.training-script-fields > .training-hint { margin: 0; }
+.training-sync-detail { padding: 20px; margin-bottom: 20px; }
+.training-sync-detail summary { cursor: pointer; padding: 10px 0; }
+.training-sync-version { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-border); padding: 12px 0; }
+.training-sync-version span { color: var(--color-muted-foreground); font-size: 13px; }
+@media (max-width: 820px) { .training-script-layout { grid-template-columns: minmax(0, 1fr); } .training-script-summary { position: static; } }
+@media (max-width: 600px) {
+ .training-script-directories, .training-script-paths { grid-template-columns: minmax(0, 1fr); }
+ .training-script-form, .training-setup-form { padding: 16px; }
+ .training-script-upload { gap: 12px; padding: 16px; flex-wrap: wrap; }
+ .training-script-file-action { margin-left: 60px; }
+ .training-script-section-title { flex-wrap: wrap; }
+ .training-script-section-title .ant-btn { margin-left: 0; }
+}
+
+.training-workspace { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.training-workspace > * { min-width: 0; }

@@ -10,16 +10,22 @@ test("CVAT table editor applies cell text through the native save workflow", asy
   await page.goto("/auth/login?next=/datasets");
   await page.locator("#credential").fill(credentials.username);
   await page.locator("#password").fill(credentials.password);
+  const login = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/login" && response.request().method() === "POST");
   await page.locator('button[type="submit"]').click();
+  const loginResponse = await login;
+  expect(loginResponse.ok()).toBe(true);
+  const authentication: { key: string } = await loginResponse.json();
+  if (typeof authentication.key !== "string" || !authentication.key) throw new Error("Native login must return an API token");
   await expect(page.getByTestId("hub-create-dataset")).toBeVisible();
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "csrftoken");
   if (!csrf) throw new Error("Missing authenticated CSRF cookie");
-  const headers = { "X-CSRFToken": csrf.value };
+  const headers = { "X-CSRFToken": csrf.value, Authorization: `Token ${authentication.key}`, Referer: page.url() };
   const hub = "/api/dataset-hub/v1";
   const datasetId = randomUUID();
-  expect((await page.request.post(`${hub}/datasets`, { headers, data: {
+  const created = await page.request.post(`${hub}/datasets`, { headers, data: {
     dataset_id: datasetId, slug: `workspace-browser-${datasetId}`, pretty_name: "Workspace browser",
-  } })).status()).toBe(201);
+  } });
+  expect(created.status(), await created.text()).toBe(201);
   const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAAAY0lEQVR4nO3PQRHAIADAMOCNR5yhdS62uy5R0M597viT9XXA2wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmuM1xnuM5wneE6w3WG6wzXGa4zXGe4znDdA+9tAYGV1vKTAAAAAElFTkSuQmCC", "base64");
   const digest = createHash("sha256").update(buffer).digest("hex");
   const html = '<table><thead><tr><th colspan="2">Bảng kê</th></tr></thead><tbody><tr><td rowspan="2">Nhóm A</td><td>100 &amp; 200</td></tr><tr><td><strong>Tổng</strong><br>300</td></tr></tbody></table><script>window.__labelScriptRan = true</script><img src="/label-unsafe-image" onerror="window.__labelScriptRan = true">';
@@ -65,6 +71,13 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await page.goto(`/tasks/${tasks[0].task_id}/jobs/${job.id}`);
     await expect(page.locator("#cvat_canvas_content")).toBeVisible({ timeout: 30000 });
     await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
+    const preview = page.getByTestId("attribute-html-preview").first();
+    await expect(preview).toBeVisible();
+    await expect(preview.locator("th")).toHaveAttribute("colspan", "2");
+    await expect(preview.locator("td").first()).toHaveAttribute("rowspan", "2");
+    await expect(preview).toContainText("100 & 200");
+    await expect(preview.locator("script, img, iframe, [onerror]")).toHaveCount(0);
+    await page.screenshot({ path: "../../../.state/cvat-attribute-html-preview.png", animations: "disabled" });
     await page.getByTestId("cvat-table-edit-open").first().click();
     const cell = page.getByTestId("cvat-table-editor-cell-1");
     const reference = page.getByTestId("table-reference-image");
@@ -122,7 +135,7 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await page.getByTestId("cvat-table-edit-cancel").click();
     await page.getByTestId("cvat-table-edit-open").first().click();
     await expect(cell).toHaveValue("Nhóm A");
-    await cell.fill("x".repeat(4100));
+    await cell.fill("x".repeat(65536));
     await page.getByTestId("cvat-table-edit-apply").click();
     await expect(page.locator(".cvat-table-editor .ant-alert-error")).toBeVisible();
     const edited = "Nhóm B & <ghi chú>\nDòng hai";
@@ -135,6 +148,8 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await page.screenshot({ path: "../../../.state/cvat-table-editor.png", animations: "disabled" });
     await page.getByTestId("cvat-table-edit-apply").click();
     await expect(cell).not.toBeVisible();
+    await expect.poll(() => preview.locator("td").first().innerText()).toBe(edited);
+    await expect(preview.locator("tr")).toHaveCount(4);
     const saving = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) && response.request().method() === "PATCH");
     await page.locator(".cvat-annotation-header-save-button").click();
     expect((await saving).ok()).toBe(true);
@@ -153,6 +168,56 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await page.getByTestId("cvat-table-edit-open").first().click();
     await expect(cell).toHaveValue(edited);
     await expect(editorTable.locator("tr")).toHaveCount(4);
+    await page.getByTestId("cvat-table-edit-cancel").click();
+
+    const enabled = await page.request.post(`${hub}/cvat/tasks/${tasks[0].task_id}/document-labels`, { headers });
+    expect(enabled.status(), await enabled.text()).toBe(200);
+    const definitions = await page.request.get(`/api/labels?task_id=${tasks[0].task_id}`);
+    expect(definitions.ok()).toBe(true);
+    const documentLabels: { results: { id: number; name: string; attributes: { id: number; name: string }[] }[] } = await definitions.json();
+    expect(Array.isArray(documentLabels.results)).toBe(true);
+    const documentHtml = '<h2>Kết luận</h2><p><strong>Nhận xét</strong>: 100 &amp; 200</p><ul><li>Dòng đầu</li><li>Dòng thứ hai</li></ul><script>window.__labelScriptRan = true</script><img src="/label-unsafe-image" onerror="window.__labelScriptRan = true">';
+    const tags = ["kie", "qa"].map((kind) => {
+      const definition = documentLabels.results.find((label) => label.name === kind.toUpperCase());
+      const content = definition?.attributes.find((attribute) => attribute.name === "content");
+      if (!definition || !content || !Number.isInteger(definition.id) || !Number.isInteger(content.id)) {
+        throw new Error(`Native document label requires integer label/content IDs: kind=${kind}`);
+      }
+      return { frame: 0, label_id: definition.id, group: 0, source: "manual", attributes: [{ spec_id: content.id,
+        value: JSON.stringify({ kind, key: kind === "qa" ? "Nội dung kết luận là gì?" : "summary", value: documentHtml }) }] };
+    });
+    const beforeSeed = await page.request.get(`/api/jobs/${job.id}/annotations`);
+    expect(beforeSeed.ok()).toBe(true);
+    const generation = beforeSeed.headers()["x-hub-generation"];
+    if (!generation) throw new Error(`Native annotations require X-Hub-Generation: job=${job.id}`);
+    const beforeDocuments: { version: number; shapes: { id: number; attributes: { spec_id: number; value: string }[] }[] } = await beforeSeed.json();
+    expect(Number.isInteger(beforeDocuments.version)).toBe(true);
+    expect(Array.isArray(beforeDocuments.shapes)).toBe(true);
+    const seeded = await page.request.patch(`/api/jobs/${job.id}/annotations?action=create`, {
+      headers: { ...headers, "X-Hub-Generation": generation },
+      data: { version: beforeDocuments.version, shapes: [], tracks: [], tags },
+    });
+    expect(seeded.status(), await seeded.text()).toBe(200);
+    const afterSeed = await page.request.get(`/api/jobs/${job.id}/annotations`);
+    expect(afterSeed.ok()).toBe(true);
+    const afterDocuments: typeof beforeDocuments = await afterSeed.json();
+    expect(afterDocuments.shapes).toEqual(beforeDocuments.shapes);
+    await page.reload();
+    await expect(page.locator("#cvat_canvas_content")).toBeVisible({ timeout: 30000 });
+    await page.getByTestId("document-label-tab").click();
+    for (const kind of ["kie", "qa"]) {
+      await page.getByTestId(`document-mode-${kind}`).click();
+      const documentPreview = page.getByTestId("document-html-preview");
+      await expect(documentPreview).toBeVisible();
+      await expect(documentPreview.locator("h2")).toHaveText("Kết luận");
+      await expect(documentPreview.locator("li")).toHaveCount(2);
+      await expect(documentPreview).toContainText("100 & 200");
+      await expect(documentPreview.locator("script, img, iframe, [onerror]")).toHaveCount(0);
+      await page.screenshot({ path: `../../../.state/cvat-document-html-${kind}.png`, animations: "disabled" });
+      await page.getByTestId("document-edit").click();
+      await expect(page.getByTestId("document-value")).toHaveValue(documentHtml);
+    }
+    expect(await page.evaluate(() => Reflect.get(window, "__labelScriptRan"))).toBeUndefined();
     expect(errors).toEqual([]);
     expect(unsafeRequests).toEqual([]);
   } finally {
@@ -192,6 +257,10 @@ test("existing test task opens its table without changing annotations", async ({
   expect(original.ok()).toBe(true);
   const before = await original.json();
   await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
+  const preview = page.getByTestId("attribute-html-preview").first();
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("table")).toBeVisible();
+  await expect(preview.locator("script, img, iframe, [onerror]")).toHaveCount(0);
   await page.getByTestId("cvat-table-edit-open").first().click();
   await expect(page.getByTestId("cvat-table-editor-table-0")).toBeVisible();
   await expect(page.getByTestId("table-reference-image")).toBeVisible();
