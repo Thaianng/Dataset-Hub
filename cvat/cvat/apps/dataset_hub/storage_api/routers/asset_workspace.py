@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from storage_api.annotation_match import extract_references
 from storage_api.db.assets import resolve_reference_rows
+from storage_api.task_contracts import is_empty_checkpoint
 from storage_api.annotation_preview import parse_annotation_preview
 from storage_api.cvat_annotations import CVATDataMeta, frame_hash
 from storage_api.cvat_client import CVATError, configured_cvat
@@ -84,7 +85,8 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
                 raise HTTPException(422, f"Cannot inspect stored image references: annotation_set_id={annotation_id}, reason={reason}")
             saved_references = storage.database.annotation_reference_rows(row.dataset_id, annotation_id)
             selected_hashes = {asset.content_sha256 for asset in members}
-            scoped_frozen = [value for value in frozen_references or [] if value[2] in selected_hashes]
+            scoped_frozen = [] if "merge_source_annotation_set_id" in row.metadata else [
+                value for value in frozen_references or [] if value[2] in selected_hashes]
             resolved, ambiguous = resolve_reference_rows(names, saved_references + scoped_frozen)
             if ambiguous:
                 raise HTTPException(409, f"Ambiguous stored label references: annotation_set_id={annotation_id}, references={ambiguous}")
@@ -99,6 +101,8 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
                     raise HTTPException(409, f"Ambiguous image reference in labels: reference={entry.asset_reference!r}, annotation_set_id={annotation_id}")
                 content_hash = next(iter(matches))
                 found.add(content_hash)
+                if is_empty_checkpoint(entry.label):
+                    continue
                 result[content_hash].append(ImageLabels(**image_revision(row).model_dump(),
                     annotation_format=row.annotation_format, label=entry.label))
             missing = {asset.content_sha256 for asset in members} - found

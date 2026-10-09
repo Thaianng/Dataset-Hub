@@ -26,6 +26,7 @@ from pathlib import Path
 from uuid import UUID
 
 from storage_client.api import StorageApiConnector
+from storage_client.image_paths import canonical_image_path
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,35 @@ def download_dataset(
     images_dir = output_dir / "images"
     annotations_dir = output_dir / "annotations"
 
+    if dataset_version is None:
+        descriptors = _iter_pages(connector,"/v1/annotation-sets/search",dataset_id,{"effective_only":True})
+    else:
+        encoded = urllib.parse.quote(dataset_version,safe="")
+        manifest = connector.get_required(f"/v1/datasets/{dataset_id}/versions/{encoded}/manifest")
+        snapshots = manifest.get("annotation_sets_snapshot")
+        if not isinstance(snapshots,dict) or not all(isinstance(value,dict) for value in snapshots.values()):
+            raise RuntimeError(f"Version manifest has no annotation descriptors: dataset_id={dataset_id}, version={dataset_version}")
+        descriptors = iter(snapshots.values())
+    normalized = set()
+    for descriptor in descriptors:
+        metadata = descriptor.get("metadata")
+        marker = metadata.get("hub_normalization") if isinstance(metadata,dict) else None
+        normalized.add(marker.get("version") if isinstance(marker,dict) else None)
+    if normalized == {1,None} or normalized - {1,None}:
+        raise RuntimeError(f"Dataset labels require Live normalization before downloading: dataset_id={dataset_id}, normalization_versions={normalized}")
+    canonical = normalized == {1} or (not normalized and dataset_version is None)
+
+    def image_destination(item: dict[str,object]) -> Path:
+        if canonical:
+            digest,mime = item.get("content_sha256"),item.get("mime")
+            if not isinstance(digest,str) or not isinstance(mime,str):
+                raise RuntimeError(f"Image descriptor is missing checksum/MIME: {item}")
+            return _safe_destination(output_dir,canonical_image_path(digest,mime))
+        original = item.get("original_path") or item.get("original_name")
+        if not isinstance(original,str):
+            raise RuntimeError(f"Image descriptor is missing its original path: {item}")
+        return _safe_destination(images_dir,original)
+
     annotation_set_ids: set[str] | None
     if dataset_version is None:
         image_items = _iter_pages(connector, "/v1/assets/search", dataset_id, {})
@@ -192,13 +222,17 @@ def download_dataset(
         # nhãn COCO ghi đường dẫn tương đối.
 
         def working_image_tasks() -> Iterator[DownloadTask]:
+            seen: set[str] = set()
             for item in image_items:
                 url = item.get("url")
                 original_path = item.get("original_path") or item.get("original_name")
                 content_sha256 = item.get("content_sha256")
                 if not isinstance(url, str) or not isinstance(original_path, str) or not isinstance(content_sha256, str):
                     raise RuntimeError(f"malformed asset item: item={item!r}")
-                yield url, _safe_destination(images_dir, original_path), content_sha256
+                if canonical and content_sha256 in seen:
+                    continue
+                seen.add(content_sha256)
+                yield url, image_destination(item), content_sha256
         image_tasks = working_image_tasks()
         annotation_set_ids = None
     else:
@@ -216,7 +250,7 @@ def download_dataset(
                 for set_id in item.get("annotation_set_ids") or []:
                     if isinstance(set_id, str):
                         annotation_set_ids.add(set_id)
-                yield url, _safe_destination(images_dir, original_path), content_sha256
+                yield url, image_destination(item), content_sha256
         image_tasks = version_image_tasks()
 
     n_images = _download_tasks(image_tasks, concurrency, max_attempts)
@@ -225,7 +259,7 @@ def download_dataset(
         connector,
         "/v1/annotation-sets/search",
         dataset_id,
-        {"active_only": dataset_version is None},
+        {"active_only": dataset_version is None,"effective_only":dataset_version is None},
     )
 
     def annotation_tasks() -> Iterator[DownloadTask]:
@@ -238,9 +272,13 @@ def download_dataset(
             content_sha256 = item.get("content_sha256")
             if not isinstance(annotation_set_id, str) or not isinstance(url, str) or not isinstance(original_name, str) or not isinstance(content_sha256, str):
                 raise RuntimeError(f"malformed annotation set item: item={item!r}")
+            task = item.get("task")
+            if not isinstance(task,str):
+                raise RuntimeError(f"Annotation descriptor is missing its task: {item}")
+            relative = f"{task}/{original_name}" if canonical else f"{annotation_set_id}__{Path(original_name).name}"
             yield (
                 url,
-                _safe_destination(annotations_dir, f"{annotation_set_id}__{Path(original_name).name}"),
+                _safe_destination(annotations_dir, relative),
                 content_sha256,
             )
 
@@ -266,7 +304,7 @@ def load_dataset(
 ) -> DownloadSummary:
     """Wrapper gọn cho notebook/script — kiểu `datasets.load_dataset()` của HF.
 
-    Trả về THƯ MỤC đã tải (images/ + annotations/ giữ nguyên định dạng gốc),
+    Trả về THƯ MỤC đã tải (images/ + annotations/ theo chuẩn của từng task; version cũ giữ định dạng đã đóng),
     không trả về object Dataset đọc trực tiếp: mỗi task (detection/VQA/caption)
     có schema nhãn khác nhau, ép về một object chung sẽ phải đoán ý cấu trúc
     thay vì để caller tự parse theo đúng định dạng annotation_format của họ.

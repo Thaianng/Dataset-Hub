@@ -1,0 +1,28 @@
+.hf-scope label.dataset-synthetic-control {
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px;
+  padding: 18px 20px; border: 1px solid var(--color-border); border-radius: 10px;
+  background: var(--color-background); cursor: pointer;
+}
+.hf-scope label.dataset-synthetic-control:has(input:checked) {
+  border-color: var(--color-primary); background: var(--color-primary-subtle);
+}
+.hf-scope .dataset-synthetic-control .dataset-synthetic-copy { display: grid; gap: 6px; min-width: 0; }
+.hf-scope .dataset-synthetic-copy strong { font-size: 14px; color: var(--color-foreground); }
+.hf-scope .dataset-synthetic-copy strong span { margin-left: 8px; font-size: 12px; font-weight: 400; }
+.hf-scope .dataset-synthetic-copy small { font-size: 13px; line-height: 1.5; color: var(--color-foreground); font-weight: 400; }
+.hf-scope label.dataset-synthetic-control input[type="checkbox"][role="switch"] {
+  appearance: none; position: relative; flex: 0 0 44px; width: 44px; height: 26px; min-height: 26px;
+  padding: 0; margin: 0; border: 1px solid var(--color-muted-foreground); border-radius: 20px;
+  background: var(--color-muted-foreground); cursor: pointer; box-shadow: none;
+}
+.hf-scope label.dataset-synthetic-control input[type="checkbox"][role="switch"]::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff;
+}
+.hf-scope label.dataset-synthetic-control input[type="checkbox"][role="switch"]:checked { background: var(--color-primary); border-color: var(--color-primary); }
+.hf-scope label.dataset-synthetic-control input[type="checkbox"][role="switch"]:checked::after { transform: translateX(18px); }
+.hf-scope label.dataset-synthetic-control input[type="checkbox"][role="switch"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+@media (max-width: 600px) {
+  .hf-scope label.dataset-synthetic-control { padding: 16px; gap: 16px; }
+  .hf-scope .dataset-synthetic-copy strong span { display: block; margin: 4px 0 0; }
+}

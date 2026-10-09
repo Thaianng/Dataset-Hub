@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { AppstoreOutlined, BarsOutlined } from "@ant-design/icons";
+import { Button } from "antd";
 import { useCurrentUser } from "../api/useCurrentUser";
 import { useEffect, useMemo, useState } from "react";
 import "../components/hf/hf-list.css";
 import { Icon, type IconName } from "../components/hf/icons";
 import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
+import DatasetCards, { DatasetCardsSkeleton } from "../components/hf/DatasetCards";
 import FilterSidebar, { type FilterGroup } from "../components/hf/FilterSidebar";
 import { getDatasetOwners, listTasks, searchDatasets } from "../api/client";
 import type {
@@ -101,6 +104,7 @@ function toRequest(filters: Filters, query: string): DatasetSearchRequest {
 export default function DatasetListPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"cards" | "table">("cards");
   const user = useCurrentUser();
   const [debouncedQuery, setDebouncedQuery] = useState(query);
   useEffect(() => {
@@ -314,6 +318,10 @@ export default function DatasetListPage() {
                 </button>
               )}
             </label>
+            <div className="catalog-view-switch" role="group" aria-label="Cách hiển thị dataset">
+              <Button data-testid="catalog-view-cards" icon={<AppstoreOutlined />} type={view === "cards" ? "primary" : "default"} aria-pressed={view === "cards"} onClick={() => setView("cards")}>Card</Button>
+              <Button data-testid="catalog-view-table" icon={<BarsOutlined />} type={view === "table" ? "primary" : "default"} aria-pressed={view === "table"} onClick={() => setView("table")}>Bảng</Button>
+            </div>
           </section>
 
           {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
@@ -324,7 +332,7 @@ export default function DatasetListPage() {
                 khi rỗng nên người dùng thấy header cột lơ lửng dưới thông
                 báo "không tìm thấy". */}
             {loading && datasets.length === 0 ? (
-              <DatasetListSkeleton />
+              view === "cards" ? <DatasetCardsSkeleton /> : <DatasetListSkeleton />
             ) : datasets.length === 0 && !error ? (
               <div className="catalog-empty">
                 <span><Icon name="search" /></span>
@@ -342,7 +350,7 @@ export default function DatasetListPage() {
                 </button>
               </div>
             ) : (
-              <DatasetList datasets={datasets} />
+              view === "cards" ? <DatasetCards datasets={datasets} /> : <DatasetList datasets={datasets} />
             )}
           </div>
 

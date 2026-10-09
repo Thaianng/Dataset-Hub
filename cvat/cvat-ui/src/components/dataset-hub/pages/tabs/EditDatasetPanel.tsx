@@ -1,3 +1,4 @@
+import SyntheticToggle from "../../components/SyntheticToggle";
 import { useEffect, useState } from "react";
 import { ApiError, listPiiScanRuns, updateDataset } from "../../api/client";
 import { useToast } from "../../components/ui/toast";
@@ -178,15 +179,7 @@ export default function EditDatasetPanel({
               </select>
               <small>{GATED_BY_KEY.get(gated)!.hint}</small>
             </label>
-            <label className="metadata-synthetic-toggle span-2">
-              <input
-                type="checkbox"
-                checked={isSynthetic}
-                onChange={(event) => setIsSynthetic(event.target.checked)}
-              />
-              <span className="metadata-toggle-control" aria-hidden="true" />
-              <span><strong>Dữ liệu tổng hợp</strong><small>Toàn bộ hoặc một phần dữ liệu do model sinh ra.</small></span>
-            </label>
+            <SyntheticToggle checked={isSynthetic} onChange={setIsSynthetic} testId="dataset-edit-synthetic" />
             <div className={`metadata-pii-evidence span-2${latestPiiRun?.n_flagged ? " flagged" : ""}`}>
               <span className="metadata-pii-evidence-icon"><Icon name="lock" /></span>
               <div>

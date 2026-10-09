@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS datasets (
 ALTER TABLE datasets ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
 ALTER TABLE datasets ADD COLUMN IF NOT EXISTS is_synthetic BOOLEAN NOT NULL DEFAULT FALSE;
 
+CREATE TABLE IF NOT EXISTS dataset_links (
+    dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    source_dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (dataset_id, source_dataset_id),
+    CHECK (dataset_id <> source_dataset_id)
+);
+CREATE INDEX IF NOT EXISTS dataset_links_source_idx ON dataset_links(source_dataset_id);
+
 CREATE INDEX IF NOT EXISTS datasets_status_idx ON datasets (status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS datasets_tags_idx ON datasets USING GIN (tags);
 CREATE INDEX IF NOT EXISTS datasets_tasks_idx ON datasets USING GIN (task_categories);
@@ -629,6 +638,38 @@ CREATE TABLE IF NOT EXISTS annotation_set_assets (
     content_sha256    BYTEA NOT NULL REFERENCES images (content_sha256),
     PRIMARY KEY (annotation_set_id, asset_index)
 );
+
+-- Pin source-specific filenames when two datasets contain different images with the same name.
+CREATE TABLE IF NOT EXISTS annotation_reference_aliases (
+    annotation_set_id UUID NOT NULL REFERENCES annotation_sets(annotation_set_id) ON DELETE CASCADE,
+    original_path TEXT,
+    original_name TEXT NOT NULL,
+    content_sha256 BYTEA NOT NULL REFERENCES images(content_sha256)
+);
+CREATE INDEX IF NOT EXISTS annotation_reference_aliases_set_idx ON annotation_reference_aliases(annotation_set_id);
+
+-- Keep cleanup descriptors after a dataset or user is deleted so temporary S3 archives can be removed.
+CREATE TABLE IF NOT EXISTS dataset_exports (
+    export_id UUID PRIMARY KEY,
+    dataset_id UUID NOT NULL,
+    requested_by UUID NOT NULL,
+    created_by TEXT NOT NULL,
+    dataset_version TEXT,
+    filename TEXT NOT NULL,
+    s3_key TEXT NOT NULL UNIQUE,
+    state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','building','ready','failed','cancelled')),
+    n_images BIGINT NOT NULL DEFAULT 0,
+    n_annotation_sets BIGINT NOT NULL DEFAULT 0,
+    total_files BIGINT NOT NULL DEFAULT 0,
+    processed_files BIGINT NOT NULL DEFAULT 0,
+    total_bytes BIGINT NOT NULL DEFAULT 0,
+    processed_bytes BIGINT NOT NULL DEFAULT 0,
+    size_bytes BIGINT,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + INTERVAL '24 hours'
+);
+CREATE INDEX IF NOT EXISTS dataset_exports_queue_idx ON dataset_exports(created_at) WHERE state IN ('queued','building');
 
 CREATE INDEX IF NOT EXISTS annotation_set_assets_content_idx
     ON annotation_set_assets (content_sha256, annotation_set_id);
@@ -2070,3 +2111,8 @@ CREATE TABLE IF NOT EXISTS model_publications (
 ALTER TABLE model_publications DROP CONSTRAINT IF EXISTS model_publications_state_check;
 ALTER TABLE model_publications ADD CONSTRAINT model_publications_state_check
     CHECK (state IN ('waiting_training','exporting','uploading','uploaded','ready','released','failed','removed'));
+
+-- A canonical child keeps its source landing key; only source uploads are unique per landing object.
+ALTER TABLE annotation_sets DROP CONSTRAINT IF EXISTS annotation_sets_dataset_id_landing_key_key;
+CREATE UNIQUE INDEX IF NOT EXISTS annotation_sets_source_landing_key_idx
+    ON annotation_sets(dataset_id,landing_key) WHERE NOT (metadata ? 'hub_normalization');

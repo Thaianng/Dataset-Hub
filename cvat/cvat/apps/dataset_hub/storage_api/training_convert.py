@@ -3,7 +3,7 @@
 Hub copies this file into the run directory as `convert.py`; it needs only the standard library so it runs
 under any Python there. `hub-plan.json` beside it holds the plan (sources with their split percentages,
 seed, the user's ms-swift config) and `data/<dataset_id>/` holds what the Dataset Hub CLI downloaded:
-`images/` under original paths and `annotations/*.json` in COCO (every annotation set on Hub is COCO).
+`images/` under pinned paths and `annotations/` in canonical COCO or JSONL.
 
 Pages with a COCO document_id stay in the same split; otherwise each image is one unit.
 All annotation samples for a page stay together. COCO `file_name` is the image's SHA-256 (CVAT exports), a relative path or a
@@ -77,6 +77,9 @@ def image_samples(image_path: Path, image: dict, annotations: list[dict], prompt
             else:
                 fields[str(document.get("key", ""))] = annotation["text"]
             continue
+        if isinstance(annotation.get("text"), str) and annotation.get("bbox") is None:
+            samples.append(sample(prompts.get("ocr") or "Đọc toàn bộ nội dung chữ trong ảnh.",annotation["text"]))
+            continue
         box = _box(annotation, image.get("width") or 0, image.get("height") or 0)
         if box is not None:
             region = {"label": annotation["label"], "bbox_2d": box}
@@ -100,7 +103,7 @@ def source_documents(source_dir: Path, prompts: dict | None = None) -> dict[Path
     images: dict[Path, dict] = {}
     document_ids: dict[Path, str] = {}
     annotations: dict[Path, list[dict]] = defaultdict(list)
-    for coco_path in sorted((source_dir / "annotations").glob("*.json")):
+    for coco_path in sorted((source_dir / "annotations").rglob("*.json")):
         coco = json.loads(coco_path.read_text(encoding="utf-8"))
         names = {category["id"]: category["name"] for category in coco.get("categories", [])}
         paths = {}
@@ -120,12 +123,56 @@ def source_documents(source_dir: Path, prompts: dict | None = None) -> dict[Path
             path = paths.get(annotation.get("image_id"))
             if path is not None:
                 annotations[path].append({**annotation, "label": names.get(annotation.get("category_id"), "object")})
+    page_samples = {path:image_samples(path,image,annotations[path],prompts) for path,image in images.items()}
+    edges: list[list[Path]] = []
+    for record_path in sorted((source_dir / "annotations").rglob("*.jsonl")):
+        for line_number,line in enumerate(record_path.read_text(encoding="utf-8").splitlines(),1):
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if not isinstance(record,dict):
+                raise ValueError(f"Training record must be a JSON object: file={record_path}, line={line_number}")
+            if set(record)=={"file_name","annotations"} and record["annotations"]==[]:
+                continue
+            references = record.get("images") if "messages" in record else [record.get("file_name")]
+            if not isinstance(references,list) or not references or not all(isinstance(value,str) for value in references):
+                raise ValueError(f"Training record requires file_name or images/messages: file={record_path}, line={line_number}")
+            paths = [find_image(index,value) for value in references]
+            if any(path is None for path in paths):
+                raise ValueError(f"Training record references missing images: file={record_path}, line={line_number}, references={references}")
+            if "messages" in record:
+                messages = record["messages"]
+                if not isinstance(messages,list) or not all(isinstance(message,dict) and message.get("role") in {"system","user","assistant"} and isinstance(message.get("content"),str) for message in messages):
+                    raise ValueError(f"Invalid training conversation: file={record_path}, line={line_number}")
+                result = {"images":[str(path) for path in paths],"messages":messages}
+            else:
+                if isinstance(record.get("question"),str) and isinstance(record.get("answer"),str):
+                    prompt,answer = record["question"],record["answer"]
+                elif isinstance(record.get("text"),str):
+                    prompt,answer = (prompts or {}).get("ocr") or "Đọc toàn bộ nội dung chữ trong ảnh.",record["text"]
+                elif isinstance(record.get("labels"),list) and all(isinstance(label,str) for label in record["labels"]):
+                    prompt,answer = "Phân loại ảnh và trả về danh sách nhãn JSON.",json.dumps(record["labels"],ensure_ascii=False)
+                else:
+                    raise ValueError(f"Unsupported training record schema: file={record_path}, line={line_number}, fields={sorted(record)}")
+                result = {"images":[str(paths[0])],"messages":[{"role":"user","content":"<image>"+prompt},{"role":"assistant","content":answer}]}
+            page_samples.setdefault(paths[0],[]).append(result)
+            edges.append(paths)
+    parents = {path:path for path in index.values()}
+    def root(path: Path) -> Path:
+        while parents[path] != path:
+            path = parents[path]
+        return path
+    grouped_pages: dict[str,list[Path]] = defaultdict(list)
+    for path,identifier in document_ids.items():
+        grouped_pages[identifier].append(path)
+    for paths in [*edges,*grouped_pages.values()]:
+        representative = min(root(path) for path in paths)
+        for path in paths:
+            parents[root(path)] = representative
     documents = {}
-    for path, image in images.items():
-        samples = image_samples(path, image, annotations[path], prompts)
+    for path,samples in page_samples.items():
         if samples:
-            group = source_dir / ".document-groups" / hashlib.sha256(document_ids[path].encode()).hexdigest() if path in document_ids else path
-            documents.setdefault(group, []).extend(samples)
+            documents.setdefault(root(path),[]).extend(samples)
     return documents
 
 

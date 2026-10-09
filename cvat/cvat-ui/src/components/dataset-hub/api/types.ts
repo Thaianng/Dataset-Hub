@@ -23,6 +23,7 @@ export interface TaskInfo {
   annotation_contract: {
     description: string;
     example_format: string;
+    canonical_format: string;
     example: { [key: string]: JsonValue };
     schema: { [key: string]: JsonValue };
     cvat_formats: string[];
@@ -112,6 +113,20 @@ export interface DatasetSearchRequest {
   offset?: number;
 }
 
+export interface LinkedDataset {
+  dataset_id: string;
+  slug: string;
+  pretty_name: string;
+  owner: string;
+  is_synthetic: boolean;
+}
+
+export interface DatasetLinks {
+  sources: LinkedDataset[];
+  derived: LinkedDataset[];
+  can_edit: boolean;
+}
+
 export interface DatasetTaskCoverage {
   task: string;
   label: string;
@@ -119,6 +134,7 @@ export interface DatasetTaskCoverage {
 }
 
 export interface DatasetCatalogItem extends DatasetResponse {
+  cover: { content_sha256: string; original_name: string } | null;
   task_coverage: DatasetTaskCoverage[];
   task_coverage_state: "ready" | "pending" | "failed" | "updating";
   task_coverage_error: string | null;
@@ -127,6 +143,23 @@ export interface DatasetCatalogItem extends DatasetResponse {
 export interface DatasetSearchResponse {
   items: DatasetCatalogItem[];
   total: number;
+}
+
+export interface DatasetExportStatus {
+  export_id: string;
+  dataset_id: string;
+  dataset_version: string | null;
+  state: "queued" | "building" | "ready" | "failed" | "cancelled";
+  filename: string;
+  n_images: number;
+  n_annotation_sets: number;
+  total_files: number;
+  processed_files: number;
+  total_bytes: number;
+  processed_bytes: number;
+  size_bytes: number | null;
+  error: string | null;
+  expires_at: string;
 }
 
 export interface PurgeResult {
@@ -870,4 +903,20 @@ export interface VersionImageChanges {
   next_offset: number | null;
   scanned: number;
   total_candidates: number;
+}
+
+export interface DatasetMergePreview {
+  sources: Array<{ dataset_id: string; pretty_name: string; working_content_revision: number; n_assets: number; cvat_tasks: number }>;
+  n_assets: number;
+  duplicate_images: number;
+  overlapping_label_tasks: number;
+}
+
+export interface DatasetMergeRequest {
+  dataset_id: string;
+  source_ids: string[];
+  preferred_source_id: string;
+  expected_revisions: Record<string, number>;
+  slug: string;
+  pretty_name: string;
 }

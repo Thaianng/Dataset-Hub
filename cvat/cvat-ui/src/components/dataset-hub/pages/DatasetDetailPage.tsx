@@ -379,14 +379,15 @@ export default function DatasetDetailPage() {
           <button
             type="button"
             className="side-download-btn"
+            data-testid="dataset-download-open"
             onClick={() => setDownloading(true)}
           >
             <span className="side-download-icon"><Icon name="download" /></span>
             <span className="side-download-copy">
               <strong>Tải dataset</strong>
-              <small>Ảnh và nhãn nguyên bản</small>
+              <small>ZIP trực tiếp hoặc CLI</small>
             </span>
-            <span className="side-download-arrow" aria-hidden="true">→</span>
+            <span className="side-download-arrow" aria-hidden="true"><Icon name="arrow" /></span>
           </button>
           <div className="side-coverage">
             <div>

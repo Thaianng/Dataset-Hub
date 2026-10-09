@@ -1,3 +1,4 @@
+import SyntheticToggle from "../components/SyntheticToggle";
 import TaskIllustration from "../components/TaskIllustration";
 import AnnotationGuide from "../components/AnnotationGuide";
 import "../components/task-cards.css";
@@ -523,17 +524,7 @@ export default function NewDatasetPage() {
                   <option value="confidential">confidential (mật)</option>
                 </select>
               </label>
-              <label className="span-2">
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={isSynthetic}
-                    onChange={(event) => setIsSynthetic(event.target.checked)}
-                    style={{ marginRight: 8 }}
-                  />
-                  Dữ liệu tổng hợp (synthetic) — toàn bộ hoặc một phần do model sinh ra
-                </span>
-              </label>
+              <SyntheticToggle checked={isSynthetic} onChange={setIsSynthetic} testId="dataset-new-synthetic" />
               <label className="span-2">
                 <span>Mô tả</span>
                 <textarea

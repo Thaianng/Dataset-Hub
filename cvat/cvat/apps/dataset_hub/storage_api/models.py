@@ -184,7 +184,15 @@ class DatasetTaskCoverage(BaseModel):
 TaskCoverageState = Literal["ready", "pending", "failed", "updating"]
 
 
+class DatasetCover(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    original_name: str
+
+
 class DatasetCatalogItem(DatasetResponse):
+    cover: DatasetCover | None
     task_coverage: list[DatasetTaskCoverage]
     task_coverage_state: TaskCoverageState
     task_coverage_error: str | None
@@ -970,6 +978,7 @@ class AnnotationSetResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     annotation_set_id: UUID
+    canonical_annotation_set_id: UUID | None = None
     dataset_id: UUID
     content_sha256: Sha256Hex
     task: str
@@ -1014,6 +1023,7 @@ class AnnotationSetSearchRequest(BaseModel):
     # đang thật sự gắn với ảnh. False (mặc định): hiện cả set cũ, không đổi
     # hành vi cho caller hiện có.
     active_only: bool = False
+    effective_only: bool = False
     limit: Annotated[int, Field(ge=1, le=500)] = 100
     cursor: str | None = None
 

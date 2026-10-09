@@ -401,18 +401,9 @@ def extract_labels_from_archive(
         resolved, ambiguous, _total = database.resolve_asset_references(
             dataset_id, set(entry["assets"])
         )
-        if ambiguous:
-            logger.warning(
-                "nhãn trỏ tên khớp nhiều ảnh khác nhau, bỏ qua các tên đó",
-                extra={"entry_name": entry["name"], "ambiguous": len(ambiguous)},
-            )
-        asset_hashes = [bytes.fromhex(value) for value in resolved.values()]
-        if not asset_hashes:
-            logger.warning(
-                "file nhãn không nối được ảnh nào, không tạo annotation set",
-                extra={"entry_name": entry["name"], "records": entry["records"]},
-            )
-            continue
+        if ambiguous or set(entry["assets"])-resolved.keys():
+            raise ArchiveLabelError(f"Archive label references must resolve uniquely: entry={entry['name']}, ambiguous={ambiguous[:20]}, missing={sorted(set(entry['assets'])-resolved.keys())[:20]}")
+        asset_hashes = [bytes.fromhex(value) for value in set(resolved.values())]
 
         # annotation_set_id TẤT ĐỊNH theo (archive, tên file nhãn): chạy lại
         # cùng archive cho ra cùng id, nên lần hai không nhân đôi set. Cùng lý
@@ -448,15 +439,21 @@ def extract_labels_from_archive(
                 "assets_linked": len(asset_hashes),
             },
         )
-        if database.annotation_set_metadata(set_id) is not None:
-            out.append({**entry, "annotation_set_id": str(set_id), "replayed": True})
+        from storage_api.annotation_normalize import normalized_identifier
+        from storage_api.normalization_models import AnnotationArtifact
+        from storage_api.stream_normalize import normalize_large_jsonl
+        canonical_id = normalized_identifier(set_id)
+        if database.annotation_set_metadata(canonical_id) is not None:
+            out.append({**entry,"annotation_set_id":str(canonical_id),"replayed":True})
             continue
-        digest, total = _digest_of(s3, entry["landing_key"])
-        database.commit_annotation_set(
-            request, digest, s3.bucket, entry["landing_key"], total, asset_hashes,
-            "pending",
-        )
-        out.append({**entry, "annotation_set_id": str(set_id), "assets_linked": len(asset_hashes)})
+        digest,total = _digest_of(s3,entry["landing_key"])
+        source = AnnotationArtifact(request,digest,s3.bucket,entry["landing_key"],total,asset_hashes,"pending")
+        canonical = normalize_large_jsonl(s3,database,source,resolved)
+        if database.annotation_set_metadata(set_id) is None:
+            database.commit_annotation_artifacts([source,canonical])
+        else:
+            database.commit_annotation_artifacts([canonical])
+        out.append({**entry,"annotation_set_id":str(canonical_id),"assets_linked":len(asset_hashes)})
     return out
 
 

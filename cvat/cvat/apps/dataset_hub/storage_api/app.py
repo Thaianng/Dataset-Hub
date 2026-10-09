@@ -40,6 +40,9 @@ from storage_api.routers import (
     client,
     assets,
     datasets,
+    dataset_links,
+    dataset_merge,
+    dataset_exports,
     ingest,
     pii_scan,
     prelabel,
@@ -115,6 +118,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     provision_worker = start_provision_worker(app.state.storage, sync_stopped)
     from storage_api.publication_worker import start_publication_worker
     publication_worker = start_publication_worker(app.state.storage, sync_stopped)
+    from storage_api.dataset_exports import start_export_worker
+    export_worker = start_export_worker(app.state.storage, sync_stopped)
     try:
         yield
     finally:
@@ -126,6 +131,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         allocation_worker.join(timeout=65)
         provision_worker.join(timeout=65)
         publication_worker.join(timeout=65)
+        export_worker.join(timeout=65)
         database.close()
 
 
@@ -322,6 +328,9 @@ app.include_router(workforce_capacity.router)
 app.include_router(workforce_transfer.router)
 app.include_router(workforce.admin_router)
 app.include_router(datasets.router)
+app.include_router(dataset_links.router)
+app.include_router(dataset_merge.router)
+app.include_router(dataset_exports.router)
 app.include_router(versions.router)
 from storage_api.routers import training_scripts
 app.include_router(training.router)

@@ -3,7 +3,7 @@
 import json
 from pydantic import JsonValue
 from storage_api.workspace_models import ImageLabels
-from storage_api.task_contracts import Classification, VisualQA
+from storage_api.task_contracts import Classification, VisualQA, is_empty_checkpoint
 
 def normalize_geometry(value: JsonValue) -> JsonValue:
     """Normalize sub-micropixel float noise from CVAT's corner-to-width conversion."""
@@ -21,6 +21,8 @@ def label_content(labels: list[ImageLabels]) -> list[str]:
     values: list[str] = []
     for entry in labels:
         label = entry.label
+        if is_empty_checkpoint(label):
+            continue
         if entry.task == "image-classification" and entry.annotation_format in {"jsonl", "csv"}:
             if entry.annotation_format == "csv" and isinstance(label, dict) and isinstance(label.get("labels"), str):
                 label = {**label, "labels": json.loads(label["labels"])}

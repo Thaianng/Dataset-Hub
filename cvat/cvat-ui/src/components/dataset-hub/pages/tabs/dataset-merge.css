@@ -1,0 +1,13 @@
+.dataset-merge-body { min-width: 0; display: grid; gap: 10px; padding-top: 12px; }
+.dataset-merge-body > p { margin: 0 0 8px; line-height: 1.6; }
+.dataset-merge-body > label { margin-top: 6px; font-weight: 600; }
+.dataset-merge-body small { color: var(--color-muted-foreground); font-size: 12px; line-height: 1.6; }
+.dataset-merge-source, .dataset-merge-summary { display: grid; gap: 6px; padding: 14px 0; border-block: 1px solid var(--color-border); }
+.dataset-merge-source > span { font-size: 12px; color: var(--color-muted-foreground); }
+.dataset-merge-summary strong { font-size: 17px; }
+.dataset-merge-body > select { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); color: var(--color-foreground); font: inherit; }
+.dataset-merge-body > select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.dataset-merge-dialog .ant-modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) { .dataset-merge-dialog .ant-modal-footer .ant-btn { min-height: 44px; margin: 0; } }
+
+.dataset-merge-body > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }

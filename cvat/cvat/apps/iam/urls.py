@@ -20,6 +20,7 @@ from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_
 from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
+from cvat.apps.dataset_hub.export_views import download as dataset_zip_download
 
 BASIC_LOGIN_PATH_NAME = "rest_login"
 BASIC_REGISTER_PATH_NAME = "rest_register"
@@ -83,6 +84,7 @@ if settings.IAM_TYPE == "BASIC":
 urlpatterns = [
     path("auth/", include(urlpatterns)),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/progress", frame_progress),
+    path("dataset-hub/v1/datasets/<uuid:dataset_id>/exports/<uuid:export_id>/download", dataset_zip_download),
     path("dataset-hub/v1/<path:path>", dataset_hub_proxy),
     path("dataset-hub/accounts", create_account),
     path("dataset-hub/accounts/<int:user_id>", update_account),

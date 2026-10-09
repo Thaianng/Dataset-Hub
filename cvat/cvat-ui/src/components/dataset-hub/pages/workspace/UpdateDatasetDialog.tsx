@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Modal, Select, message } from "antd";
 import { applyWorkspaceUpdate, commitAnnotation, commitIngest, getDataset, getWorkingState, listTasks, resumeWorkspaceUpdate, uploadDirect, validateAnnotation } from "../../api/client";
 import type { TaskInfo, WorkingState } from "../../api/types";
-import { FileImageOutlined, FileTextOutlined } from "@ant-design/icons";
+import { DeleteOutlined, FileImageOutlined, FileTextOutlined } from "@ant-design/icons";
 import AnnotationGuide from "../../components/AnnotationGuide";
 import { uuid4 } from "../../uuid";
 
@@ -17,6 +17,7 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
   const activeTask = tasks.find((entry) => entry.task === task);
   const activeFormat = activeTask?.formats.find((entry) => entry.annotation_format === format);
   const [state, setState] = useState<WorkingState | null>(null);
+  const [hasVersion, setHasVersion] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
@@ -24,7 +25,7 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
     let active = true;
     const controller = new AbortController();
     Promise.all([getWorkingState(datasetId), listTasks(), getDataset(datasetId, controller.signal)]).then(([working, definitions, dataset]) => {
-      if (active) { setState(working); setTasks(definitions);
+      if (active) { setState(working); setTasks(definitions); setHasVersion(dataset.n_frozen_versions > 0);
         const selected = definitions.find((entry) => dataset.task_categories.includes(entry.task));
         if (selected) { setTask(selected.task); setFormat(selected.default_format); }
       }
@@ -75,13 +76,19 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
   }
 
   const pending = state?.reverting_to?.startsWith("@update/");
+  const unversioned = state !== null && !hasVersion;
   return <Modal open width={640} className="hub-workspace-update-dialog" data-testid="workspace-update-dialog" title={removeHash ? "Xóa ảnh khỏi bản đang làm" : "Cập nhật ảnh và nhãn"} getContainer={false}
     onCancel={onClose} closable={!busy} maskClosable={!busy}
-    footer={<><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" danger={removeHash !== null} loading={busy} data-testid="workspace-update-submit"
+    footer={<><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" danger={removeHash !== null} icon={removeHash !== null ? <DeleteOutlined /> : undefined} loading={busy} data-testid="workspace-update-submit"
       disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removeHash && !images.length && !labels)}
       onClick={() => void submit()}>{pending ? "Tiếp tục cập nhật" : removeHash ? "Xóa khỏi bản đang làm" : "Áp dụng thay đổi"}</Button></>}>
     <p className="hub-workspace-update-intro">Cập nhật bản đang làm. Các phiên bản đã chốt được giữ nguyên.</p>
-    {removeHash ? <Alert type="warning" showIcon message="Ảnh sẽ bị loại khỏi bản đang làm và các task CVAT. Các phiên bản cũ vẫn giữ ảnh và nhãn." /> :
+    {removeHash ? <Alert type="warning" showIcon data-testid={unversioned ? "image-remove-no-version" : "image-remove-version-info"}
+      message={unversioned ? "Dataset chưa có phiên bản để khôi phục" : "Xóa ảnh khỏi bản đang làm"}
+      description={<><div>{unversioned
+        ? "Ảnh và nhãn sẽ bị loại khỏi bản đang làm và các task CVAT. Hãy tạo phiên bản đầu tiên trong tab Phiên bản trước khi xóa để có mốc khôi phục bằng revert."
+        : "Ảnh sẽ bị loại khỏi bản đang làm và các task CVAT. Các phiên bản đã chốt giữ nguyên ảnh và nhãn tại thời điểm chốt."}</div>
+        {unversioned && <Button size="small" style={{ marginTop: 12 }} data-testid="image-remove-open-versions" href={`/datasets/${datasetId}?tab=versions`}>Tạo phiên bản trước</Button>}</>} /> :
       <div className="hub-workspace-upload">
         <section className="hub-workspace-upload-section"><h4><FileImageOutlined /> Ảnh</h4>
         <label>Thêm ảnh hoặc thay thế ảnh cùng tên

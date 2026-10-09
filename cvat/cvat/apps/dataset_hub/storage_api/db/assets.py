@@ -8,6 +8,20 @@ from uuid import UUID
 from psycopg_pool import ConnectionPool
 
 from storage_api.annotation_match import SHA256_PATTERN, basename, stem
+from psycopg.rows import dict_row
+from pydantic import TypeAdapter
+from storage_api.normalization_models import NormalizationImage
+
+
+def normalization_images(pool: ConnectionPool, hashes: list[bytes]) -> dict[str, NormalizationImage]:
+    with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        rows = cursor.execute("""
+            SELECT encode(i.content_sha256,'hex') AS content_sha256,i.width,i.height,b.mime
+            FROM images i JOIN blobs b USING(content_sha256)
+            WHERE i.content_sha256=ANY(%s) AND b.kind='image'
+        """, (hashes,)).fetchall()
+    images = TypeAdapter(list[NormalizationImage]).validate_python(rows)
+    return {image.content_sha256:image for image in images}
 
 
 @dataclass(frozen=True)
@@ -200,11 +214,16 @@ def annotation_reference_rows(pool: ConnectionPool, dataset_id: UUID, annotation
     """Resolve saved labels through historical names, pinned to their committed image hashes."""
     with pool.connection() as connection:
         return connection.execute("""
+            SELECT r.original_path,r.original_name,encode(r.content_sha256,'hex')
+            FROM annotation_reference_aliases r JOIN annotation_sets s USING(annotation_set_id)
+            WHERE s.dataset_id=%s AND r.annotation_set_id=%s
+            UNION
             SELECT DISTINCT a.original_path, a.original_name, encode(a.content_sha256, 'hex')
             FROM annotation_sets s JOIN annotation_set_assets link USING(annotation_set_id)
             JOIN image_aliases a ON a.dataset_id = s.dataset_id AND a.content_sha256 = link.content_sha256
             WHERE s.dataset_id = %s AND s.annotation_set_id = %s AND a.ingested_at <= s.created_at
-        """, (dataset_id, annotation_set_id)).fetchall()
+                AND NOT EXISTS (SELECT 1 FROM annotation_reference_aliases r WHERE r.annotation_set_id=s.annotation_set_id)
+        """, (dataset_id, annotation_set_id, dataset_id, annotation_set_id)).fetchall()
 
 
 def resolve_reference_rows(references: set[str], rows: list[tuple[str | None, str, str]]) -> tuple[dict[str, str], list[str]]:
@@ -213,6 +232,8 @@ def resolve_reference_rows(references: set[str], rows: list[tuple[str | None, st
     name_refs = references - hex_refs
     resolved: dict[str, str] = {}
     ambiguous: list[str] = []
+    from storage_api.canonical_paths import canonical_image_hash
+    known_hashes = {digest for _,_,digest in rows}
 
     def build_index(pairs: list[tuple[str, str]]) -> dict[str, str | None]:
         # None = mơ hồ (≥2 content_sha256 khác nhau cùng khớp key này).
@@ -239,6 +260,11 @@ def resolve_reference_rows(references: set[str], rows: list[tuple[str | None, st
     by_stem = build_index(stem_pairs)
 
     for reference in name_refs:
+        canonical = canonical_image_hash(reference)
+        if canonical is not None:
+            if canonical in known_hashes:
+                resolved[reference] = canonical
+            continue
         # Path trước — nếu key tồn tại ở tầng này (kể cả mơ hồ), KHÔNG rơi
         # xuống tầng thấp hơn: path là thông tin đáng tin nhất nên phải
         # tự quyết định ở đây, không lấy may ở tầng kém tin cậy hơn.

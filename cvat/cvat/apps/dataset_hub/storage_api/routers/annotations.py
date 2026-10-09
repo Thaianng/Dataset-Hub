@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import JsonValue
 
 from storage_api.annotation import commit_annotation, validate_against_dataset
+from storage_api.annotation_normalize import normalized_identifier
 from storage_api.annotation_preview import parse_annotation_preview
 from storage_api.database import AnnotationSetRow
 from storage_api.deps import (
@@ -146,7 +147,10 @@ def get_annotation_set(annotation_set_id: UUID, request: Request) -> AnnotationS
             detail=f"annotation set does not exist: annotation_set_id={str(annotation_set_id)!r}",
         )
     require_owner(storage, request, row.dataset_id, min_role="viewer")
-    return describe_annotation_set(storage, row, False)
+    canonical = storage.database.annotation_set_metadata(normalized_identifier(annotation_set_id))
+    return describe_annotation_set(storage, row, False).model_copy(update={
+        "canonical_annotation_set_id": None if canonical is None else canonical.annotation_set_id,
+    })
 
 
 @router.patch(

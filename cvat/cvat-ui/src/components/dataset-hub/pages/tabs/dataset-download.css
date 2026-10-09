@@ -1,0 +1,22 @@
+.dataset-download-body { display: grid; gap: 14px; padding-top: 12px; min-width: 0; }
+.dataset-download-body > * { min-width: 0; max-width: 100%; }
+.dataset-download-name { display: grid; gap: 5px; padding-bottom: 14px; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.dataset-download-name strong { font-size: 16px; }
+.dataset-download-name span, .dataset-download-help, .dataset-download-progress > span, .dataset-download-progress small { color: var(--color-muted-foreground); font-size: 12px; line-height: 1.7; }
+.dataset-download-body > label { font-weight: 600; margin-bottom: -6px; }
+.dataset-download-body .ant-select { width: 100%; }
+.dataset-download-contents { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; }
+.dataset-download-contents > .anticon { font-size: 28px; color: var(--color-primary); padding-top: 3px; }
+.dataset-download-contents p { margin: 5px 0 0; font-size: 13px; color: var(--color-muted-foreground); }
+.dataset-download-files { list-style: none; display: grid; gap: 10px; padding: 0 0 14px; margin: 0; border-bottom: 1px solid var(--color-border); }
+.dataset-download-files li { display: grid; grid-template-columns: 135px minmax(0,1fr); gap: 12px; font-size: 12px; }
+.dataset-download-files span { color: var(--color-muted-foreground); }
+.dataset-download-help { margin: 0; }
+.dataset-download-progress { display: grid; gap: 8px; }
+.dataset-download-progress .ant-progress { margin: 0; }
+.dataset-download-command, .dataset-download-python pre { margin: 0; padding: 14px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-sunken); font-size: 12px; overflow: auto; line-height: 1.75; }
+.dataset-download-python summary { cursor: pointer; font-weight: 500; padding-block: 6px; }
+.dataset-download-python summary:focus-visible, .dataset-download-client:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.dataset-download-dialog .ant-modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dataset-download-dialog .ant-modal-footer .ant-btn { margin: 0; }
+@media (max-width: 600px) { .dataset-download-files li { grid-template-columns: minmax(0,1fr); gap: 3px; } .dataset-download-dialog .ant-modal-footer .ant-btn { min-height: 44px; } }

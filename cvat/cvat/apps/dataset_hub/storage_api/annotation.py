@@ -1,15 +1,23 @@
-"""Store immutable annotation artifacts without rewriting their format."""
+"""Atomically preserve upload sources and publish canonical task annotations."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from storage_api.annotation_match import MatchReport, build_report, extract_references
+from storage_api.annotation_normalize import (
+    NORMALIZATION_KEY,
+    json_bytes,
+    normalize_annotation,
+    normalized_identifier,
+    read_records,
+)
 from storage_api.coco_merge import merge_coco
 from storage_api.coco_validation import validate_coco
 from storage_api.database import AnnotationSetRow, DatabaseConnector
 from storage_api.errors import AnnotationValidationError, ConflictError, NotFoundError
 from storage_api.models import AnnotationCommitRequest, AnnotationValidateRequest
+from storage_api.normalization_models import AnnotationArtifact
 from storage_api.s3 import S3Connector
 from storage_api.task_contracts import TEXT_TASKS, validate_records
 
@@ -20,7 +28,9 @@ class AnnotationCommitResult:
     replayed: bool
 
 
-def ensure_replay_matches(row: AnnotationSetRow, request: AnnotationCommitRequest) -> None:
+def ensure_replay_matches(
+    row: AnnotationSetRow, request: AnnotationCommitRequest
+) -> None:
     matches = (
         row.dataset_id == request.dataset_id
         and row.task == request.task
@@ -33,7 +43,7 @@ def ensure_replay_matches(row: AnnotationSetRow, request: AnnotationCommitReques
         and row.created_by == request.created_by
         and row.assets == request.assets
         and row.metadata == request.metadata
-        and row.supersedes == request.supersedes
+        and (request.supersedes is None or row.supersedes == request.supersedes)
     )
     if not matches:
         raise ConflictError(
@@ -58,6 +68,63 @@ def validate_asset_references(
     return assets
 
 
+def annotation_artifact(
+    s3: S3Connector,
+    database: DatabaseConnector,
+    request: AnnotationCommitRequest,
+    content: bytes,
+    assets: list[bytes],
+    review_status: str,
+) -> AnnotationArtifact:
+    digest = hashlib.sha256(content).digest()
+    blob = database.blob(digest)
+    if blob is not None:
+        if blob.kind != "annotation":
+            raise ConflictError(
+                f"Annotation bytes collide with another blob kind: sha256={digest.hex()}, kind={blob.kind}"
+            )
+        return AnnotationArtifact(
+            request,
+            digest,
+            blob.s3_bucket,
+            blob.s3_key,
+            blob.size_bytes,
+            assets,
+            review_status,
+        )
+    key = s3.put_to_cas(content, digest.hex(), request.media_type, "annotation")
+    return AnnotationArtifact(
+        request, digest, s3.bucket, key, len(content), assets, review_status
+    )
+
+
+def resolved_references(
+    database: DatabaseConnector, request: AnnotationCommitRequest, content: bytes
+) -> dict[str, str]:
+    references, reason, supported = extract_references(
+        content, request.annotation_format, request.original_name
+    )
+    if request.task in TEXT_TASKS and not references:
+        if request.assets:
+            raise AnnotationValidationError(
+                f"Text labels cannot declare image assets: task={request.task}"
+            )
+        return {}
+    if not supported:
+        raise AnnotationValidationError(
+            f"Cannot resolve annotation images: format={request.annotation_format}, reason={reason}"
+        )
+    resolved, ambiguous, _total = database.resolve_asset_references(
+        request.dataset_id, references
+    )
+    missing = references - resolved.keys()
+    if missing or ambiguous or set(resolved.values()) != set(request.assets):
+        raise AnnotationValidationError(
+            f"Image references must resolve uniquely and match submitted assets: missing={sorted(missing)[:20]}, ambiguous={ambiguous[:20]}, submitted_assets={len(request.assets)}, matched_assets={len(set(resolved.values()))}"
+        )
+    return resolved
+
+
 def commit_annotation(
     s3: S3Connector,
     database: DatabaseConnector,
@@ -66,164 +133,162 @@ def commit_annotation(
     review_status: str,
 ) -> AnnotationCommitResult:
     database.require_dataset(request.dataset_id)
-    existing_set = database.annotation_set(request.annotation_set_id)
-    if existing_set is not None:
-        ensure_replay_matches(existing_set, request)
-        existing_metadata = database.annotation_set_metadata(request.annotation_set_id)
-        if existing_metadata is None:
-            raise RuntimeError(
-                "annotation set disappeared immediately after replay validation: "
-                f"annotation_set_id={str(request.annotation_set_id)!r}"
+    existing = database.annotation_set(request.annotation_set_id)
+    if existing is not None:
+        ensure_replay_matches(existing, request)
+        canonical = database.annotation_set(
+            normalized_identifier(request.annotation_set_id)
+        )
+        if canonical is None:
+            raise ConflictError(
+                f"Existing source has not been normalized; normalize Live before replaying: annotation_set_id={request.annotation_set_id}"
             )
-        return AnnotationCommitResult(annotation_set=existing_metadata, replayed=True)
-
-    # Kiểm từ vựng trước khi đọc byte: sai task/format thì không tốn một lượt
-    # tải file nhãn nào.
+        return AnnotationCommitResult(annotation_set=canonical, replayed=True)
+    if NORMALIZATION_KEY in request.metadata:
+        raise AnnotationValidationError(
+            f"metadata.{NORMALIZATION_KEY} is reserved for server normalization"
+        )
     database.assert_task_accepts_format(request.task, request.annotation_format)
-
-    # Trùng original_name (cùng dataset+task) mà client KHÔNG tự khai
-    # supersedes -> coi là "thay thế", tự động suy ra supersedes từ set đang
-    # active cùng tên, giống cách ảnh trùng tên tự động thay thế alias cũ.
-    # Nếu client ĐÃ khai supersedes rõ ràng, tôn trọng nguyên giá trị đó,
-    # không ghi đè bằng suy luận. request là Pydantic frozen — dùng
-    # model_copy để tạo bản có supersedes suy ra, dùng cho MỌI bước sau đây
-    # (merge COCO, validate assets, ghi DB) thay vì `request` gốc.
-    if request.supersedes is None:
+    inferred = request.supersedes
+    if inferred is None:
         inferred = database.active_sibling_annotation_set(
             request.dataset_id, request.task, request.original_name
         )
-        if inferred is not None:
-            request = request.model_copy(update={"supersedes": inferred})
-
+    source = request.model_copy(update={"supersedes": inferred})
     content = s3.read_annotation_landing(request.landing_key, max_bytes)
     validate_records(content, request.task, request.annotation_format)
-    if request.supersedes is not None and request.annotation_format in {"jsonl", "csv", "parquet"}:
-        previous = database.annotation_set(request.supersedes)
+    resolved = resolved_references(database, request, content)
+    source_assets = validate_asset_references(
+        database, request.dataset_id, list(request.assets)
+    )
+    images = database.normalization_images(source_assets)
+    normalized = normalize_annotation(
+        content,
+        request.annotation_set_id,
+        request.task,
+        request.annotation_format,
+        request.original_name,
+        request.metadata,
+        resolved,
+        images,
+    )
+    complete_cvat = (
+        request.source_system == "cvat"
+        and request.metadata.get("cvat_staged_snapshot") is True
+    )
+    if inferred is not None and not complete_cvat:
+        previous = database.annotation_set(inferred)
         if previous is None:
-            raise NotFoundError(f"Superseded annotation set does not exist: annotation_set_id={request.supersedes}")
-        missing = set(previous.assets) - set(request.assets)
-        if missing:
-            raise AnnotationValidationError(f"Replacing this label file would remove labels for {len(missing)} images; upload the complete file or use a different filename for a partial update")
-    if request.annotation_format in {"jsonl", "csv", "parquet"}:
-        references, reason, supported = extract_references(content, request.annotation_format, request.original_name)
-        if references:
-            resolved, ambiguous, _total = database.resolve_asset_references(request.dataset_id, references)
-            if references - resolved.keys() or ambiguous or set(resolved.values()) != set(request.assets):
-                raise AnnotationValidationError("Record image references must resolve uniquely and match submitted assets; validate the file and submit matched_hashes")
-        elif not supported and request.task in {"text-recognition", "image-classification"}:
-            raise AnnotationValidationError(f"Cannot validate image references: task={request.task}: {reason}")
-    if request.annotation_format == "coco":
-        references = validate_coco(content)
-        resolved, ambiguous, _total = database.resolve_asset_references(request.dataset_id, references)
-        missing = references - resolved.keys()
-        if missing or ambiguous:
-            raise AnnotationValidationError(
-                "COCO image references must resolve uniquely within the dataset: "
-                f"missing={sorted(missing)[:20]!r}, ambiguous={sorted(ambiguous)[:20]!r}"
-            )
-        if set(resolved.values()) != set(request.assets):
-            raise AnnotationValidationError(
-                "COCO images do not match the submitted assets; validate the annotation file "
-                "and submit its matched_hashes as assets"
-            )
-
-    # Relabel MỘT PHẦN (supersedes + COCO): supersedes vốn thay thế CẢ FILE,
-    # nên nếu không gộp, ảnh không có trong file mới sẽ mất nhãn hoàn toàn dù
-    # người dùng chỉ định sửa vài ảnh — đã xác nhận bằng test thật. Dựng lại
-    # 1 file COCO gộp TRƯỚC khi hash/lưu, để content_sha256 và assets phản
-    # ánh đúng nội dung thật đã ghi, không phải file 1 phần client mới nộp.
-    # CHỈ áp dụng khi thật sự merge — mọi trường hợp khác (nộp mới, không
-    # supersede, hoặc supersede định dạng khác COCO) giữ NGUYÊN hành vi cũ:
-    # assets = danh sách client khai, không tự resolve lại.
-    merged = False
-    complete_cvat_snapshot = request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True
-    if request.supersedes is not None and request.annotation_format == "coco" and not complete_cvat_snapshot:
-        previous_set = database.annotation_set_metadata(request.supersedes)
-        if previous_set is None:
             raise NotFoundError(
-                f"superseded annotation set does not exist: "
-                f"annotation_set_id={str(request.supersedes)!r}"
+                f"Superseded annotation set does not exist: annotation_set_id={inferred}"
             )
-        previous_content = s3.read_object(
-            previous_set.s3_bucket, previous_set.s3_key, max_bytes, "MAX_ANNOTATION_BYTES"
-        )
-        content = merge_coco(previous_content, content, database, request.dataset_id)
-        validate_coco(content)
-        merged = True
+        if request.annotation_format == "coco":
+            prior_content = s3.read_object(
+                previous.s3_bucket, previous.s3_key, max_bytes, "MAX_ANNOTATION_BYTES"
+            )
+            if (
+                previous.annotation_format == "coco"
+                and normalized.annotation_format == "coco"
+            ):
+                merged = merge_coco(
+                    prior_content, normalized.content, database, request.dataset_id
+                )
+                references = validate_coco(merged)
+                merged_resolved, ambiguous, _ = database.resolve_asset_references(
+                    request.dataset_id, references
+                )
+                if ambiguous or references - merged_resolved.keys():
+                    raise AnnotationValidationError(
+                        "Merged COCO contains unresolved image references"
+                    )
+                descriptors = database.normalization_images(
+                    [bytes.fromhex(value) for value in set(merged_resolved.values())]
+                )
+                merged_normalized = normalize_annotation(
+                    merged,
+                    request.annotation_set_id,
+                    request.task,
+                    "coco",
+                    request.original_name,
+                    request.metadata,
+                    merged_resolved,
+                    descriptors,
+                )
+                normalized = replace(merged_normalized, metadata=normalized.metadata)
+            elif (
+                previous.annotation_format == "jsonl"
+                and normalized.annotation_format == "jsonl"
+            ):
+                prior_rows = read_records(prior_content, "jsonl")
+                prior_refs, _, _ = extract_references(
+                    prior_content, "jsonl", previous.original_name
+                )
+                prior_resolved, ambiguous, _ = database.resolve_asset_references(
+                    request.dataset_id, prior_refs
+                )
+                if ambiguous or prior_refs - prior_resolved.keys():
+                    raise AnnotationValidationError(
+                        "Previous record labels contain unresolved images; normalize Live before updating"
+                    )
+                from storage_api.annotation_preview import asset_references
 
-    if merged:
-        # assets do CLIENT khai chỉ phủ phần file họ mới nộp, không phủ phần
-        # giữ lại từ file cũ — tính lại từ chính nội dung SẼ ĐƯỢC LƯU.
-        references, _reason, supported = extract_references(
-            content, request.annotation_format, request.original_name
-        )
-        if not supported:
-            raise AnnotationValidationError(
-                "merged COCO content could not be re-parsed for asset references — "
-                "this indicates a bug in coco_merge, not a client error"
-            )
-        resolved, ambiguous, _total = database.resolve_asset_references(
-            request.dataset_id, references
-        )
-        if ambiguous:
-            raise AnnotationValidationError(
-                "merged annotation file references image names that match multiple "
-                f"different images in the dataset: {sorted(ambiguous)[:10]!r}"
-            )
-        asset_hex_values = sorted(set(resolved.values()))
-    else:
-        asset_hex_values = list(request.assets)
-
-    assets = validate_asset_references(database, request.dataset_id, asset_hex_values)
-    content_sha256 = hashlib.sha256(content).digest()
-    existing_blob = database.blob(content_sha256)
-    if existing_blob is not None and existing_blob.kind != "annotation":
-        raise ConflictError(
-            "annotation bytes collide with a blob registered under another kind: "
-            f"content_sha256={content_sha256.hex()!r}, existing_kind={existing_blob.kind!r}"
-        )
-    if existing_blob is None:
-        if merged:
-            # content KHÔNG còn là nguyên byte tại landing_key (đã dựng lại
-            # sau merge) — copy_to_cas() copy object phía SERVER từ
-            # landing_key, không đụng gì tới biến `content` trong Python, nên
-            # sẽ ghi nhầm byte gốc chưa merge nếu dùng nhầm hàm ở đây.
-            s3_key = s3.put_to_cas(
-                content,
-                content_sha256.hex(),
-                request.media_type,
-                "annotation",
-            )
-        else:
-            s3_key = s3.copy_to_cas(
-                request.landing_key,
-                content_sha256.hex(),
-                request.media_type,
-                "annotation",
-            )
-        s3_bucket = s3.bucket
-        size_bytes = len(content)
-    else:
-        s3_key = existing_blob.s3_key
-        s3_bucket = existing_blob.s3_bucket
-        size_bytes = existing_blob.size_bytes
-
-    database.commit_annotation_set(
-        request,
-        content_sha256,
-        s3_bucket,
-        s3_key,
-        size_bytes,
-        assets,
+                changed = set(request.assets)
+                retained = [
+                    row
+                    for row in prior_rows
+                    if not {prior_resolved[value] for value in asset_references(row)}
+                    & changed
+                ]
+                rows = retained + read_records(normalized.content, "jsonl")
+                normalized = replace(
+                    normalized,
+                    content=b"".join(json_bytes(row) + b"\n" for row in rows),
+                    assets=sorted(set(previous.assets) | changed),
+                )
+            else:
+                raise AnnotationValidationError(
+                    f"Partial COCO update requires matching canonical formats: previous={previous.annotation_format}, new={normalized.annotation_format}"
+                )
+        elif request.annotation_format in {"jsonl", "csv", "parquet"}:
+            missing = set(previous.assets) - set(request.assets)
+            if missing:
+                raise AnnotationValidationError(
+                    f"Replacing this label file would remove labels for {len(missing)} images; upload the complete file or use a different filename for a partial update"
+                )
+    canonical_request = source.model_copy(
+        update={
+            "annotation_set_id": normalized_identifier(request.annotation_set_id),
+            "annotation_format": normalized.annotation_format,
+            "media_type": normalized.media_type,
+            "original_name": normalized.original_name,
+            "original_path": normalized.original_path,
+            "metadata": normalized.metadata,
+            "assets": normalized.assets,
+            "supersedes": request.annotation_set_id,
+        }
+    )
+    canonical_assets = validate_asset_references(
+        database, request.dataset_id, normalized.assets
+    )
+    source_artifact = annotation_artifact(
+        s3, database, source, content, source_assets, review_status
+    )
+    canonical_artifact = annotation_artifact(
+        s3,
+        database,
+        canonical_request,
+        normalized.content,
+        canonical_assets,
         review_status,
     )
-    committed = database.annotation_set_metadata(request.annotation_set_id)
+    database.commit_annotation_artifacts([source_artifact, canonical_artifact])
+    committed = database.annotation_set_metadata(canonical_request.annotation_set_id)
     if committed is None:
         raise RuntimeError(
-            "annotation set disappeared immediately after commit: "
-            f"annotation_set_id={str(request.annotation_set_id)!r}"
+            f"Canonical annotation disappeared after commit: annotation_set_id={canonical_request.annotation_set_id}"
         )
     return AnnotationCommitResult(annotation_set=committed, replayed=False)
+
 
 def validate_against_dataset(
     s3: S3Connector,
@@ -241,7 +306,11 @@ def validate_against_dataset(
     content = s3.read_annotation_landing(request.landing_key, max_bytes)
     record_count = validate_records(content, request.task, request.annotation_format)
     if record_count is not None and request.task in TEXT_TASKS:
-        return MatchReport(supported=True, reason=f"Validated {record_count} text records; no image references required", record_count=record_count)
+        return MatchReport(
+            supported=True,
+            reason=f"Validated {record_count} text records; no image references required",
+            record_count=record_count,
+        )
     if request.annotation_format == "coco":
         validate_coco(content)
     references, reason, supported = extract_references(
@@ -249,7 +318,9 @@ def validate_against_dataset(
     )
     if not supported:
         dataset_total = database.resolve_asset_references(request.dataset_id, set())[2]
-        return MatchReport(supported=False, reason=reason, dataset_asset_count=dataset_total)
+        return MatchReport(
+            supported=False, reason=reason, dataset_asset_count=dataset_total
+        )
     resolved, ambiguous, dataset_total = database.resolve_asset_references(
         request.dataset_id, references
     )

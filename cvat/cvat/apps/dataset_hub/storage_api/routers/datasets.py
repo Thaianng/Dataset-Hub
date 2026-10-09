@@ -21,6 +21,7 @@ from storage_api.models import (
     ActivitySearchResponse,
     AuditLogResponse,
     DatasetCreateRequest,
+    DatasetCover,
     DatasetMemberResponse,
     DatasetMemberUpsertRequest,
     DatasetResponse,
@@ -333,7 +334,8 @@ def search_datasets(body: DatasetSearchRequest, request: Request) -> DatasetSear
     requester_id = None if user is None or user.is_admin else user.user_id
     rows, total = storage.database.search_datasets(body, requester_id)
     return DatasetSearchResponse(
-        items=[catalog_item(storage, DatasetResponse(**row)) for row in rows],
+        items=[catalog_item(storage, DatasetResponse(**row),
+            DatasetCover.model_validate(row["cover"]) if row["cover"] is not None else None) for row in rows],
         total=total,
     )
 

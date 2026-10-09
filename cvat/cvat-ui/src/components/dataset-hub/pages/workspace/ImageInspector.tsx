@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Empty, Modal, Spin, Tabs, Tag } from "antd";
-import { EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
 import type { AliasItem, VersionResponse } from "../../api/types";
 import ImageCanvas from "./ImageCanvas";
@@ -87,7 +87,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
           </select>
         </label>}</div>
       <div>
-        {tab === "labels" && data?.can_edit && <Button danger data-testid="image-remove" onClick={() => setRemoving(true)}>Xóa ảnh</Button>}
+        {tab === "labels" && data?.can_edit && <Button danger icon={<DeleteOutlined />} data-testid="image-remove" onClick={() => setRemoving(true)}>Xóa ảnh</Button>}
         <Button icon={<ReloadOutlined />} data-testid="image-refresh" onClick={refreshImage} loading={tab === "labels" && loading}>Làm mới</Button>
         {tab === "labels" && data?.can_edit && data.edit_targets.map((target) => <Button key={target.job_id} type="primary" icon={<EditOutlined />}
           data-testid={`image-edit-${target.job_id}`} href={target.url} target="_blank" rel="noopener noreferrer">

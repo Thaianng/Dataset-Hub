@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION
 from storage_api.db.comparisons import queue_index
 from storage_api.deps import StorageContext
-from storage_api.models import DatasetCatalogItem, DatasetResponse, DatasetTaskCoverage, TaskCoverageState
+from storage_api.models import DatasetCatalogItem, DatasetCover, DatasetResponse, DatasetTaskCoverage, TaskCoverageState
 
 
 class CoverageCount(BaseModel):
@@ -42,7 +42,7 @@ def cache_task_coverage(connection: Connection, index_key: str) -> None:
     """, (index_key, index_key))
 
 
-def catalog_item(storage: StorageContext, dataset: DatasetResponse) -> DatasetCatalogItem:
+def catalog_item(storage: StorageContext, dataset: DatasetResponse, cover: DatasetCover | None) -> DatasetCatalogItem:
     """Reuse the revision-pinned index; never report an unfinished count as zero."""
     from storage_api.comparison_builder import working_key
     with storage.database.comparison_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
@@ -84,6 +84,6 @@ def catalog_item(storage: StorageContext, dataset: DatasetResponse) -> DatasetCa
                 counts = {item.task: item.n_labeled_assets for item in TypeAdapter(list[CoverageCount]).validate_python(cached[0])}
                 if any(count > dataset.n_assets for count in counts.values()):
                     raise ValueError(f"Coverage exceeds dataset images: dataset={dataset.dataset_id}, images={dataset.n_assets}, counts={counts}")
-    return DatasetCatalogItem(**dataset.model_dump(), task_coverage_state=state, task_coverage_error=error,
+    return DatasetCatalogItem(**dataset.model_dump(), cover=cover, task_coverage_state=state, task_coverage_error=error,
         task_coverage=[DatasetTaskCoverage(task=task.task, label=task.label,
             n_labeled_assets=counts.get(task.task, 0) if state == "ready" or not task.has_annotations else None) for task in tasks])

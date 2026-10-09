@@ -477,7 +477,18 @@ def search_datasets(
             ).fetchone()
             rows = cursor.execute(
                 f"""
-                SELECT {_DATASET_COLUMNS}
+                SELECT {_DATASET_COLUMNS}, (
+                    SELECT jsonb_build_object(
+                        'content_sha256', encode(a.content_sha256, 'hex'),
+                        'original_name', a.original_name
+                    )
+                    FROM image_aliases a
+                    JOIN blobs b ON b.content_sha256 = a.content_sha256
+                    WHERE a.dataset_id = d.dataset_id AND b.status = 'active'
+                        AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+                    ORDER BY a.ingested_at DESC, a.alias_id DESC
+                    LIMIT 1
+                ) AS cover
                 FROM datasets d
                 JOIN dataset_readiness r ON r.dataset_id = d.dataset_id
                 JOIN users u ON u.user_id = d.owner_id

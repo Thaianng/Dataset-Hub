@@ -55,6 +55,9 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
                 (identifier, "workspace-update" if version.startswith("@update/") else "version-revert", f"version-revert/{operation}/{identifier}", actor,
                  Jsonb({**label.metadata, "reverted_from_version": version, "reverted_from_annotation_set": str(label.annotation_set_id)}),
                  label.review_status, sum(label.annotation_set_id in member.annotation_set_ids for member in members), label.annotation_set_id, dataset_id))
+            connection.execute("""INSERT INTO annotation_reference_aliases(annotation_set_id,original_path,original_name,content_sha256)
+                SELECT %s,original_path,original_name,content_sha256 FROM annotation_reference_aliases
+                WHERE annotation_set_id=%s""", (identifier, label.annotation_set_id))
             with connection.cursor().copy("COPY annotation_set_assets(annotation_set_id, asset_index, content_sha256) FROM STDIN") as copy:
                 for index, member in enumerate(member for member in members if label.annotation_set_id in member.annotation_set_ids):
                     copy.write_row((identifier, index, member.content_sha256))

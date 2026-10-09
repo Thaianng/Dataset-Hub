@@ -220,7 +220,9 @@ def upload_annotation(
             supersedes,
             chunk_size_bytes,
         )
-        return replace(parse_annotation_result(existing), replayed=True)
+        canonical_id = existing.get("canonical_annotation_set_id")
+        result = existing if canonical_id is None else api.get_required(f"/v1/annotation-sets/{canonical_id}")
+        return replace(parse_annotation_result(result), replayed=True)
     presign = api.post(
         "/v1/annotations/presign",
         {

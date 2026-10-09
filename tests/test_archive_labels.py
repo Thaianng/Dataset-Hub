@@ -133,7 +133,7 @@ def test_label_path_never_uses_commit_annotation() -> None:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
     }
     assert "commit_annotation" not in called
-    assert "commit_annotation_set" in called
+    assert "commit_annotation_artifacts" in called
 
 
 def test_worker_failure_in_labels_does_not_lose_images() -> None:
@@ -214,14 +214,14 @@ def test_real_asset_hashes_still_reach_the_database() -> None:
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        if getattr(node.func, "attr", None) != "commit_annotation_set":
+        if getattr(node.func, "id", None) != "AnnotationArtifact":
             continue
         names = {a.id for a in node.args if isinstance(a, ast.Name)}
         assert "asset_hashes" in names, (
             f"commit không nhận danh sách hash thật, chỉ có: {sorted(names)}"
         )
         return
-    raise AssertionError("không tìm thấy lời gọi commit_annotation_set()")
+    raise AssertionError("Atomic registration requires the source artifact and its actual asset hashes")
 
 
 # ── Dừng quét sớm ────────────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ from pydantic_core import from_json
 
 from storage_api.errors import AnnotationPreviewError
 
-IMAGE_KEYS = ("file_name", "filename", "image", "images", "image_path", "img_path", "path", "assets")
+IMAGE_KEYS = ("file_name", "filename", "image", "images", "image_path", "img_path", "path", "assets", "target_image")
 ScalarId = str | int | float | bool
 
 

@@ -27,6 +27,7 @@ from storage_api.db import asset_workspace as db_asset_workspace
 from storage_api.db.asset_workspace import WorkspaceAsset
 from storage_api.db import cvat as db_cvat
 from storage_api.db import annotations as db_annotations
+from storage_api.normalization_models import AnnotationArtifact, NormalizationImage
 from storage_api.db import assets as db_assets
 from storage_api.db import audit as db_audit
 from storage_api.db import auth as db_auth
@@ -538,6 +539,9 @@ class DatabaseConnector:
     def annotation_reference_rows(self, dataset_id: UUID, annotation_set_id: UUID) -> list[tuple[str | None, str, str]]:
         return db_assets.annotation_reference_rows(self._pool, dataset_id, annotation_set_id)
 
+    def normalization_images(self, hashes: list[bytes]) -> dict[str, NormalizationImage]:
+        return db_assets.normalization_images(self._pool, hashes)
+
     # ── Nguồn ingest xa (NiFi kéo) ─────────────────────────────────────────────
     def create_source(
         self,
@@ -751,6 +755,9 @@ class DatabaseConnector:
             self._pool, request, content_sha256, s3_bucket, s3_key, size_bytes, assets,
             review_status,
         )
+
+    def commit_annotation_artifacts(self, artifacts: list[AnnotationArtifact]) -> None:
+        db_annotations.commit_annotation_artifacts(self._pool,artifacts)
 
     def review_annotation_set(
         self, annotation_set_id: UUID, decision: str, reviewed_by: str

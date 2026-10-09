@@ -1,3 +1,4 @@
+import MergeDatasetDialog from "./MergeDatasetDialog";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { useState, type ReactNode } from "react";
 import { useHistory } from "react-router-dom";
@@ -8,6 +9,7 @@ import EditDatasetPanel from "./EditDatasetPanel";
 import DeleteDatasetDialog from "./DeleteDatasetDialog";
 import TrashDatasetDialog from "./TrashDatasetDialog";
 import PiiScanPanel from "./PiiScanPanel";
+import DatasetLinksPanel from "./DatasetLinksPanel";
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("vi-VN", {
@@ -65,6 +67,7 @@ export default function InfoTab({
   dataset: DatasetResponse;
   onUpdated: (next: DatasetResponse) => void;
 }) {
+  const [merging, setMerging] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [trashing, setTrashing] = useState(false);
@@ -88,9 +91,11 @@ export default function InfoTab({
   return (
     <div className="info-panel metadata-panel">
       <DatasetTabHeader title="Thông tin" description={dataset.description || "Thông tin và cài đặt của dataset."}
-        actions={<button type="button" className="btn primary" data-testid="dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button>} />
+        actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>Gộp dataset</button><button type="button" className="btn primary" data-testid="dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button></>} />
+      {merging && <MergeDatasetDialog dataset={dataset} onClose={() => setMerging(false)} onMerged={(next) => { setMerging(false); history.push(`/datasets/${next.dataset_id}?tab=info`); }} />}
 
       <div className="metadata-content">
+        <DatasetLinksPanel key={dataset.dataset_id} dataset={dataset} />
         <section className="metadata-section">
           <div className="metadata-section-heading">
             <h3>Nhận diện</h3>
@@ -118,7 +123,6 @@ export default function InfoTab({
                 {GATED_BY_KEY.get(dataset.gated)?.label ?? dataset.gated}
               </strong>
             </div>
-            <div><small>Nguồn dữ liệu</small><strong>{dataset.is_synthetic ? "Tổng hợp" : "Nguyên bản"}</strong></div>
           </div>
         </section>
 

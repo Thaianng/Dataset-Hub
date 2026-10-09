@@ -1,4 +1,5 @@
-import type { AliasItem } from "./types";
+import type { DatasetExportStatus, DatasetMergePreview, DatasetMergeRequest } from "./types";
+import type { AliasItem, DatasetLinks } from "./types";
 
 export type ScriptTrainingRequest = { filename: string; content: string; working_directory: string; data_root: string;
   gpu_devices: number[]; environment: Record<string, string> };
@@ -585,6 +586,18 @@ export function searchDatasets(body: DatasetSearchRequest, signal: AbortSignal |
   });
 }
 
+export function createDatasetExport(datasetId: string, version: string | null): Promise<DatasetExportStatus> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports`, { method: "POST", body: JSON.stringify({ dataset_version: version }) });
+}
+
+export function getDatasetExport(datasetId: string, exportId: string): Promise<DatasetExportStatus> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports/${encodeURIComponent(exportId)}`);
+}
+
+export function cancelDatasetExport(datasetId: string, exportId: string): Promise<void> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports/${encodeURIComponent(exportId)}`, { method: "DELETE" });
+}
+
 export function createDataset(body: DatasetCreateRequest): Promise<DatasetResponse> {
   return request<DatasetResponse>("/v1/datasets", {
     method: "POST",
@@ -598,6 +611,20 @@ export function getDatasetOwners(): Promise<Array<{ user_id: string; display_nam
 
 export function getDataset(datasetId: string, signal: AbortSignal): Promise<DatasetResponse> {
   return request<DatasetResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}`, { signal });
+}
+
+export function getDatasetLinks(datasetId: string, signal: AbortSignal): Promise<DatasetLinks> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/links`, { signal });
+}
+
+export function addDatasetLink(datasetId: string, sourceId: string): Promise<DatasetLinks> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/links`, {
+    method: "POST", body: JSON.stringify({ source_dataset_id: sourceId }),
+  });
+}
+
+export function removeDatasetLink(datasetId: string, sourceId: string): Promise<DatasetLinks> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/links/${encodeURIComponent(sourceId)}`, { method: "DELETE" });
 }
 
 // Xoá các project Label Studio đã ánh xạ rồi xoá registry của dataset
@@ -1291,4 +1318,12 @@ export function reviewWorkforceJob(dataset: string, job: number, action: "review
 
 export function enableDocumentLabels(taskId: number): Promise<{ enabled: boolean }> {
   return request(`/v1/cvat/tasks/${taskId}/document-labels`, { method: "POST" });
+}
+
+export function previewDatasetMerge(sourceIds: string[]): Promise<DatasetMergePreview> {
+  return request("/v1/datasets/merge/preview", { method: "POST", body: JSON.stringify({ source_ids: sourceIds }) });
+}
+
+export function mergeDatasets(body: DatasetMergeRequest): Promise<DatasetResponse> {
+  return request("/v1/datasets/merge", { method: "POST", body: JSON.stringify(body) });
 }

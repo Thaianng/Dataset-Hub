@@ -7,6 +7,7 @@ from typing import cast
 from uuid import UUID
 
 from psycopg.errors import UniqueViolation
+from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -19,6 +20,7 @@ from storage_api.cursor import (
 )
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.models import AnnotationCommitRequest, AnnotationSetSearchRequest
+from storage_api.normalization_models import AnnotationArtifact
 
 # "Active" = không có annotation_set nào khác trỏ `supersedes` về nó. Dùng
 # lặp lại ở _member_statement() (db_versioning.py), search_annotation_sets()
@@ -135,12 +137,13 @@ def active_sibling_annotation_set(
             f"""
             SELECT s.annotation_set_id
             FROM annotation_sets s
-            WHERE s.dataset_id = %s AND s.task = %s AND s.original_name = %s
+            WHERE s.dataset_id = %s AND s.task = %s AND (s.original_name = %s
+                OR s.metadata->'hub_normalization'->>'source_name' = %s)
               AND {USABLE_ANNOTATION_SET_CONDITION.format(alias="s")}
             ORDER BY s.created_at DESC
             LIMIT 1
             """,
-            (dataset_id, task, original_name),
+            (dataset_id, task, original_name, original_name),
         ).fetchone()
     return None if row is None else cast(UUID, row[0])
 
@@ -331,6 +334,12 @@ def search_annotation_sets(
         parameters.append(Jsonb(request.metadata_contains))
     if request.active_only:
         conditions.append(ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s"))
+    if request.effective_only:
+        conditions.append(ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s"))
+        conditions.append("s.review_status IN ('accepted','pending')")
+        conditions.append("EXISTS (SELECT 1 FROM annotation_set_assets member WHERE member.annotation_set_id=s.annotation_set_id AND "
+            + EFFECTIVE_ANNOTATION_SET_CONDITION.format(alias="s",asset="member.content_sha256")
+            + " AND EXISTS (SELECT 1 FROM image_aliases a WHERE a.dataset_id=s.dataset_id AND a.content_sha256=member.content_sha256 AND a.discarded_at IS NULL AND a.superseded_by IS NULL))")
     if request.cursor is not None:
         cursor = decode_annotation_cursor(request.cursor)
         conditions.append("(s.created_at, s.annotation_set_id) < (%s, %s)")
@@ -401,107 +410,122 @@ def active_annotation_asset_count(
 
 
 def commit_annotation_set(
-    pool: ConnectionPool,
-    request: AnnotationCommitRequest,
-    content_sha256: bytes,
-    s3_bucket: str,
-    s3_key: str,
-    size_bytes: int,
-    assets: list[bytes],
-    review_status: str,
+    pool: ConnectionPool, request: AnnotationCommitRequest, content_sha256: bytes,
+    s3_bucket: str, s3_key: str, size_bytes: int, assets: list[bytes], review_status: str,
 ) -> None:
+    commit_annotation_artifacts(pool,[AnnotationArtifact(request,content_sha256,s3_bucket,s3_key,size_bytes,assets,review_status)])
+
+
+def commit_annotation_artifacts(pool: ConnectionPool, artifacts: list[AnnotationArtifact]) -> None:
     try:
-        with pool.connection() as connection:
-            if request.supersedes is not None:
-                previous = connection.execute(
-                    """
-                    SELECT dataset_id, task
-                    FROM annotation_sets
-                    WHERE annotation_set_id = %s
-                    """,
-                    (request.supersedes,),
-                ).fetchone()
-                if previous is None:
-                    raise NotFoundError(
-                        "superseded annotation set does not exist: "
-                        f"annotation_set_id={str(request.supersedes)!r}"
-                    )
-                if previous[0] != request.dataset_id or str(previous[1]) != request.task:
-                    raise ConflictError(
-                        "superseded annotation set must belong to the same dataset and task: "
-                        f"supersedes={str(request.supersedes)!r}, "
-                        f"dataset_id={str(request.dataset_id)!r}, task={request.task!r}"
-                    )
-
-            connection.execute(
-                """
-                INSERT INTO blobs (
-                    content_sha256, kind, s3_bucket, s3_key,
-                    size_bytes, mime, status, ingest_date
-                ) VALUES (%s, 'annotation', %s, %s, %s, %s,
-                          'active', CURRENT_DATE)
-                ON CONFLICT (content_sha256) DO NOTHING
-                """,
-                (content_sha256, s3_bucket, s3_key, size_bytes, request.media_type),
-            )
-            kind_row = connection.execute(
-                "SELECT kind FROM blobs WHERE content_sha256 = %s",
-                (content_sha256,),
-            ).fetchone()
-            if kind_row is None or str(kind_row[0]) != "annotation":
-                raise ConflictError(
-                    "annotation bytes collide with a blob registered under another kind: "
-                    f"content_sha256={content_sha256.hex()!r}"
-                )
-
-            connection.execute(
-                """
-                INSERT INTO annotation_sets (
-                    annotation_set_id, dataset_id, content_sha256,
-                    task, schema_version, annotation_format, media_type,
-                    source_system, original_name,
-                    original_path, landing_key, created_by, metadata,
-                    supersedes, review_status, record_count, asset_reference_count, discarded_at
-                ) VALUES (%s, %s, %s, %s, NULL, %s, %s, %s, %s,
-                          %s, %s, %s, %s, %s, %s, 0, %s, CASE WHEN %s THEN now() ELSE NULL END)
-                """,
-                (
-                    request.annotation_set_id,
-                    request.dataset_id,
-                    content_sha256,
-                    request.task,
-                    request.annotation_format,
-                    request.media_type,
-                    request.source_system,
-                    request.original_name,
-                    request.original_path,
-                    request.landing_key,
-                    request.created_by,
-                    Jsonb(request.metadata),
-                    request.supersedes,
-                    review_status,
-                    len(assets),
-                    request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True,
-                ),
-            )
-            if assets:
-                with connection.cursor() as cursor:
-                    with cursor.copy(
-                        """
-                        COPY annotation_set_assets (
-                            annotation_set_id, asset_index, content_sha256
-                        ) FROM STDIN
-                        """
-                    ) as copy:
-                        for asset_index, content_hash in enumerate(assets):
-                            copy.write_row((request.annotation_set_id, asset_index, content_hash))
+        with pool.connection() as connection, connection.transaction():
+            for artifact in artifacts:
+                register_annotation(connection,artifact)
     except UniqueViolation as error:
+        raise ConflictError(f"Annotation registration conflict: ids={[str(item.request.annotation_set_id) for item in artifacts]}, constraint={error.diag.constraint_name}") from error
+
+
+def register_annotation(connection: Connection, artifact: AnnotationArtifact) -> None:
+    request = artifact.request
+    content_sha256 = artifact.content_sha256
+    s3_bucket,s3_key,size_bytes = artifact.s3_bucket,artifact.s3_key,artifact.size_bytes
+    assets,review_status = artifact.assets,artifact.review_status
+    if request.supersedes is not None:
+        previous = connection.execute(
+            """
+            SELECT dataset_id, task
+            FROM annotation_sets
+            WHERE annotation_set_id = %s
+            """,
+            (request.supersedes,),
+        ).fetchone()
+        if previous is None:
+            raise NotFoundError(
+                "superseded annotation set does not exist: "
+                f"annotation_set_id={str(request.supersedes)!r}"
+            )
+        if previous[0] != request.dataset_id or str(previous[1]) != request.task:
+            raise ConflictError(
+                "superseded annotation set must belong to the same dataset and task: "
+                f"supersedes={str(request.supersedes)!r}, "
+                f"dataset_id={str(request.dataset_id)!r}, task={request.task!r}"
+            )
+
+    connection.execute(
+        """
+        INSERT INTO blobs (
+            content_sha256, kind, s3_bucket, s3_key,
+            size_bytes, mime, status, ingest_date
+        ) VALUES (%s, 'annotation', %s, %s, %s, %s,
+                  'active', CURRENT_DATE)
+        ON CONFLICT (content_sha256) DO NOTHING
+        """,
+        (content_sha256, s3_bucket, s3_key, size_bytes, request.media_type),
+    )
+    kind_row = connection.execute(
+        "SELECT kind FROM blobs WHERE content_sha256 = %s",
+        (content_sha256,),
+    ).fetchone()
+    if kind_row is None or str(kind_row[0]) != "annotation":
         raise ConflictError(
-            "annotation set ID or landing key is already registered: "
-            f"annotation_set_id={str(request.annotation_set_id)!r}, "
-            f"dataset_id={str(request.dataset_id)!r}, landing_key={request.landing_key!r}, "
-            f"constraint={error.diag.constraint_name!r}"
-        ) from error
+            "annotation bytes collide with a blob registered under another kind: "
+            f"content_sha256={content_sha256.hex()!r}"
+        )
+
+    connection.execute(
+        """
+        INSERT INTO annotation_sets (
+            annotation_set_id, dataset_id, content_sha256,
+            task, schema_version, annotation_format, media_type,
+            source_system, original_name,
+            original_path, landing_key, created_by, metadata,
+            supersedes, review_status, record_count, asset_reference_count, discarded_at
+        ) VALUES (%s, %s, %s, %s, NULL, %s, %s, %s, %s,
+                  %s, %s, %s, %s, %s, %s, 0, %s, CASE WHEN %s THEN now() ELSE NULL END)
+        """,
+        (
+            request.annotation_set_id,
+            request.dataset_id,
+            content_sha256,
+            request.task,
+            request.annotation_format,
+            request.media_type,
+            request.source_system,
+            request.original_name,
+            request.original_path,
+            request.landing_key,
+            request.created_by,
+            Jsonb(request.metadata),
+            request.supersedes,
+            review_status,
+            len(assets),
+            request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True,
+        ),
+    )
+    if assets:
+        with connection.cursor() as cursor:
+            with cursor.copy(
+                """
+                COPY annotation_set_assets (
+                    annotation_set_id, asset_index, content_sha256
+                ) FROM STDIN
+                """
+            ) as copy:
+                for asset_index, content_hash in enumerate(assets):
+                    copy.write_row((request.annotation_set_id, asset_index, content_hash))
+
+    normalization = request.metadata.get("hub_normalization")
+    if isinstance(normalization, dict):
+        source_id = UUID(str(normalization["source_annotation_set_id"]))
+        connection.execute("""
+            UPDATE annotation_sets target SET reviewed_by=source.reviewed_by,reviewed_at=source.reviewed_at
+            FROM annotation_sets source
+            WHERE source.annotation_set_id=%s AND target.annotation_set_id=%s
+        """, (source_id,request.annotation_set_id))
+        connection.execute("UPDATE cvat_job_sync SET annotation_set_id=%s WHERE annotation_set_id=%s",
+            (request.annotation_set_id,source_id))
+        connection.execute("UPDATE cvat_tasks SET last_annotation_set_id=%s WHERE last_annotation_set_id=%s",
+            (request.annotation_set_id,source_id))
 
 
 def review_annotation_set(

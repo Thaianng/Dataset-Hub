@@ -1,319 +1,110 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Alert, Button, Modal, Progress, Segmented, Select } from "antd";
+import { CodeOutlined, CopyOutlined, DownloadOutlined, FileZipOutlined } from "@ant-design/icons";
+import { cancelDatasetExport, createDatasetExport, getDatasetExport } from "../../api/client";
 import { useDatasetVersions } from "../../api/useDatasetQueries";
-import type { DatasetResponse } from "../../api/types";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import type { DatasetExportStatus, DatasetResponse } from "../../api/types";
 import type { VersionContext } from "../versionContext";
-import { Icon } from "../../components/hf/icons";
-import { Button } from "../../components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "../../components/ui/dialog";
+import "./dataset-download.css";
 
-type Tab = "cli" | "import" | "python";
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
-/**
- * Không tự bịa endpoint tải "trọn gói" — hệ hiện chỉ có /v1/assets/search và
- * /v1/annotation-sets/search (mỗi item trả sẵn URL presigned GET) cho dữ liệu
- * sống, cộng /v1/versions/{name}/{version}/members cho snapshot đã freeze,
- * nên ba cách đưa ra ở đây (CLI có sẵn trong repo, package import, và script
- * Python độc lập) đều đi qua đúng các endpoint đó, giống hệt cách
- * storage_client/dataset_downloader.py đã làm và đã verify bằng tay.
- */
-export default function DownloadDatasetDialog({
-  dataset,
-  initialVersionContext,
-  onClose,
-}: {
-  dataset: DatasetResponse;
-  initialVersionContext: VersionContext;
-  onClose: () => void;
-}) {
-  const [tab, setTab] = useState<Tab>("cli");
-  const [copied, setCopied] = useState(false);
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 4);
+  return `${(bytes / 1024 ** unit).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${["B", "KB", "MB", "GB", "TB"][unit]}`;
+}
+
+export default function DownloadDatasetDialog({ dataset, initialVersionContext, onClose }: {
+  dataset: DatasetResponse; initialVersionContext: VersionContext; onClose: () => void;
+}): JSX.Element {
+  const user = useCurrentUser();
+  const [mode, setMode] = useState<"zip" | "cli">("zip");
+  const [version, setVersion] = useState(initialVersionContext.kind === "frozen" ? initialVersionContext.dataset_version : "");
+  const [job, setJob] = useState<DatasetExportStatus | null>(null);
+  const downloaded = useRef<string | null>(null);
+  const fileLink = useRef<HTMLAnchorElement>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
-  const versionsQuery = useDatasetVersions(dataset.dataset_id);
-  const versions = versionsQuery.data ?? [];
-  const versionsError = versionsQuery.error?.message ?? null;
-  const [selectedVersion, setSelectedVersion] = useState<string>(
-    initialVersionContext.kind === "frozen" ? initialVersionContext.dataset_version : "",
-  );
+  const [copied, setCopied] = useState(false);
+  const versions = useDatasetVersions(dataset.dataset_id);
+  const prepare = useMutation({ mutationFn: () => createDatasetExport(dataset.dataset_id, version || null), onSuccess: setJob });
+  const status = useQuery({ queryKey: ["dataset-export", user?.user_id, dataset.dataset_id, job?.export_id],
+    queryFn: () => getDatasetExport(dataset.dataset_id, job!.export_id), enabled: job !== null,
+    initialData: job ?? undefined, refetchOnWindowFocus: false, retry: false,
+    refetchInterval: (query) => ["queued", "building"].includes(query.state.data?.state ?? "") ? 1000 : false });
+  const result = status.data ?? job;
+  const busy = prepare.isPending || result?.state === "queued" || result?.state === "building";
+  const cancel = useMutation({ mutationFn: () => cancelDatasetExport(dataset.dataset_id, job!.export_id), onSuccess: () => { setJob(null); onClose(); } });
+  const selected = versions.data?.find((item) => item.dataset_version === version);
+  const nImages = result?.state === "ready" ? result.n_images : selected?.member_count ?? (version ? null : dataset.n_assets);
   const apiUrl = window.location.origin;
+  const output = `./${dataset.slug.replace(/\//g, "-")}${version ? `-${version}` : ""}`;
+  const command = ["dataset-hub", `--api-url ${shellQuote(apiUrl)}`, `--dataset-id ${dataset.dataset_id}`,
+    '--api-key "$DATASET_HUB_API_KEY"', `download --output ${shellQuote(output)}`, ...(version ? [`--version ${shellQuote(version)}`] : [])].join(" \\\n  ");
+  const error = prepare.error ?? status.error ?? cancel.error;
+  const progress = result?.total_bytes ? Math.min(99, Math.floor(result.processed_bytes / result.total_bytes * 100)) : 0;
+  const downloadUrl = result?.state === "ready" ? `/api/dataset-hub/v1/datasets/${encodeURIComponent(dataset.dataset_id)}/exports/${encodeURIComponent(result.export_id)}/download` : undefined;
 
-  const slugPath = dataset.slug.replace(/\//g, "-");
-  const outputDir = selectedVersion ? `./${slugPath}-${selectedVersion}` : `./${slugPath}`;
-  const cliCommand = [
-    "python3 -m scripts.download_dataset",
-    `--dataset-id ${dataset.dataset_id}`,
-    `--output ${outputDir}`,
-    `--api-url ${apiUrl}`,
-    '--api-key "$DATASET_HUB_API_KEY"',
-    ...(selectedVersion ? [`--dataset-version ${selectedVersion}`] : []),
-  ].join(" \\\n  ");
+  useEffect(() => {
+    if (downloadUrl && result && downloaded.current !== result.export_id && fileLink.current) {
+      downloaded.current = result.export_id;
+      fileLink.current.click();
+    }
+  }, [downloadUrl, result]);
 
-  const importSnippet = `import os
-
-from storage_client.dataset_downloader import load_dataset
-
-summary = load_dataset(
-    "${dataset.dataset_id}",
-    api_key=os.environ["DATASET_HUB_API_KEY"],
-    output_dir="${outputDir}",
-    api_url="${apiUrl}",${selectedVersion ? `\n    dataset_version="${selectedVersion}",` : ""}
-)
-print(summary.images_dir, summary.n_images, "ảnh")
-print(summary.annotations_dir, summary.n_annotation_sets, "bộ nhãn")
-`;
-
-  const pythonScript = selectedVersion
-    ? `import json
-import os
-import urllib.parse
-import urllib.request
-from pathlib import Path
-
-API_URL = "${apiUrl}"
-API_KEY = os.environ["DATASET_HUB_API_KEY"]
-DATASET_ID = "${dataset.dataset_id}"
-DATASET_VERSION = "${selectedVersion}"
-OUTPUT_DIR = Path("${outputDir}")
-
-
-def get_json(path: str) -> dict:
-    request = urllib.request.Request(
-        f"{API_URL}{path}",
-        headers={"X-API-Key": API_KEY},
-    )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return json.loads(response.read())
-
-
-def search_all(path: str, dataset_id: str) -> list[dict]:
-    items, cursor = [], None
-    while True:
-        body = {"dataset_id": dataset_id, "limit": 500}
-        if cursor:
-            body["cursor"] = cursor
-        request = urllib.request.Request(
-            f"{API_URL}{path}",
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=120) as response:
-            page = json.loads(response.read())
-        items.extend(page["items"])
-        cursor = page.get("next_cursor")
-        if not cursor:
-            return items
-
-
-def download(url: str, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=120) as response:
-        destination.write_bytes(response.read())
-
-
-# Đọc thẳng member đã freeze qua endpoint phân trang — bất biến,
-# không tính lại từ dữ liệu sống hiện tại.
-version = urllib.parse.quote(DATASET_VERSION, safe="")
-members, cursor, annotation_set_ids = [], None, set()
-while True:
-    query = f"?limit=500" + (f"&cursor={cursor}" if cursor is not None else "")
-    page = get_json(f"/v1/datasets/{DATASET_ID}/versions/{version}/members{query}")
-    members.extend(page["items"])
-    cursor = page.get("next_cursor")
-    if cursor is None:
-        break
-for member in members:
-    annotation_set_ids.update(member.get("annotation_set_ids") or [])
-
-for member in members:
-    path = member.get("original_path") or member["original_name"]
-    download(member["url"], OUTPUT_DIR / "images" / path)
-
-for item in search_all("/v1/annotation-sets/search", DATASET_ID):
-    if item["annotation_set_id"] not in annotation_set_ids:
-        continue
-    name_out = f"{item['annotation_set_id']}__{item['original_name']}"
-    download(item["url"], OUTPUT_DIR / "annotations" / name_out)
-
-print("done")
-`
-    : `import json
-import os
-import urllib.request
-from pathlib import Path
-
-API_URL = "${apiUrl}"
-API_KEY = os.environ["DATASET_HUB_API_KEY"]
-DATASET_ID = "${dataset.dataset_id}"
-OUTPUT_DIR = Path("${outputDir}")
-
-
-def search_all(path: str) -> list[dict]:
-    items, cursor = [], None
-    while True:
-        body = {"dataset_id": DATASET_ID, "limit": 500}
-        if cursor:
-            body["cursor"] = cursor
-        request = urllib.request.Request(
-            f"{API_URL}{path}",
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=120) as response:
-            page = json.loads(response.read())
-        items.extend(page["items"])
-        cursor = page.get("next_cursor")
-        if not cursor:
-            return items
-
-
-def download(url: str, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(url, timeout=120) as response:
-        destination.write_bytes(response.read())
-
-
-for item in search_all("/v1/assets/search"):
-    path = item.get("original_path") or item["original_name"]
-    download(item["url"], OUTPUT_DIR / "images" / path)
-
-for item in search_all("/v1/annotation-sets/search"):
-    name = f"{item['annotation_set_id']}__{item['original_name']}"
-    download(item["url"], OUTPUT_DIR / "annotations" / name)
-
-print("done")
-`;
-
-  const activeText = tab === "cli" ? cliCommand : tab === "import" ? importSnippet : pythonScript;
-
-  async function handleCopy() {
+  async function copyCommand(): Promise<void> {
     setCopyError(null);
     try {
-      if (navigator.clipboard === undefined) {
-        throw new Error("Trình duyệt không cấp quyền truy cập clipboard.");
-      }
-      await navigator.clipboard.writeText(activeText);
+      if (!navigator.clipboard) throw new Error("Trình duyệt chưa cấp quyền clipboard; chọn và sao chép lệnh bên dưới.");
+      await navigator.clipboard.writeText(command);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch (err) {
-      setCopyError(String(err));
+    } catch (reason) {
+      setCopyError(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{dataset.pretty_name}</DialogTitle>
-          <DialogDescription>
-            Chọn cách tải phù hợp với môi trường của bạn. Dữ liệu ảnh và nhãn được giữ nguyên
-            định dạng lúc nộp.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="download-summary">
-          <div><strong>{dataset.n_assets.toLocaleString()}</strong><span>ảnh gốc</span></div>
-          <div><strong>{dataset.n_annotation_sets}</strong><span>bộ nhãn</span></div>
-          <div><strong>{dataset.formats.length || "—"}</strong><span>định dạng</span></div>
-        </div>
-
-        <label className="download-version-picker">
-          <span>Phiên bản</span>
-          <select
-            value={selectedVersion}
-            onChange={(event) => setSelectedVersion(event.target.value)}
-          >
-            <option value="">Live (dữ liệu mới nhất)</option>
-            {versions.map((version) => (
-              <option key={version.dataset_version} value={version.dataset_version}>
-                {version.dataset_version} · {version.member_count.toLocaleString()} ảnh
-                {version.frozen ? "" : " (draft)"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {versionsError !== null && (
-          <div className="note error">Không tải được danh sách phiên bản: {versionsError}</div>
-        )}
-
-        <div className="side-tabs download-tabs">
-          <button
-            type="button"
-            className={`side-tab ${tab === "cli" ? "active" : ""}`}
-            onClick={() => setTab("cli")}
-            aria-pressed={tab === "cli"}
-          >
-            <Icon name="terminal" />
-            <span><strong>CLI</strong><small>Khuyến nghị</small></span>
-          </button>
-          <button
-            type="button"
-            className={`side-tab ${tab === "import" ? "active" : ""}`}
-            onClick={() => setTab("import")}
-            aria-pressed={tab === "import"}
-          >
-            <Icon name="stack" />
-            <span><strong>Python</strong><small>Import package</small></span>
-          </button>
-          <button
-            type="button"
-            className={`side-tab ${tab === "python" ? "active" : ""}`}
-            onClick={() => setTab("python")}
-            aria-pressed={tab === "python"}
-          >
-            <Icon name="doc" />
-            <span><strong>Standalone</strong><small>Không cần repo</small></span>
-          </button>
-        </div>
-
-        <div className="download-hint">
-          <Icon name="spark" />
-          {tab === "cli" && (
-            <p>Chạy trong thư mục gốc của repo Dataset Hub, sử dụng downloader có sẵn.</p>
-          )}
-          {tab === "import" && (
-            <p>Dùng <code>load_dataset()</code> trực tiếp trong notebook hoặc Python script.</p>
-          )}
-          {tab === "python" && (
-            <p>Chỉ cần Python 3 và kết nối mạng tới <code>{apiUrl}</code>.</p>
-          )}
-          <p>Đặt API key trước khi chạy: <code>export DATASET_HUB_API_KEY=...</code></p>
-        </div>
-
-        <div className="download-code-shell">
-          <div className="download-code-toolbar">
-            <span><i />{tab === "cli" ? "Terminal" : "Python 3"}</span>
-            <button
-              type="button"
-              className={copied ? "copied" : ""}
-              onClick={() => void handleCopy()}
-            >
-              <Icon name={copied ? "check" : "copy"} />
-              {copied ? "Đã copy" : "Copy"}
-            </button>
-          </div>
-          <pre className="code-block">
-            <code>{activeText}</code>
-          </pre>
-        </div>
-        {copyError !== null && <div className="note error">Không copy được: {copyError}</div>}
-
-        <footer className="download-footer">
-          <p>URL tải trực tiếp hết hạn sau 15 phút. Chạy lại lệnh để tạo URL mới.</p>
-          <Button variant="secondary" onClick={onClose}>Đóng</Button>
-        </footer>
-      </DialogContent>
-    </Dialog>
-  );
+  return <Modal open getContainer={false} width={640} style={{ top: 24 }} className="dataset-download-dialog"
+    title={<><DownloadOutlined /> Tải dataset</>} onCancel={onClose} closable={!busy && !cancel.isPending}
+    maskClosable={!busy} keyboard={!busy} styles={{ body: { maxHeight: "calc(100dvh - 190px)", overflowY: "auto" } }}
+    footer={<><Button data-testid="dataset-download-close" disabled={prepare.isPending || cancel.isPending} loading={cancel.isPending}
+      onClick={() => { if (busy && job) cancel.mutate(); else onClose(); }}>{busy ? "Huỷ đóng gói" : "Đóng"}</Button>
+      {mode === "zip" && (downloadUrl ? <Button type="primary" icon={<DownloadOutlined />} href={downloadUrl} data-testid="dataset-download-file">Tải lại ZIP · {formatBytes(result!.size_bytes!)}</Button>
+        : <Button type="primary" icon={<FileZipOutlined />} data-testid="dataset-download-prepare" disabled={busy || cancel.isPending || versions.isLoading || !!versions.error || (result !== null && ["queued", "building"].includes(result.state))}
+          loading={busy} onClick={() => { setJob(null); prepare.reset(); prepare.mutate(); }}>{result?.state === "failed" ? "Thử lại" : "Tải ZIP"}</Button>)}
+      {mode === "cli" && <Button type="primary" icon={<CopyOutlined />} data-testid="dataset-download-copy" onClick={() => void copyCommand()}>{copied ? "Đã sao chép" : "Sao chép lệnh"}</Button>}</>}>
+    <div className="dataset-download-body" data-testid="dataset-download-dialog">
+      <a ref={fileLink} href={downloadUrl} download hidden aria-hidden="true" tabIndex={-1} />
+      <div className="dataset-download-name"><strong>{dataset.pretty_name}</strong><span>{dataset.owner} / {dataset.slug}</span></div>
+      <label htmlFor="dataset-download-version">Dữ liệu cần tải</label>
+      <Select id="dataset-download-version" data-testid="dataset-download-version" value={version} disabled={busy} loading={versions.isFetching}
+        options={[{ value: "", label: `Live · Dữ liệu hiện tại · ${dataset.n_assets.toLocaleString("vi-VN")} ảnh` }, ...(versions.data ?? []).filter((item) => item.frozen).map((item) => ({ value: item.dataset_version, label: `${item.dataset_version} · ${item.member_count.toLocaleString("vi-VN")} ảnh` }))]}
+        onChange={(value: string) => { setVersion(value); setJob(null); prepare.reset(); setCopied(false); }} />
+      {versions.error && <Alert type="error" message={versions.error.message} showIcon />}
+      <Segmented value={mode} disabled={busy} block aria-label="Cách tải dataset" data-testid="dataset-download-mode"
+        options={[{ value: "zip", label: "ZIP trực tiếp", icon: <FileZipOutlined /> }, { value: "cli", label: "CLI / Python", icon: <CodeOutlined /> }]}
+        onChange={(value) => setMode(value as "zip" | "cli")} />
+      {mode === "zip" ? <>
+        <div className="dataset-download-contents"><FileZipOutlined /><div><strong>Ảnh và nhãn trong một file ZIP</strong>
+          <p>{nImages === null ? "Đang đọc số ảnh của version…" : `${nImages.toLocaleString("vi-VN")} ảnh`} · Nhãn và đường dẫn theo bản đang chọn.</p></div></div>
+        <ul className="dataset-download-files"><li><code>images/</code><span>Ảnh gốc và cấu trúc thư mục</span></li><li><code>annotations/</code><span>Các bộ nhãn của dữ liệu đã chọn</span></li><li><code>manifest.json</code><span>Thông tin dataset, ánh xạ ảnh / nhãn và checksum</span></li></ul>
+        <p className="dataset-download-help">Live lấy nhãn CVAT đã lưu khi bắt đầu đóng gói. Chọn version để tải đúng bộ dữ liệu đã đóng.</p>
+        {result && <div className="dataset-download-progress" data-testid="dataset-download-progress" aria-live="polite">
+          <strong>{result.state === "queued" ? "Đang chờ đóng gói…" : result.state === "building" ? "Đang đóng gói ZIP…" : result.state === "ready" ? "ZIP đã sẵn sàng" : result.state === "failed" ? "Đóng gói thất bại" : "Đã huỷ"}</strong>
+          <Progress percent={result.state === "ready" ? 100 : progress} status={result.state === "failed" ? "exception" : result.state === "ready" ? "success" : "active"} />
+          {result.total_files > 0 && <span>{result.processed_files.toLocaleString("vi-VN")}/{result.total_files.toLocaleString("vi-VN")} file · {formatBytes(result.processed_bytes)}/{formatBytes(result.total_bytes)}</span>}
+          {result.state === "ready" && <small>Đã bắt đầu tải. Gói ZIP được giữ trong 24 giờ để tải lại.</small>}
+        </div>}
+      </> : <>
+        <p className="dataset-download-help">Dùng CLI cho bộ dữ liệu lớn hoặc tải từ server training. Cài package CLI của Hub, đặt <code>DATASET_HUB_API_KEY</code>, rồi chạy lệnh:</p>
+        <a className="dataset-download-client" href="/api/dataset-hub/v1/client/python" data-testid="dataset-download-client">Tải package CLI (.whl)</a>
+        <pre className="dataset-download-command"><code>{command}</code></pre>
+        <details className="dataset-download-python"><summary>Dùng trong Python / notebook</summary><pre><code>{`import os\nfrom storage_client.dataset_downloader import load_dataset\n\nsummary = load_dataset(\n    ${JSON.stringify(dataset.dataset_id)},\n    api_key=os.environ["DATASET_HUB_API_KEY"],\n    api_url=${JSON.stringify(apiUrl)},\n    output_dir=${JSON.stringify(output)},\n    dataset_version=${version ? JSON.stringify(version) : "None"},\n)\nprint(summary)\n`}</code></pre></details>
+      </>}
+      {(error || result?.error || copyError) && <Alert type="error" showIcon data-testid="dataset-download-error" message={error?.message ?? result?.error ?? copyError} />}
+    </div>
+  </Modal>;
 }

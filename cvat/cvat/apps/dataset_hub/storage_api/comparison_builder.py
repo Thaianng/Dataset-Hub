@@ -90,7 +90,8 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
                 refs=[value[0] for value in connection.execute("SELECT reference FROM comparison_label_rows WHERE artifact_key=%s",(key,)).fetchall()]
                 scoped_hashes={value[0] for value in stage.execute("SELECT DISTINCT m.digest FROM members m JOIN links l USING(asset_id) WHERE l.annotation_id=?",(identifier,))}
                 saved_references=storage.database.annotation_reference_rows(index.dataset_id,UUID(identifier))
-                resolved,ambiguous=resolve_reference_rows(set(refs),saved_references+[value for value in reference_rows if value[2] in scoped_hashes])
+                current_references=[] if "merge_source_annotation_set_id" in row.metadata else [value for value in reference_rows if value[2] in scoped_hashes]
+                resolved,ambiguous=resolve_reference_rows(set(refs),saved_references+current_references)
                 if ambiguous:
                     raise ValueError(f"Ambiguous comparison label references: annotation={identifier},references={ambiguous[:10]}")
                 revision={**image_revision(row).model_dump(mode="json"),"annotation_format":row.annotation_format}

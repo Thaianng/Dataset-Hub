@@ -8,15 +8,26 @@ from typing import Annotated, Literal
 import pyarrow as arrow
 import pyarrow.parquet as parquet
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue, TypeAdapter, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, FiniteFloat, JsonValue, TypeAdapter, ValidationError
 
 from storage_api.errors import AnnotationValidationError
+from storage_api.normalization_contract import canonical_format
 
 Text = Annotated[str, Field(min_length=1, max_length=60000)]
 
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
+
+
+class EmptyImageCheckpoint(Record):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    file_name: Text
+    annotations: list[JsonValue] = Field(max_length=0)
+
+
+def is_empty_checkpoint(value: JsonValue) -> bool:
+    return isinstance(value,dict) and set(value)=={"file_name","annotations"} and isinstance(value["file_name"],str) and value["annotations"]==[]
 
 
 class ImageText(Record):
@@ -42,7 +53,7 @@ class Message(Record):
 
 class Conversation(Record):
     images: list[Text] = Field(min_length=1)
-    messages: list[Message] = Field(min_length=2)
+    messages: list[Message] = Field(min_length=2, validation_alias=AliasChoices("messages", "conversations"))
 
 
 class Retrieval(Record):
@@ -59,6 +70,13 @@ class ImagePair(Record):
 class Feature(Record):
     file_name: Text
     embedding: list[FiniteFloat] = Field(min_length=1)
+
+
+class DepthMap(Record):
+    file_name: Text
+    depth_map: list[list[FiniteFloat]] = Field(min_length=1)
+    unit: Text
+    invalid_value: FiniteFloat
 
 
 class TextClassification(Record):
@@ -107,6 +125,7 @@ class TaskContract(BaseModel):
     model_config = ConfigDict(frozen=True)
     description: str
     example_format: str
+    canonical_format: str
     example: dict[str, JsonValue]
     schema_: dict[str, JsonValue] = Field(serialization_alias="schema")
     cvat_formats: list[str]
@@ -121,7 +140,7 @@ RECORD_MODELS: dict[str, type[Record]] = {
     "zero-shot-image-classification": Classification, "video-classification": Classification,
     "image-text-to-text": ImageText, "visual-question-answering": VisualQA,
     "visual-document-retrieval": Retrieval, "image-to-image": ImagePair,
-    "image-feature-extraction": Feature, "text-classification": TextClassification,
+    "image-feature-extraction": Feature, "depth-estimation": DepthMap, "text-classification": TextClassification,
     "zero-shot-classification": TextClassification, "token-classification": Tokens,
     "table-question-answering": TableQA, "question-answering": QA,
     "translation": Translation, "text-to-text": Translation, "summarization": Summary,
@@ -169,7 +188,7 @@ def task_contract(task: str) -> TaskContract:
         raise AnnotationValidationError(f"Unknown task upload contract: task={task}")
     rules = ["File UTF-8; JSONL có một JSON object trên mỗi dòng.",
              "file_name phải khớp đường dẫn ảnh trong dataset; dùng đường dẫn đầy đủ khi trùng tên.",
-             "Không đổi nội dung nhãn khi upload. Kiểm tra tên ảnh và schema trước khi lưu."]
+             f"Hub chuẩn hoá nhãn thành {canonical_format(task).upper()} và đường dẫn images/<sha256>.<extension>; giữ file nguồn để đối chiếu."]
     rules.append("Chia file nhãn theo shard tối đa 64 MiB để đối chiếu ảnh trước khi upload.")
     if task in TEXT_TASKS:
         rules = ["File UTF-8; mỗi dòng JSONL là một record có đủ trường trong schema.",
@@ -213,14 +232,16 @@ def task_contract(task: str) -> TaskContract:
     if task in TEXT_TASKS:
         limitations = "Nhập và xem record text; chưa có editor, kiểm duyệt và version dành cho dataset chỉ có text."
     if task == "depth-estimation":
-        limitations = "Nhận PNG nhãn; chưa có editor độ sâu và chưa kiểm tra đơn vị đo tự động."
+        limitations = "Chuẩn hoá độ sâu thành Parquet với file_name/depth_map/unit/invalid_value; chưa có editor độ sâu."
+    if task in {"object-detection","image-segmentation"}:
+        rules.append("YOLO và mask PNG cần metadata.class_names; mask cần background_id; archive YOLO cần data.yaml.")
     if task == "token-classification":
         rules.append("tokens và tags có cùng số phần tử; mỗi tag ứng với một token.")
     if task == "image-classification":
         rules.append("labels là mảng tên lớp; OCR, KIE và QA dành riêng cho nhãn tài liệu trong CVAT.")
     if task == "visual-question-answering":
         rules.append("CVAT JSONL dùng file_name/question/answer. Hội thoại images/messages chỉ hỗ trợ nhập và xem record.")
-    return TaskContract(description=description, example_format=example_format, example=example,
+    return TaskContract(description=description, example_format=example_format, canonical_format=canonical_format(task), example=example,
         schema_=schema, cvat_formats=cvat_formats, limitations=limitations, rules=rules)
 
 
@@ -256,10 +277,14 @@ def validate_records(content: bytes, task: str, annotation_format: str) -> int |
         for index, record in enumerate(records, 1):
             count = index
             try:
-                if task in {"image-text-to-text", "visual-question-answering"} and isinstance(record, dict) and "messages" in record:
+                if task in CVAT_FORMATS and is_empty_checkpoint(record):
+                    EmptyImageCheckpoint.model_validate(record)
+                elif task in {"image-text-to-text", "visual-question-answering"} and isinstance(record, dict) and ("messages" in record or "conversations" in record):
                     Conversation.model_validate(record)
                 else:
                     parsed = model.model_validate(record)
+                    if isinstance(parsed, DepthMap) and (not parsed.depth_map[0] or any(len(row) != len(parsed.depth_map[0]) for row in parsed.depth_map)):
+                        raise AnnotationValidationError(f"depth_map must be a nonempty rectangular matrix: row={index}")
                     if isinstance(parsed, Tokens) and len(parsed.tokens) != len(parsed.tags):
                         raise AnnotationValidationError(f"tokens/tags lengths differ: task={task}, row={index}")
             except ValidationError as error:
