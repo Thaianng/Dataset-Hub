@@ -6,9 +6,10 @@ import { DeleteOutlined, FileImageOutlined, FileTextOutlined } from "@ant-design
 import AnnotationGuide from "../../components/AnnotationGuide";
 import { uuid4 } from "../../uuid";
 
-export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, onUpdated }: {
-  datasetId: string; removeHash: string | null; onClose: () => void; onUpdated: () => void;
+export default function UpdateDatasetDialog({ datasetId, removeHashes, onClose, onUpdated }: {
+  datasetId: string; removeHashes: string[]; onClose: () => void; onUpdated: () => void;
 }) {
+  const removing = removeHashes.length > 0;
   const [images, setImages] = useState<File[]>([]);
   const [labels, setLabels] = useState<File | null>(null);
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
@@ -64,9 +65,9 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
         }
         setProgress("Đang áp dụng thay đổi và đồng bộ các task CVAT");
         await applyWorkspaceUpdate(datasetId, { update_id: uuid4(), expected_generation: state.generation,
-          remove_hashes: removeHash ? [removeHash] : [], annotation_set_ids: identifiers });
+          remove_hashes: removeHashes, annotation_set_ids: identifiers });
       }
-      message.success("Đã cập nhật bản đang làm; các phiên bản đã chốt giữ nguyên.");
+      message.success(removing ? `Đã xóa ${removeHashes.length} ảnh khỏi bản đang làm.` : "Đã cập nhật bản đang làm; các phiên bản đã chốt giữ nguyên.");
       onUpdated();
     } catch (reason) {
       setError(String(reason));
@@ -77,13 +78,13 @@ export default function UpdateDatasetDialog({ datasetId, removeHash, onClose, on
 
   const pending = state?.reverting_to?.startsWith("@update/");
   const unversioned = state !== null && !hasVersion;
-  return <Modal open width={640} className="hub-workspace-update-dialog" data-testid="workspace-update-dialog" title={removeHash ? "Xóa ảnh khỏi bản đang làm" : "Cập nhật ảnh và nhãn"} getContainer={false}
+  return <Modal open width={640} className="hub-workspace-update-dialog" data-testid="workspace-update-dialog" title={removing ? `Xóa ${removeHashes.length} ảnh khỏi bản đang làm` : "Cập nhật ảnh và nhãn"} getContainer={false}
     onCancel={onClose} closable={!busy} maskClosable={!busy}
-    footer={<><Button onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" danger={removeHash !== null} icon={removeHash !== null ? <DeleteOutlined /> : undefined} loading={busy} data-testid="workspace-update-submit"
-      disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removeHash && !images.length && !labels)}
-      onClick={() => void submit()}>{pending ? "Tiếp tục cập nhật" : removeHash ? "Xóa khỏi bản đang làm" : "Áp dụng thay đổi"}</Button></>}>
+    footer={<><Button data-testid="workspace-update-cancel" onClick={onClose} disabled={busy}>Hủy</Button><Button type="primary" danger={removing} icon={removing ? <DeleteOutlined /> : undefined} loading={busy} data-testid="workspace-update-submit"
+      disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removing && !images.length && !labels)}
+      onClick={() => void submit()}>{pending ? "Tiếp tục cập nhật" : removing ? `Xóa ${removeHashes.length} ảnh` : "Áp dụng thay đổi"}</Button></>}>
     <p className="hub-workspace-update-intro">Cập nhật bản đang làm. Các phiên bản đã chốt được giữ nguyên.</p>
-    {removeHash ? <Alert type="warning" showIcon data-testid={unversioned ? "image-remove-no-version" : "image-remove-version-info"}
+    {removing ? <Alert type="warning" showIcon data-testid={unversioned ? "image-remove-no-version" : "image-remove-version-info"}
       message={unversioned ? "Dataset chưa có phiên bản để khôi phục" : "Xóa ảnh khỏi bản đang làm"}
       description={<><div>{unversioned
         ? "Ảnh và nhãn sẽ bị loại khỏi bản đang làm và các task CVAT. Hãy tạo phiên bản đầu tiên trong tab Phiên bản trước khi xóa để có mốc khôi phục bằng revert."

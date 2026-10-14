@@ -124,7 +124,7 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                     label: 'Labels',
                     forceRender: true,
                     children: <LabelsList />,
-                }, ...(is2D ? [{ key: 'document', label: <span data-testid='document-label-tab'>KIE / QA</span>, children: <DocumentLabelEditor key={jobInstance?.id} /> }, { key: 'issues', label: 'Issues', children: <IssuesListComponent /> }] : [])]}
+                }, ...(is2D ? [{ key: 'document', label: <span data-testid='document-label-tab'>QA</span>, children: <DocumentLabelEditor key={jobInstance?.id} /> }, { key: 'issues', label: 'Issues', children: <IssuesListComponent /> }] : [])]}
             />
             {!sidebarCollapsed && activeTab !== 'document' && <AppearanceBlock />}
         </Layout.Sider>

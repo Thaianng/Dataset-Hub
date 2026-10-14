@@ -342,6 +342,15 @@ function ObjectListComponent(props: Props): JSX.Element {
             <div className='cvat-objects-sidebar-states-list'>
                 {statesOrdering === StatesOrdering.LAYER ? (
                     <div className='cvat-objects-sidebar-z-layers-panel'>
+                        {objectStates.filter((state) => !isLayerState(state)).map((state) => (
+                            <ObjectItemContainer
+                                key={state.clientID}
+                                objectStates={objectStates}
+                                clientID={state.clientID}
+                                visibleSkeletonElements={visibleSkeletonElements}
+                                allowSimplifyLifecycle
+                            />
+                        ))}
                         <div className='cvat-objects-sidebar-z-layers-title'>
                             <Text strong>Layer stack</Text>
                             <CVATTooltip title='Compact layers'>

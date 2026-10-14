@@ -79,7 +79,7 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         key: `${entry.annotation_set_id}-${index}`,
         identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${value.cvat_tag_ids ? "tag:" : ""}${[...ids].sort((a, b) => a - b).join(",")}` : null,
         category: field && isRecord(field) && typeof field.key === "string" ? field.key : typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
-        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · Toàn trang` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ? "Lớp · Toàn ảnh" : "Nhãn",
+        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · ${bbox ? "Box" : "Toàn trang"}` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ? "Lớp · Toàn ảnh" : "Nhãn",
         task: entry.task, bbox: bbox === undefined ? null : bbox as number[], polygons: polygons as number[][], data: value,
       };
     });

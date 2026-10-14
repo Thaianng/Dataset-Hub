@@ -17,6 +17,7 @@ import {
 } from 'cvat-core-wrapper';
 import logger, { EventScope } from 'cvat-logger';
 import { getCVATStore } from 'cvat-store';
+import { prepareCVATObjects } from 'components/dataset-hub/api/client';
 
 import {
     ActiveControl,
@@ -1031,6 +1032,7 @@ export function getJobAsync({
             const start = Date.now();
 
             getCore().config.globalObjectsCounter = 0;
+            await prepareCVATObjects(jobID);
             const [job] = await cvat.jobs.get({ jobID });
             let gtJob: Job | null = null;
             if (job.type === JobType.ANNOTATION || job.type === JobType.CONSENSUS_REPLICA) {
@@ -1365,6 +1367,55 @@ export function createAnnotationsAsync(
             });
             return [];
         }
+    };
+}
+
+export function assignObjectBox(object: ObjectState): ThunkAction<void> {
+    return (dispatch: ThunkDispatch, getState): void => {
+        const state = getState();
+        const job = state.annotation.job.instance;
+        const canvas = state.annotation.canvas.instance;
+        const frame = state.annotation.player.frame.number;
+        const attributes = { ...object.attributes };
+        if (!job || !(canvas instanceof Canvas) || object.objectType !== ObjectType.TAG || object.lock ||
+            state.annotation.annotations.saving.uploading || state.annotation.historyPreview) {
+            dispatch({ type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
+                payload: { error: new Error('Không thể gán vùng khi nhãn bị khóa hoặc job đang lưu.') } });
+            return;
+        }
+        canvas.cancel();
+        dispatch(rememberObject({ activeObjectType: ObjectType.SHAPE, activeShapeType: ShapeType.RECTANGLE,
+            activeLabelID: object.label.id }, false));
+        dispatch(updateActiveControl(ActiveControl.DRAW_RECTANGLE));
+        let finished = false;
+        canvas.draw({ enabled: true, shapeType: ShapeType.RECTANGLE, rectDrawingMethod: RectDrawingMethod.CLASSIC,
+            crosshair: true, onDrawDone: (data: object): void => {
+                if (!data || finished) return;
+                finished = true;
+                canvas.cancel();
+                const commit = async (): Promise<void> => {
+                    const current = getState();
+                    if (current.annotation.job.instance !== job || current.annotation.player.frame.number !== frame) {
+                        throw new Error('Ảnh đã thay đổi trong khi gán vùng. Chọn lại object trên ảnh hiện tại.');
+                    }
+                    if (!('points' in data) || !Array.isArray(data.points) || data.points.length !== 4 ||
+                        !data.points.every((point) => typeof point === 'number' && Number.isFinite(point))) {
+                        throw new Error('Vùng của object cần bốn tọa độ hợp lệ.');
+                    }
+                    const collection = await job.annotations.export();
+                    const original = collection.tags.find((tag) => tag.clientID === object.clientID);
+                    if (!original || object.lock || original.label_id !== object.label.id ||
+                        original.attributes.some((attribute) => attributes[attribute.spec_id] !== attribute.value)) {
+                        throw new Error('Object đã thay đổi trong khi gán vùng. Chọn lại object.');
+                    }
+                    await job.annotations.commit({ shapes: [{ type: ShapeType.RECTANGLE, points: data.points,
+                        label_id: original.label_id, attributes: original.attributes, frame, group: original.group,
+                        source: Source.MANUAL, rotation: 0, occluded: false, outside: false,
+                        z_order: current.annotation.annotations.zLayer.cur, elements: [] }] }, { tags: [original] }, frame);
+                    await dispatch(fetchAnnotationsAsync());
+                };
+                commit().catch((error) => dispatch({ type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED, payload: { error } }));
+            } });
     };
 }
 

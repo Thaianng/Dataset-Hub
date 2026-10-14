@@ -209,8 +209,8 @@ def task_contract(task: str) -> TaskContract:
         category = "KIE" if task == "key-information-extraction" else "Text" if task == "text-detection" else "object"
         annotation: dict[str, JsonValue] = {"id": 1, "image_id": 1, "category_id": 1}
         if task == "key-information-extraction":
-            annotation.update({"text": "Nguyễn An", "document_annotation": {"kind": "kie", "key": "customer_name"}})
-            description = "Trích xuất cặp key/value của toàn tài liệu."
+            annotation.update({"bbox": [10, 20, 100, 40], "text": "Nguyễn An", "document_annotation": {"kind": "kie", "key": "customer_name"}})
+            description = "Khoanh vùng thông tin và gán tên trường, giá trị (KIE). Nhãn cũ không có box vẫn được giữ."
         elif task == "image-segmentation":
             annotation.update({"segmentation": [[10, 20, 110, 20, 100, 60, 10, 60]], "iscrowd": 0})
             description = "Tô vùng đối tượng bằng polygon hoặc mask COCO RLE."

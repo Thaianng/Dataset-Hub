@@ -45,7 +45,7 @@ def label_content(labels: list[ImageLabels]) -> list[str]:
                 if not isinstance(annotation, dict):
                     raise ValueError("Stored COCO annotation must be an object")
                 content: dict[str, JsonValue] = {
-                    "category": annotation.get("category_name", annotation.get("category_id")),
+                    "category": str(annotation["document_annotation"]["kind"]).upper() if isinstance(annotation.get("document_annotation"), dict) else annotation.get("category_name", annotation.get("category_id")),
                     "bbox": annotation.get("bbox"),
                     "segmentation": annotation.get("segmentation") or [],
                     "iscrowd": annotation.get("iscrowd", 0),

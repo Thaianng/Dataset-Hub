@@ -16,6 +16,7 @@ from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID
 
+from pydantic import JsonValue
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -27,6 +28,7 @@ from storage_api.models import (
     DatasetSearchRequest,
     DatasetUpdateRequest,
 )
+from storage_api.synthetic import ensure_synthetic_metadata
 
 # Mọi truy vấn đọc đều đi qua `dataset_readiness`, không đọc thẳng `datasets`:
 # readiness là thứ người dùng lọc. Từ khi nó là bảng cập nhật bằng trigger
@@ -55,6 +57,7 @@ TRASH_GRACE = timedelta(days=7)
 def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id: UUID) -> None:
     # owner_id đến từ current_user đã xác thực (app.py), KHÔNG phải client tự
     # khai — DatasetCreateRequest không còn field owner kể từ khi có auth.
+    metadata = ensure_synthetic_metadata(request.metadata, request.pretty_name or request.slug) if request.is_synthetic else request.metadata
     try:
         with pool.connection() as connection:
             connection.execute(
@@ -81,7 +84,7 @@ def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id
                     list(request.annotations_creators),
                     request.description,
                     request.card_markdown,
-                    Jsonb(request.metadata),
+                    Jsonb(metadata),
                 ),
             )
     except UniqueViolation as error:
@@ -114,12 +117,8 @@ def update_dataset(pool: ConnectionPool, dataset_id: UUID, request: DatasetUpdat
             raise NotFoundError(f"user does not exist: display_name={new_owner_display_name!r}")
         assignments.append("owner_id = %s")
         parameters.append(target[0])
-    for field, value in changes.items():
-        assignments.append(f"{field} = %s")
-        parameters.append(Jsonb(value) if field == "metadata" else value)
-    if not assignments:
+    if not assignments and not changes:
         return
-    parameters.append(dataset_id)
     try:
         with pool.connection() as connection:
             previous = connection.execute(
@@ -128,6 +127,16 @@ def update_dataset(pool: ConnectionPool, dataset_id: UUID, request: DatasetUpdat
             ).fetchone()
             if previous is None:
                 raise NotFoundError(f"dataset does not exist: dataset_id={str(dataset_id)!r}")
+            if changes.get("is_synthetic", previous[0]["is_synthetic"]):
+                metadata = cast(dict[str, JsonValue], changes.get("metadata", previous[0]["metadata"]))
+                name: str = changes.get("pretty_name", previous[0]["pretty_name"]) or changes.get("slug", previous[0]["slug"])
+                synthetic_metadata = ensure_synthetic_metadata(metadata, name)
+                if synthetic_metadata != metadata:
+                    changes["metadata"] = synthetic_metadata
+            for field, value in changes.items():
+                assignments.append(f"{field} = %s")
+                parameters.append(Jsonb(value) if field == "metadata" else value)
+            parameters.append(dataset_id)
             row = connection.execute(
                 f"UPDATE datasets SET {', '.join(assignments)}, "
                 "updated_at = clock_timestamp() WHERE dataset_id = %s "

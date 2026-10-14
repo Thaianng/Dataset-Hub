@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from storage_api.cvat_annotations import CVATAnnotationError
 from storage_api.cvat_client import CVATError
 from storage_api.cvat_revert import prepare_tasks, apply_native_tasks
+from storage_api.cvat_rebuild import rebuild_tasks, validate_rebuilds
 from storage_api.deps import context, current_user, require_owner
 from storage_api.errors import ConflictError
 from storage_api.revert_models import RevertLabel, RevertMember, RevertRequest, WorkingState
@@ -35,6 +36,7 @@ def working_state(dataset_id: UUID, request: Request) -> WorkingAccess:
 def revert_workspace(dataset_id: UUID, dataset_version: str, body: RevertRequest, request: Request) -> WorkingState:
     from django.db import transaction
     from rest_framework.exceptions import ValidationError as NativeValidationError
+    from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, CapacityUnavailable
 
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
@@ -59,15 +61,20 @@ def revert_workspace(dataset_id: UUID, dataset_version: str, body: RevertRequest
             image_labels.update(read_labels(storage, assets, rows, frozen_reference_rows(storage, dataset_id, dataset_version, rows)))
             descriptors.update({identifier: RevertLabel(annotation_set_id=identifier, review_status=row.review_status, metadata=row.metadata)
                 for identifier, row in rows.items()})
-        plans = prepare_tasks(storage.database.cvat_revert_tasks(dataset_id), image_labels)
+        if storage.database.working_state(dataset_id).reverting_to is None:
+            validate_rebuilds(storage, dataset_id, image_labels)
         storage.database.begin_revert(dataset_id, dataset_version, body.expected_generation)
+        rebuild_tasks(storage, dataset_id, image_labels, f"revert/{dataset_version}/{body.expected_generation}", user.display_name)
+        plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), image_labels)
         # A failed cross-database operation remains locked and can be explicitly resumed.
         with transaction.atomic():
             apply_native_tasks(plans)
             storage.database.replace_workspace(dataset_id, dataset_version, members, list(descriptors.values()), user.display_name)
         return storage.database.finish_revert(dataset_id, dataset_version, user.user_id)
-    except ConflictError as error:
+    except (ConflictError, CapacityConflict) as error:
         raise HTTPException(409, str(error)) from error
+    except CapacityUnavailable as error:
+        raise HTTPException(503, str(error)) from error
     except CVATError as error:
         raise HTTPException(502, str(error)) from error
     except (CVATAnnotationError, ValidationError, NativeValidationError) as error:

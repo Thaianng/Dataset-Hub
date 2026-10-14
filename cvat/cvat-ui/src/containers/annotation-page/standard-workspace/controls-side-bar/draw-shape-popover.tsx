@@ -110,7 +110,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 return label.type === LabelType.SKELETON;
             }
 
-            return ['any', shapeType].includes(label.type as string);
+            return !['KIE', 'QA'].includes(label.name) && ['any', shapeType].includes(label.type as string);
         });
 
         const defaultLabelID = this.satisfiedLabels.length ? this.satisfiedLabels[0].id as number : null;

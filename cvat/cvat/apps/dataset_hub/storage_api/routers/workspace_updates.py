@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.cvat_annotations import CVATAnnotationError
-from storage_api.cvat_revert import TaskRevert, prepare_tasks, apply_native_tasks
+from storage_api.cvat_revert import prepare_tasks, apply_native_tasks
+from storage_api.cvat_rebuild import rebuild_tasks, validate_rebuilds
 from storage_api.cvat_sync import checkpoint_cvat, task_revision
 from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.errors import ConflictError, AnnotationValidationError, ObjectMissingError, ObjectTooLargeError
@@ -136,9 +137,13 @@ def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdate
     return UpdatePlan(request=body, members=target, labels=[descriptors[identifier] for identifier in used], image_labels=image_labels)
 
 
-def apply_plan(storage: StorageContext, dataset_id: UUID, update_id: UUID, plan: UpdatePlan, actor: str, plans: list[TaskRevert]) -> None:
-    apply_native_tasks(plans)
-    storage.database.replace_workspace(dataset_id, f"@update/{update_id}", plan.members, plan.labels, actor)
+def apply_plan(storage: StorageContext, dataset_id: UUID, update_id: UUID, plan: UpdatePlan, actor: str) -> None:
+    from django.db import transaction
+    rebuild_tasks(storage, dataset_id, plan.image_labels, f"update/{update_id}", actor)
+    plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), plan.image_labels)
+    with transaction.atomic():
+        apply_native_tasks(plans)
+        storage.database.replace_workspace(dataset_id, f"@update/{update_id}", plan.members, plan.labels, actor)
 
 
 @router.post("/v1/datasets/{dataset_id}/workspace/updates", response_model=WorkingState)
@@ -170,18 +175,18 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
         checkpoint_cvat(storage, dataset_id, user.display_name)
         revision = storage.database.workspace_content_revision(dataset_id)
         plan = update_plan(storage, dataset_id, body)
+        validate_rebuilds(storage, dataset_id, plan.image_labels)
         rows = storage.database.cvat_tasks(dataset_id)
-        plans = prepare_tasks(storage.database.cvat_revert_tasks(dataset_id), plan.image_labels)
         # Lock native editors before validating the checkpoint and publishing the pending plan.
         with transaction.atomic():
-            list(models.Task.objects.select_for_update().filter(pk__in=[plan.task_id for plan in plans]).order_by("pk"))
+            list(models.Task.objects.select_for_update().filter(pk__in=[row.task_id for row in rows]).order_by("pk"))
             client = configured_cvat()
             for row in rows:
                 if not row.ready or row.sync_revision != task_revision(client.task(row.task_id), client.jobs(row.task_id)):
                     raise ConflictError(f"CVAT task changed during update preparation; retry: task_id={row.task_id}")
             payload: dict[str, JsonValue] = json.loads(plan.model_dump_json())
             storage.database.store_workspace_update(body.update_id, dataset_id, payload, body.expected_generation, revision)
-            apply_plan(storage, dataset_id, body.update_id, plan, user.display_name, plans)
+        apply_plan(storage, dataset_id, body.update_id, plan, user.display_name)
         storage.database.finish_workspace_update(body.update_id, dataset_id, user.user_id)
         return storage.database.working_state(dataset_id)
     except (ConflictError, CapacityConflict) as error:
@@ -202,7 +207,6 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
 
 @router.post("/v1/datasets/{dataset_id}/workspace/updates/{update_id}/resume", response_model=WorkingState)
 def resume_update(dataset_id: UUID, update_id: UUID, request: Request) -> WorkingState:
-    from django.db import transaction
     from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, CapacityUnavailable
     from rest_framework.exceptions import ValidationError as NativeValidationError
 
@@ -221,9 +225,7 @@ def resume_update(dataset_id: UUID, update_id: UUID, request: Request) -> Workin
         if storage.database.working_state(dataset_id).reverting_to != f"@update/{update_id}":
             raise ConflictError("Another operation owns the working dataset")
         plan = UpdatePlan.model_validate(stored["payload"])
-        plans = prepare_tasks(storage.database.cvat_revert_tasks(dataset_id), plan.image_labels)
-        with transaction.atomic():
-            apply_plan(storage, dataset_id, update_id, plan, user.display_name, plans)
+        apply_plan(storage, dataset_id, update_id, plan, user.display_name)
         storage.database.finish_workspace_update(update_id, dataset_id, user.user_id)
         return storage.database.working_state(dataset_id)
     except (ConflictError, CapacityConflict) as error:

@@ -68,8 +68,11 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
             WHERE s.dataset_id=t.dataset_id AND s.discarded_at IS NULL
             UNION SELECT unnest(t.label_tasks)) WHERE t.dataset_id=%s""", (dataset_id,))
         connection.execute("DELETE FROM cvat_job_sync WHERE task_id IN (SELECT task_id FROM cvat_tasks WHERE dataset_id=%s)", (dataset_id,))
-        connection.execute("UPDATE cvat_tasks t SET archived=NOT EXISTS (SELECT 1 FROM cvat_task_assets a WHERE a.task_id=t.task_id "
-            "AND a.content_sha256=ANY(%s)), sync_revision=NULL WHERE dataset_id=%s", ([member.content_sha256 for member in members], dataset_id))
+        connection.execute("""UPDATE cvat_tasks t SET archived=EXISTS (
+            SELECT 1 FROM cvat_task_rebuilds r WHERE r.source_task_id=t.task_id
+                AND r.target_task_id IS NOT NULL AND r.phase IN ('active','complete')) OR NOT EXISTS (
+            SELECT 1 FROM cvat_task_assets a WHERE a.task_id=t.task_id AND a.content_sha256=ANY(%s)),
+            sync_revision=NULL WHERE dataset_id=%s""", ([member.content_sha256 for member in members], dataset_id))
 
 
 def finish_revert(pool: ConnectionPool, dataset_id: UUID, version: str, actor_id: UUID) -> WorkingState:

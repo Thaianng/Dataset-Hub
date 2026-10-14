@@ -1320,6 +1320,10 @@ export function enableDocumentLabels(taskId: number): Promise<{ enabled: boolean
   return request(`/v1/cvat/tasks/${taskId}/document-labels`, { method: "POST" });
 }
 
+export function prepareCVATObjects(jobId: number): Promise<{ migrated: number }> {
+  return request(`/v1/cvat/jobs/${jobId}/objects`, { method: "POST" });
+}
+
 export function previewDatasetMerge(sourceIds: string[]): Promise<DatasetMergePreview> {
   return request("/v1/datasets/merge/preview", { method: "POST", body: JSON.stringify({ source_ids: sourceIds }) });
 }

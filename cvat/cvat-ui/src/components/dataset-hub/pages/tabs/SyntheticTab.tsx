@@ -1,4 +1,5 @@
 import DatasetTabHeader from "../../components/DatasetTabHeader";
+import { Alert } from "antd";
 import type { SyntheticSummary } from "../workspace/synthetic";
 import "./synthetic-tab.css";
 
@@ -6,30 +7,38 @@ function score(value: number | undefined): string {
   return value === undefined ? "—" : value.toFixed(3);
 }
 
+function count(value: number | undefined): string {
+  return value === undefined ? "—" : value.toLocaleString("vi-VN");
+}
+
 function Values({ values }: { values: string[] }) {
-  if (values.length === 0) return <span className="metadata-empty-value">Không có</span>;
+  if (values.length === 0) return <span className="metadata-empty-value">Chưa có thông tin</span>;
   return <div className="metadata-value-list">{values.map((value) => <span key={value}>{value}</span>)}</div>;
 }
 
-// Tóm tắt dataset synthetic (metadata.synthetic); bấm một form để mở tab Dữ liệu
-// đã lọc theo form đó.
-export default function SyntheticTab({ synthetic, onOpenForm }: {
+// Open the viewer with the selected form's filter.
+export default function SyntheticTab({ synthetic, assetCount, onOpenForm }: {
   synthetic: SyntheticSummary;
+  assetCount: number;
   onOpenForm: (form: string) => void;
 }) {
   const { totals, hardness, filters } = synthetic;
+  const manuallyMarked = synthetic.source === "dataset-hub";
   const description = [synthetic.name, synthetic.gitSha?.slice(0, 7), synthetic.labelProfile && `label profile ${synthetic.labelProfile}`,
     synthetic.finishedAt && `sinh lúc ${new Date(synthetic.finishedAt).toLocaleString("vi-VN")}`].filter(Boolean).join(" · ");
   return (
     <div className="metadata-panel synthetic-panel" data-testid="synthetic-tab">
-      <DatasetTabHeader title="Synthetic" description={`Dữ liệu tổng hợp từ ${synthetic.source}: ${description}`} actions={null} />
+      <DatasetTabHeader title="Synthetic" description={manuallyMarked ? synthetic.name : `Dữ liệu tổng hợp từ ${synthetic.source}: ${description}`} actions={null} />
       <div className="metadata-content">
+        {manuallyMarked && <Alert type="info" showIcon data-testid="synthetic-manual-notice"
+          message="Đã đánh dấu dataset là dữ liệu tổng hợp"
+          description="Thông tin form, cấu trúc nhãn và biến đổi ảnh sẽ xuất hiện khi nhập dữ liệu kèm thông tin sinh." />}
         <section className="metadata-section">
           <div className="metadata-section-heading"><h3>Tổng quan</h3></div>
           <div className="metadata-derived-grid">
-            <div><small>Tài liệu</small><strong>{(totals.documents ?? 0).toLocaleString()}</strong></div>
-            <div><small>Trang</small><strong>{(totals.pages ?? 0).toLocaleString()}</strong></div>
-            <div><small>Box</small><strong>{(totals.boxes ?? 0).toLocaleString()}</strong></div>
+            <div><small>Tài liệu</small><strong>{count(totals.documents)}</strong></div>
+            <div><small>{manuallyMarked ? "Ảnh" : "Trang"}</small><strong data-testid="synthetic-page-count">{count(manuallyMarked ? assetCount : totals.pages)}</strong></div>
+            <div><small>Box</small><strong>{count(totals.boxes)}</strong></div>
             <div><small>Form</small><strong>{synthetic.forms.length.toLocaleString()}</strong></div>
           </div>
           {hardness && <div className="metadata-derived-grid">
@@ -43,9 +52,11 @@ export default function SyntheticTab({ synthetic, onOpenForm }: {
         <section className="metadata-section">
           <div className="metadata-section-heading"><h3>Thành phần</h3></div>
           <div className="metadata-taxonomy-grid">
-            <div><small>Nhãn bố cục</small><div className="metadata-value-list">
-              {Object.entries(synthetic.labels).map(([label, count]) => <span key={label}>{label} · {count.toLocaleString()}</span>)}
-            </div></div>
+            <div><small>Nhãn bố cục</small>
+              {Object.keys(synthetic.labels).length === 0
+                ? <span className="metadata-empty-value">Chưa có thông tin</span>
+                : <div className="metadata-value-list">{Object.entries(synthetic.labels).map(([label, count]) => <span key={label}>{label} · {count.toLocaleString()}</span>)}</div>}
+            </div>
             <div><small>Profile augmentation</small><Values values={filters.profiles} /></div>
             <div><small>Degradation</small><Values values={filters.degradations} /></div>
             <div><small>Characteristic</small><Values values={filters.characteristics} /></div>
@@ -54,7 +65,10 @@ export default function SyntheticTab({ synthetic, onOpenForm }: {
 
         <section className="metadata-section">
           <div className="metadata-section-heading"><h3>Form ({synthetic.forms.length})</h3></div>
-          <div className="dataset-viewer-scroll">
+          {synthetic.forms.length === 0 ? <div className="synthetic-empty" data-testid="synthetic-forms-empty">
+            <strong>Chưa có thông tin form</strong>
+            <p>Nhập dữ liệu kèm tên form để xem số mẫu, số trang và chất lượng của từng form.</p>
+          </div> : <div className="dataset-viewer-scroll">
             <table className="dataset-viewer-table synthetic-forms-table">
               <thead>
                 <tr>
@@ -79,7 +93,7 @@ export default function SyntheticTab({ synthetic, onOpenForm }: {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </section>
       </div>
     </div>

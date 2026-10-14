@@ -23,6 +23,7 @@
 .hub-inspector-toolbar .ant-btn-primary span { color: white; }
 .hub-inspector-readonly { padding: 9px 24px; background: #f8f9fc; border-bottom: 1px solid var(--color-border); color: var(--color-muted-foreground); font-size: 12px; }
 .hub-inspector-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 480px; height: min(72vh, 850px); }
+.hub-inspector-labels { grid-template-columns: minmax(0, 1fr) min(720px, 60%); }
 .hub-image-canvas { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: #eef0f4; padding: 20px; }
 .hub-image-canvas svg { width: 100%; height: 100%; }
 .hub-image-canvas g { cursor: pointer; outline: none; }
@@ -36,6 +37,14 @@
 .hub-object-list button.selected { background: #eff8ff; border-color: #0b70d4; }
 .hub-object-list strong { flex: 1; overflow-wrap: anywhere; font-size: 13px; }
 .hub-object-list small { color: var(--color-muted-foreground); font-size: 10px; }
+.hub-object-item { min-width: 0; border: 1px solid var(--color-border); border-radius: 9px; background: white; }
+.hub-object-item.selected { background: #eff8ff; border-color: #0b70d4; }
+.hub-object-list .hub-object-header { border: 0; background: transparent; }
+.hub-object-header:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.hub-object-item > .hub-label-content, .hub-object-details { margin: 0 12px 12px 44px; }
+.hub-object-item .hub-label-text { margin-top: 0; }
+.hub-object-item .hub-label-content-heading { margin-top: 0; }
+.hub-object-details > p { margin: 0 0 8px; font-size: 12px; color: var(--color-muted-foreground); }
 .hub-object-number { color: #e4003b; background: #fff1f4; border-radius: 6px; padding: 3px 6px; font-size: 11px; }
 .hub-object-properties { margin-top: 16px; padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; }
 .hub-object-properties p, .hub-image-history p { font-size: 12px; color: var(--color-muted-foreground); line-height: 1.6; }
@@ -56,7 +65,14 @@
 .hub-label-change pre { background: transparent; margin: 0; max-height: 180px; }
 @media (max-width: 1100px) {
   .hub-inspector-body { grid-template-columns: minmax(0, 1fr) 310px; }
+  .hub-inspector-labels { grid-template-columns: minmax(0, 1fr) min(720px, 60%); }
   .hub-inspector-toolbar { padding: 12px 16px; }
+}
+@media (max-width: 700px) {
+  .hub-image-inspector .hub-inspector-toolbar { flex-direction: column; }
+  .hub-inspector-labels { grid-template-columns: minmax(0, 1fr); min-height: 0; height: auto; }
+  .hub-inspector-labels > .hub-image-canvas { height: 50vh; min-height: 260px; }
+  .hub-inspector-labels > .hub-inspector-sidebar { max-height: 50vh; padding-top: 12px; border-left: 0; border-top: 1px solid var(--color-border); }
 }
 .hub-image-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; background: #eef0f4; }
 .hub-image-comparison > div { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -91,6 +107,17 @@
 .hub-workspace-upload label { display: flex; flex-direction: column; gap: 8px; }
 .hub-workspace-upload small { color: var(--color-muted-foreground); }
 .hub-workspace-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.hub-image-selection-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; }
+.hub-image-selection-bar > [role="status"] { color: var(--color-muted-foreground); font-size: 13px; }
+.hub-image-selection-bar > .ant-btn:last-child { margin-left: auto; }
+.detail-page .dataset-viewer-table .hub-image-selection-column { width: 40px; padding: 12px; text-align: center; }
+.detail-page .dataset-viewer-table .hub-image-selected td { background: var(--color-secondary); }
+.detail-page .dh-grid-cell { position: relative; }
+.hub-grid-selection { position: absolute; z-index: 1; top: 8px; left: 8px; padding: 4px; border-radius: 6px; background: var(--color-card); }
+.hub-image-selection-hint { margin: 0 0 12px; color: var(--color-muted-foreground); font-size: 12px; }
+.hub-selectable-grid { position: relative; user-select: none; }
+.detail-page .dh-grid-cell.hub-image-selected .dataset-image-preview { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.hub-image-selection-marquee { position: absolute; z-index: 2; pointer-events: none; border: 1px solid var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
 
 .hub-workspace-update-dialog .ant-modal-content { border-radius: 16px; overflow: hidden; }
 .hub-workspace-update-dialog .ant-modal-header { padding: 20px 24px; border-bottom: 1px solid var(--color-border); }

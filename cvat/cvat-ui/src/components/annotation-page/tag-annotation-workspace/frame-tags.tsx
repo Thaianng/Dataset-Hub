@@ -13,7 +13,7 @@ import { shallowEqual } from 'utils/redux';
 import {
     removeObject as removeObjectAction,
 } from 'actions/annotation-actions';
-import { CombinedState } from 'reducers';
+import { CombinedState, Workspace } from 'reducers';
 import { AnnotationConflict, ObjectState, ObjectType } from 'cvat-core-wrapper';
 import { filterAnnotations } from 'utils/filter-annotations';
 
@@ -27,6 +27,7 @@ function FrameTags(): JSX.Element {
     }), shallowEqual);
 
     const [frameTags, setFrameTags] = useState<ObjectState[]>([]);
+
 
     const onRemoveState = (objectState: ObjectState): void => {
         dispatch(removeObjectAction(objectState, false));
@@ -50,7 +51,8 @@ function FrameTags(): JSX.Element {
         <>
             <div className='cvat-canvas-annotation-frame-tags'>
                 {frameTags
-                    .filter((tag: ObjectState) => !tag.isGroundTruth)
+                    .filter((tag: ObjectState) => !tag.isGroundTruth && !([Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
+                        (['KIE', 'QA'].includes(tag.label.name) || tag.label.attributes.some((attribute) => attribute.name === 'kie_key'))))
                     .map((tag: ObjectState) => (
                         <Tag
                             className={tagClassName(tag)}

@@ -6,7 +6,7 @@ import { DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlin
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
 import type { AliasItem, VersionResponse } from "../../api/types";
 import ImageCanvas from "./ImageCanvas";
-import LabelContent from "./LabelContent";
+import LabelContent, { LabelValue } from "./LabelContent";
 import ImageLabelHistory from "./ImageLabelHistory";
 import UpdateDatasetDialog from "./UpdateDatasetDialog";
 import { categoryColor } from "./labelColors";
@@ -89,7 +89,6 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   }
 
   const selectedTitle = tab === "history" ? "Lịch sử nhãn" : version ?? "Bản đang làm";
-  const selectedObject = objects.find((object) => object.key === selected);
   const synthetic = pageSynthetic(item);
   return <Modal open getContainer={false} footer={null} onCancel={onClose} width="94vw" style={{ top: 24 }}
     className="hub-image-inspector" title={<div className="hub-inspector-title"><strong>{item.original_name}</strong>
@@ -123,23 +122,26 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
       { key: "labels", label: <span data-testid="image-tab-labels">Nhãn ({objects.length})</span> },
       { key: "history", label: <span data-testid="image-tab-history">Lịch sử nhãn</span> },
     ]} />
-    {removing && <UpdateDatasetDialog datasetId={datasetId} removeHash={item.content_sha256}
+    {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[item.content_sha256]}
       onClose={() => setRemoving(false)} onUpdated={() => { onClose(); onUpdated(); }} />}
     {tab === "history" ? <ImageLabelHistory key={refresh} datasetId={datasetId} item={item} /> :
-      <div className="hub-inspector-body">
+      <div className="hub-inspector-body hub-inspector-labels">
         <ImageCanvas item={item} objects={objects} selected={selected} onSelect={setSelected} />
         <div className="hub-inspector-sidebar">
           {workspaceQuery.isPending ? <Spin /> : <>
             {objects.length === 0 && data?.labels.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhãn được lưu" />}
             {objects.length === 0 && data && data.labels.length > 0 && <p>Bản nhãn đã được lưu. Xem nội dung bên dưới để kiểm tra dữ liệu.</p>}
-            <div className="hub-object-list">{objects.map((object, index) => <button type="button" key={object.key}
-              data-testid={`image-object-${index}`} className={selected === object.key ? "selected" : ""}
+            <div className="hub-object-list">{objects.map((object, index) => <div key={object.key}
+              className={`hub-object-item${selected === object.key ? " selected" : ""}`} data-testid={`image-object-row-${index}`}>
+              <button type="button" data-testid={`image-object-${index}`} className="hub-object-header"
               onClick={() => setSelected(object.key)} aria-pressed={selected === object.key}>
               <span className="hub-object-number" style={{ color: categoryColor(object.category), border: `1px solid ${categoryColor(object.category)}`, background: "white" }}>{index + 1}</span><strong>{object.category}</strong><small>{object.geometry}</small>
-            </button>)}</div>
-            {selectedObject && <div className="hub-object-properties" data-testid="image-object-details"><strong>{selectedObject.category}</strong>
-              {selectedObject.bbox && <p>x {selectedObject.bbox[0]} · y {selectedObject.bbox[1]} · w {selectedObject.bbox[2]} · h {selectedObject.bbox[3]}</p>}
-              <LabelContent data={selectedObject.data} /></div>}
+              </button>
+              {selected === object.key ? <div className="hub-object-details" data-testid="image-object-details">
+                <LabelContent data={object.data} />
+                {object.bbox && <p>x {object.bbox[0]} · y {object.bbox[1]} · w {object.bbox[2]} · h {object.bbox[3]}</p>}
+              </div> : <LabelValue data={object.data} />}
+            </div>)}</div>
             {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
               {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {label.annotation_format}</strong>
                 <p>{label.review_status === "accepted" ? "Đã duyệt" : "Chưa duyệt"}</p>

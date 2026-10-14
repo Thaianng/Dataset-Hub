@@ -208,7 +208,7 @@ export default function DatasetDetailPage() {
     );
   }
 
-  const synthetic = syntheticSummary(dataset.metadata);
+  const synthetic = dataset.is_synthetic ? syntheticSummary(dataset.metadata) : null;
   const readiness = READINESS_BY_KEY.get(dataset.readiness);
   const sensitivity = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
   const isSnapshot = versionContext.kind === "frozen";
@@ -370,7 +370,7 @@ export default function DatasetDetailPage() {
             />
           )}
           {tab === "synthetic" && (synthetic
-            ? <SyntheticTab synthetic={synthetic} onOpenForm={openFormInViewer} />
+            ? <SyntheticTab synthetic={synthetic} assetCount={dataset.n_assets} onOpenForm={openFormInViewer} />
             : <div className="empty-state">Dataset này không có thông tin synthetic.</div>)}
           {tab === "studio" && <DataStudioTab datasetId={dataset.dataset_id} versionContext={versionContext}
             onVersionContextChange={setVersionContext} onUpdated={refreshDataset} onAssignment={() => openDefaultTab("labeling")} />}

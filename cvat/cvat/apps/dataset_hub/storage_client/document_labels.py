@@ -1,4 +1,4 @@
-"""Page-level KIE and QA values, stored as native CVAT tags without fake geometry."""
+"""KIE field and QA values; geometry is stored separately on the annotation."""
 
 from typing import Literal
 

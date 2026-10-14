@@ -11,7 +11,8 @@ import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
 import UpdateDatasetDialog from "../workspace/UpdateDatasetDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
-import { Button } from "antd";
+import { Button, Checkbox } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import "../workspace/data-workspace.css";
 import { LayoutGrid, Rows3, FileStack } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -88,9 +89,12 @@ function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }
 
 /* Ô trong chế độ lưới: ảnh lớn hơn nhiều so với thumbnail 40px của bảng,
    nên soát nội dung bằng mắt nhanh hơn hẳn. Tên file nằm dưới, cắt bớt. */
-function GridCell({ item, summary, onOpen }: { item: AliasItem; summary: ImageSummary | undefined; onOpen: () => void }) {
+function GridCell({ item, summary, onOpen, selection, checked }: {
+  item: AliasItem; summary: ImageSummary | undefined; onOpen: () => void; selection: React.ReactNode; checked: boolean;
+}) {
   return (
-    <figure className="dh-grid-cell">
+    <figure className={`dh-grid-cell${checked ? " hub-image-selected" : ""}`} data-image-hash={item.content_sha256} data-testid={`image-card-${item.content_sha256}`}>
+      {selection && <div className="hub-grid-selection">{selection}</div>}
       <LazyThumbnail item={item} onOpen={onOpen} />
       <figcaption title={item.original_name}>{item.original_name}</figcaption>
       <SyntheticCaption item={item} />
@@ -152,6 +156,11 @@ export default function ViewerTab({
   });
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
+  const [checkedHashes, setCheckedHashes] = useState<Set<string>>(new Set());
+  const selectionAnchor = useRef<string | null>(null);
+  const selectionDrag = useRef<{ pointerId: number; startX: number; startY: number; base: ReadonlySet<string>; moved: boolean } | null>(null);
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     try {
@@ -220,10 +229,76 @@ export default function ViewerTab({
   const summaries = summariesQuery.data ?? {};
   const summaryError = summariesQuery.error?.message;
   const filteredItems = statusFilter ? items.filter((item) => summaries[item.content_sha256]?.status === statusFilter) : items;
+  const canSelect = isLive && working?.can_edit && !working.reverting_to && view !== "documents";
+  const visibleChecked = filteredItems.filter((item) => checkedHashes.has(item.content_sha256)).length;
+  function selectImage(hash: string, checked: boolean, shift: boolean): void {
+    const anchor = filteredItems.findIndex((item) => item.content_sha256 === selectionAnchor.current);
+    const target = filteredItems.findIndex((item) => item.content_sha256 === hash);
+    const range = shift && anchor >= 0 && target >= 0
+      ? filteredItems.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((item) => item.content_sha256) : [hash];
+    if (!shift || anchor < 0) selectionAnchor.current = hash;
+    setCheckedHashes((previous) => {
+      const next = new Set(previous);
+      for (const value of range) { if (checked) next.add(value); else next.delete(value); }
+      return next;
+    });
+  }
+  function clearImageSelection(): void {
+    setCheckedHashes(new Set()); selectionAnchor.current = null; selectionDrag.current = null; setMarquee(null);
+  }
+  function imageSelection(item: AliasItem): React.ReactNode {
+    return canSelect ? <Checkbox data-testid={`image-select-${item.content_sha256}`} aria-label={`Chọn ${item.original_name}`}
+      checked={checkedHashes.has(item.content_sha256)} onChange={(event) => selectImage(item.content_sha256, event.target.checked, event.nativeEvent.shiftKey)} /> : null;
+  }
+  function selectModifiedClick(event: React.MouseEvent<HTMLElement>): void {
+    if (!canSelect || (!event.shiftKey && !event.ctrlKey && !event.metaKey) || !(event.target instanceof Element) ||
+      event.target.closest(".ant-checkbox-wrapper")) return;
+    const hash = event.target.closest<HTMLElement>("[data-image-hash]")?.dataset.imageHash;
+    if (!hash) return;
+    event.preventDefault(); event.stopPropagation();
+    selectImage(hash, event.shiftKey || !checkedHashes.has(hash), event.shiftKey);
+  }
+  function startSelectionDrag(event: React.PointerEvent<HTMLDivElement>): void {
+    selectionDrag.current = null;
+    if (!canSelect || event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element) ||
+      event.target.closest(".ant-checkbox-wrapper")) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    selectionDrag.current = { pointerId: event.pointerId, startX: event.clientX - bounds.left,
+      startY: event.clientY - bounds.top, base: event.ctrlKey || event.metaKey || event.shiftKey ? new Set(checkedHashes) : new Set(), moved: false };
+  }
+  function moveSelectionDrag(event: React.PointerEvent<HTMLDivElement>): void {
+    const drag = selectionDrag.current;
+    if (!canSelect || !drag || drag.pointerId !== event.pointerId || event.buttons !== 1) return;
+    const grid = event.currentTarget;
+    const bounds = grid.getBoundingClientRect();
+    const x = Math.max(0, Math.min(bounds.width, event.clientX - bounds.left));
+    const y = Math.max(0, Math.min(bounds.height, event.clientY - bounds.top));
+    if (!drag.moved && Math.hypot(x - drag.startX, y - drag.startY) < 6) return;
+    if (!drag.moved) grid.setPointerCapture(event.pointerId);
+    selectionDrag.current = { ...drag, moved: true };
+    event.preventDefault();
+    const rectangle = { left: Math.min(drag.startX, x), top: Math.min(drag.startY, y),
+      width: Math.abs(x - drag.startX), height: Math.abs(y - drag.startY) };
+    const hits = Array.from(grid.querySelectorAll<HTMLElement>("[data-image-hash]")).filter((card) => {
+      const item = card.getBoundingClientRect();
+      return item.left < bounds.left + rectangle.left + rectangle.width && item.right > bounds.left + rectangle.left &&
+        item.top < bounds.top + rectangle.top + rectangle.height && item.bottom > bounds.top + rectangle.top;
+    }).map((card) => card.dataset.imageHash!);
+    setMarquee(rectangle);
+    setCheckedHashes(new Set([...drag.base, ...hits]));
+    selectionAnchor.current = hits[0] ?? null;
+  }
+  function finishSelectionDrag(event: React.PointerEvent<HTMLDivElement>): void {
+    if (selectionDrag.current?.pointerId !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.type === "pointercancel") selectionDrag.current = null;
+    setMarquee(null);
+  }
   const selectedIndex = filteredItems.findIndex((item) => item.content_sha256 === selectedHash);
   const lightboxIndex = selectedIndex < 0 ? null : selectedIndex;
   function setLightboxIndex(index: number | null): void { setSelectedHash(index === null ? null : filteredItems[index].content_sha256); }
   useEffect(() => { setSelectedHash(null); }, [datasetId, versionName]);
+  useEffect(() => { clearImageSelection(); }, [datasetId, versionName, search, statusFilter]);
 
 
 
@@ -250,8 +325,10 @@ export default function ViewerTab({
         {working?.can_edit && <Button data-testid="workspace-update-open" onClick={() => setUpdating(true)}>{working?.reverting_to?.startsWith("@update/") ? "Tiếp tục cập nhật" : "Cập nhật ảnh và nhãn"}</Button>}
         <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh phiên bản</Button>
       </div>}
-      {updating && <UpdateDatasetDialog datasetId={datasetId} removeHash={null} onClose={() => setUpdating(false)}
+      {updating && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[]} onClose={() => setUpdating(false)}
         onUpdated={() => { setUpdating(false); refreshAssets(); onUpdated(); }} />}
+      {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={Array.from(checkedHashes)} onClose={() => setRemoving(false)}
+        onUpdated={() => { setRemoving(false); clearImageSelection(); setSelectedHash(null); refreshAssets(); onUpdated(); }} />}
       {workingDiff && working && <CompareVersionsDialog datasetId={datasetId} versionA={working.base_version} versionB={null} onClose={() => setWorkingDiff(false)} />}
       <div className="viewer-bar">
       <div className="dataset-viewer-config">
@@ -290,7 +367,7 @@ export default function ViewerTab({
               key={key}
               type="button"
               data-testid={`viewer-mode-${key}`}
-              onClick={() => setView(key)}
+              onClick={() => { setView(key); if (key === "documents") clearImageSelection(); }}
               aria-pressed={view === key}
               className={cn("dh-view-btn", view === key && "on")}
             >
@@ -337,7 +414,7 @@ export default function ViewerTab({
               value={mime}
               onChange={(event) => setMime(event.target.value)}
             />
-            {synthetic && SYNTHETIC_SELECTS.map(({ key, options, label }) => (
+            {synthetic && SYNTHETIC_SELECTS.filter(({ options }) => synthetic.filters[options].length > 0).map(({ key, options, label }) => (
               <select key={key} aria-label={`Lọc theo ${label}`} data-testid={`viewer-synthetic-${key}`}
                 value={syntheticFilters[key]}
                 onChange={(event) => setSyntheticFilters((previous) => ({ ...previous, [key]: event.target.value }))}>
@@ -355,6 +432,27 @@ export default function ViewerTab({
         <select id="viewer-label-status" data-testid="viewer-label-status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
           <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select><span>{versionName ? "Phiên bản chỉ xem" : "Lưu trong CVAT → đồng bộ bản đang làm"}</span></div>
+      {canSelect && items.length > 0 && <div className="hub-image-selection-bar" data-testid="viewer-selection-bar">
+        <Checkbox data-testid="image-select-visible" disabled={filteredItems.length === 0}
+          checked={filteredItems.length > 0 && visibleChecked === filteredItems.length}
+          indeterminate={visibleChecked > 0 && visibleChecked < filteredItems.length}
+          onChange={(event) => {
+            const checked = event.target.checked;
+            selectionAnchor.current = null;
+            setCheckedHashes((previous) => {
+              const next = new Set(previous);
+              for (const item of filteredItems) {
+                if (checked) next.add(item.content_sha256); else next.delete(item.content_sha256);
+              }
+              return next;
+            });
+          }}>Chọn {filteredItems.length} ảnh đang hiển thị</Checkbox>
+        <span role="status" data-testid="image-selection-count">Đã chọn {checkedHashes.size} ảnh</span>
+        {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={clearImageSelection}>Bỏ chọn</Button>}
+        <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
+          onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` : "ảnh đã chọn"}</Button>
+      </div>}
+      {canSelect && items.length > 0 && <p className="hub-image-selection-hint">Shift + click để chọn một dải ảnh{view === "grid" ? " · Kéo chuột để quét chọn" : ""} · Ctrl/Cmd + click để chọn thêm</p>}
       {summaryError && <div className="error-banner" role="alert">Không tải được trạng thái nhãn: {summaryError}</div>}
       {statusFilter && filteredItems.length === 0 && <div className="empty-state">Không có ảnh khớp trạng thái trong các ảnh đã tải.</div>}
       {versionsError !== null && (
@@ -389,15 +487,25 @@ export default function ViewerTab({
       )}
 
       {items.length > 0 && view === "grid" && (
-        <div className="dh-grid">
+        <div className={`dh-grid${canSelect ? " hub-selectable-grid" : ""}`} data-testid="viewer-image-grid"
+          onPointerDown={startSelectionDrag} onPointerMove={moveSelectionDrag}
+          onPointerUp={finishSelectionDrag} onPointerCancel={finishSelectionDrag}
+          onDragStartCapture={(event) => { if (canSelect) event.preventDefault(); }}
+          onClickCapture={(event) => {
+            if (selectionDrag.current?.moved) { selectionDrag.current = null; event.preventDefault(); event.stopPropagation(); }
+            else selectModifiedClick(event);
+          }}>
           {filteredItems.map((item, index) => (
             <GridCell
               key={`${item.content_sha256}-${index}`}
               item={item}
               summary={summaries[item.content_sha256]}
+              selection={imageSelection(item)}
+              checked={canSelect === true && checkedHashes.has(item.content_sha256)}
               onOpen={() => setLightboxIndex(index)}
             />
           ))}
+          {marquee && <div className="hub-image-selection-marquee" data-testid="image-selection-marquee" aria-hidden style={marquee} />}
         </div>
       )}
 
@@ -406,6 +514,7 @@ export default function ViewerTab({
           <table className="dataset-viewer-table">
               <thead>
                 <tr>
+                  {canSelect && <th className="hub-image-selection-column" aria-label="Chọn ảnh" />}
                   <th className="row-number">#</th>
                   <th>Ảnh</th>
                   <th>Tên file</th>
@@ -421,7 +530,9 @@ export default function ViewerTab({
               </thead>
               <tbody>
                 {filteredItems.map((item, index) => (
-                  <tr key={item.content_sha256}>
+                  <tr key={item.content_sha256} data-image-hash={item.content_sha256} onClickCapture={selectModifiedClick}
+                    className={canSelect && checkedHashes.has(item.content_sha256) ? "hub-image-selected" : undefined}>
+                    {canSelect && <td className="hub-image-selection-column">{imageSelection(item)}</td>}
                     <td className="row-number">{index}</td>
                     <td>
                       <LazyThumbnail item={item} onOpen={() => setLightboxIndex(index)} />

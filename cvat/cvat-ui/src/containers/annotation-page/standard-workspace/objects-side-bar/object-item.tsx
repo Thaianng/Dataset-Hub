@@ -7,6 +7,7 @@ import React from 'react';
 import { connect } from 'react-redux';
 
 import {
+    assignObjectBox,
     updateAnnotationsAsync,
     changeFrameAsync,
     changeGroupColorAsync,
@@ -69,6 +70,7 @@ interface StateToProps {
 }
 
 interface DispatchToProps {
+    assignBox(objectState: ObjectState): void;
     changeFrame(frame: number): void;
     updateState(objectState: ObjectState): void;
     activateObject: (activatedStateID: number | null, activatedElementID: number | null) => void;
@@ -109,7 +111,7 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
     return {
         objectState: states[index],
         attributes: jobAttributes[states[index].label.id as number],
-        labels,
+        labels: labels.filter((label) => !['KIE', 'QA'].includes(label.name)),
         ready,
         activeControl,
         colorBy,
@@ -129,6 +131,9 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
 
 function mapDispatchToProps(dispatch: any): DispatchToProps {
     return {
+        assignBox(objectState: ObjectState): void {
+            dispatch(assignObjectBox(objectState));
+        },
         changeFrame(frame: number): void {
             dispatch(changeFrameAsync(frame));
         },
@@ -605,6 +610,9 @@ class ObjectItemContainer extends React.PureComponent<Props, State> {
                     labels={labels}
                     colorBy={colorBy}
                     activate={this.activate}
+                    assignBox={objectState.objectType === ObjectType.TAG &&
+                        objectState.label.attributes.some((attribute) => attribute.name === 'kie_key') ?
+                        () => this.props.assignBox(objectState) : null}
                     focusAndExpand={this.focusAndExpand}
                     remove={this.remove}
                     copy={this.copy}

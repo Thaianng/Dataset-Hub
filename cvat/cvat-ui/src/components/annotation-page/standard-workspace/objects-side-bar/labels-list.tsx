@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import message from 'antd/lib/message';
@@ -39,10 +39,11 @@ registerComponentShortcuts(componentShortcuts);
 function LabelsListComponent(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { labels, keyMap } = useSelector((state: CombinedState) => ({
-        labels: state.annotation.job.labels,
+    const { jobLabels, keyMap } = useSelector((state: CombinedState) => ({
+        jobLabels: state.annotation.job.labels,
         keyMap: state.shortcuts.keyMap,
     }), shallowEqual);
+    const labels = useMemo(() => jobLabels.filter((label) => !['KIE', 'QA'].includes(label.name)), [jobLabels]);
 
     const labelIDs = labels.map((label: any): number => label.id);
 

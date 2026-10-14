@@ -83,8 +83,13 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     documents, references, label_tasks = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
-    attributes = ensure_content_attributes(row.task_id, text_categories | {"KIE", "QA", "OCR"})
-    converted = coco_to_annotations(documents, references, meta.frames, {label.name: label.id for label in client.labels(row.task_id)}, row.task, attributes)
+    from storage_api.cvat_fields import document_keys, ensure_native_fields
+    from storage_api.cvat_content import named_fields
+    ensure_native_fields(row.task_id, document_keys(documents))
+    labels = client.labels(row.task_id)
+    fields = named_fields(labels)
+    attributes = ensure_content_attributes(row.task_id, text_categories | set(fields) | {"KIE", "QA", "OCR"})
+    converted = coco_to_annotations(documents, references, meta.frames, {label.name: label.id for label in labels}, row.task, attributes, fields)
     existing = CVATAnnotations.model_validate_json(client.request("GET", f"tasks/{row.task_id}/annotations", None).content)
     if existing.shapes or existing.tags or existing.tracks:
         expected = converted.model_dump(exclude={"version"}, exclude_none=True)
@@ -200,7 +205,7 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             dimensions = storage.database.image_dimensions(hashes)
             from storage_api.cvat_annotations import CVATFrame
             frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
-            coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)})
+            coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)}, {})
             title = f"{slug} / {task_type} / {len(rows) + 1}"
             project = ensure_provision_project(storage, dataset_id, slug, labels)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)

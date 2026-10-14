@@ -143,7 +143,7 @@ class ObjectItemDetailsContainer extends React.PureComponent<Props> {
                     collapse={this.collapse}
                     changeAttribute={this.changeAttribute}
                     values={{ ...state.attributes }}
-                    attributes={[...state.label.attributes]}
+                    attributes={state.label.attributes.filter((attribute) => attribute.name !== 'kie_key')}
                     changeSize={this.changeSize}
                     sizeParams={sizeParams}
                     source={state.source}

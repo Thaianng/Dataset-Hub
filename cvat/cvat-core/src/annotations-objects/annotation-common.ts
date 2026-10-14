@@ -143,6 +143,8 @@ export class AnnotationBase extends AnnotationContext {
         const undoLabel = this.label;
         const redoLabel = label;
         const undoAttributes = new Map(this.attributes);
+        const contentAttribute = this.label.attributes.find((attribute) => attribute.name === 'content');
+        const content = contentAttribute ? this.attributes.get(contentAttribute.id) : undefined;
         const undoSource = this.source;
         const redoSource = this.readOnlyFields.includes('source') ? this.source : computeNewSource(this.source);
 
@@ -150,6 +152,10 @@ export class AnnotationBase extends AnnotationContext {
         this.source = redoSource;
         this.attributes = new Map();
         this.appendDefaultAttributes(label);
+        const targetContent = label.attributes.find((attribute) => attribute.name === 'content');
+        if (targetContent && typeof content === 'string') {
+            this.attributes.set(targetContent.id, content);
+        }
         const redoAttributes = new Map(this.attributes);
 
         this.history.do(

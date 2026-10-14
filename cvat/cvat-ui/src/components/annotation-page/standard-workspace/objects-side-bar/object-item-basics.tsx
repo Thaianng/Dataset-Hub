@@ -99,6 +99,7 @@ function LayerPicker(props: LayerPickerProps): JSX.Element {
 }
 
 interface Props {
+    assignBox: (() => void) | null;
     jobInstance: any;
     clientID: number;
     serverID: number | null;
@@ -168,6 +169,7 @@ function ItemTopComponent(props: Props): JSX.Element {
         runAnnotationsActionShortcut,
         isGroundTruth,
         changeColor,
+        assignBox,
         changeLabel,
         copy,
         remove,
@@ -295,7 +297,11 @@ function ItemTopComponent(props: Props): JSX.Element {
                 </Text>
             </Col>
             <Col span={12}>
-                <CVATTooltip title='Change current label'>
+                {assignBox ? <Button type='text' size='small' disabled={locked}
+                    data-testid={`object-label-${clientID}`} onClick={assignBox}
+                    className='cvat-objects-sidebar-state-item-label-selector'>
+                    {labels.find((label) => label.id === labelID)?.name}
+                </Button> : <CVATTooltip title='Change current label'>
                     <LabelSelector
                         disabled={locked || shapeType === ShapeType.SKELETON}
                         size='small'
@@ -304,7 +310,7 @@ function ItemTopComponent(props: Props): JSX.Element {
                         onChange={changeLabel}
                         className='cvat-objects-sidebar-state-item-label-selector'
                     />
-                </CVATTooltip>
+                </CVATTooltip>}
             </Col>
             {objectActions}
         </Row>

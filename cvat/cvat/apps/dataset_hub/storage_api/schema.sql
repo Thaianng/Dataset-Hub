@@ -1761,6 +1761,19 @@ CREATE TABLE IF NOT EXISTS cvat_task_assets (
     PRIMARY KEY(task_id, content_sha256)
 );
 
+CREATE TABLE IF NOT EXISTS cvat_task_rebuilds (
+    operation_key TEXT NOT NULL,
+    dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    source_task_id BIGINT NOT NULL REFERENCES cvat_tasks(task_id) ON DELETE CASCADE,
+    target_task_id BIGINT,
+    request_id TEXT,
+    config JSON NOT NULL,
+    hashes TEXT[] NOT NULL,
+    phase TEXT NOT NULL CHECK (phase IN ('planned', 'active', 'complete')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (operation_key, source_task_id)
+);
+
 ALTER TABLE cvat_tasks ADD COLUMN IF NOT EXISTS label_tasks TEXT[];
 UPDATE cvat_tasks SET label_tasks=ARRAY[task] WHERE label_tasks IS NULL;
 ALTER TABLE cvat_tasks ALTER COLUMN label_tasks SET NOT NULL;

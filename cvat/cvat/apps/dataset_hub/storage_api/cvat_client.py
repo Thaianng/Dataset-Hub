@@ -12,6 +12,7 @@ import os
 import time
 from typing import Literal
 from uuid import UUID
+from urllib.parse import urlencode
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -153,6 +154,12 @@ class CVATLabelPage(BaseModel):
     next: str | None
 
 
+class CVATTaskPage(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    results: list[CVATTask]
+    next: str | None
+
+
 class CVATConnector:
     def __init__(self, config: CVATConfig) -> None:
         self.config = config
@@ -209,6 +216,20 @@ class CVATConnector:
     def task(self, task_id: int) -> CVATTask:
         return CVATTask.model_validate_json(self.request("GET", f"tasks/{task_id}", None).content)
 
+    def task_by_name(self, project_id: int, name: str) -> CVATTask | None:
+        tasks: list[CVATTask] = []
+        page = 1
+        while True:
+            query = urlencode({"project_id": project_id, "search": name, "page": page})
+            result = CVATTaskPage.model_validate_json(self.request("GET", f"tasks?{query}", None).content)
+            tasks.extend(task for task in result.results if task.name == name)
+            if result.next is None:
+                break
+            page += 1
+        if len(tasks) > 1:
+            raise CVATError(f"Duplicate rebuild tasks: project_id={project_id}, name={name!r}, task_ids={[task.id for task in tasks]}")
+        return tasks[0] if tasks else None
+
     def delete_task(self, task_id: int) -> None:
         self.request("DELETE", f"tasks/{task_id}", None)
 
@@ -218,10 +239,13 @@ class CVATConnector:
         )
 
     def attach_cloud_images(self, task_id: int, storage_id: int, keys: list[str]) -> str:
+        return self.attach_cloud_image_jobs(task_id, storage_id, keys, [keys])
+
+    def attach_cloud_image_jobs(self, task_id: int, storage_id: int, keys: list[str], jobs: list[list[str]]) -> str:
         response = self.request("POST", f"tasks/{task_id}/data", {
             "image_quality": 100, "server_files": keys, "cloud_storage_id": storage_id,
             "use_cache": True, "sorting_method": "lexicographical",
-            "job_file_mapping": [keys],
+            "job_file_mapping": jobs,
         })
         return CVATRequestID.model_validate_json(response.content).rq_id
 

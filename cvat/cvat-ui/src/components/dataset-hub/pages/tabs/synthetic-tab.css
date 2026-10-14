@@ -1,3 +1,6 @@
-/* Tab Synthetic dùng lại khung metadata-* của tab Thông tin; chỉ thêm phần riêng. */
+/* Reuse the dataset metadata layout. */
 .detail-page .synthetic-panel .metadata-derived-grid + .metadata-derived-grid { padding-top: 0; }
 .detail-page .synthetic-forms-table { min-width: 760px; }
+.detail-page .synthetic-empty { padding: 20px; font-size: 13px; }
+.detail-page .synthetic-empty strong { font-weight: 500; }
+.detail-page .synthetic-empty p { margin: 6px 0 0; color: var(--color-muted-foreground); line-height: 1.5; }

@@ -418,7 +418,7 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
         const filteredStates = filterAnnotations(objectStates, {
             frame: frameNumber,
             workspace,
-        });
+        }).filter((object) => !(object.objectType === ObjectType.TAG && object.label.name === 'QA'));
         this.setState({
             objectStates,
             filteredStates,

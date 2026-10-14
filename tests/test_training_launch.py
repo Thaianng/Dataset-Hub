@@ -264,6 +264,16 @@ def test_config_without_val_leaves_evaluation_to_ms_swift() -> None:
         "split_dataset_ratio": 0}
 
 
+def test_spatial_kie_trains_extraction_and_box_grounding(tmp_path: Path) -> None:
+    from storage_api.training_convert import image_samples
+
+    samples = image_samples(tmp_path / "page.png", {"width": 100, "height": 200}, [{"label": "KIE",
+        "text": "Nguyễn An", "bbox": [10, 20, 30, 40], "document_annotation": {"kind": "kie", "key": "customer_name"}}], {})
+    assert len(samples) == 2
+    assert json.loads(samples[0]["messages"][1]["content"]) == {"customer_name": "Nguyễn An"}
+    assert json.loads(samples[1]["messages"][1]["content"]) == [{"label": "customer_name", "bbox_2d": [100, 100, 400, 300], "text": "Nguyễn An"}]
+
+
 def test_plan_prompts_replace_the_built_in_ones(tmp_path: Path) -> None:
     write_dataset(tmp_path, pages=1)
     kie = {"images": [{"id": 1, "file_name": "scan/p0.png"}], "categories": [{"id": 1, "name": "KIE"}], "annotations": [

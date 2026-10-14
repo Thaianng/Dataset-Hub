@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict
 
 from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_annotations, frame_hash
-from storage_api.cvat_client import configured_cvat
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.workspace_models import ImageLabels
 from storage_api.task_contracts import Classification, ImageText, VisualQA
@@ -67,13 +66,25 @@ class TaskRevert:
     approved_hashes: set[str]
 
 
+def native_meta(task_id: int) -> CVATDataMeta:
+    """Internal operations read native metadata while public editors are locked."""
+    from cvat.apps.engine import models
+    task = models.Task.objects.select_related("data").filter(pk=task_id).first()
+    if task is None or task.data_id is None:
+        raise CVATAnnotationError(f"CVAT task has no uploaded data: task_id={task_id}")
+    if task.media_type != "image" or task.mode != "annotation":
+        raise CVATAnnotationError(f"Dataset Hub requires an image annotation task: task_id={task_id}, media_type={task.media_type}, mode={task.mode}")
+    images = task.data.images.order_by("frame")
+    return CVATDataMeta(frames=[CVATFrame(name=image.path, width=image.width, height=image.height) for image in images],
+        deleted_frames=task.data.deleted_frames)
+
+
 def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]]) -> list[TaskRevert]:
     plans: list[TaskRevert] = []
-    client = configured_cvat()
     for row in rows:
         if not row.ready:
             raise CVATAnnotationError(f"Finish uploading CVAT task {row.task_id} before reverting")
-        meta = CVATDataMeta.model_validate_json(client.request("GET", f"tasks/{row.task_id}/data/meta", None).content)
+        meta = native_meta(row.task_id)
         hashes = {frame_hash(frame.name) for frame in meta.frames} & labels.keys()
         documents: list[CocoDocument] = []
         approved: set[str] = set()
@@ -85,7 +96,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
                 documents.append(image_label_document(entry, digest))
         categories = sorted({category.name for document in documents for category in document.categories})
         coco_to_annotations(documents, {digest: digest for digest in hashes}, meta.frames,
-            {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)})
+            {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)}, {})
         plans.append(TaskRevert(row.task_id, row.task, meta.frames, documents, categories, hashes, approved))
     return plans
 
@@ -108,20 +119,29 @@ def restore_native_tasks(plans: list[TaskRevert]) -> None:
         task = models.Task.objects.select_for_update().get(pk=plan.task_id)
         data = models.Data.objects.select_for_update().get(pk=task.data_id)
         labels = task.project.label_set if task.project_id is not None else task.label_set
+        field_categories = {category.name for document in plan.documents for category in document.categories
+            if any(annotation.category_id == category.id and annotation.document_annotation is not None
+                and annotation.document_annotation.kind == "kie" for annotation in document.annotations)}
+        object_categories = {category.name for document in plan.documents for category in document.categories
+            if any(annotation.category_id == category.id and (annotation.document_annotation is None
+                or annotation.document_annotation.kind != "kie") for annotation in document.annotations)}
         for category in plan.categories:
-            labels.get_or_create(name=category, defaults={"type": "any", "color": get_label_color(category, [label.color for label in labels.all()])})
+            if category not in field_categories or category in object_categories:
+                labels.get_or_create(name=category, defaults={"type": "any", "color": get_label_color(category, [label.color for label in labels.all()])})
+        from storage_api.cvat_fields import document_keys, ensure_native_fields
+        fields = ensure_native_fields(plan.task_id, document_keys(plan.documents))
         text_categories = {category.name for document in plan.documents for category in document.categories
             if any(annotation.category_id == category.id and (annotation.text is not None or annotation.document_annotation is not None) for annotation in document.annotations)}
         attributes: dict[str, int] = {}
         for label in labels.all():
-            if label.name in text_categories:
+            if label.name in text_categories or label.name in fields:
                 attribute, _ = models.AttributeSpec.objects.get_or_create(label=label, name="content",
                     defaults={"mutable": True, "input_type": "text", "default_value": "", "values": ""})
                 if attribute.input_type != "text" or not attribute.mutable:
                     raise CVATAnnotationError(f"Label {label.name!r}: content must be mutable text")
                 attributes[label.name] = attribute.id
         converted = coco_to_annotations(plan.documents, {digest: digest for digest in plan.hashes}, plan.frames,
-            {label.name: label.id for label in labels.all()}, plan.task, attributes)
+            {label.name: label.id for label in labels.all()}, plan.task, attributes, fields)
         data.deleted_frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) not in plan.hashes]
         data.save(update_fields=["deleted_frames"])
         jobs = JobAnnotation.add_prefetch_info(models.Job.objects.filter(segment__task_id=plan.task_id, type="annotation")).select_for_update(of=("self",))

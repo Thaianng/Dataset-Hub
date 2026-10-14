@@ -5,21 +5,60 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.cvat_sync import task_revision
 from storage_api.db.cvat import CVATTaskRow
-from storage_api.deps import context, require_owner
+from storage_api.deps import actor_name, context, current_user, require_owner
 from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
 from storage_api.models import AliasItem
 from storage_api.cvat_annotations import CVATShape, CVATTag, coco_to_annotations
 from storage_api.cvat_revert import prepare_tasks
-from storage_api.cvat_content import content_attributes
+from storage_api.cvat_content import content_attributes, named_fields
 from storage_api.routers.asset_workspace import image_workspace
 from storage_api.workspace_models import ImageSelection
 
 router = APIRouter()
+
+
+class ObjectPreparation(BaseModel):
+    migrated: int = Field(ge=0)
+
+
+@router.post("/v1/cvat/jobs/{job_id}/objects", response_model=ObjectPreparation)
+def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
+    """Prepare named labels before the client loads the job's label definitions."""
+    from cvat.apps.engine import models
+    from storage_api.cvat_object_migration import migrate_job_fields, needs_field_migration
+    storage = context(request)
+    job = models.Job.objects.select_related("segment__task").filter(pk=job_id).first()
+    if job is None:
+        raise HTTPException(404, f"CVAT job {job_id} does not exist")
+    dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
+    if dataset_id is None:
+        return ObjectPreparation(migrated=0)
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403, "An authenticated Hub account is required")
+    native_id = storage.database.cvat_user_id(user.user_id)
+    if native_id is None or job.assignee_id != native_id:
+        require_owner(storage, request, dataset_id, min_role="viewer")
+    if not needs_field_migration(job_id):
+        return ObjectPreparation(migrated=0)
+    lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
+    if lock is None:
+        raise HTTPException(409, "Dataset đang được cập nhật. Mở lại job sau khi đồng bộ hoàn tất.")
+    try:
+        if storage.database.working_state(dataset_id).reverting_to is not None:
+            raise HTTPException(409, "Hoàn tất thao tác cập nhật dataset trước khi mở job.")
+        return ObjectPreparation(migrated=migrate_job_fields(storage, dataset_id, job_id, actor_name(request)))
+    except (CVATAnnotationError, ValidationError) as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
+    finally:
+        storage.database.release_dataset_version_lock(lock, dataset_id)
 
 
 class HistoryShapes(BaseModel):
@@ -43,7 +82,7 @@ def history_shapes(task_id: int, name: str, revision: UUID, request: Request) ->
         plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
         labels = configured_cvat().labels(task_id)
         converted = coco_to_annotations(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
-            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels))
+            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels), named_fields(labels))
         frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == item.content_sha256]
         if len(frames) != 1:
             raise HTTPException(409, "Cannot locate a unique frame for this image")

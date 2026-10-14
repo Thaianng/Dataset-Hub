@@ -20,9 +20,9 @@ def test_detection_roundtrip_keeps_identity_and_coordinates() -> None:
         "annotations": [{"id": 7, "image_id": 17, "category_id": 5, "bbox": [10, 20, 30, 40]}],
     }).encode()])
     frames = [CVATFrame(name=f"{HASH}.png", width=100, height=100)]
-    shapes = coco_to_shapes(documents, {"nested/page.png": HASH}, frames, {"table": 42}, "object-detection", {})
+    shapes = coco_to_shapes(documents, {"nested/page.png": HASH}, frames, {"table": 42}, "object-detection", {}, {})
     annotations = CVATAnnotations.model_validate({"version": 1, "shapes": [{**shape, "id": 101 + index} for index, shape in enumerate(shapes)], "tags": [], "tracks": []})
-    content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {42: "table"}, {HASH}, {})
+    content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {42: "table"}, {HASH}, {}, {})
     result = json.loads(content)
     assert hashes == [HASH]
     assert result["images"][0]["file_name"] == HASH
@@ -34,7 +34,7 @@ def test_detection_roundtrip_keeps_identity_and_coordinates() -> None:
 def test_checkpoint_keeps_negative_images_and_excludes_removed_images() -> None:
     frames = [CVATFrame(name=f"{value}.png", width=100, height=100) for value in [HASH, "b" * 64]]
     annotations = CVATAnnotations(version=0, shapes=[], tags=[], tracks=[])
-    content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {}, {HASH}, {})
+    content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {}, {HASH}, {}, {})
     assert hashes == [HASH]
     assert len(json.loads(content)["images"]) == 1
     assert json.loads(content)["annotations"] == []
@@ -48,9 +48,9 @@ def test_multipart_polygon_roundtrip_keeps_one_object() -> None:
         "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "segmentation": polygons}],
     }).encode()])
     frames = [CVATFrame(name=HASH, width=100, height=100)]
-    shapes = coco_to_shapes(documents, {"page.png": HASH}, frames, {"object": 2}, "image-segmentation", {})
+    shapes = coco_to_shapes(documents, {"page.png": HASH}, frames, {"object": 2}, "image-segmentation", {}, {})
     annotations = CVATAnnotations.model_validate({"version": 0, "shapes": shapes, "tags": [], "tracks": []})
-    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "object"}, {HASH}, {})
+    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "object"}, {HASH}, {}, {})
     objects = json.loads(content)["annotations"]
     assert len(objects) == 1
     assert objects[0]["segmentation"] == polygons
@@ -67,7 +67,7 @@ def test_foreign_frame_identity_is_rejected(name: str) -> None:
 def test_unrepresentable_annotations_are_not_silently_dropped() -> None:
     annotations = CVATAnnotations.model_validate({"version": 1, "shapes": [{"type": "invalid-shape", "frame": 0, "label_id": 1, "points": [1, 2, 3, 4], "attributes": []}], "tags": [], "tracks": []})
     with pytest.raises(CVATAnnotationError, match="Unsupported CVAT shape"):
-        annotations_to_coco(annotations, CVATDataMeta(frames=[CVATFrame(name=HASH, width=100, height=100)], deleted_frames=[]), {1: "object"}, {HASH}, {})
+        annotations_to_coco(annotations, CVATDataMeta(frames=[CVATFrame(name=HASH, width=100, height=100)], deleted_frames=[]), {1: "object"}, {HASH}, {}, {})
 
 
 def test_custom_content_survives_cvat_edit_and_export() -> None:
@@ -77,14 +77,14 @@ def test_custom_content_survives_cvat_edit_and_export() -> None:
         "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 20, 30, 40], "text": text}],
     }).encode()])
     frames = [CVATFrame(name=HASH, width=100, height=100)]
-    shapes = coco_to_shapes(documents, {"page.png": HASH}, frames, {"Table": 2}, "object-detection", {"Table": 7})
+    shapes = coco_to_shapes(documents, {"page.png": HASH}, frames, {"Table": 2}, "object-detection", {"Table": 7}, {})
     assert shapes[0]["attributes"] == [{"spec_id": 7, "value": text}]
     annotations = CVATAnnotations.model_validate({"version": 1, "tags": [], "tracks": [], "shapes": [
         {**shapes[0], "attributes": [{"spec_id": 7, "value": text + " edited"}]}]})
-    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "Table"}, {HASH}, {2: 7})
+    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "Table"}, {HASH}, {2: 7}, {})
     assert json.loads(content)["annotations"][0]["text"] == text + " edited"
     with pytest.raises(CVATAnnotationError, match="Unsupported CVAT attribute"):
-        annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "Table"}, {HASH}, {})
+        annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {2: "Table"}, {HASH}, {}, {})
 
 
 def test_large_custom_content_survives_cvat_roundtrip() -> None:
@@ -98,14 +98,14 @@ def test_large_custom_content_survives_cvat_roundtrip() -> None:
     frames = [CVATFrame(name=HASH, width=100, height=100)]
 
     shapes = coco_to_shapes(documents, {"page.png": HASH}, frames,
-                            {"Table": 2}, "object-detection", {"Table": 7})
+                            {"Table": 2}, "object-detection", {"Table": 7}, {})
     annotations = CVATAnnotations.model_validate({
         "version": 1, "tags": [], "tracks": [], "shapes": shapes,
     })
     content, _ = annotations_to_coco(
         annotations, CVATDataMeta(frames=frames, deleted_frames=[]),
         {2: "Table"}, {HASH}, {2: 7},
-    )
+    {})
 
     assert len(text) > 4096
     assert json.loads(content)["annotations"][0]["text"] == text
@@ -129,10 +129,10 @@ def test_native_shape_roundtrip_preserves_geometry_and_state(shape_type: str, po
     annotations = CVATAnnotations.model_validate({"version": 1, "tags": [], "tracks": [], "shapes": [
         {**original, "id": 123, "frame": 0, "label_id": 1, "attributes": [{"spec_id": 7, "value": "content"}]}]})
     content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]),
-                                     {1: "object"}, {HASH}, {1: 7})
+                                     {1: "object"}, {HASH}, {1: 7}, {})
     assert validate_coco(content) == {HASH}
     restored = coco_to_shapes(parse_coco_documents([content]), {HASH: HASH}, frames,
-                              {"object": 99}, "object-detection", {"object": 88})
+                              {"object": 99}, "object-detection", {"object": 88}, {})
     assert len(restored) == 1
     assert {key: restored[0][key] for key in original} == original
     assert restored[0]["label_id"] == 99
@@ -163,8 +163,8 @@ def test_mixed_shape_group_survives_without_merging_objects() -> None:
         for kind, points in [("rectangle", [10, 10, 30, 30]),
                              ("polygon", [10, 10, 20, 10, 20, 20]),
                              ("polygon", [20, 20, 30, 20, 30, 30])]]})
-    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: "object"}, {HASH}, {})
-    restored = coco_to_shapes(parse_coco_documents([content]), {HASH: HASH}, frames, {"object": 1}, "object-detection", {})
+    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: "object"}, {HASH}, {}, {})
+    restored = coco_to_shapes(parse_coco_documents([content]), {HASH: HASH}, frames, {"object": 1}, "object-detection", {}, {})
     assert len(restored) == 3
     assert [shape["group"] for shape in restored] == [7, 7, 7]
     assert [shape["type"] for shape in restored] == ["rectangle", "polygon", "polygon"]
@@ -188,20 +188,20 @@ def test_mixed_labels_roundtrip_and_deleted_scope() -> None:
     frames = [CVATFrame(name=HASH, width=100, height=100)]
     labels = {"Table": 1, "QA": 2, "KIE": 3, "Region": 4}
     converted = coco_to_annotations(documents, {"page.png": HASH}, frames, labels,
-                                    "object-detection", {"Table": 10, "QA": 20, "KIE": 30})
+                                    "object-detection", {"Table": 10, "QA": 20, "KIE": 30}, {})
     assert len(converted.shapes) == 2 and len(converted.tags) == 2
     content, _ = annotations_to_coco(converted, CVATDataMeta(frames=frames, deleted_frames=[]),
-                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30})
+                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30}, {})
     scopes = ["object-detection", "key-information-extraction", "visual-question-answering", "image-segmentation"]
     parts = partition_labels(content, scopes, "object-detection")
     assert set(parts) == set(scopes)
     assert all(len(json.loads(part)["annotations"]) == 1 for part in parts.values())
     restored = coco_to_annotations(parse_coco_documents(list(parts.values())), {HASH: HASH}, frames,
-                                  labels, "object-detection", {"Table": 10, "QA": 20, "KIE": 30})
+                                  labels, "object-detection", {"Table": 10, "QA": 20, "KIE": 30}, {})
     assert len(restored.shapes) == 2 and len(restored.tags) == 2
     deleted = converted.model_copy(update={"tags": [tag for tag in converted.tags if tag.label_id != 2]})
     content, _ = annotations_to_coco(deleted, CVATDataMeta(frames=frames, deleted_frames=[]),
-                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30})
+                                    {value: key for key, value in labels.items()}, {HASH}, {1: 10, 2: 20, 3: 30}, {})
     parts = partition_labels(content, scopes, "object-detection")
     assert json.loads(parts["visual-question-answering"])["annotations"] == []
     assert sum(len(json.loads(part)["annotations"]) for part in parts.values()) == 3

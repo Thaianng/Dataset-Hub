@@ -44,6 +44,7 @@ COPY --chown=django:django cvat/cvat/apps/engine/migrations/0111_expand_annotati
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py /opt/cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py /opt/cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py /opt/cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/0115_expand_field_identity.py /opt/cvat/cvat/apps/engine/migrations/0115_expand_field_identity.py
 
 COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py

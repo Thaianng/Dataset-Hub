@@ -52,9 +52,9 @@ def test_classification_and_vqa_roundtrip_without_geometry() -> None:
         entry = ImageLabels(annotation_set_id=uuid4(), task=task, annotation_format='jsonl', review_status='accepted', source_system='test', created_by='test', created_at=datetime.now(UTC), label=raw)
         document = image_label_document(entry, digest)
         category = document.categories[0].name
-        annotations = coco_to_annotations([document], {digest: digest}, frames, {category: 1}, task, {category: 2})
+        annotations = coco_to_annotations([document], {digest: digest}, frames, {category: 1}, task, {category: 2}, {})
         assert not annotations.shapes and len(annotations.tags) == 1
-        content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: category}, {digest}, {1: 2})
+        content, hashes = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: category}, {digest}, {1: 2}, {})
         assert hashes == [digest]
         saved = json.loads(content)['annotations'][0]
         normalized = entry.model_copy(update={'annotation_format': 'coco', 'label': {'annotations': [{**saved, 'category_name': category}]}})

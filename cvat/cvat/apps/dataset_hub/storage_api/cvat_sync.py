@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from storage_api.annotation import commit_annotation
 from storage_api.cvat_label_bundle import partition_labels
-from storage_api.cvat_content import content_attributes
+from storage_api.cvat_content import content_attributes, named_fields
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, annotations_to_coco, frame_hash
 from storage_api.cvat_client import CVATError, CVATJob, CVATTask, configured_cvat
 from storage_api.db.cvat import CVATTaskRow, CVATJobCheckpoint, publish_checkpoints
@@ -43,6 +43,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
     labels = client.labels(row.task_id)
     definitions = [label.model_dump(mode="json") for label in labels]
     text_attributes = content_attributes(labels)
+    fields = named_fields(labels)
     active = storage.database.active_dataset_image_hashes(row.dataset_id, storage.database.cvat_task_assets(row.task_id))
     known = {entry.job_id: entry for entry in storage.database.cvat_job_sync(row.task_id)}
     if set(known) - {job.id for job in jobs}:
@@ -59,7 +60,8 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         selected = {frame_hash(frame.name) for index, frame in enumerate(meta.frames)
                     if index in frames and bytes.fromhex(frame_hash(frame.name)) in active}
         content, hashes = annotations_to_coco(annotations, meta, {label.id: label.name for label in labels}, selected,
-            {label.id: text_attributes[label.name] for label in labels if label.name in text_attributes})
+            {label.id: text_attributes[label.name] for label in labels if label.name in text_attributes},
+            {label.id: fields[label.name] for label in labels if label.name in fields})
         if not hashes:
             continue
         if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:

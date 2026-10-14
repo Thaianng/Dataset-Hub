@@ -76,13 +76,14 @@ def image_samples(image_path: Path, image: dict, annotations: list[dict], prompt
                 samples.append(sample(str(document.get("key", "")), annotation["text"]))
             else:
                 fields[str(document.get("key", ""))] = annotation["text"]
-            continue
+            if document.get("kind") == "qa" or annotation.get("bbox") is None:
+                continue
         if isinstance(annotation.get("text"), str) and annotation.get("bbox") is None:
             samples.append(sample(prompts.get("ocr") or "Đọc toàn bộ nội dung chữ trong ảnh.",annotation["text"]))
             continue
         box = _box(annotation, image.get("width") or 0, image.get("height") or 0)
         if box is not None:
-            region = {"label": annotation["label"], "bbox_2d": box}
+            region = {"label": str(document["key"]) if isinstance(document, dict) else annotation["label"], "bbox_2d": box}
             if isinstance(annotation.get("text"), str):
                 region["text"] = annotation["text"]
             regions.append(region)

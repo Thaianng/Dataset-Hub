@@ -15,6 +15,7 @@ import ObjectItemElementComponent from './object-item-element';
 import ItemBasics from './object-item-basics';
 
 interface Props {
+    assignBox: (() => void) | null;
     normalizedKeyMap: Record<string, string>;
     activated: boolean;
     objectType: ObjectType;
@@ -57,6 +58,7 @@ interface Props {
 function ObjectItemComponent(props: Props): JSX.Element {
     const {
         activated,
+        assignBox,
         objectType,
         shapeType,
         clientID,
@@ -94,7 +96,7 @@ function ObjectItemComponent(props: Props): JSX.Element {
         jobInstance,
     } = props;
 
-    const type =
+    const type = assignBox ? '' :
         objectType === ObjectType.TAG ?
             ObjectType.TAG.toUpperCase() :
             `${shapeType.toUpperCase()} ${objectType.toUpperCase()}`;
@@ -115,11 +117,16 @@ function ObjectItemComponent(props: Props): JSX.Element {
                 {...zLayerDragProps}
                 onMouseEnter={activateState}
                 onDoubleClick={focusAndExpand}
+                onClick={(event) => {
+                    if (assignBox && event.target instanceof HTMLElement &&
+                        !event.target.closest('button, input, textarea, a, .ant-select, .ant-dropdown-trigger')) assignBox();
+                }}
                 id={`cvat-objects-sidebar-state-item-${clientID}`}
                 className={`${className}${zLayerDragProps ? ' cvat-objects-sidebar-state-item-draggable' : ''}`}
                 style={{ '--state-item-background': `${color}` } as React.CSSProperties}
             >
                 <ItemBasics
+                    assignBox={assignBox}
                     jobInstance={jobInstance}
                     serverID={serverID}
                     clientID={clientID}

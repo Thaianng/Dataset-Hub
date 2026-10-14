@@ -231,7 +231,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 validationLayout,
             } = action.payload;
 
-            const defaultLabel = job.labels.length ? job.labels[0] : null;
+            const defaultLabel = job.labels.find((label) => !['KIE', 'QA'].includes(label.name)) || null;
             const isReview = job.stage === JobStage.VALIDATION;
             let workspaceSelected = null;
             let activeObjectType;

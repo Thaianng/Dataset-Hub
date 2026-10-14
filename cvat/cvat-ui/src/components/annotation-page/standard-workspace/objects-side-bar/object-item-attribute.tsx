@@ -188,6 +188,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
             </Col>
             <Col span={16}>
                 <TextArea
+                    data-testid={`object-attribute-${clientID}-${attrID}`}
                     ref={ref}
                     size='small'
                     disabled={readonly}
