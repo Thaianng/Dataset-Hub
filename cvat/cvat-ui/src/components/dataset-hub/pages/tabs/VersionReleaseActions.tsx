@@ -12,6 +12,7 @@ export default function VersionReleaseActions({ item, isAdmin, onReviewed }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [training, setTraining] = useState(false);
+  const reviewNoteId = `version-review-note-${encodeURIComponent(item.dataset_version)}`;
 
   async function submit(): Promise<void> {
     if (decision === null) return;
@@ -56,6 +57,9 @@ print(summary.images_dir, summary.annotations_dir)
 `;
 
   return <>
+    <button type="button" className="btn" data-testid={`version-train-${item.dataset_version}`}
+      title={item.release_status !== "approved" ? "Phiên bản cần được duyệt để dùng cho train" : undefined}
+      disabled={busy || item.release_status !== "approved"} onClick={() => void useForTraining()}><DownloadOutlined /> Dùng cho train</button>
     <div className="version-release-controls">
     {isAdmin && item.release_status !== "approved" && <button type="button" className="btn primary"
       data-testid={`version-approve-${item.dataset_version}`} disabled={busy}
@@ -65,20 +69,19 @@ print(summary.images_dir, summary.annotations_dir)
       aria-label={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
       data-testid={`version-reject-${item.dataset_version}`} disabled={busy}
       onClick={() => { setError(null); setNote(""); setDecision("rejected"); }}>
-      {item.release_status === "approved" ? <StopOutlined /> : <CloseOutlined />}</button>}
+      {item.release_status === "approved" ? <StopOutlined /> : <CloseOutlined />}
+      {item.release_status === "approved" ? "Thu hồi" : "Từ chối"}</button>}
     </div>
-    <button type="button" className="btn" data-testid={`version-train-${item.dataset_version}`}
-      disabled={busy || item.release_status !== "approved"} onClick={() => void useForTraining()}><DownloadOutlined /> Dùng cho train</button>
     {error && decision === null && <p role="alert">{error}</p>}
-    <Modal open={decision !== null} getContainer={false} title={`${decision === "approved" ? "Duyệt" : "Từ chối / thu hồi"} ${item.dataset_version}`}
+    <Modal open={decision !== null} getContainer={false} destroyOnClose title={`${decision === "approved" ? "Duyệt" : "Từ chối / thu hồi"} ${item.dataset_version}`}
       onCancel={() => { if (!busy) setDecision(null); }} closable={!busy} maskClosable={!busy}
       footer={<Button type="primary" data-testid="version-review-confirm" loading={busy}
         disabled={decision === "rejected" && !note.trim()} onClick={() => void submit()}>Xác nhận</Button>}>
       <p>Áp dụng riêng cho {item.member_count.toLocaleString()} ảnh và nhãn đã chốt trong phiên bản này.</p>
       {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 && <Alert type="warning" showIcon
         message="Bản này chứa nhãn chưa duyệt lúc chốt. Duyệt phiên bản sẽ cho phép dùng cả những nhãn đó để train." />}
-      <label htmlFor="version-review-note">{decision === "rejected" ? "Lý do (bắt buộc)" : "Ghi chú"}</label>
-      <Input.TextArea id="version-review-note" value={note} maxLength={4096} rows={3}
+      <label htmlFor={reviewNoteId}>{decision === "rejected" ? "Lý do (bắt buộc)" : "Ghi chú"}</label>
+      <Input.TextArea id={reviewNoteId} data-testid={reviewNoteId} value={note} maxLength={4096} rows={3}
         disabled={busy} onChange={(event) => setNote(event.target.value)} />
       {error && <Alert type="error" message={error} showIcon />}
     </Modal>

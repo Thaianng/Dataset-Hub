@@ -1,6 +1,6 @@
 import { useLocation } from "react-router";
 import { Alert, Tag } from "antd";
-import { RollbackOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined, PlusOutlined, RollbackOutlined, WarningOutlined } from "@ant-design/icons";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import VersionReleaseActions from "./VersionReleaseActions";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
@@ -11,8 +11,7 @@ import { Icon } from "../../components/hf/icons";
 import FreezeVersionDialog from "./FreezeVersionDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
 import RevertVersionDialog from "./RevertVersionDialog";
-
-
+import "./versions-tab.css";
 
 export default function VersionsTab({
   dataset,
@@ -76,9 +75,9 @@ export default function VersionsTab({
   const drift = latest ? dataset.n_assets - latest.member_count : 0;
 
   return (
-    <section className="versions-panel">
+    <section className="versions-panel version-workspace" data-testid="dataset-versions">
       <DatasetTabHeader title="Phiên bản" description="Tạo phiên bản cố định, sau đó admin duyệt để dùng cho train."
-        actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid="dataset-freeze-open">+ Tạo phiên bản</button>} />
+        actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid="dataset-freeze-open"><PlusOutlined aria-hidden /> Tạo phiên bản</button>} />
 
       {working?.reverting_to && !working.reverting_to.startsWith("@update/") && <Alert type="warning" showIcon message={`Khôi phục về ${working.reverting_to} chưa hoàn tất`}
         description="Dữ liệu đang được khóa để tránh lệch nhãn. Tiếp tục khôi phục để hoàn tất."
@@ -139,14 +138,13 @@ export default function VersionsTab({
 
       {!loading && !error && items.length > 0 && (
         <>
-          <div className={`version-compare-bar ${selected.length > 0 ? "visible" : ""}`}>
-            <div>
-              <Icon name="stack" />
+          <div className={`version-comparison ${selected.length > 0 ? "has-selection" : ""}`}>
+            <div className="version-comparison-prompt">
               <span>Chọn 2 phiên bản để so sánh</span>
               <strong>{selected.length}/2</strong>
             </div>
-            <div className="version-selected-list">
-              {selected.map((version) => <span key={version}>{version}</span>)}
+            <div className="version-comparison-selection">
+              {selected.map((version) => <span key={version} title={version}>{version}</span>)}
             </div>
             <button
               type="button"
@@ -167,11 +165,11 @@ export default function VersionsTab({
               return (
                 <article
                   id={`version-review-${item.dataset_version}`}
-                  className={`version-card ${isSelected || reviewTarget === item.dataset_version ? "selected" : ""}`}
+                  className={`version-entry ${isSelected || reviewTarget === item.dataset_version ? "is-selected" : ""}`}
                   key={item.dataset_version}
                   data-testid={`version-card-${item.dataset_version}`}
                 >
-                  <label className="version-check">
+                  <label className="version-entry-check">
                     <input
                       data-testid={`version-select-${item.dataset_version}`}
                       type="checkbox"
@@ -182,52 +180,47 @@ export default function VersionsTab({
                     <span>{isSelected && <Icon name="check" />}</span>
                   </label>
 
-                  <div className="version-card-main">
-                    <div className="version-card-heading">
-                      <span className="version-icon"><Icon name="stack" /></span>
-                      <div>
-                        <div className="version-name-row">
-                          <strong>{item.dataset_version}</strong>
-                          <span className={item.frozen ? "badge-frozen" : "version-draft-badge"}>
-                            {item.frozen ? "Đã chốt" : "Nháp"}
-                          </span>
-                          <Tag color={item.release_status === "approved" ? "green" : item.release_status === "rejected" ? "red" : "gold"}>
-                            {item.release_status === "approved" ? "Được dùng cho train" : item.release_status === "rejected" ? "Không phát hành" : "Chờ duyệt"}
-                          </Tag>
-                          {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 &&
-                            <Tag color="orange">Có nhãn chưa duyệt lúc chốt</Tag>}
-                          {item.dataset_version === latest?.dataset_version && (
-                            <span className="version-latest-badge">Mới nhất</span>
-                          )}
-                        </div>
-                        <p>
-                          Tạo bởi <b>{item.created_by}</b> · {new Date(item.created_at).toLocaleString()}
-                        </p>
-                      </div>
+                  <div className="version-entry-body">
+                    <div className="version-entry-heading">
+                      <h3>{item.dataset_version}</h3>
+                      {item.dataset_version === latest?.dataset_version && (
+                        <span className="version-entry-latest">Mới nhất</span>
+                      )}
                     </div>
-
-                    {item.reviewed_at && <p className="empty-hint">{item.reviewed_by} · {new Date(item.reviewed_at).toLocaleString()}
-                      {item.review_note && <> · {item.review_note}</>}</p>}
-                    <div className="version-card-footer">
-                      <div><span>Ảnh</span><strong>{item.member_count.toLocaleString()}</strong></div>
-                      <details className="hub-tab-technical">
-                        <summary>Chi tiết kỹ thuật</summary>
-                        <dl><dt>Watermark</dt><dd>#{item.seq_watermark.toLocaleString()}</dd>
-                          <dt>Content digest</dt><dd>{item.content_digest}</dd></dl>
-                      </details>
+                    <div className="version-entry-status">
+                      <Tag color={item.release_status === "approved" ? "green" : item.release_status === "rejected" ? "red" : "gold"}>
+                        {item.release_status === "approved" ? "Được dùng cho train" : item.release_status === "rejected" ? "Không phát hành" : "Chờ duyệt"}
+                      </Tag>
+                      <span className="version-entry-frozen">{item.frozen ? "Đã chốt" : "Nháp"}</span>
+                      {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 &&
+                        <span className="version-entry-warning"><WarningOutlined aria-hidden /> Có nhãn chưa duyệt lúc chốt</span>}
                     </div>
+                    <dl className="version-entry-meta">
+                      <div><dt>Ảnh</dt><dd>{item.member_count.toLocaleString("vi-VN")}</dd></div>
+                      <div><dt>Tạo bởi</dt><dd>{item.created_by}</dd></div>
+                      <div><dt>Ngày tạo</dt><dd><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></dd></div>
+                    </dl>
+                    {item.reviewed_at && <div className="version-entry-review">
+                      <p>{item.reviewed_by} · <time dateTime={item.reviewed_at}>{new Date(item.reviewed_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></p>
+                      {item.review_note && <p className="version-entry-review-note">{item.review_note}</p>}
+                    </div>}
                   </div>
 
-                  <div className="version-card-actions">
+                  <footer className="version-entry-actions">
+                    <button type="button" className="btn" data-testid={`version-view-${item.dataset_version}`} onClick={() => onOpenInViewer(item.dataset_version)}>
+                      Xem dữ liệu <ArrowRightOutlined aria-hidden />
+                    </button>
                     <VersionReleaseActions item={item} isAdmin={user?.is_admin === true} onReviewed={load} />
-                    {canRevert && <button type="button" className="btn version-restore-btn" data-testid={`version-revert-${item.dataset_version}`}
+                    {canRevert && <button type="button" className="btn" data-testid={`version-revert-${item.dataset_version}`}
                       disabled={working?.reverting_to != null && working.reverting_to !== item.dataset_version} onClick={() => setRestoring(item.dataset_version)}>
                       <RollbackOutlined /> Khôi phục về đây
                     </button>}
-                    <button type="button" className="btn version-viewer-btn" onClick={() => onOpenInViewer(item.dataset_version)}>
-                      Xem dữ liệu <span aria-hidden="true">→</span>
-                    </button>
-                  </div>
+                    <details className="hub-tab-technical version-entry-technical">
+                      <summary>Chi tiết kỹ thuật</summary>
+                      <dl><dt>Watermark</dt><dd>#{item.seq_watermark.toLocaleString("vi-VN")}</dd>
+                        <dt>Content digest</dt><dd>{item.content_digest}</dd></dl>
+                    </details>
+                  </footer>
                 </article>
               );
             })}

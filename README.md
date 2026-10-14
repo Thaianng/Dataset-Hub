@@ -25,22 +25,23 @@ NiFi. Chỉ cần clone khi sửa NiFi core hoặc tự viết processor/NAR ri�
 ## Chạy
 
 ```bash
-make up
-make smoke
+make setup
+# Điền các cấu hình còn thiếu được báo trong .env, rồi chạy lại make setup.
+make deploy
 ```
 
-`make up` khởi động các dịch vụ dữ liệu, CVAT và gateway API tương thích.
+Hướng dẫn cài lần đầu và vận hành: [Runtime](cvat/hub-infra/README.md#runtime).
+`make up` khởi động các dịch vụ dữ liệu, CVAT và gateway API tương thích;
+`make doctor` kiểm tra cấu hình và tài nguyên Docker.
 Các endpoint:
 
 - Giao diện Hub và CVAT: `http://localhost:8086/datasets`
 - API tương thích: `http://127.0.0.1:8001/v1/`; schema tại `/openapi.json`
 - Label Studio lịch sử: `http://127.0.0.1:8085`
-- NiFi: `https://127.0.0.1:8443/nifi/` (`dataset-hub` / `dataset-hub-dev-password`)
+- NiFi: `https://127.0.0.1:8443/nifi/` (credential trong `.env`)
 
-Credential NiFi trong `cvat/docker-compose.override.yml` là của môi trường development.
-Cấu hình database/S3 của backend nằm trong file riêng được chọn bởi
-`CVAT_HUB_ENV_FILE`; các script vận hành vẫn lấy cấu hình từ `Makefile`.
-Giữ các giá trị này đồng bộ khi đổi môi trường và không công khai secret.
+Cấu hình Compose, database, S3, NiFi và các token dùng chung một `.env` riêng tư.
+Các lệnh vận hành đọc cùng file này; Makefile không lưu credential.
 
 **Một access key duy nhất, chỉ thao tác được trên `vtsai-datalake`.** Khác với
 thiết kế MinIO trước đây (root riêng, IAM user riêng chỉ có quyền đọc/ghi
@@ -849,12 +850,8 @@ qua console/`vts_s3_manage.py` cho `dataset-hub/blobs/` và `dataset-hub/curated
   khiến time-travel của version cũ vẫn đúng). GC lọc chúng ra bằng
   `live_dataset_ids`; dung lượng thật thu hồi khi `maintain_iceberg.py` expire
   snapshot sau 7 ngày.
-- **Uỷ quyền có, nhưng danh tính còn thô.** Mọi route chạm dataset đều qua
-  `require_owner()` (xem "Người dùng và nguồn gốc dữ liệu"). Cái CHƯA có là
-  phần quanh nó: API key không có hạn dùng và không có đường xoay vòng — thu
-  hồi một key nghĩa là vô hiệu hoá cả user (`users.disabled_at`); không có
-  session, refresh token hay SSO cho chính Dataset Hub (Keycloak trong
-  `cvat/docker-compose.override.yml` chỉ phục vụ Label Studio).
+- **API key chưa có hạn dùng.** Admin có thể xoay vòng key trong Hub;
+  đăng nhập web dùng session CVAT và danh tính được liên kết với tài khoản Hub.
 - **`visibility`/`gated` chưa được enforce.** Hai cột này lưu và hiển thị đúng
   (kể cả `restricted`/`confidential` theo checklist governance SRC-06), nhưng
   quyền đọc thật vẫn chỉ quyết định bởi owner/member/admin. Đặt một bộ thành

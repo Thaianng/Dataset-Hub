@@ -17,45 +17,87 @@ Hub retains its PostgreSQL schema, S3 objects, Iceberg catalog, and API contract
 
 ## Runtime
 
-The entry point is `cvat/docker-compose.yml` plus its automatically loaded
-`cvat/docker-compose.override.yml`. All active services use project `cvat`.
-From the repository root, use `make up`, `make down`, `make status`, or `make logs`.
-Existing Hub/NiFi volumes and the shared `dataset-hub_default` network are external;
-Compose preserves them on shutdown. The CVAT volumes must also be retained.
+The tracked entry point is `cvat/docker-compose.yml` plus
+`cvat/hub-infra/compose.yml`. All active services use project `cvat`.
+There are 16 default services, including the databases, queues, workers,
+ingestion and analytics used by the current application. The Hub API runs
+inside `cvat_server`; `storage-api` is a compatibility Nginx gateway.
+
+Docker with Compose 2.24.4 or newer, Python 3.10+ and Make are required.
+From a fresh checkout:
+
+```sh
+make setup
+# Fill the reported S3 and external model-service settings in .env.
+make setup
+make deploy
+```
+
+The first `setup` creates `.env` from `.env.example`, generates local secrets,
+and reports missing external settings without starting containers. The completed
+`setup` validates Compose and the Docker socket, and creates missing external
+networks and volumes. `deploy` builds the custom images and starts the stack.
+The first startup creates a CVAT administrator, links its Hub identity, saves
+the connector token in `.env`, and initializes NiFi ingestion. Existing accounts,
+tokens and NiFi flows are retained. Initial login credentials are
+`ADMIN_USERNAME` / `ADMIN_PASSWORD` in `.env`; they are never printed.
+
+All application, integration and Compose settings live in the same private `.env`
+(mode 600). `make setup` imports the old `.state/cvat.env` and its Hub environment
+on the first run, preserving existing settings and NiFi mounts. For that migration,
+provide the existing raw `ADMIN_API_KEY`; setup refuses a mismatched bootstrap
+hash. Subsequent commands no longer read the old environment files.
+Changed environment files are backed up under `.state/backups/`; operational
+configuration is separate from the old test/build artifacts in `.state`.
+
+Daily commands:
+
+| Command | Purpose |
+| --- | --- |
+| `make up` | Validate, prepare resources and start with the latest `.env` |
+| `make deploy` | Build and recreate all changed server/worker images |
+| `make doctor` | Check Docker, Compose, configuration and persistent resources |
+| `make status` | Show containers |
+| `make logs` | Follow backend and UI logs |
+| `make down` | Stop containers while retaining data |
+
+The backend healthcheck waits for the Hub HTTP service; the compatibility gateway
+starts after this check passes. `make up` also verifies the administrator API and
+the CVAT connector token after startup.
+Use `make up` after changing a token; changing `.env` requires container recreation,
+not an image build. `ENV_FILE=/absolute/path/runtime.env make ...` selects another
+environment file. The direct equivalent uses `HUB_ENV_FILE` for container settings:
+
+```sh
+HUB_ENV_FILE="$PWD/.env" docker compose --env-file .env \
+  -f cvat/docker-compose.yml -f cvat/hub-infra/compose.yml up -d --wait
+```
+
+Hub/NiFi volumes remain external and are retained even with Compose volume removal.
+Native CVAT volumes must also be retained: do not use `down -v` for this stack.
 
 Extra native CVAT workers use profile `optional-workers`;
 start that profile when enabling their quality, consensus, webhook or other queues.
-Backend/CLI source lives under `cvat/cvat/apps/dataset_hub`; `storage-api` is only
-the compatibility Nginx gateway, not another backend.
-
-Required environment variables:
+Relevant deployment settings in `.env`:
 
 - `CVAT_PROXY_SECRET`: a random secret for the internal authenticated session bridge.
-- `CVAT_HUB_ENV_FILE`: absolute path to the Hub database, S3, and worker environment file.
-  Keep it limited to application settings; do not copy image PATH/Python variables.
+- `CVAT_PUBLIC_URL`: exact HTTP/HTTPS UI origin; setup derives CSRF and proxy defaults.
 - `CVAT_CSRF_TRUSTED_ORIGINS`: space-separated exact HTTPS UI origins when using an external TLS proxy.
-- `CVAT_ACCESS_TOKEN`: a CVAT administrator personal access token used by Hub.
+- `CVAT_ACCESS_TOKEN`: the connector administrator token, generated on first startup.
 - `CVAT_DOCKER_SOCKET`: Docker socket path, when different from `/var/run/docker.sock`.
 
-The CVAT connector administrator must also have an active linked Hub admin
-account. Bootstrap the CVAT administrator using its normal management command,
-issue a personal access token, then log in through the browser and link the
-existing Hub administrator API token. Subsequent accounts are created in the
-Hub admin page. Public registration is disabled server-side.
+The connector administrator must have an active linked Hub admin account.
+The initial startup establishes this link automatically. Existing installations
+keep their current connector account and login credentials. Subsequent accounts
+are created in the Hub admin page. Public registration is disabled server-side.
 
 For existing token-only users, the administrator selects **Thiết lập đăng nhập**
 on the existing account and supplies CVAT credentials. This updates the same Hub
 user without changing its UUID, API token, dataset ownership, or membership.
 The corresponding endpoint is `POST /v1/admin/users/{user_id}/password-login`.
 
-```sh
-docker compose --env-file .state/cvat.env \
-  -f cvat/docker-compose.yml -f cvat/docker-compose.override.yml build
-docker compose --env-file .state/cvat.env \
-  -f cvat/docker-compose.yml -f cvat/docker-compose.override.yml up -d --wait
-```
-
-The UI listens on `0.0.0.0:8086`; open `http://<server-ip>:8086/datasets`.
+The UI listens on `0.0.0.0:${CVAT_UI_PORT}` (8086 by default).
+Set `CVAT_PUBLIC_URL` to the address users open, then visit its `/datasets` path.
 Both the UI router and Django accept the dev server hostname/IP. Route `/api/dataset-hub/v1/*` verifies
 the CVAT session and CSRF token before calling Hub in process.
 The same server exposes `/v1/*` for existing integrations.
@@ -95,8 +137,7 @@ only to datasets without CVAT tasks. New UI provisioning uses CVAT.
 
 ## Isolated integration checks
 
-The dev server uses `.state/cvat-dev-runtime.env`, selected by
-`CVAT_HUB_ENV_FILE`, and the existing `dataset_hub_storage` database and S3
+The dev server uses `.env` and the existing `dataset_hub_storage` database and S3
 prefix. No dataset bytes or ownership records are copied. The `storage-api` service
 is an Nginx gateway to CVAT, preserving port 8001 and internal callbacks.
 The previous isolated database and `.state/cvat-test-runtime.env` remain
@@ -123,3 +164,10 @@ Run `CVAT_CLOUD_TEST=1 npm test -- cloud-storage.spec.ts` to check S3, the proje
 and the annotation canvas using a temporary dataset that the test deletes afterward.
 Set `CVAT_BROWSER_URL` to the UI URL; it defaults to `http://localhost:8086`.
 Keep credential files under `.state/` with mode 600; do not commit them.
+
+Deployment checks use real Compose parsing, temporary Docker resources and an
+isolated PostgreSQL/CVAT administrator bootstrap:
+
+```sh
+HUB_RUNTIME_INTEGRATION=1 .venv/bin/python -m pytest tests/test_hub_runtime.py -q
+```

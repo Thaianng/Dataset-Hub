@@ -136,7 +136,7 @@ test("fixed S3 storage serves the native annotation canvas", async ({ page }) =>
     await expect(page).toHaveURL(new RegExp(`review=${version}`));
     await expect(card).toHaveClass(/selected/);
     await page.getByTestId(`version-approve-${version}`).click();
-    await page.locator("#version-review-note").fill("Browser approval check");
+    await page.getByTestId(`version-review-note-${encodeURIComponent(version)}`).fill("Browser approval check");
     await page.getByTestId("version-review-confirm").click();
     await expect(card).toContainText("Được dùng cho train");
     await page.getByTestId("hub-notifications-bell").click();
@@ -150,7 +150,7 @@ test("fixed S3 storage serves the native annotation canvas", async ({ page }) =>
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByTestId(`version-reject-${version}`).click();
     await expect(page.getByTestId("version-review-confirm")).toBeDisabled();
-    await page.locator("#version-review-note").fill("Withdraw browser test release");
+    await page.getByTestId(`version-review-note-${encodeURIComponent(version)}`).fill("Withdraw browser test release");
     await page.getByTestId("version-review-confirm").click();
     await expect(card).toContainText("Không phát hành");
     await expect(page.getByTestId(`version-train-${version}`)).toBeDisabled();

@@ -178,10 +178,10 @@ html, body {
 }
 
 @media (max-width: 1200px) {
-  #root:has(.training-workspace) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-  #root:has(.training-workspace) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
-  #root:has(.training-workspace) .cvat-left-header > * { flex-shrink: 0; }
-  #root:has(.training-workspace) .cvat-right-header { flex: 0 0 auto; }
+  #root:has(.training-workspace, [data-testid="dataset-versions"]) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has(.training-workspace, [data-testid="dataset-versions"]) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has(.training-workspace, [data-testid="dataset-versions"]) .cvat-left-header > * { flex-shrink: 0; }
+  #root:has(.training-workspace, [data-testid="dataset-versions"]) .cvat-right-header { flex: 0 0 auto; }
 }
 
 @media (max-width: 560px) {
