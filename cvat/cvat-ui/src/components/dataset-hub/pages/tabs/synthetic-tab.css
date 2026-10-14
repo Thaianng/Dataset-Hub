@@ -1,0 +1,3 @@
+/* Tab Synthetic dùng lại khung metadata-* của tab Thông tin; chỉ thêm phần riêng. */
+.detail-page .synthetic-panel .metadata-derived-grid + .metadata-derived-grid { padding-top: 0; }
+.detail-page .synthetic-forms-table { min-width: 760px; }

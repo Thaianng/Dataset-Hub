@@ -294,36 +294,44 @@ def commit_batch_on_connection(
                     for image in images
                 ],
             )
+        # image_aliases có trigger readiness FOR EACH STATEMENT quét lại cả
+        # dataset; executemany chạy một statement mỗi dòng nên commit thành
+        # O(n²) theo kích thước dataset. Một statement unnest cho cả lô.
         if aliases:
-            cursor.executemany(
+            cursor.execute(
                 """
                 INSERT INTO image_aliases (
                     alias_id, content_sha256, dataset_id, source_system,
                     original_name, original_path, landing_key, batch_id,
                     attrs, ingest_date
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                )
+                SELECT * FROM unnest(
+                    %s::uuid[], %s::bytea[], %s::uuid[], %s::text[], %s::text[],
+                    %s::text[], %s::text[], %s::text[], %s::jsonb[], %s::date[]
+                )
                 ON CONFLICT (dataset_id, landing_key) DO NOTHING
                 """,
-                [
-                    (
-                        alias.alias_id,
-                        alias.content_sha256,
-                        alias.dataset_id,
-                        alias.source_system,
-                        alias.original_name,
-                        alias.original_path,
-                        alias.landing_key,
-                        alias.batch_id,
-                        Jsonb(alias.attrs),
-                        alias.ingest_date,
-                    )
-                    for alias in aliases
-                ],
+                (
+                    [alias.alias_id for alias in aliases],
+                    [alias.content_sha256 for alias in aliases],
+                    [alias.dataset_id for alias in aliases],
+                    [alias.source_system for alias in aliases],
+                    [alias.original_name for alias in aliases],
+                    [alias.original_path for alias in aliases],
+                    [alias.landing_key for alias in aliases],
+                    [alias.batch_id for alias in aliases],
+                    [Jsonb(alias.attrs) for alias in aliases],
+                    [alias.ingest_date for alias in aliases],
+                ),
             )
         if supersede_pairs:
-            cursor.executemany(
-                "UPDATE image_aliases SET superseded_by = %s WHERE alias_id = %s",
-                [(new_id, old_id) for old_id, new_id in supersede_pairs],
+            cursor.execute(
+                """
+                UPDATE image_aliases a SET superseded_by = p.new_id
+                FROM unnest(%s::uuid[], %s::uuid[]) AS p(old_id, new_id)
+                WHERE a.alias_id = p.old_id
+                """,
+                ([old_id for old_id, _ in supersede_pairs], [new_id for _, new_id in supersede_pairs]),
             )
         if quarantined:
             cursor.executemany(

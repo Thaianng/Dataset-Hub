@@ -301,6 +301,12 @@ CLI sẽ:
 
 Không cần truyền `--annotation-shard-size` trong trường hợp thông thường.
 
+Thông tin riêng cho từng trang: đặt file `<tên ảnh>.attrs.json` (một JSON
+object) cạnh ảnh trang, ví dụ `document_page_0001.attrs.json`. Nội dung được
+gộp vào `attrs` của ảnh đó (tìm được bằng `attrs_contains`), không đưa vào nhãn
+COCO. Các khóa `relative_path` và `custom_source` do CLI ghi và luôn được ưu
+tiên. Dataset synthetic dùng cơ chế này qua `dataset_hub_tools.push_synthetic`.
+
 ## 8. Dataset lớn
 
 Các giá trị mặc định:

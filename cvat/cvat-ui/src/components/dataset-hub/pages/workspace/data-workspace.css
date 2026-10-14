@@ -111,3 +111,11 @@
 .hub-label-content .cvat-annotation-content p { color: inherit; font-size: inherit; }
 
 .hub-image-status.labeled { color: #166534; background: #f0fdf4; }
+/* Synthetic: bộ lọc select trong "Lọc" trông như ô input bên cạnh; chú thích form/trang/degradation. */
+.detail-page .viewer-advanced select { min-width: 150px; flex: 1 1 180px; min-height: 40px; padding: 9px 11px; border: 1px solid var(--detail-line-strong); border-radius: 9px; background: var(--color-surface); color: var(--detail-text); font-size: 11px; }
+.detail-page .viewer-advanced select:focus { border-color: var(--color-primary); outline: none; }
+.hub-synthetic-caption { display: block; overflow: hidden; color: #6d28d9; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.hub-synthetic-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.hub-synthetic-ops { width: 100%; border-collapse: collapse; font-size: 11px; }
+.hub-synthetic-ops td { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--color-border); font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+.hub-synthetic-ops td:first-child { color: var(--color-muted-foreground); white-space: nowrap; }

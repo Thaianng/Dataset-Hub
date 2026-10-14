@@ -35,6 +35,7 @@ def test_sample_pages_upload_and_map_labels_to_cvat_frames(tmp_path: Path) -> No
             expected[hashlib.sha256((directory / name).read_bytes()).hexdigest()] = text
             pages[str(number)] = {"boxes": [{"bbox": [100, 200, 900, 950], "label": "Text", "content": text}]}
         (directory / f"{sample}.labels.json").write_text(json.dumps({"pages": pages}))
+    (source / "sample_a" / "sample_a_page_0001.attrs.json").write_text(json.dumps({"synthetic": {"form": "f", "degradations": ["blur"]}}))
     require_status(admin.post(f"{hub}/datasets", json={"dataset_id": dataset_id, "slug": f"samples-{dataset_id}",
         "pretty_name": "Sample CLI integration"}, timeout=30), 201)
     try:
@@ -46,6 +47,11 @@ def test_sample_pages_upload_and_map_labels_to_cvat_frames(tmp_path: Path) -> No
         assert uploaded.returncode == 0, uploaded.stderr
         assets = require_status(admin.post(f"{hub}/assets/search", json={"dataset_id": dataset_id, "limit": 10}, timeout=30), 200).json()["items"]
         assert len(assets) == 3
+        assert [asset["attrs"].get("synthetic") for asset in assets if asset["original_name"] == "sample_a_page_0001.png"] == [
+            {"form": "f", "degradations": ["blur"]}]
+        matched = require_status(admin.post(f"{hub}/assets/search", json={"dataset_id": dataset_id, "limit": 10,
+            "attrs_contains": {"synthetic": {"degradations": ["blur"]}}}, timeout=30), 200).json()["items"]
+        assert [asset["original_name"] for asset in matched] == ["sample_a_page_0001.png"]
         for asset in assets:
             layout = asset["attrs"]["custom_source"]
             name = asset["original_name"]

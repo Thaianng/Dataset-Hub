@@ -122,7 +122,7 @@ class CustomShardWriter:
             image.verify()
         image_id = len(self.images) + 1
         self.images.append({"id": image_id, "file_name": image_path.name, "width": width,
-            "height": height, "custom_source": source.model_dump(mode="json")})
+            "height": height, "custom_source": source.model_dump(mode="json", exclude={"attrs"})})
         self.image_count += 1
         for category, payload in page_annotations(page, width, height):
             category_id = self.categories.setdefault(category, len(self.categories) + 1)
@@ -160,6 +160,16 @@ def store_source(connection: sqlite3.Connection, source: CustomSource) -> None:
     changed = connection.execute("UPDATE image_names SET matched=1 WHERE relative_path=?", (source.relative_path,))
     if changed.rowcount != 1:
         raise ValueError(f"Custom source image was not indexed: relative_path={source.relative_path!r}")
+
+
+def read_attrs_sidecar(image: Path) -> dict[str, JsonValue]:
+    sidecar = image.with_name(f"{image.stem}.attrs.json")
+    if not sidecar.is_file():
+        return {}
+    value = json.loads(sidecar.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError(f"Attrs sidecar must be a JSON object: {sidecar}")
+    return value
 
 
 def iter_files(source: Path) -> Iterator[Path]:
@@ -232,7 +242,7 @@ def stream_samples_to_coco(source: Path, output: Path, shard_size: int) -> Custo
             source_info = CustomSource(relative_path=image.relative_to(source).as_posix(),
                 sample_path=path.parent.relative_to(source).as_posix(), label_path=relative_label,
                 document_id=relative_label.removesuffix(".labels.json"), page_index=int(key),
-                page_count=len(document.pages))
+                page_count=len(document.pages), attrs=read_attrs_sidecar(image))
             store_source(connection, source_info)
             writer.add(image, document.pages[key], source_info)
         connection.commit()
@@ -400,7 +410,7 @@ def pages_to_coco(entries: list[tuple[Path, CustomPage, CustomSource]]) -> dict[
             image.verify()
         image_id = len(coco_images) + 1
         coco_images.append({"id": image_id, "file_name": image_path.name, "width": width, "height": height,
-            "custom_source": source.model_dump(mode="json")})
+            "custom_source": source.model_dump(mode="json", exclude={"attrs"})})
         for category, payload in page_annotations(page, width, height):
             category_id = categories.setdefault(category, len(categories) + 1)
             annotations.append({"id": len(annotations) + 1, "image_id": image_id,

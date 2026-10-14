@@ -86,7 +86,8 @@ export default function InfoTab({
     );
   }
 
-  const customMetadataEntries = Object.entries(dataset.metadata);
+  // metadata.synthetic có tab Synthetic riêng; không dump JSON dài ở đây.
+  const customMetadataEntries = Object.entries(dataset.metadata).filter(([key]) => key !== "synthetic");
 
   return (
     <div className="info-panel metadata-panel">

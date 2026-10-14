@@ -1,6 +1,6 @@
 """Portable source coordinates, independent of local mount paths and CAS keys."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 
 class CustomSource(BaseModel):
@@ -17,3 +17,6 @@ class CustomSource(BaseModel):
     document_id: str = Field(min_length=1)
     page_index: int = Field(ge=0)
     page_count: int = Field(ge=1)
+    # <image stem>.attrs.json beside a sample page: merged into that image's
+    # attrs on ingest, never written into custom_source or COCO.
+    attrs: dict[str, JsonValue] = Field(default_factory=dict)
