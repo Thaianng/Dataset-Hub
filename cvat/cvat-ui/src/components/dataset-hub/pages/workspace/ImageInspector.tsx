@@ -11,6 +11,27 @@ import ImageLabelHistory from "./ImageLabelHistory";
 import UpdateDatasetDialog from "./UpdateDatasetDialog";
 import { categoryColor } from "./labelColors";
 import { labelObjects, LabelObject } from "./labelObjects";
+import { pageSynthetic, type SyntheticPage } from "./synthetic";
+
+// Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
+function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
+  const ops = Object.entries(synthetic.degradation_ops ?? {});
+  return <div className="hub-object-properties" data-testid="image-synthetic"><strong>Thông tin tổng hợp</strong>
+    <p>{synthetic.form} · {synthetic.sample} · trang {synthetic.page}/{synthetic.pages} · truth {synthetic.truth}{synthetic.profile ? ` · profile ${synthetic.profile}` : ""}</p>
+    <div className="hub-synthetic-chips">
+      {synthetic.degradations.map((name) => <Tag key={name} color="purple">{name}</Tag>)}
+      {synthetic.warp && <Tag color="gold">geometry warp</Tag>}
+      {synthetic.characteristics.map((name) => <Tag key={name} color="cyan">{name}</Tag>)}
+      {synthetic.exhibits.filter((name) => !synthetic.characteristics.includes(name)).map((name) => <Tag key={name} color="cyan">{name} (exhibit)</Tag>)}
+      {synthetic.degradations.length === 0 && !synthetic.warp && <Tag>trang sạch</Tag>}
+    </div>
+    {ops.length > 0 ? <table className="hub-synthetic-ops"><tbody>{ops.map(([key, value]) => <tr key={key}><td>{key}</td><td>{JSON.stringify(value)}</td></tr>)}</tbody></table>
+      : <p>{synthetic.skipped ? "Tài liệu được giữ sạch (không degradation)." : "Không có tham số degradation cho trang này."}</p>}
+    {synthetic.augraphy_profile && <p>augraphy profile {synthetic.augraphy_profile}</p>}
+    {synthetic.blocks && <details><summary>Khối bố cục ({synthetic.blocks.length})</summary><pre>{JSON.stringify(synthetic.blocks, null, 2)}</pre></details>}
+    {synthetic.fields !== undefined && <details><summary>Trường KIE</summary><pre>{JSON.stringify(synthetic.fields, null, 2)}</pre></details>}
+  </div>;
+}
 
 export default function ImageInspector({ datasetId, item, version: initialVersion, versions, onClose, onPrevious, onNext, onAssignment, onUpdated }: {
   datasetId: string; item: AliasItem; version: string | null; versions: VersionResponse[];
@@ -69,6 +90,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
 
   const selectedTitle = tab === "history" ? "Lịch sử nhãn" : version ?? "Bản đang làm";
   const selectedObject = objects.find((object) => object.key === selected);
+  const synthetic = pageSynthetic(item);
   return <Modal open getContainer={false} footer={null} onCancel={onClose} width="94vw" style={{ top: 24 }}
     className="hub-image-inspector" title={<div className="hub-inspector-title"><strong>{item.original_name}</strong>
       <Tag>{selectedTitle}</Tag></div>}>
@@ -129,6 +151,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
                 <pre>{JSON.stringify(label.label, null, 2)}</pre></div>)}</details>}
 
           </>}
+          {synthetic && <SyntheticSection synthetic={synthetic} />}
         </div>
       </div>}
   </Modal>;

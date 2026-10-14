@@ -24,6 +24,8 @@ import InfoTab from "./tabs/InfoTab";
 import ActivityTab from "./tabs/ActivityTab";
 import SourcesTab from "./tabs/SourcesTab";
 import WorkforceTab from "./tabs/WorkforceTab";
+import SyntheticTab from "./tabs/SyntheticTab";
+import { syntheticSummary } from "./workspace/synthetic";
 import DownloadDatasetDialog from "./tabs/DownloadDatasetDialog";
 import type { VersionContext } from "./versionContext";
 import { SideNav } from "../components/ui/side-nav";
@@ -31,6 +33,7 @@ import { SideNav } from "../components/ui/side-nav";
 type TabKey =
   | "studio"
   | "viewer"
+  | "synthetic"
   | "annotations"
   | "labeling"
   | "versions"
@@ -45,6 +48,8 @@ const TAB_GROUPS: { title: string; items: { key: TabKey; label: string; icon: Ic
     title: "Dữ liệu",
     items: [
       { key: "viewer", label: "Dữ liệu", icon: "doc", iconColor: "#0e7490" },
+      // Chỉ hiện khi dataset có metadata.synthetic (nạp bằng push_synthetic).
+      { key: "synthetic", label: "Synthetic", icon: "spark", iconColor: "#6d28d9" },
       { key: "studio", label: "Data Studio", icon: "table", iconColor: "#0e7490" },
       { key: "sources", label: "Nguồn", icon: "download", iconColor: "#0e7490" },
     ],
@@ -100,6 +105,7 @@ export default function DatasetDetailPage() {
       const params = new URLSearchParams(previous);
       params.set("tab", next === "labeling" ? "members" : next);
       params.delete("personnel");
+      params.delete("form");
       if (next === "labeling") params.set("personnel", "tasks");
       if (next !== "viewer" && next !== "annotations" && next !== "studio") {
         params.delete("v");
@@ -113,6 +119,16 @@ export default function DatasetDetailPage() {
       const params = new URLSearchParams(previous);
       params.set("tab", "viewer");
       params.set("v", datasetVersion);
+      return params;
+    });
+  }
+
+  function openFormInViewer(form: string) {
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.set("tab", "viewer");
+      params.set("form", form);
+      params.delete("v");
       return params;
     });
   }
@@ -192,6 +208,7 @@ export default function DatasetDetailPage() {
     );
   }
 
+  const synthetic = syntheticSummary(dataset.metadata);
   const readiness = READINESS_BY_KEY.get(dataset.readiness);
   const sensitivity = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
   const isSnapshot = versionContext.kind === "frozen";
@@ -317,7 +334,7 @@ export default function DatasetDetailPage() {
           <SideNav
             groups={TAB_GROUPS.map((group) => ({
               title: group.title,
-              items: group.items.map((item) => ({
+              items: group.items.filter((item) => item.key !== "synthetic" || synthetic !== null).map((item) => ({
                 key: item.key,
                 label: item.label,
                 icon: <Icon name={item.icon} color={item.iconColor} />,
@@ -348,8 +365,13 @@ export default function DatasetDetailPage() {
               onAssignment={() => openDefaultTab("labeling")}
               versionContext={versionContext}
               onVersionContextChange={setVersionContext}
+              synthetic={synthetic}
+              initialForm={searchParams.get("form") ?? ""}
             />
           )}
+          {tab === "synthetic" && (synthetic
+            ? <SyntheticTab synthetic={synthetic} onOpenForm={openFormInViewer} />
+            : <div className="empty-state">Dataset này không có thông tin synthetic.</div>)}
           {tab === "studio" && <DataStudioTab datasetId={dataset.dataset_id} versionContext={versionContext}
             onVersionContextChange={setVersionContext} onUpdated={refreshDataset} onAssignment={() => openDefaultTab("labeling")} />}
           {tab === "versions" && (

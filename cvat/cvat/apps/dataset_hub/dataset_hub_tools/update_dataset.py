@@ -28,6 +28,8 @@ use --label-format custom --samples ./example instead of --images/--labels.
 Relative folders, label paths, document IDs, zero-based page indexes and source
 page counts are retained in image attributes and the canonical COCO artifact.
 All JSON pages are imported: key "0" matches page_0001, key "1" page_0002.
+An optional <image stem>.attrs.json object beside a page image is merged into
+that image's attrs (not into COCO); relative_path and custom_source still win.
 Each document's page images must sit beside its labels file. Page image filenames
 must be unique across the dataset. Raw PDFs must already be rendered to images. Missing or ambiguous
 matches fail before upload. Images without a label file remain unlabeled.

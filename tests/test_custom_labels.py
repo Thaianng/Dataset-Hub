@@ -153,3 +153,25 @@ def test_streams_paired_custom_directories_into_bounded_shards(tmp_path: Path) -
     assert result.image_count == 3
     assert len(result.shards) == 2
     assert result.sources["page-2.png"].label_path == "page-2.labels.json"
+
+
+def test_samples_attrs_sidecar_reaches_image_attrs_not_coco(tmp_path: Path) -> None:
+    from storage_client.uploader import custom_attrs
+
+    sample = tmp_path / "samples" / "doc"
+    sample.mkdir(parents=True)
+    Image.new("RGB", (100, 200)).save(sample / "doc_page_0001.png")
+    (sample / "doc.labels.json").write_text(json.dumps({"pages": {"0": {"boxes": []}}}))
+    extra = {"synthetic": {"form": "f", "degradations": ["blur"]}, "relative_path": "spoofed"}
+    (sample / "doc_page_0001.attrs.json").write_text(json.dumps(extra))
+
+    result = stream_samples_to_coco(tmp_path / "samples", tmp_path / "output", 10)
+
+    source = result.sources["doc/doc_page_0001.png"]
+    assert source.attrs == extra
+    image = json.loads(result.shards[0].read_text())["images"][0]
+    assert "attrs" not in image["custom_source"]
+    attrs = custom_attrs("doc/doc_page_0001.png", source)
+    assert attrs["synthetic"] == extra["synthetic"]
+    assert attrs["relative_path"] == "doc/doc_page_0001.png"
+    assert "attrs" not in attrs["custom_source"]

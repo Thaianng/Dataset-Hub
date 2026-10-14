@@ -16,6 +16,7 @@ import "../workspace/data-workspace.css";
 import { LayoutGrid, Rows3, FileStack } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { ListSkeleton, Skeleton } from "../../components/ui/skeleton";
+import { NO_SYNTHETIC_FILTERS, pageSynthetic, syntheticAttrs, type SyntheticFilters, type SyntheticSummary } from "../workspace/synthetic";
 
 const IMAGE_STATUS = { unlabeled: "Chưa có nhãn", labeled: "Có nhãn" };
 function ImageStatus({ summary }: { summary: ImageSummary | undefined }) {
@@ -92,10 +93,26 @@ function GridCell({ item, summary, onOpen }: { item: AliasItem; summary: ImageSu
     <figure className="dh-grid-cell">
       <LazyThumbnail item={item} onOpen={onOpen} />
       <figcaption title={item.original_name}>{item.original_name}</figcaption>
+      <SyntheticCaption item={item} />
       <div className="hub-grid-label-state"><ImageStatus summary={summary} /><span>{summary?.label_count ?? "—"} nhãn</span></div>
     </figure>
   );
 }
+
+function SyntheticCaption({ item }: { item: AliasItem }) {
+  const synthetic = pageSynthetic(item);
+  if (!synthetic) return null;
+  return <small className="hub-synthetic-caption" title={synthetic.degradations.join(", ")}>
+    {synthetic.form} · tr.{synthetic.page}{synthetic.degradations.length > 0 ? ` · ${synthetic.degradations.join(", ")}` : ""}
+  </small>;
+}
+
+const SYNTHETIC_SELECTS: { key: keyof SyntheticFilters; options: keyof SyntheticSummary["filters"]; label: string }[] = [
+  { key: "form", options: "forms", label: "form" },
+  { key: "degradation", options: "degradations", label: "degradation" },
+  { key: "profile", options: "profiles", label: "profile" },
+  { key: "characteristic", options: "characteristics", label: "characteristic" },
+];
 
 export default function ViewerTab({
   datasetId,
@@ -104,6 +121,8 @@ export default function ViewerTab({
   onVersionContextChange,
   onAssignment,
   onUpdated,
+  synthetic,
+  initialForm,
 }: {
   datasetId: string;
   totalRows: number;
@@ -111,6 +130,8 @@ export default function ViewerTab({
   onVersionContextChange: (next: VersionContext) => void;
   onAssignment: () => void;
   onUpdated: () => void;
+  synthetic: SyntheticSummary | null;
+  initialForm: string;
 }) {
   const [updating, setUpdating] = useState(false);
   const [workingDiff, setWorkingDiff] = useState(false);
@@ -119,6 +140,7 @@ export default function ViewerTab({
   const [query, setQuery] = useState("");
   const [mime, setMime] = useState("");
   const [sourceSystem, setSourceSystem] = useState("");
+  const [syntheticFilters, setSyntheticFilters] = useState<SyntheticFilters>({ ...NO_SYNTHETIC_FILTERS, form: initialForm });
   // Bảng để soát metadata, lưới để soát nội dung ảnh — hai việc khác nhau
   // nên để người dùng chọn, ghi nhớ trong phiên qua localStorage.
   const [view, setView] = useState<"table" | "grid" | "documents">(() => {
@@ -143,14 +165,14 @@ export default function ViewerTab({
   const versionsError = versionsQuery.error?.message ?? null;
   const user = useCurrentUser();
   const client = useQueryClient();
-  const [search, setSearch] = useState({ query: "", mime: "", sourceSystem: "" });
+  const [search, setSearch] = useState({ query: "", mime: "", sourceSystem: "", attrs: syntheticAttrs(syntheticFilters) });
   const isLive = versionContext.kind === "live";
   const versionName = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
   const liveQuery = useInfiniteQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "assets", search],
     queryFn: ({ pageParam, signal }) => searchAssets({
       dataset_id: datasetId, query: search.query, mime: search.mime || null,
-      source_system: search.sourceSystem || null, limit: 60, cursor: pageParam,
+      source_system: search.sourceSystem || null, attrs_contains: search.attrs, limit: 60, cursor: pageParam,
     }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
@@ -207,7 +229,7 @@ export default function ViewerTab({
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
-    setSearch({ query: query.trim(), mime: mime.trim(), sourceSystem: sourceSystem.trim() });
+    setSearch({ query: query.trim(), mime: mime.trim(), sourceSystem: sourceSystem.trim(), attrs: syntheticAttrs(syntheticFilters) });
   }
 
   const selectedVersion = versions.find(
@@ -217,8 +239,8 @@ export default function ViewerTab({
 
   // Bộ lọc chuyên sâu mặc định gập; tự mở nếu đang có giá trị, để người
   // dùng không mất dấu bộ lọc mình đã đặt.
-  const advancedCount = (sourceSystem ? 1 : 0) + (mime ? 1 : 0);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedCount = (sourceSystem ? 1 : 0) + (mime ? 1 : 0) + Object.values(syntheticFilters).filter(Boolean).length;
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(initialForm));
 
   return (
     <section className="dataset-viewer" aria-label="Dataset rows">
@@ -315,6 +337,14 @@ export default function ViewerTab({
               value={mime}
               onChange={(event) => setMime(event.target.value)}
             />
+            {synthetic && SYNTHETIC_SELECTS.map(({ key, options, label }) => (
+              <select key={key} aria-label={`Lọc theo ${label}`} data-testid={`viewer-synthetic-${key}`}
+                value={syntheticFilters[key]}
+                onChange={(event) => setSyntheticFilters((previous) => ({ ...previous, [key]: event.target.value }))}>
+                <option value="">Mọi {label}</option>
+                {synthetic.filters[options].map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            ))}
           </div>
         </form>}
         </div>
@@ -384,6 +414,7 @@ export default function ViewerTab({
                   <th>Kích thước</th>
                   <th>Định dạng</th>
                   <th>Nguồn</th>
+                  {synthetic && <th>Synthetic</th>}
                   <th>Dung lượng</th>
                   <th>sha256</th>
                 </tr>
@@ -405,6 +436,7 @@ export default function ViewerTab({
                     </td>
                     <td><span className="dataset-value-pill">{item.mime}</span></td>
                     <td><span className="dataset-value-pill">{item.source_system}</span></td>
+                    {synthetic && <td><SyntheticCaption item={item} /></td>}
                     <td className="dataset-nowrap">{formatBytes(item.size_bytes)}</td>
                     <td className="dataset-hash" title={item.content_sha256}>
                       {item.content_sha256.slice(0, 12)}…

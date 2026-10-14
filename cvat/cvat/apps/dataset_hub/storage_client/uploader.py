@@ -93,6 +93,14 @@ class CheckpointHashes(Mapping[str, str]):
             checkpoint.close()
 
 
+def custom_attrs(relative_path: str, source: CustomSource | None) -> dict[str, object]:
+    """Sidecar attrs first, so the CLI's own keys always win."""
+    if source is None:
+        return {"relative_path": relative_path}
+    return {**source.attrs, "relative_path": relative_path,
+            "custom_source": source.model_dump(mode="json", exclude={"attrs"})}
+
+
 def walk_images(source: Path) -> Iterator[FileRecord]:
     root = source.resolve()
     source_root = str(root)
@@ -374,9 +382,7 @@ def upload_directory(
                             "landing_key": keys[record.relative_path],
                             "original_name": Path(record.relative_path).name,
                             "original_path": str(record.absolute_path),
-                            "attrs": {"relative_path": record.relative_path,
-                                **({"custom_source": source_metadata[record.relative_path].model_dump(mode="json")}
-                                    if source_metadata[record.relative_path] is not None else {})},
+                            "attrs": custom_attrs(record.relative_path, source_metadata[record.relative_path]),
                         }
                         for record in page
                     ],
