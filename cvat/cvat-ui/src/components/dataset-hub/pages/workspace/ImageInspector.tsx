@@ -1,16 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Empty, Modal, Spin, Tabs, Tag } from "antd";
+import { Alert, Button, Modal, Segmented, Spin, Tabs, Tag } from "antd";
 import { DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
 import type { AliasItem, VersionResponse } from "../../api/types";
-import ImageCanvas from "./ImageCanvas";
-import LabelContent, { LabelValue } from "./LabelContent";
+import ImageCanvas, { useObjectSelection } from "./ImageCanvas";
 import ImageLabelHistory from "./ImageLabelHistory";
 import UpdateDatasetDialog from "./UpdateDatasetDialog";
-import { categoryColor } from "./labelColors";
-import { labelObjects, LabelObject } from "./labelObjects";
+import InferBlocks from "../InferBlocks";
+import { useSideWidth } from "../InferCanvas";
+import type { CSSProperties } from "react";
+import { labelObjects, labelRegion, LabelObject } from "./labelObjects";
 import { pageSynthetic, type SyntheticPage } from "./synthetic";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
@@ -44,6 +45,8 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const [actionError, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [reviewing, setReviewing] = useState(false);
+  const [side, setSide] = useState<"rendered" | "raw">("rendered");
+  const [width, startResize] = useSideWidth("dh-inspector-width", 720);
 
   const user = useCurrentUser();
   const client = useQueryClient();
@@ -62,6 +65,12 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   });
   const data = workspaceQuery.data;
   const objects = useMemo(() => data?.objects ?? [], [data]);
+  const [selection, select] = useObjectSelection(objects, selected, setSelected);
+  // Raw shows the stored label object per card, where the Infer page shows the model text.
+  const regions = useMemo(() => objects.map((object) => {
+    const region = labelRegion(object, item.width, item.height);
+    return side === "raw" ? { ...region, text: JSON.stringify(object.data, null, 2) } : region;
+  }), [objects, item.width, item.height, side]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;
@@ -125,23 +134,19 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[item.content_sha256]}
       onClose={() => setRemoving(false)} onUpdated={() => { onClose(); onUpdated(); }} />}
     {tab === "history" ? <ImageLabelHistory key={refresh} datasetId={datasetId} item={item} /> :
-      <div className="hub-inspector-body hub-inspector-labels">
+      <div className="hub-inspector-workspace" style={{ "--infer-side": `${width}px` } as CSSProperties}>
         <ImageCanvas item={item} objects={objects} selected={selected} onSelect={setSelected} />
-        <div className="hub-inspector-sidebar">
+        <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
+        <aside className="infer-side" aria-label="Nhãn của ảnh">
+          <div className="infer-inspector-head"><div className="infer-inspector-title">
+            <Segmented size="small" value={side} data-testid="image-side-view" aria-label="Cách hiển thị nhãn"
+              options={[{ value: "rendered", label: <span data-testid="image-side-rendered">Hiển thị</span> }, { value: "raw", label: <span data-testid="image-side-raw">Raw</span> }]} onChange={(value) => setSide(value as "rendered" | "raw")} />
+            <small>{objects.length} nhãn</small>
+          </div></div>
           {workspaceQuery.isPending ? <Spin /> : <>
-            {objects.length === 0 && data?.labels.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có nhãn được lưu" />}
-            {objects.length === 0 && data && data.labels.length > 0 && <p>Bản nhãn đã được lưu. Xem nội dung bên dưới để kiểm tra dữ liệu.</p>}
-            <div className="hub-object-list">{objects.map((object, index) => <div key={object.key}
-              className={`hub-object-item${selected === object.key ? " selected" : ""}`} data-testid={`image-object-row-${index}`}>
-              <button type="button" data-testid={`image-object-${index}`} className="hub-object-header"
-              onClick={() => setSelected(object.key)} aria-pressed={selected === object.key}>
-              <span className="hub-object-number" style={{ color: categoryColor(object.category), border: `1px solid ${categoryColor(object.category)}`, background: "white" }}>{index + 1}</span><strong>{object.category}</strong><small>{object.geometry}</small>
-              </button>
-              {selected === object.key ? <div className="hub-object-details" data-testid="image-object-details">
-                <LabelContent data={object.data} />
-                {object.bbox && <p>x {object.bbox[0]} · y {object.bbox[1]} · w {object.bbox[2]} · h {object.bbox[3]}</p>}
-              </div> : <LabelValue data={object.data} />}
-            </div>)}</div>
+            {objects.length === 0 && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : "Chưa có nhãn được lưu"}</p>}
+            {objects.length > 0 && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
+            <div className="hub-inspector-extra">
             {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
               {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {label.annotation_format}</strong>
                 <p>{label.review_status === "accepted" ? "Đã duyệt" : "Chưa duyệt"}</p>
@@ -151,10 +156,10 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
                   <Button size="small" loading={reviewing} onClick={() => void reviewImported(label.annotation_set_id, "rejected")}>Từ chối bộ nhãn</Button>
                 </div>}
                 <pre>{JSON.stringify(label.label, null, 2)}</pre></div>)}</details>}
-
+            {synthetic && <SyntheticSection synthetic={synthetic} />}
+            </div>
           </>}
-          {synthetic && <SyntheticSection synthetic={synthetic} />}
-        </div>
+        </aside>
       </div>}
   </Modal>;
 }

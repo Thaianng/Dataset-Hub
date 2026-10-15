@@ -181,11 +181,14 @@ class DeployRequest(BaseModel):
         return self
 
 
+InferTask = Literal["question-answering", "object-detection", "text-detection", "document-layout"]
+
+
 class InferRequest(BaseModel):
-    task: Literal["question-answering", "object-detection", "text-detection", "document-layout"] = "question-answering"
+    task: InferTask = "question-answering"
     prompt: str = Field(min_length=1, max_length=16000, pattern=r"\S")
     image: str | None = Field(max_length=14000000)
-    max_tokens: int = Field(ge=1, le=4096)
+    max_tokens: int = Field(ge=1, le=32768)
     temperature: float = Field(ge=0, le=2)
 
     @model_validator(mode="after")
@@ -201,6 +204,7 @@ class ChatMessage(BaseModel):
 
 class ChatChoice(BaseModel):
     message: ChatMessage
+    finish_reason: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -211,6 +215,49 @@ class InferResult(BaseModel):
     text: str
     elapsed_ms: int
     regions: list[PredictedRegion] = Field(default_factory=list)
+    # The model hit max_tokens: regions are the blocks that finished before the cut.
+    truncated: bool = False
+
+
+def upright(content: bytes) -> tuple[bytes, str, int]:
+    """Bake the EXIF orientation into the pixels: browsers show phone photos rotated, vLLM reads raw pixels.
+
+    Returns (bytes, PIL format, EXIF orientation); unrotated images come back unchanged.
+    """
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    with Image.open(BytesIO(content)) as image:
+        kind = image.format or "PNG"
+        orientation = image.getexif().get(0x0112, 1)
+        if orientation not in range(2, 9):
+            return content, kind, 1
+        rotated = ImageOps.exif_transpose(image)
+        buffer = BytesIO()
+        rotated.save(buffer, format=kind, **({"quality": 95} if kind in {"JPEG", "WEBP"} else {}))
+        return buffer.getvalue(), kind, orientation
+
+
+def user_content(body: InferRequest) -> JsonValue:
+    """OpenAI chat user content: the prompt, plus the image after checking it is a real PNG/JPEG/WebP."""
+    if not body.image:
+        return body.prompt
+    import base64
+    import binascii
+    from io import BytesIO
+    from PIL import Image
+    if not body.image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+        raise ValueError("Image must be a base64 PNG, JPEG or WebP data URL")
+    try:
+        image_bytes = base64.b64decode(body.image.split(",", 1)[1], validate=True)
+    except binascii.Error as error:
+        raise ValueError("Image contains invalid base64") from error
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise ValueError("Image exceeds 10 MB")
+    with Image.open(BytesIO(image_bytes)) as image:
+        image.verify()
+    image_bytes, kind, orientation = upright(image_bytes)
+    url = body.image if orientation == 1 else f"data:image/{kind.lower()};base64,{base64.b64encode(image_bytes).decode('ascii')}"
+    return [{"type": "text", "text": body.prompt}, {"type": "image_url", "image_url": {"url": url}}]
 
 
 class IvpConnector:
@@ -352,23 +399,7 @@ class IvpConnector:
     def infer(self, deployment: IvpDeployment, body: InferRequest) -> InferResult:
         if deployment.status != "RUNNING" or not deployment.openai_compatible:
             raise IvpError(f"Deployment {deployment.id} must be RUNNING and OpenAI-compatible to infer")
-        content: JsonValue = body.prompt
-        if body.image:
-            import base64
-            import binascii
-            from io import BytesIO
-            from PIL import Image
-            if not body.image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
-                raise ValueError("Image must be a base64 PNG, JPEG or WebP data URL")
-            try:
-                image_bytes = base64.b64decode(body.image.split(",", 1)[1], validate=True)
-            except binascii.Error as error:
-                raise ValueError("Image contains invalid base64") from error
-            if len(image_bytes) > 10 * 1024 * 1024:
-                raise ValueError("Image exceeds 10 MB")
-            with Image.open(BytesIO(image_bytes)) as image:
-                image.verify()
-            content = [{"type": "text", "text": body.prompt}, {"type": "image_url", "image_url": {"url": body.image}}]
+        content = user_content(body)
         started = time.monotonic()
         result = self.request("POST", f"/deployments/{quote(deployment.id, safe='')}/test-endpoint",
             {"model": "/models", "messages": [{"role": "user", "content": content}],
@@ -376,8 +407,9 @@ class IvpConnector:
         text = result.choices[0].message.content
         if not text.strip():
             raise IvpError(f"Deployment {deployment.id} returned an empty completion")
-        regions = parse_regions(text) if body.task != "question-answering" else []
-        return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions)
+        truncated = result.choices[0].finish_reason == "length"
+        regions = parse_regions(text, truncated) if body.task != "question-answering" else []
+        return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions, truncated=truncated)
 
 
 def configured_ivp() -> IvpConnector:

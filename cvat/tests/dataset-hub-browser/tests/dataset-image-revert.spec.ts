@@ -175,8 +175,8 @@ test("image deletion warns before the first version and frozen versions restore 
     expect(restored).toEqual({ base_version: "before-delete", reverting_to: null, generation: afterDelete.generation + 1 });
     await expect(page.getByTestId("viewer-version")).toHaveValue("live");
     await page.getByTestId(`image-open-${hashes[0]}`).click();
-    await page.getByTestId("image-object-0").click();
-    await expect(page.getByTestId("image-label-table")).toContainText("Nội dung cần khôi phục");
+    await page.getByTestId("infer-block-0").click();
+    await expect(page.getByTestId("infer-block-0").locator(".infer-block-content")).toContainText("Nội dung cần khôi phục");
     await page.locator(".hub-image-inspector").getByRole("button", { name: "Close", exact: true }).click();
     for (const version of ["after-delete", "before-delete"]) {
       await waitForCVATSync(taskId);

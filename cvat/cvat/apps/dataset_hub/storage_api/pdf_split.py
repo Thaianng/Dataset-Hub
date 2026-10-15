@@ -24,7 +24,8 @@ from __future__ import annotations
 
 import io
 import logging
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -45,12 +46,20 @@ logger = logging.getLogger(__name__)
 RENDER_DPI = 200
 _POINTS_PER_INCH = 72.0
 RENDER_SCALE = RENDER_DPI / _POINTS_PER_INCH
+# Người dùng chọn DPI khác khi chạy infer (250, 300…); dưới 72 chữ không đọc được, trên 600 một trang A4 đã ~35 MP.
+MIN_DPI = 72
+MAX_DPI = 600
 
 # Giới hạn cứng, không phải tinh chỉnh — một PDF vài nghìn trang render hết ở
 # 200 DPI tốn nhiều phút CPU và hàng GB RAM tạm; hiếm khi là dữ liệu thật.
 MAX_PDF_PAGES = 2000
 
 BATCH_SIZE = 500
+
+# PDFium is not thread-safe: two renders at once (playground thumbnails, prefetch and the queue) fail with
+# "Failed to load page" or corrupt the heap. One process-wide lock serialises every PDFium call.
+# ponytail: global lock; a render subprocess pool if PDF pages ever queue up behind each other.
+_PDFIUM_LOCK = threading.RLock()
 
 
 class PdfSplitError(ValueError):
@@ -62,21 +71,75 @@ class PdfSplitResult:
     n_pages: int
     n_images_committed: int
     n_images_quarantined: int
+    # Committed pages in page order, so a caller can act on exactly this PDF.
+    content_sha256s: list[str] = field(default_factory=list)
 
 
-def _render_page(document: pdfium.PdfDocument, page_index: int) -> bytes:
-    page = document[page_index]
-    try:
-        bitmap = page.render(scale=RENDER_SCALE)
+def _render_page(document: pdfium.PdfDocument, page_index: int, dpi: int = RENDER_DPI) -> bytes:
+    with _PDFIUM_LOCK:
+        page = document[page_index]
         try:
-            pil_image = bitmap.to_pil()
+            bitmap = page.render(scale=dpi / _POINTS_PER_INCH)
+            try:
+                pil_image = bitmap.to_pil()
+            finally:
+                bitmap.close()
         finally:
-            bitmap.close()
-        buffer = io.BytesIO()
-        pil_image.save(buffer, format="PNG")
-        return buffer.getvalue()
-    finally:
-        page.close()
+            page.close()
+    buffer = io.BytesIO()
+    pil_image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def render_pdf_page(source: bytes | str, page_number: int, width: int | None = None, dpi: int = RENDER_DPI) -> tuple[bytes, int]:
+    """One page (1-based) and the page count, for the Infer playground; nothing is ingested.
+
+    `source` is the PDF bytes or a file path. Without `width` the page is a PNG at `dpi`, the same image a split
+    at that dpi commits; with `width` it is a JPEG thumbnail of that width.
+    """
+    with _PDFIUM_LOCK:
+        try:
+            document = pdfium.PdfDocument(source)
+        except pdfium.PdfiumError as error:
+            raise PdfSplitError(f"Không mở được PDF: {error}") from error
+        try:
+            n_pages = len(document)
+            if not 1 <= page_number <= n_pages:
+                raise PdfSplitError(f"PDF có {n_pages} trang, không có trang {page_number}.")
+            if width is None:
+                return _render_page(document, page_number - 1, dpi), n_pages
+            page = document[page_number - 1]
+            try:
+                bitmap = page.render(scale=width / page.get_width())
+                try:
+                    image = bitmap.to_pil().convert("RGB")
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+        except pdfium.PdfiumError as error:
+            raise PdfSplitError(f"Không render được trang {page_number}: {error}") from error
+        finally:
+            document.close()
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=80)
+    return buffer.getvalue(), n_pages
+
+
+def count_pdf_pages(source: bytes | str) -> int:
+    """Page count of a PDF the playground keeps; raises PdfSplitError for a broken PDF or one over MAX_PDF_PAGES."""
+    with _PDFIUM_LOCK:
+        try:
+            document = pdfium.PdfDocument(source)
+        except pdfium.PdfiumError as error:
+            raise PdfSplitError(f"Không mở được PDF: {error}") from error
+        try:
+            n_pages = len(document)
+        finally:
+            document.close()
+    if not 1 <= n_pages <= MAX_PDF_PAGES:
+        raise PdfSplitError(f"PDF có {n_pages} trang; cần từ 1 đến {MAX_PDF_PAGES} trang.")
+    return n_pages
 
 
 def split_pdf_source(
@@ -90,6 +153,7 @@ def split_pdf_source(
     max_image_bytes: int,
     max_pdf_bytes: int,
     original_name: str | None = None,
+    dpi: int = RENDER_DPI,
 ) -> PdfSplitResult:
     """Mở PDF đã land, render từng trang thành PNG, commit qua run_batch()
     theo đúng khuôn ảnh rời — CAS dedup theo byte áp dụng tự nhiên, không cần
@@ -131,12 +195,13 @@ def split_pdf_source(
         moment = datetime.now(UTC)
         n_committed = 0
         n_quarantined = 0
+        hashes: list[str] = []
 
         for start in range(0, n_pages, BATCH_SIZE):
             chunk_indexes = range(start, min(start + BATCH_SIZE, n_pages))
             chunk_items: list[CommitItem] = []
             for page_index in chunk_indexes:
-                png_bytes = _render_page(document, page_index)
+                png_bytes = _render_page(document, page_index, dpi)
                 page_key = landing_key(
                     s3.raw_root, source_system, f"page-{page_index:05d}.png", moment, uuid4().hex
                 )
@@ -150,6 +215,7 @@ def split_pdf_source(
                             "source_pdf_key": landing_key_value,
                             "page_index": page_index,
                             "page_count": n_pages,
+                            "render_dpi": dpi,
                         },
                     )
                 )
@@ -171,9 +237,11 @@ def split_pdf_source(
                     n_quarantined += 1
                 else:
                     n_committed += 1
+                    if item_result.content_sha256:
+                        hashes.append(item_result.content_sha256)
 
         return PdfSplitResult(
-            n_pages=n_pages, n_images_committed=n_committed, n_images_quarantined=n_quarantined
+            n_pages=n_pages, n_images_committed=n_committed, n_images_quarantined=n_quarantined, content_sha256s=hashes
         )
     finally:
         document.close()

@@ -1,15 +1,31 @@
 """Admin-only IVP publication, deployment and inference using the server-held upload token."""
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+import hashlib
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from psycopg.rows import dict_row
-from uuid import uuid4
 
 from storage_api.coder_client import configured_coder
+from storage_api.db import infer_runs
 from storage_api.deps import context
+from storage_api.inference_geometry import PredictedRegion
+from storage_api.models import Sha256Hex
 from storage_api.ivp import (DeployRequest, DeploymentChoice, DeploymentTemplate, InferRequest, InferResult, IvpIdentity,
     IvpRepository, IvpRevision, IvpCluster, IvpConnector, configured_ivp)
 from storage_api.model_publications import Publication, enqueue_publication, read_publication, release_script, validate_release
+from storage_api.pdf_split import MAX_DPI, MIN_DPI, RENDER_DPI, PdfSplitError, count_pdf_pages, render_pdf_page
+from storage_api.openai_infer import Endpoint, EndpointChoice, configured_endpoints, infer_endpoint
+from storage_api.routers.prelabel import _list_all_active_images
 from storage_api.routers.training import training_admin
 from storage_api.training_runs import RUN_NAME, metrics_script, parse_run_metrics
 
@@ -196,6 +212,295 @@ def infer(deployment_id: str, body: InferRequest, request: Request) -> InferResu
     context(request).database.record_audit(user.user_id, "model.inferred", None,
         {"deployment_id": deployment_id, "model_version_id": current.model_version_id, "elapsed_ms": result.elapsed_ms})
     return result
+
+
+class EndpointInferRequest(InferRequest):
+    """A preset name (server-held URL, model and key win), or a URL and model typed for this run only."""
+    preset: str | None = Field(default=None, max_length=80)
+    url: str | None = Field(default=None, pattern=r"^https?://", max_length=2000)
+    model: str | None = Field(default=None, max_length=200)
+    api_key: str | None = Field(default=None, max_length=4096)
+
+    @model_validator(mode="after")
+    def endpoint_chosen(self) -> "EndpointInferRequest":
+        if not self.preset and not (self.url and self.model):
+            raise ValueError("Choose a preset or enter both endpoint URL and model")
+        return self
+
+
+@router.get("/v1/mlops/endpoints", response_model=list[EndpointChoice])
+def endpoints(request: Request) -> list[EndpointChoice]:
+    training_admin(request)
+    return [EndpointChoice.model_validate(item.model_dump(exclude={"api_key"})) for item in configured_endpoints()]
+
+
+@router.post("/v1/mlops/infer", response_model=InferResult)
+def infer_openai(body: EndpointInferRequest, request: Request) -> InferResult:
+    user = training_admin(request)
+    if body.preset:
+        endpoint = next((item for item in configured_endpoints() if item.name == body.preset), None)
+        if endpoint is None:
+            raise HTTPException(404, f"Infer endpoint preset does not exist: {body.preset}")
+    else:
+        endpoint = Endpoint(name="custom", url=body.url, model=body.model, api_key=SecretStr(body.api_key) if body.api_key else None)
+    try:
+        result = infer_endpoint(endpoint, body)
+    except (ValueError, OSError) as error:
+        raise HTTPException(422, str(error)) from error
+    context(request).database.record_audit(user.user_id, "model.inferred", None,
+        {"endpoint": endpoint.url, "model": endpoint.model, "preset": body.preset, "elapsed_ms": result.elapsed_ms})
+    return result
+
+
+# The playground keeps an uploaded PDF on local disk for a few hours, so each page can be shown and run without
+# uploading the file again. Nothing reaches a dataset; files are named by content hash and pruned on the next upload.
+PLAYGROUND_DIR = Path(tempfile.gettempdir()) / "dataset-hub-playground"
+PLAYGROUND_TTL_SECONDS = 6 * 3600
+
+
+class PlaygroundPdf(BaseModel):
+    id: Sha256Hex
+    name: str
+    n_pages: int
+
+
+def keep_playground_pdf(content: bytes) -> tuple[str, int]:
+    n_pages = count_pdf_pages(content)
+    digest = hashlib.sha256(content).hexdigest()
+    PLAYGROUND_DIR.mkdir(parents=True, exist_ok=True)
+    expired = time.time() - PLAYGROUND_TTL_SECONDS
+    for old in PLAYGROUND_DIR.glob("*.pdf"):
+        if old.stat().st_mtime < expired:
+            old.unlink(missing_ok=True)
+    path = PLAYGROUND_DIR / f"{digest}.pdf"
+    if path.exists():
+        path.touch()
+    else:
+        partial = path.with_suffix(f".{uuid4().hex}.part")
+        partial.write_bytes(content)
+        partial.replace(path)
+    return digest, n_pages
+
+
+@router.post("/v1/mlops/playground/pdf", response_model=PlaygroundPdf)
+async def playground_pdf(request: Request) -> PlaygroundPdf:
+    """Keep a PDF for the playground and return its page count; the pages are then read one by one."""
+    await run_in_threadpool(training_admin, request)
+    form = await request.form(max_files=1, max_fields=1)
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise HTTPException(422, "Missing PDF file")
+    limit = context(request).settings.max_pdf_bytes
+    content = await upload.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(413, f"PDF exceeds {limit} bytes")
+    try:
+        digest, n_pages = await run_in_threadpool(keep_playground_pdf, content)
+    except PdfSplitError as error:
+        raise HTTPException(422, str(error)) from error
+    return PlaygroundPdf(id=digest, name=upload.filename or "document.pdf", n_pages=n_pages)
+
+
+@router.get("/v1/mlops/playground/pdf/{pdf_id}/pages/{page}")
+def playground_pdf_page(pdf_id: Sha256Hex, page: int, request: Request, width: int | None = Query(None, ge=32, le=1024),
+                        dpi: int = Query(RENDER_DPI, ge=MIN_DPI, le=MAX_DPI)) -> Response:
+    """A page as PNG at `dpi` (what the model gets), or a JPEG thumbnail when `width` is set."""
+    training_admin(request)
+    path = PLAYGROUND_DIR / f"{pdf_id}.pdf"
+    if not path.exists():
+        raise HTTPException(404, "PDF đã hết hạn trên server; chọn lại file.")
+    try:
+        image, _ = render_pdf_page(str(path), page, width, dpi)
+    except PdfSplitError as error:
+        raise HTTPException(422, str(error)) from error
+    return Response(image, media_type="image/jpeg" if width else "image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+class InferRunRequest(BaseModel):
+    """Batch runs keep no secrets: a preset's key stays in INFER_ENDPOINTS, a typed endpoint runs without one."""
+    dataset_id: UUID
+    preset: str | None = Field(default=None, max_length=80)
+    url: str | None = Field(default=None, pattern=r"^https?://", max_length=2000)
+    model: str | None = Field(default=None, max_length=200)
+    task: Literal["document-layout", "object-detection", "text-detection"]
+    prompt: str = Field(min_length=1, max_length=16000)
+    max_tokens: int = Field(ge=1, le=32768)
+    # Only these dataset images (e.g. the files just uploaded from the Infer page); all active images when omitted.
+    content_sha256s: list[Sha256Hex] | None = Field(default=None, min_length=1, max_length=10000)
+
+    @model_validator(mode="after")
+    def endpoint_chosen(self) -> "InferRunRequest":
+        if not self.preset and not (self.url and self.model):
+            raise ValueError("Choose a preset or enter both endpoint URL and model")
+        return self
+
+
+class InferRun(BaseModel):
+    run_id: UUID
+    dataset_id: UUID
+    status: str
+    preset: str | None
+    endpoint_url: str
+    model: str
+    task: str
+    max_tokens: int
+    n_total: int
+    n_done: int
+    n_failed: int
+    n_truncated: int
+    n_verified: int = 0
+    n_saved: int = 0
+    annotation_set_id: UUID | None
+    verified_set_id: UUID | None = None
+    sync_error: str | None = None
+    error_msg: str | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class InferRunItem(BaseModel):
+    content_sha256: str
+    original_name: str
+    width: int
+    height: int
+    status: str
+    truncated: bool
+    elapsed_ms: int | None
+    error_msg: str | None
+    n_regions: int | None = None
+    review_status: Literal["new", "edited", "verified", "removed"] = "new"
+    edited: bool = False
+    saved: bool = False
+
+
+class InferRunDetail(InferRun):
+    items: list[InferRunItem]
+
+
+class InferRunItemResult(InferRunItem):
+    raw_text: str | None
+    regions: list[PredictedRegion] | None
+    edited_regions: list[PredictedRegion] | None = None
+
+
+class InferItemReview(BaseModel):
+    """Edited blocks (upright 0-1000 frame), a return to the model's blocks, and/or a review decision."""
+    regions: list[PredictedRegion] | None = Field(default=None, max_length=2000)
+    revert: bool = False
+    review_status: Literal["new", "edited", "verified", "removed"] | None = None
+
+    @model_validator(mode="after")
+    def one_change(self) -> "InferItemReview":
+        if self.regions is not None and self.revert:
+            raise ValueError("Send edited regions or revert, not both")
+        if self.regions is None and not self.revert and self.review_status is None:
+            raise ValueError("Nothing to change")
+        return self
+
+
+def infer_run_or_404(request: Request, run_id: UUID) -> dict:
+    run = infer_runs.get_run(context(request).database._pool, run_id)
+    if run is None:
+        raise HTTPException(404, f"Infer run does not exist: {run_id}")
+    return run
+
+
+@router.post("/v1/mlops/infer-runs", response_model=InferRun, status_code=201)
+def create_infer_run(body: InferRunRequest, request: Request) -> InferRun:
+    user = training_admin(request)
+    storage = context(request)
+    if body.preset:
+        endpoint = next((item for item in configured_endpoints() if item.name == body.preset), None)
+        if endpoint is None:
+            raise HTTPException(404, f"Infer endpoint preset does not exist: {body.preset}")
+        url, model = endpoint.url, endpoint.model
+    else:
+        url, model = body.url, body.model
+    images = _list_all_active_images(storage, body.dataset_id)
+    if body.content_sha256s is not None:
+        wanted = set(body.content_sha256s)
+        images = [image for image in images if image[0] in wanted]
+        if len(images) != len(wanted):
+            raise HTTPException(422, f"{len(wanted) - len(images)} requested images are not active in dataset {body.dataset_id}")
+    if not images:
+        raise HTTPException(422, f"Dataset has no active images: {body.dataset_id}")
+    if len(images) > 10000:
+        raise HTTPException(422, f"One annotation set holds at most 10000 images; this dataset has {len(images)}")
+    run_id = uuid4()
+    infer_runs.create_run(storage.database._pool, {"run_id": run_id, "dataset_id": body.dataset_id, "preset": body.preset,
+        "endpoint_url": url, "model": model, "task": body.task, "prompt": body.prompt, "max_tokens": body.max_tokens,
+        "created_by": user.user_id}, images)
+    storage.database.record_audit(user.user_id, "model.infer_run_created", body.dataset_id,
+        {"run_id": str(run_id), "endpoint": url, "model": model, "preset": body.preset, "images": len(images)})
+    return InferRun.model_validate(infer_run_or_404(request, run_id))
+
+
+@router.get("/v1/mlops/infer-runs", response_model=list[InferRun])
+def list_infer_runs(request: Request, dataset_id: UUID | None = None) -> list[InferRun]:
+    training_admin(request)
+    return [InferRun.model_validate(row) for row in infer_runs.list_runs(context(request).database._pool, dataset_id)]
+
+
+@router.get("/v1/mlops/infer-runs/{run_id}", response_model=InferRunDetail)
+def get_infer_run(run_id: UUID, request: Request) -> InferRunDetail:
+    training_admin(request)
+    run = infer_run_or_404(request, run_id)
+    return InferRunDetail.model_validate({**run, "items": infer_runs.list_items(context(request).database._pool, run_id)})
+
+
+@router.get("/v1/mlops/infer-runs/{run_id}/items/{content_sha256}", response_model=InferRunItemResult)
+def get_infer_run_item(run_id: UUID, content_sha256: str, request: Request) -> InferRunItemResult:
+    training_admin(request)
+    item = infer_runs.get_item(context(request).database._pool, run_id, content_sha256)
+    if item is None:
+        raise HTTPException(404, f"Image is not part of infer run {run_id}: {content_sha256}")
+    return item_result(item)
+
+
+def item_result(item: dict) -> InferRunItemResult:
+    regions = item["edited_regions"] if item["edited_regions"] is not None else item["regions"]
+    return InferRunItemResult.model_validate({**item, "edited": item["edited_regions"] is not None,
+                                              "n_regions": len(regions) if regions is not None else None})
+
+
+@router.patch("/v1/mlops/infer-runs/{run_id}/items/{content_sha256}", response_model=InferRunItemResult)
+def review_infer_run_item(run_id: UUID, content_sha256: str, body: InferItemReview, request: Request) -> InferRunItemResult:
+    user = training_admin(request)
+    regions = None if body.regions is None else [region.model_dump(mode="json") for region in body.regions]
+    try:
+        item = infer_runs.review_item(context(request).database._pool, run_id, content_sha256, regions, body.revert,
+                                      body.review_status, user.user_id)
+    except infer_runs.ReviewConflict as error:
+        raise HTTPException(409, str(error)) from error
+    if item is None:
+        raise HTTPException(404, f"Image is not part of infer run {run_id}: {content_sha256}")
+    if body.review_status == "removed":
+        context(request).database.record_audit(user.user_id, "model.infer_item_removed", None,
+            {"run_id": str(run_id), "content_sha256": content_sha256})
+    return item_result(item)
+
+
+@router.post("/v1/mlops/infer-runs/{run_id}/items/{content_sha256}/retry")
+def retry_infer_run_item(run_id: UUID, content_sha256: str, request: Request) -> None:
+    training_admin(request)
+    if not infer_runs.retry_item(context(request).database._pool, run_id, content_sha256):
+        raise HTTPException(409, "Only a finished or failed image that is still in the run can be run again")
+
+
+@router.post("/v1/mlops/infer-runs/{run_id}/items/{content_sha256}/prioritize")
+def prioritize_infer_run_item(run_id: UUID, content_sha256: str, request: Request) -> None:
+    training_admin(request)
+    infer_runs.prioritize_item(context(request).database._pool, run_id, content_sha256)
+
+
+@router.post("/v1/mlops/infer-runs/{run_id}/cancel")
+def cancel_infer_run(run_id: UUID, request: Request) -> None:
+    user = training_admin(request)
+    run = infer_run_or_404(request, run_id)
+    if not infer_runs.cancel_run(context(request).database._pool, run_id):
+        raise HTTPException(409, f"Only a running infer run can be cancelled; status={run['status']}")
+    context(request).database.record_audit(user.user_id, "model.infer_run_cancelled", run["dataset_id"], {"run_id": str(run_id)})
 
 
 @router.get("/v1/mlops/publications", response_model=list[Publication])

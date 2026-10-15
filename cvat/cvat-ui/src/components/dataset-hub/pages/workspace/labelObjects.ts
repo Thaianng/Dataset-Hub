@@ -1,4 +1,5 @@
 import type { ImageLabels, JsonValue } from "../../api/types";
+import type { Region } from "../InferCanvas";
 
 export interface LabelObject {
   key: string;
@@ -84,6 +85,32 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       };
     });
   });
+}
+
+function polygonBounds(polygons: number[][]): number[] | null {
+  const xs = polygons.flatMap((polygon) => polygon.filter((_, index) => index % 2 === 0));
+  const ys = polygons.flatMap((polygon) => polygon.filter((_, index) => index % 2 === 1));
+  if (!xs.length) return null;
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
+}
+
+const px = (value: number): number => Math.round(value * 10) / 10;
+
+/** A stored label as the Infer canvas/list draw it: pixel geometry scaled to 0-1000, text or content as the card body. */
+export function labelRegion(object: LabelObject, width: number, height: number): Region {
+  const sx = 1000 / Math.max(1, width);
+  const sy = 1000 / Math.max(1, height);
+  const clamp = (value: number): number => Math.min(1000, Math.max(0, value));
+  const bbox = object.bbox ?? polygonBounds(object.polygons);
+  return {
+    label: object.category,
+    bbox_2d: bbox ? [clamp(bbox[0] * sx), clamp(bbox[1] * sy), clamp((bbox[0] + bbox[2]) * sx), clamp((bbox[1] + bbox[3]) * sy)] : null,
+    polygons: object.polygons.map((polygon) => polygon.map((value, index) => value * (index % 2 ? sy : sx))),
+    geometry: object.bbox ? `x ${px(object.bbox[0])} · y ${px(object.bbox[1])} · w ${px(object.bbox[2])} · h ${px(object.bbox[3])}` : object.geometry,
+    text: typeof object.data.text === "string" ? object.data.text : typeof object.data.content === "string" ? object.data.content : null,
+  };
 }
 
 function canonical(value: JsonValue): string {

@@ -11,7 +11,7 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 
-from storage_api.pdf_split import MAX_PDF_PAGES, RENDER_SCALE, _render_page
+from storage_api.pdf_split import MAX_DPI, MAX_PDF_PAGES, MIN_DPI, RENDER_DPI, RENDER_SCALE, PdfSplitError, _render_page, count_pdf_pages, render_pdf_page
 
 
 def _make_pdf_bytes(n_pages: int, size: tuple[int, int] = (200, 300)) -> bytes:
@@ -60,3 +60,52 @@ def test_corrupt_pdf_bytes_raise_pdfium_error() -> None:
 
 def test_max_pdf_pages_is_a_sane_positive_bound() -> None:
     assert MAX_PDF_PAGES > 0
+
+
+def test_render_pdf_page_returns_one_page_and_the_page_count() -> None:
+    png, n_pages = render_pdf_page(_make_pdf_bytes(3), 2)
+    assert n_pages == 3
+    with Image.open(io.BytesIO(png)) as image:
+        assert image.format == "PNG"
+
+
+@pytest.mark.parametrize("page", [0, 4])
+def test_render_pdf_page_rejects_a_page_outside_the_pdf(page: int) -> None:
+    with pytest.raises(PdfSplitError):
+        render_pdf_page(_make_pdf_bytes(3), page)
+
+
+def test_render_pdf_page_rejects_bytes_that_are_not_a_pdf() -> None:
+    with pytest.raises(PdfSplitError):
+        render_pdf_page(b"not a pdf", 1)
+
+
+def test_render_pdf_page_with_width_returns_a_jpeg_thumbnail() -> None:
+    thumbnail, n_pages = render_pdf_page(_make_pdf_bytes(2, size=(200, 300)), 1, width=120)
+    assert n_pages == 2
+    with Image.open(io.BytesIO(thumbnail)) as image:
+        assert image.format == "JPEG"
+        assert image.width == 120
+
+
+def test_render_pdf_page_honours_the_requested_dpi() -> None:
+    assert MIN_DPI <= RENDER_DPI <= MAX_DPI
+    png, _ = render_pdf_page(_make_pdf_bytes(1, size=(200, 300)), 1, dpi=300)
+    rendered = Image.open(io.BytesIO(png))
+    assert abs(rendered.size[0] - round(200 * 300 / 72)) <= 1
+    assert abs(rendered.size[1] - round(300 * 300 / 72)) <= 1
+
+
+def test_render_pdf_page_is_safe_to_call_from_many_threads() -> None:
+    # PDFium is not thread-safe; without the lock this fails with "Failed to load page" or aborts the process.
+    from concurrent.futures import ThreadPoolExecutor
+    pdf_bytes = _make_pdf_bytes(4)
+    with ThreadPoolExecutor(8) as pool:
+        sizes = list(pool.map(lambda page: len(render_pdf_page(pdf_bytes, page % 4 + 1, 120 if page % 2 else None)[0]), range(32)))
+    assert all(size > 0 for size in sizes)
+
+
+def test_count_pdf_pages_counts_and_rejects_broken_files() -> None:
+    assert count_pdf_pages(_make_pdf_bytes(4)) == 4
+    with pytest.raises(PdfSplitError):
+        count_pdf_pages(b"not a pdf")

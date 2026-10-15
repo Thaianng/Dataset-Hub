@@ -86,6 +86,17 @@ Relevant deployment settings in `.env`:
 - `CVAT_ACCESS_TOKEN`: the connector administrator token, generated on first startup.
 - `CVAT_DOCKER_SOCKET`: Docker socket path, when different from `/var/run/docker.sock`.
 
+Optional, in the `CVAT_HUB_ENV_FILE`:
+
+- `INFER_ENDPOINTS`: JSON list of OpenAI-compatible endpoints offered as presets on the Infer page,
+  `[{"name", "url", "model", "api_key"?, "task"?, "prompt"?, "max_tokens"?}]`. `url` is the server base
+  (`/v1/chat/completions` is appended); `prompt` is literal text or the template key `html-layout`;
+  `api_key` stays on the server. Example for a vLLM layout model:
+  `INFER_ENDPOINTS=[{"name":"VTS-AI Parsing","url":"https://9222--main--frontier--idp-lab.coder.vts-ai.space","model":"chandra","task":"document-layout","prompt":"html-layout","max_tokens":16384}]`
+- `INFER_CONCURRENCY`: images the Infer page's dataset batch runs send to endpoints at once, across all
+  server processes (default 2, max 16). Results remain in the review queue until verified. Verified images are saved as an accepted COCO annotation set
+  (`source_system=model-infer`) on the dataset.
+
 The connector administrator must have an active linked Hub admin account.
 The initial startup establishes this link automatically. Existing installations
 keep their current connector account and login credentials. Subsequent accounts

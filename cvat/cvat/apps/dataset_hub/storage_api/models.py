@@ -930,6 +930,8 @@ class PdfSplitRequest(BaseModel):
     # Gắn vào attrs["source_pdf"] của mỗi trang để biết trang nào thuộc PDF
     # nào (annotation_set_assets không có khái niệm "file gốc").
     original_name: FileName | None = None
+    # Độ phân giải render trang; 200 đủ đọc chữ, chọn cao hơn cho scan chữ nhỏ. Xem pdf_split.MIN_DPI/MAX_DPI.
+    dpi: int = Field(default=200, ge=72, le=600)
 
 
 class PdfSplitResponse(BaseModel):
@@ -938,6 +940,7 @@ class PdfSplitResponse(BaseModel):
     n_pages: int
     n_images_committed: int
     n_images_quarantined: int
+    content_sha256s: list[Sha256Hex] = Field(default_factory=list)
 
 
 class AnnotationValidateRequest(BaseModel):
