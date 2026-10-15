@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Alert, Button, InputNumber, Progress, Segmented, Spin, Tag, Tooltip } from "antd";
 import { CheckCircleOutlined, ExperimentOutlined, LeftOutlined, PauseOutlined, PicLeftOutlined, PlayCircleOutlined, RedoOutlined,
-  RightOutlined, CloudUploadOutlined } from "@ant-design/icons";
+  RightOutlined, CloudUploadOutlined, SettingOutlined } from "@ant-design/icons";
 import AnnotationContent, { hasAnnotationHtml } from "components/common/annotation-content";
 import { getPlaygroundPage, keepPlaygroundPdf } from "../api/client";
 import type { InferResult, InferTask, PlaygroundPdf } from "../api/client";
@@ -163,8 +163,8 @@ function Thumb({ cache, page, state, active, onOpen }: { cache: PageCache; page:
  * The playground: one image or a whole PDF, run page by page and shown as image + blocks. Nothing is saved;
  * the PDF stays on the server for a few hours so pages can be read without uploading it again.
  */
-export default function InferPlayground({ fields, parameters, task, ready, notReadyHint, run, onBusyChange }: {
-  fields: ReactNode; parameters: ReactNode; task: InferTask; ready: boolean; notReadyHint: string;
+export default function InferPlayground({ fields, parameters, summary, task, ready, notReadyHint, run, onBusyChange }: {
+  fields: ReactNode; parameters: ReactNode; summary: string; task: InferTask; ready: boolean; notReadyHint: string;
   run: (image: string | null) => Promise<InferResult>; onBusyChange: (busy: boolean) => void;
 }) {
   const [source, setSource] = useState<Source | null>(null);
@@ -176,6 +176,7 @@ export default function InferPlayground({ fields, parameters, task, ready, notRe
   const [side, setSide] = useState<"rendered" | "raw">(() => remembered("dh-infer-playground-side", "rendered") === "raw" ? "raw" : "rendered");
   const [thumbs, setThumbs] = useState(() => remembered("dh-infer-playground-thumbs", "1") === "1");
   const [dpi, setDpi] = useState(() => Number(remembered("dh-infer-pdf-dpi", "200")) || 200);
+  const [settings, setSettings] = useState(() => remembered("dh-infer-playground-settings", "0") === "1");
   const [width, startResize] = useSideWidth("dh-infer-result-width", 440);
   const inFlight = useRef(new Set<number>());
   const generation = useRef(0);
@@ -285,7 +286,7 @@ export default function InferPlayground({ fields, parameters, task, ready, notRe
     : page.status === "queued" ? <div className="infer-canvas-notice" role="status">Đang chờ trong hàng đợi · được ưu tiên vì đang xem</div>
     : page.status === "error" ? <div className="infer-canvas-notice failed" role="alert">{page.error}
       <Button size="small" onClick={() => runPage(current)}>Chạy lại</Button></div>
-    : page.status === "idle" && source ? <div className="infer-canvas-notice" role="status">Chưa chạy
+    : page.status === "idle" && finished ? <div className="infer-canvas-notice" role="status">Chưa chạy
       <Button size="small" disabled={!canRun} onClick={() => runPage(current)}>Chạy trang này</Button></div> : null;
 
   const sidePanel = <aside className="infer-side" data-testid="infer-side">
@@ -309,8 +310,12 @@ export default function InferPlayground({ fields, parameters, task, ready, notRe
   return <div className="infer-columns infer-playground-columns">
     <form className="training-card infer-form infer-input-card" data-testid="infer-input" onSubmit={(event) => { event.preventDefault(); runAll(); }}>
       <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden="true" /></span>
-        <div><h3>Đầu vào</h3><p>Chọn bài toán và ảnh hoặc PDF cần thử. Không lưu kết quả.</p></div></div>
-      {fields}
+        <div><h3>Đầu vào</h3><p>{settings ? "Chọn bài toán và ảnh hoặc PDF cần thử. Không lưu kết quả." : summary}</p></div>
+        <Tooltip title={settings ? "Ẩn prompt, DPI và tham số" : "Hiện prompt, DPI và tham số"}>
+          <Button size="small" type={settings ? "primary" : "default"} icon={<SettingOutlined />} data-testid="infer-settings-toggle" aria-pressed={settings}
+            aria-label="Prompt, DPI và tham số" onClick={() => { setSettings(!settings); remember("dh-infer-playground-settings", settings ? "0" : "1"); }} />
+        </Tooltip></div>
+      {settings && fields}
       <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{boxes ? "Bắt buộc" : "Tuỳ chọn"}</span></span>
         <label className="infer-upload" htmlFor="infer-image"><CloudUploadOutlined aria-hidden="true" />
           <span><strong>{loading ? "Đang tải PDF lên…" : source ? source.name : "Click để tải lên hoặc kéo thả"}</strong>
@@ -318,12 +323,12 @@ export default function InferPlayground({ fields, parameters, task, ready, notRe
           <input id="infer-image" data-testid="infer-image" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
             aria-required={boxes} disabled={loading} onChange={(event) => void fileSelected(event.target.files?.[0])} />
         </label>
-        <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
+        {settings && <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
           <InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
             onChange={(value) => { if (value) { setDpi(value); remember("dh-infer-pdf-dpi", String(value)); } }} />
           <small>Ảnh gửi nguyên bản; chỉ PDF được render theo DPI này.</small>
-        </label></div>
-      {parameters}
+        </label>}</div>
+      {settings && parameters}
       {error && <Alert data-testid="infer-input-error" type="error" showIcon message={error} />}
       <div className="infer-submit-area">
         {!ready && <p className="training-hint">{notReadyHint}</p>}

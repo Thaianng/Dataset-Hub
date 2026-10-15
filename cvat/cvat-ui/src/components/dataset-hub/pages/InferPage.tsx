@@ -10,6 +10,11 @@ import { deleteIvpDeployment, deployIvpModel, getInferEndpoints, getIvpClusters,
   inferEndpoint, inferIvpModel, startIvpDeployment, stopIvpDeployment } from "../api/client";
 import type { DeployRequest, InferResult, InferTask, IvpDeployment } from "../api/client";
 import InferPlayground from "./InferPlayground";
+
+const TASK_LABELS: Record<InferTask, string> = {
+  "question-answering": "Hỏi đáp · Text / VQA", "object-detection": "Object Detection · Box",
+  "text-detection": "Text Detection · Box", "document-layout": "Document Parsing · Box",
+};
 import InferReview from "./InferReview";
 import IvpResources, { clusterGpus, gpuProfileLabel } from "./IvpResources";
 import "../components/management-pages.css";
@@ -218,10 +223,7 @@ export default function InferPage() {
           "object-detection": defaults.data!.detection_prompt, "text-detection": defaults.data!.text_detection_prompt };
         setPrompt(prompts[next]);
       }}>
-      <option value="question-answering">Hỏi đáp · Text / VQA</option>
-      <option value="object-detection">Object Detection · Box</option>
-      <option value="text-detection">Text Detection · Box</option>
-      <option value="document-layout">Document Parsing · Box</option>
+      {Object.entries(TASK_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
     {defaults.error && <Alert type="error" message={defaults.error.message} />}
     {task !== "question-answering" && <details className="infer-response-schema"><summary>Định dạng kết quả box</summary>
@@ -303,6 +305,7 @@ export default function InferPage() {
       </>}
     </section>
     <InferPlayground fields={taskFields} parameters={parameters} task={task} run={runInfer} onBusyChange={setBusy}
+      summary={`${TASK_LABELS[task]} · ${maxTokens} token · ${temperature} temperature`}
       ready={!!ready && !controlling && !!prompt.trim()}
       notReadyHint={!ready ? (mode === "ivp" ? "Chọn deployment RUNNING để chạy infer." : "Chọn preset hoặc nhập URL và model của endpoint.") : "Nhập prompt để chạy."} />
     <details className="infer-resource-panel" data-testid="infer-resources-panel">

@@ -29,6 +29,7 @@ test('IVP registry, Infer navigation and unreleased checkpoint stay consistent',
     expect([200, 424]).toContain(deploymentStatus);
     if (deploymentStatus === 424) await expect(page.getByTestId('infer-connection-error')).toBeVisible();
     await expect(page.getByTestId('hub-infer')).toHaveAttribute('aria-current', 'page');
+    await page.getByTestId('infer-settings-toggle').click();
     await page.getByTestId('infer-prompt').fill('Describe this document.');
     await expect(page.getByTestId('infer-submit')).toBeDisabled();
     await page.getByTestId('infer-image').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') });

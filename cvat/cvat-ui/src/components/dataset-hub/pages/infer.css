@@ -9,6 +9,7 @@
 .infer-panel-heading > div { min-width: 0; }
 .infer-panel-heading h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .infer-panel-heading p { margin: 4px 0 0; color: var(--color-muted-foreground); font-size: 13px; font-weight: 400; }
+.infer-panel-heading > .ant-btn { margin-left: auto; flex: 0 0 auto; }
 .infer-panel-icon { display: grid; flex: 0 0 36px; width: 36px; height: 36px; place-items: center; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-muted-foreground); font-size: 18px; }
 .infer-heading-meta { margin-left: auto; color: var(--color-muted-foreground); font-size: 12px; font-weight: 400; }
 .infer-model-card { grid-template-columns: minmax(220px, 1fr) minmax(0, 1.5fr); align-items: center; gap: 16px 24px; }
