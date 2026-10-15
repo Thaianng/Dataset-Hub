@@ -21,18 +21,18 @@ test('dataset detail and image labels remain consistent after splitting a job', 
         const hash = meta.frames[frame].name.match(/[a-f0-9]{64}/)?.[0];
         expect(hash).toBeTruthy();
         await page.getByTestId(`image-open-${hash}`).click();
-        await expect(page.getByTestId('image-object-0')).toBeVisible();
-        await expect(page.locator('[data-testid^="image-object-"]').filter({has: page.locator('.hub-object-number')})).toHaveCount(1);
+        await expect(page.getByTestId('infer-block-0')).toBeVisible();
+        await expect(page.locator('[data-testid^="infer-block-"]').filter({has: page.locator('.infer-block-number')})).toHaveCount(1);
         await expect(page.locator('[data-testid^="image-edit-"]')).toHaveCount(1);
         await expect(page.getByTestId(`image-edit-${frame === 0 ? fixture.job : fixture.child}`)).toBeVisible();
-        await page.getByTestId('image-object-0').click();
+        await page.getByTestId('infer-block-0').click();
         const expectedText = frame === 0 ? 'human edit' : `page-${frame}`;
-        await expect(page.getByTestId('image-label-table')).toContainText(expectedText);
+        await expect(page.getByTestId('infer-block-0').locator('.infer-block-content')).toContainText(expectedText);
         for (const version of ['before-transfer', 'after-transfer']) {
             await page.getByTestId('image-view-version').selectOption(version);
-            await expect(page.getByTestId('image-object-0')).toBeVisible();
-            await page.getByTestId('image-object-0').click();
-            await expect(page.getByTestId('image-label-table')).toContainText(expectedText);
+            await expect(page.getByTestId('infer-block-0')).toBeVisible();
+            await page.getByTestId('infer-block-0').click();
+            await expect(page.getByTestId('infer-block-0').locator('.infer-block-content')).toContainText(expectedText);
             await expect(page.locator('[data-testid^="image-edit-"]')).toHaveCount(0);
         }
         await page.screenshot({path: `/tmp/dataset-transfer-image-${frame}.png`});

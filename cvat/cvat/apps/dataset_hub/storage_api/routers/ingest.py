@@ -510,6 +510,7 @@ def split_pdf(body: PdfSplitRequest, request: Request) -> PdfSplitResponse:
             storage.settings.max_image_bytes,
             storage.settings.max_pdf_bytes,
             body.original_name,
+            dpi=body.dpi,
         )
     except (PdfSplitError, ObjectMissingError) as error:
         raise HTTPException(
@@ -519,4 +520,5 @@ def split_pdf(body: PdfSplitRequest, request: Request) -> PdfSplitResponse:
         n_pages=result.n_pages,
         n_images_committed=result.n_images_committed,
         n_images_quarantined=result.n_images_quarantined,
+        content_sha256s=result.content_sha256s,
     )

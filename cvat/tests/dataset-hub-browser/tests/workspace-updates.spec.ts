@@ -73,9 +73,9 @@ test("working dataset uploads images and labels, compares and removes images", a
     expect(secondFreeze.status(), await secondFreeze.text()).toBe(201);
     await page.reload();
     await page.getByTestId(`image-open-${digest}`).click();
-    await expect(page.getByTestId("image-overlay-0")).toBeVisible();
-    await page.getByTestId("image-object-0").click();
-    const selectedLabel = await page.getByTestId("image-object-details").elementHandle();
+    await expect(page.getByTestId("infer-box-0")).toBeVisible();
+    await page.getByTestId("infer-block-0").click();
+    const selectedLabel = await page.getByTestId("infer-block-0").elementHandle();
     if (!selectedLabel) throw new Error("Selected label details are missing");
     const pollUrl = `/workspace/images/${digest}`;
     const pollResponse = page.waitForResponse((response) => response.url().endsWith(pollUrl));
@@ -107,7 +107,7 @@ test("working dataset uploads images and labels, compares and removes images", a
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByTestId("viewer-version").selectOption("ui-v1");
     await page.getByTestId(`image-open-${digest}`).click();
-    await expect(page.getByTestId("image-overlay-0")).toBeVisible();
+    await expect(page.getByTestId("infer-box-0")).toBeVisible();
     await expect(page.getByTestId("image-remove")).toHaveCount(0);
   } finally {
     expect((await page.request.delete(`${hub}/datasets/${datasetId}`, { headers })).status()).toBe(204);

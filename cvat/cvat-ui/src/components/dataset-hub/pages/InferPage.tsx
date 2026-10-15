@@ -1,27 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useHistory, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Drawer, Input, InputNumber, Select, Spin, Tag } from "antd";
-import { CheckCircleOutlined, DatabaseOutlined, DeleteOutlined, ExperimentOutlined, PlayCircleOutlined, PlusOutlined, PoweroffOutlined,
-  ReloadOutlined, SettingOutlined, UploadOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Input, InputNumber, Segmented, Select, Tag } from "antd";
+import { ApiOutlined, CheckCircleOutlined, CloudServerOutlined, DatabaseOutlined, DeleteOutlined, ExperimentOutlined, PlayCircleOutlined, PlusOutlined,
+  PoweroffOutlined, ReloadOutlined, SettingOutlined } from "@ant-design/icons";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import { useCurrentUser } from "../api/useCurrentUser";
-import { deleteIvpDeployment, deployIvpModel, getIvpClusters, getIvpDeployments, getIvpModels, getIvpTemplates, getTrainingDefaults, inferIvpModel,
-  startIvpDeployment, stopIvpDeployment } from "../api/client";
+import { deleteIvpDeployment, deployIvpModel, getInferEndpoints, getIvpClusters, getIvpDeployments, getIvpModels, getIvpTemplates, getTrainingDefaults,
+  inferEndpoint, inferIvpModel, startIvpDeployment, stopIvpDeployment } from "../api/client";
 import type { DeployRequest, InferResult, InferTask, IvpDeployment } from "../api/client";
-import InferBoxes, { type InferImage } from "./InferBoxes";
+import InferPlayground from "./InferPlayground";
+import InferReview from "./InferReview";
 import IvpResources, { clusterGpus, gpuProfileLabel } from "./IvpResources";
 import "../components/management-pages.css";
 import "./training.css";
 import "./infer.css";
 
-function readImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Không đọc được ảnh."));
-    reader.onerror = () => reject(new Error(`Không đọc được ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
+function remembered(key: string): string {
+  try { return localStorage.getItem(key) ?? ""; } catch { return ""; }
+}
+
+function remember(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* Trình duyệt chặn bộ nhớ: chỉ mất phần ghi nhớ. */ }
 }
 
 function DeployForm({ repository, revision, onDeployed }: {
@@ -122,21 +122,26 @@ export default function InferPage() {
   const selected = params.get("deployment") ?? "";
   const repository = params.get("repository") ?? "";
   const revision = params.get("revision") ?? "";
+  const presetName = params.get("endpoint") ?? "";
   const cache = useQueryClient();
   const deployments = useQuery({ queryKey: ["mlops", "deployments"], queryFn: getIvpDeployments,
     enabled: !!user?.is_admin, retry: false, refetchInterval: 10000 });
   const clusters = useQuery({ queryKey: ["mlops", "clusters"], queryFn: getIvpClusters,
     enabled: !!user?.is_admin, retry: false, refetchOnWindowFocus: false });
+  const endpoints = useQuery({ queryKey: ["mlops", "endpoints"], queryFn: getInferEndpoints,
+    enabled: !!user?.is_admin, retry: false, staleTime: Infinity });
+  const [mode, setMode] = useState<"ivp" | "endpoint">(params.has("endpoint") ? "endpoint" : "ivp");
+  const [endpointUrl, setEndpointUrl] = useState(() => remembered("dh-infer-endpoint-url"));
+  const [endpointModel, setEndpointModel] = useState(() => remembered("dh-infer-endpoint-model"));
+  const [apiKey, setApiKey] = useState("");
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [task, setTask] = useState<InferTask>("question-answering");
   const defaults = useQuery({ queryKey: ["training", "defaults"], queryFn: getTrainingDefaults, enabled: !!user?.is_admin, staleTime: Infinity });
-  const [image, setImage] = useState<InferImage | null>(null);
   const [maxTokens, setMaxTokens] = useState(512);
   const [temperature, setTemperature] = useState(0);
+  // The playground reports whether its queue runs, so the model and prompt stay fixed meanwhile.
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<InferResult | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const start = useMutation({ mutationFn: startIvpDeployment, onSuccess: deploymentUpdated });
@@ -144,19 +149,44 @@ export default function InferPage() {
   const controlling = start.isPending || stop.isPending;
   const controlsDisabled = busy || deleting || controlling || !!deployments.error;
   const deployment = deployments.data?.find((item) => item.id === selected);
-  const ready = deployment?.status === "RUNNING" && deployment.openai_compatible;
+  const preset = presetName ? endpoints.data?.find((item) => item.name === presetName) : undefined;
+  const endpointReady = presetName ? !!preset : /^https?:\/\/\S+$/.test(endpointUrl.trim()) && !!endpointModel.trim();
+  const ready = mode === "endpoint" ? endpointReady : deployment?.status === "RUNNING" && deployment.openai_compatible;
+  // Review of saved batch runs is the default; the one-shot test keeps IVP deployments and is where deep links land.
+  const view = params.get("view") === "playground" || (!params.has("view") && params.has("deployment")) ? "playground" : "review";
+  useEffect(() => {
+    // Preset quyết định bài toán, prompt và số token; người dùng vẫn sửa được sau đó.
+    if (!preset) return;
+    if (preset.task) setTask(preset.task);
+    if (preset.prompt) setPrompt(preset.prompt);
+    if (preset.max_tokens) setMaxTokens(preset.max_tokens);
+  }, [preset?.name]);
   async function deploymentUpdated(updated: IvpDeployment): Promise<void> {
-    setResult(null); setError("");
     cache.setQueryData<IvpDeployment[]>(["mlops", "deployments"], (items) => items?.map((item) => item.id === updated.id ? updated : item));
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["mlops", "deployments"] }),
       cache.invalidateQueries({ queryKey: ["mlops", "clusters"] }),
     ]);
   }
+  function navigate(changes: Record<string, string | null>): void {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) next.delete(key); else next.set(key, value);
+    }
+    const search = next.toString();
+    history.replace(search ? `/infer?${search}` : "/infer");
+  }
+  function switchMode(next: "ivp" | "endpoint"): void {
+    setMode(next);
+    navigate({ endpoint: next === "endpoint" ? "" : null, deployment: null });
+  }
+  function selectPreset(name: string): void {
+    navigate({ endpoint: name, deployment: null });
+  }
   function select(id: string): void {
-    setResult(null); setError(""); setDeleteError("");
+    setDeleteError("");
     start.reset(); stop.reset();
-    history.replace(id ? `/infer?deployment=${encodeURIComponent(id)}` : "/infer");
+    navigate({ deployment: id || null, endpoint: null });
   }
   async function removeDeployment(): Promise<void> {
     setDeleting(true); setDeleteError("");
@@ -168,41 +198,89 @@ export default function InferPage() {
     } catch (reason) { setDeleteError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setDeleting(false); }
   }
-  async function imageSelected(file: File): Promise<void> {
-    setError(""); setImage(null); setResult(null);
-    if (file.size > 10 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setError("Chọn ảnh PNG, JPEG hoặc WebP tối đa 10 MB."); return;
+  async function runInfer(image: string | null): Promise<InferResult> {
+    const body = { task, prompt, image, max_tokens: maxTokens, temperature };
+    if (mode === "endpoint") {
+      return inferEndpoint({ ...body, preset: preset?.name ?? null, url: preset ? null : endpointUrl.trim(),
+        model: preset ? null : endpointModel.trim(), api_key: preset ? null : apiKey || null });
     }
-    try {
-      const url = await readImage(file);
-      const decoded = new Image(); decoded.src = url; await decoded.decode();
-      setImage({ url, width: decoded.naturalWidth, height: decoded.naturalHeight, original_name: file.name });
-    }
-    catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-  }
-  async function infer(): Promise<void> {
-    setBusy(true); setError(""); setResult(null);
-    try {
-      setResult(await inferIvpModel(selected, { task, prompt, image: image?.url ?? null, max_tokens: maxTokens, temperature }));
-      await cache.invalidateQueries({ queryKey: ["mlops", "publications"] });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setBusy(false); }
+    const result = await inferIvpModel(selected, body);
+    void cache.invalidateQueries({ queryKey: ["mlops", "publications"] });
+    return result;
   }
   if (!user) return <p role="status">Đang tải tài khoản…</p>;
   if (!user.is_admin) return <Alert type="info" message="Infer hiện dành cho Admin Hub sử dụng kết nối IVP chung." />;
-  return <main className="hub-management-page training-page infer-page" data-testid="infer-page">
-    <DatasetTabHeader title="Infer" description="Thử nghiệm model với prompt và ảnh, xem kết quả ngay trong workspace."
+  const taskFields = <>
+    <label htmlFor="infer-task">Bài toán<select id="infer-task" data-testid="infer-task" value={task} disabled={busy || defaults.isPending || !!defaults.error}
+      onChange={(event) => {
+        const next = event.target.value as InferTask; setTask(next);
+        const prompts = { "question-answering": "", "document-layout": defaults.data!.layout_prompt,
+          "object-detection": defaults.data!.detection_prompt, "text-detection": defaults.data!.text_detection_prompt };
+        setPrompt(prompts[next]);
+      }}>
+      <option value="question-answering">Hỏi đáp · Text / VQA</option>
+      <option value="object-detection">Object Detection · Box</option>
+      <option value="text-detection">Text Detection · Box</option>
+      <option value="document-layout">Document Parsing · Box</option>
+    </select></label>
+    {defaults.error && <Alert type="error" message={defaults.error.message} />}
+    {task !== "question-answering" && <details className="infer-response-schema"><summary>Định dạng kết quả box</summary>
+      <p className="training-hint">Model trả về JSON [{'{'}"label":"Paragraph","bbox_2d":[x1,y1,x2,y2]{'}'}] hoặc HTML các khối
+        &lt;div data-bbox="x1 y1 x2 y2" data-label="Paragraph"&gt;…&lt;/div&gt;, tọa độ chuẩn hoá 0–1000.</p></details>}
+    <label htmlFor="infer-prompt">Prompt<Input.TextArea id="infer-prompt" data-testid="infer-prompt" rows={5} maxLength={16000}
+      value={prompt} disabled={busy} onChange={(event) => setPrompt(event.target.value)} placeholder="Ví dụ: Trích xuất các trường thông tin trong ảnh hoá đơn." /></label>
+  </>;
+  const parameters = <details className="infer-advanced"><summary data-testid="infer-parameters-toggle"><SettingOutlined aria-hidden="true" /> Tham số sinh
+    <span>{maxTokens} token · {temperature} temperature</span></summary><div className="infer-parameters">
+    <label htmlFor="infer-max-tokens">Token tối đa<InputNumber id="infer-max-tokens" min={1} max={32768} value={maxTokens} disabled={busy}
+      onChange={(value) => { if (value !== null) setMaxTokens(value); }} /></label>
+    <label htmlFor="infer-temperature">Temperature<InputNumber id="infer-temperature" min={0} max={2} step={0.1} value={temperature} disabled={busy}
+      onChange={(value) => { if (value !== null) setTemperature(value); }} /></label>
+  </div></details>;
+  const endpointFields = <>
+    <div className="infer-endpoint-fields">
+      <label htmlFor="infer-endpoint-preset">Preset<Select id="infer-endpoint-preset" data-testid="infer-endpoint-preset" value={presetName}
+        loading={endpoints.isPending} disabled={busy} options={[{ value: "", label: "Tuỳ chỉnh" },
+          ...(endpoints.data ?? []).map((item) => ({ value: item.name, label: item.name }))]} onChange={selectPreset} /></label>
+      <label htmlFor="infer-endpoint-key">API key<Input.Password id="infer-endpoint-key" data-testid="infer-endpoint-key" autoComplete="off"
+        value={preset ? "" : apiKey} disabled={busy || !!presetName} maxLength={4096}
+        placeholder={presetName ? "Cấu hình trên server" : "Không bắt buộc · không lưu"} onChange={(event) => setApiKey(event.target.value)} /></label>
+      <label htmlFor="infer-endpoint-url">URL<Input id="infer-endpoint-url" data-testid="infer-endpoint-url" value={preset ? preset.url : endpointUrl}
+        disabled={busy || !!presetName} maxLength={2000} placeholder="https://host hoặc https://host/v1"
+        onChange={(event) => { setEndpointUrl(event.target.value); remember("dh-infer-endpoint-url", event.target.value); }} /></label>
+      <label htmlFor="infer-endpoint-model">Model<Input id="infer-endpoint-model" data-testid="infer-endpoint-model" value={preset ? preset.model : endpointModel}
+        disabled={busy || !!presetName} maxLength={200} placeholder="Tên model của server, ví dụ trong GET /v1/models"
+        onChange={(event) => { setEndpointModel(event.target.value); remember("dh-infer-endpoint-model", event.target.value); }} /></label>
+    </div>
+    {endpoints.error && <Alert type="error" showIcon data-testid="infer-endpoints-error" message={endpoints.error.message} />}
+    {presetName && endpoints.data && !preset && <Alert type="warning" showIcon message={`Không có preset "${presetName}" trong INFER_ENDPOINTS.`} />}
+  </>;
+  const batchEndpoint = !endpointReady ? null : preset ? { preset: preset.name, url: null, model: null }
+    : { preset: null, url: endpointUrl.trim(), model: endpointModel.trim() };
+  return <main className={`hub-management-page training-page infer-page${view === "review" ? " infer-page-review" : ""}`} data-testid="infer-page">
+    <DatasetTabHeader title="Infer" description="Chạy model trên dataset, duyệt và sửa kết quả để lưu thành mẫu có nhãn, hoặc thử nhanh một ảnh."
       actions={<><Button icon={<ReloadOutlined />} data-testid="infer-refresh" onClick={() => void cache.invalidateQueries({ queryKey: ["mlops"] })}>Làm mới</Button>
-        <Button icon={<PlusOutlined />} data-testid="infer-create" disabled={controlsDisabled || deployments.isPending} onClick={() => setCreating(true)}>Triển khai model</Button></>} />
-    {deployments.error && <Alert data-testid="infer-connection-error" type="error" showIcon message="Không đọc được deployment từ IVP"
+        {view === "playground" && <Button icon={<PlusOutlined />} data-testid="infer-create" disabled={controlsDisabled || deployments.isPending}
+          onClick={() => setCreating(true)}>Triển khai model</Button>}</>} />
+    <Segmented value={view} className="infer-view-tabs" data-testid="infer-view" aria-label="Chế độ"
+      options={[{ value: "review", label: "Duyệt kết quả", icon: <CheckCircleOutlined /> }, { value: "playground", label: "Playground", icon: <ExperimentOutlined /> }]}
+      disabled={busy} onChange={(value) => navigate({ view: value === "playground" ? "playground" : "review" })} />
+    {view === "playground" ? <>
+    {mode === "ivp" && deployments.error && <Alert data-testid="infer-connection-error" type="error" showIcon message="Không đọc được deployment từ IVP"
       description={deployments.error.message} />}
-    {repository && !selected && <Alert type="info" message={`${repository} · revision ${revision}`}
+    {mode === "ivp" && repository && !selected && <Alert type="info" message={`${repository} · revision ${revision}`}
       description="Bấm Triển khai model hoặc chọn deployment đang chạy đúng revision này để test." />}
     <section className="training-card infer-model-card" aria-labelledby="infer-model-heading">
       <div className="infer-panel-heading"><span className="infer-panel-icon"><DatabaseOutlined aria-hidden="true" /></span>
-        <div><h3 id="infer-model-heading">Model triển khai</h3><p>Chọn deployment để bắt đầu thử nghiệm.</p></div>
-        {deployments.data && <span className="infer-heading-meta">{deployments.data.filter((item) => item.status === "RUNNING" && item.openai_compatible).length} sẵn sàng</span>}
+        <div><h3 id="infer-model-heading">Model triển khai</h3><p>{mode === "ivp" ? "Chọn deployment để bắt đầu thử nghiệm."
+          : "Gọi bất kỳ endpoint tương thích OpenAI (/v1/chat/completions)."}</p></div>
+        {mode === "ivp" && deployments.data && <span className="infer-heading-meta">{deployments.data.filter((item) => item.status === "RUNNING" && item.openai_compatible).length} sẵn sàng</span>}
+        {mode === "endpoint" && endpoints.data && <span className="infer-heading-meta">{endpoints.data.length} preset</span>}
       </div>
+      <Segmented block value={mode} disabled={busy} aria-label="Nguồn model" data-testid="infer-mode"
+        options={[{ value: "ivp", label: "Deployment IVP", icon: <CloudServerOutlined /> }, { value: "endpoint", label: "Custom Endpoint", icon: <ApiOutlined /> }]}
+        onChange={(value) => switchMode(value as "ivp" | "endpoint")} />
+      {mode === "endpoint" ? endpointFields : <>
       <label className="infer-model-select" htmlFor="infer-deployment">Deployment<Select id="infer-deployment" data-testid="infer-deployment"
         value={selected || undefined} loading={deployments.isPending} disabled={controlsDisabled} placeholder="Chọn deployment trên IVP" showSearch optionFilterProp="label"
         options={deployments.data?.map((item) => ({ value: item.id, label: `${item.deployment_name} · ${item.status}` }))} onChange={select} /></label>
@@ -222,64 +300,11 @@ export default function InferPage() {
       {deployment && !ready && <Alert type="info" data-testid="infer-deployment-not-ready"
         message={deployment.status === "STOPPED" ? "Deployment đang tắt. Bật deployment để tiếp tục sử dụng model." : "Chờ deployment RUNNING và tương thích OpenAI để thử model."} />}
       {!deployments.isPending && !deployments.error && !deployments.data?.length && <p>Chưa có deployment. Bấm Triển khai model để tạo từ mẫu runtime và cluster trên IVP.</p>}
+      </>}
     </section>
-    <div className="infer-columns">
-      <form className="training-card infer-form infer-input-card" data-testid="infer-input" onSubmit={(event) => { event.preventDefault(); void infer(); }}>
-        <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden="true" /></span>
-          <div><h3>Đầu vào</h3><p>Chọn bài toán và dữ liệu cần thử.</p></div></div>
-        <label htmlFor="infer-task">Bài toán<select id="infer-task" data-testid="infer-task" value={task} disabled={busy || defaults.isPending || !!defaults.error}
-          onChange={(event) => {
-            const next = event.target.value as InferTask; setTask(next); setResult(null); setError("");
-            const prompts = { "question-answering": "", "document-layout": defaults.data!.layout_prompt,
-              "object-detection": defaults.data!.detection_prompt, "text-detection": defaults.data!.text_detection_prompt };
-            setPrompt(prompts[next]);
-          }}>
-          <option value="question-answering">Hỏi đáp · Text / VQA</option>
-          <option value="object-detection">Object Detection · Box</option>
-          <option value="text-detection">Text Detection · Box</option>
-          <option value="document-layout">Document Layout · Box</option>
-        </select></label>
-        {defaults.error && <Alert type="error" message={defaults.error.message} />}
-        {task !== "question-answering" && <details className="infer-response-schema"><summary>Định dạng kết quả box</summary>
-          <p className="training-hint">Model trả về JSON [{'{'}"label":"Paragraph","bbox_2d":[x1,y1,x2,y2]{'}'}], tọa độ chuẩn hoá 0–1000.</p></details>}
-        <label htmlFor="infer-prompt">Prompt<Input.TextArea id="infer-prompt" data-testid="infer-prompt" rows={5} maxLength={16000}
-          value={prompt} disabled={busy} onChange={(event) => setPrompt(event.target.value)} placeholder="Ví dụ: Trích xuất các trường thông tin trong ảnh hoá đơn." /></label>
-        <div className="infer-image-field"><span>Ảnh đầu vào <span className="infer-field-optional">{task === "question-answering" ? "Tuỳ chọn" : "Bắt buộc"}</span></span>
-          <label className="infer-upload" htmlFor="infer-image"><UploadOutlined aria-hidden="true" />
-            <span><strong>{image ? image.original_name : "Chọn ảnh để thử model"}</strong><small>PNG, JPEG, WebP · tối đa 10 MB</small></span>
-            <input id="infer-image" data-testid="infer-image" type="file" accept="image/png,image/jpeg,image/webp"
-              aria-required={task !== "question-answering"} disabled={busy}
-              onChange={(event) => { const file = event.target.files?.[0]; if (file) void imageSelected(file); else { setImage(null); setResult(null); } }} />
-          </label></div>
-        {image && <img className="infer-preview" src={image.url} alt="Ảnh đầu vào để thử model" />}
-        <details className="infer-advanced"><summary data-testid="infer-parameters-toggle"><SettingOutlined aria-hidden="true" /> Tham số sinh
-          <span>{maxTokens} token · {temperature} temperature</span></summary><div className="infer-parameters">
-          <label htmlFor="infer-max-tokens">Token tối đa<InputNumber id="infer-max-tokens" min={1} max={4096} value={maxTokens} disabled={busy}
-            onChange={(value) => { if (value !== null) setMaxTokens(value); }} /></label>
-          <label htmlFor="infer-temperature">Temperature<InputNumber id="infer-temperature" min={0} max={2} step={0.1} value={temperature} disabled={busy}
-            onChange={(value) => { if (value !== null) setTemperature(value); }} /></label>
-        </div></details>
-        {error && <Alert data-testid="infer-input-error" type="error" showIcon message={error} />}
-        <div className="infer-submit-area">
-          {!ready && <p className="training-hint">Chọn deployment RUNNING để chạy infer.</p>}
-          {ready && task !== "question-answering" && !image && <p className="training-hint">Thêm ảnh đầu vào để thử bài toán box.</p>}
-          <Button type="primary" icon={<PlayCircleOutlined />} htmlType="submit" data-testid="infer-submit" loading={busy}
-            disabled={!ready || controlling || !prompt.trim() || (task !== "question-answering" && !image)}>Chạy infer</Button>
-        </div>
-      </form>
-      <section className="training-card infer-result" aria-live="polite" aria-busy={busy} data-testid="infer-result">
-        <div className="infer-panel-heading"><span className="infer-panel-icon"><CheckCircleOutlined aria-hidden="true" /></span>
-          <div><h3>Kết quả</h3><p>Phản hồi trực tiếp từ model.</p></div>
-          {result && !busy && <Tag color="success">{result.elapsed_ms.toLocaleString("vi-VN")} ms</Tag>}
-        </div>
-        {busy ? <div className="infer-result-empty" role="status"><Spin size="large" /><strong>Đang chạy infer</strong><p>Đang chờ phản hồi từ model trên IVP…</p></div> : result ? <>
-          <div className="infer-result-content">{task !== "question-answering" && image ? <InferBoxes key={result.text} image={image} regions={result.regions} /> : <pre>{result.text}</pre>}</div>
-          {task !== "question-answering" && <details className="infer-advanced"><summary>JSON kết quả</summary><pre>{result.text}</pre></details>}
-          <p className="infer-result-footer"><CheckCircleOutlined aria-hidden="true" /> Infer thành công. Với revision từ Training, bạn có thể quay lại để giải phóng checkpoint.</p>
-        </> : <div className="infer-result-empty"><span className="infer-empty-icon"><ExperimentOutlined aria-hidden="true" /></span>
-          <strong>Sẵn sàng cho lần thử đầu tiên</strong><p>Chọn model, nhập prompt và bấm Chạy infer.<br />Câu trả lời hoặc các vùng nhận diện sẽ xuất hiện ở đây.</p></div>}
-      </section>
-    </div>
+    <InferPlayground fields={taskFields} parameters={parameters} task={task} run={runInfer} onBusyChange={setBusy}
+      ready={!!ready && !controlling && !!prompt.trim()}
+      notReadyHint={!ready ? (mode === "ivp" ? "Chọn deployment RUNNING để chạy infer." : "Chọn preset hoặc nhập URL và model của endpoint.") : "Nhập prompt để chạy."} />
     <details className="infer-resource-panel" data-testid="infer-resources-panel">
       <summary data-testid="infer-resources-toggle"><DatabaseOutlined aria-hidden="true" /><span><strong>Tài nguyên triển khai</strong>
         <small>Xem cụm, GPU nguyên card và các phần MIG còn trống.</small></span>
@@ -293,6 +318,12 @@ export default function InferPage() {
       </div>
     </details>
     {clusters.error && <Alert type="error" data-testid="ivp-resources-error" message={clusters.error.message} />}
+    </> : <InferReview keyTyped={!presetName && !!apiKey} task={task} prompt={prompt} maxTokens={maxTokens} endpoint={batchEndpoint}
+      config={<div className="infer-form infer-run-config">
+        {endpointFields}
+        {taskFields}
+        {parameters}
+      </div>} />}
     <Drawer rootClassName="dataset-hub-page" title="Triển khai model trên IVP" width="min(640px, 100vw)"
       styles={{ mask: { backgroundColor: "rgba(15, 23, 42, 0.42)", backdropFilter: "blur(1px)" } }}
       open={creating} onClose={() => setCreating(false)} destroyOnClose>

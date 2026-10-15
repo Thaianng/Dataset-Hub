@@ -2,6 +2,7 @@ from storage_api.routers import documents, label_search, data_studio, training
 from storage_api.routers import mlops
 from storage_api.ivp import IvpAuthenticationError, IvpError
 from storage_api.coder_client import CoderConnectionError
+from storage_api.openai_infer import InferError
 from storage_api.training_scripts import SYNC_TOKEN_PREFIX, resolve_sync_token, sync_token_allows
 from storage_api.training_tokens import RUN_TOKEN_PREFIX, resolve_run_token, run_token_allows
 import hmac
@@ -23,6 +24,7 @@ from storage_api.iceberg import IcebergConnector, sql_catalog
 from storage_api.large_file_worker import start_worker_thread as start_large_file_worker
 from storage_api.pii_scan_worker import start_worker_thread as start_pii_scan_worker
 from storage_api.prelabel_worker import start_worker_thread as start_prelabel_worker
+from storage_api.infer_worker import start_worker_threads as start_infer_workers
 from storage_api.routers import (
     admin,
     archive_reviews,
@@ -101,6 +103,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings=settings, database=database, s3=s3, iceberg=iceberg
     )
     start_prelabel_worker(database, s3, settings)
+    start_infer_workers(database, s3, settings)
     start_pii_scan_worker(database, s3, settings)
     start_large_file_worker(database, s3, settings)
     from storage_api.cvat_sync_worker import start_sync_worker
@@ -340,6 +343,7 @@ app.include_router(mlops.router)
 
 @app.exception_handler(IvpError)
 @app.exception_handler(CoderConnectionError)
+@app.exception_handler(InferError)
 async def mlops_service_error(request: Request, error: RuntimeError) -> JSONResponse:
     return JSONResponse(status_code=502, content={"detail": str(error)})
 

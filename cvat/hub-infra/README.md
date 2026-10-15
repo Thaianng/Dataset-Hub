@@ -37,6 +37,17 @@ Required environment variables:
 - `CVAT_ACCESS_TOKEN`: a CVAT administrator personal access token used by Hub.
 - `CVAT_DOCKER_SOCKET`: Docker socket path, when different from `/var/run/docker.sock`.
 
+Optional, in the `CVAT_HUB_ENV_FILE`:
+
+- `INFER_ENDPOINTS`: JSON list of OpenAI-compatible endpoints offered as presets on the Infer page,
+  `[{"name", "url", "model", "api_key"?, "task"?, "prompt"?, "max_tokens"?}]`. `url` is the server base
+  (`/v1/chat/completions` is appended); `prompt` is literal text or the template key `html-layout`;
+  `api_key` stays on the server. Example for a vLLM layout model:
+  `INFER_ENDPOINTS=[{"name":"VTS-AI Parsing","url":"https://9222--main--frontier--idp-lab.coder.vts-ai.space","model":"chandra","task":"document-layout","prompt":"html-layout","max_tokens":16384}]`
+- `INFER_CONCURRENCY`: images the Infer page's dataset batch runs send to endpoints at once, across all
+  server processes (default 2, max 16). Finished runs are saved as a pending-review COCO annotation set
+  (`source_system=model-infer`) on the dataset.
+
 The CVAT connector administrator must also have an active linked Hub admin
 account. Bootstrap the CVAT administrator using its normal management command,
 issue a personal access token, then log in through the browser and link the

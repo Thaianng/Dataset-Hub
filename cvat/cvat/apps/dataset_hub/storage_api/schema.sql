@@ -2116,3 +2116,62 @@ ALTER TABLE model_publications ADD CONSTRAINT model_publications_state_check
 ALTER TABLE annotation_sets DROP CONSTRAINT IF EXISTS annotation_sets_dataset_id_landing_key_key;
 CREATE UNIQUE INDEX IF NOT EXISTS annotation_sets_source_landing_key_idx
     ON annotation_sets(dataset_id,landing_key) WHERE NOT (metadata ? 'hub_normalization');
+
+-- Batch inference with an OpenAI-compatible endpoint; finished runs commit one pending-review COCO set.
+-- The endpoint key is never stored: a preset run re-reads it from INFER_ENDPOINTS for every image.
+CREATE TABLE IF NOT EXISTS infer_runs (
+    run_id UUID PRIMARY KEY,
+    dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('running', 'merging', 'done', 'failed', 'cancelled')),
+    preset TEXT,
+    endpoint_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    task TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    max_tokens INT NOT NULL,
+    n_total BIGINT NOT NULL,
+    annotation_set_id UUID,
+    error_msg TEXT,
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS infer_runs_dataset_idx ON infer_runs(dataset_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS infer_run_items (
+    run_id UUID NOT NULL REFERENCES infer_runs(run_id) ON DELETE CASCADE,
+    content_sha256 TEXT NOT NULL,
+    original_name TEXT NOT NULL,
+    width INT NOT NULL,
+    height INT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'claimed', 'done', 'failed')),
+    -- Higher runs first: viewing an image moves it to the front of every queue.
+    priority BIGINT NOT NULL DEFAULT 0,
+    claimed_at TIMESTAMPTZ,
+    retry_count INT NOT NULL DEFAULT 0,
+    error_msg TEXT,
+    raw_text TEXT,
+    regions JSONB,
+    truncated BOOLEAN NOT NULL DEFAULT FALSE,
+    elapsed_ms INT,
+    PRIMARY KEY (run_id, content_sha256)
+);
+-- Regions are kept as the model saw the image (EXIF-upright); the COCO set maps them back to the stored pixels.
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS orientation SMALLINT NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS infer_run_items_open_idx
+    ON infer_run_items(priority DESC, run_id, original_name) WHERE status IN ('pending', 'claimed');
+-- Review of batch inference: each image is checked, optionally edited, then verified. Verified images
+-- are saved by the infer worker into one accepted annotation set per run (infer_runs.verified_set_id;
+-- annotation_set_id is the pending set of raw predictions that runs made before review existed).
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'new'
+    CHECK (review_status IN ('new', 'edited', 'verified', 'removed'));
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS edited_regions JSONB;
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS reviewed_by TEXT;
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+-- Review time of the version in the saved set; behind reviewed_at means the set is out of date for this image.
+ALTER TABLE infer_run_items ADD COLUMN IF NOT EXISTS saved_at TIMESTAMPTZ;
+ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS verified_set_id UUID;
+ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS rebuild_requested_at TIMESTAMPTZ;
+ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS sync_claimed_at TIMESTAMPTZ;
+ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS sync_error TEXT;
+CREATE INDEX IF NOT EXISTS infer_run_items_unsaved_idx ON infer_run_items(run_id)
+    WHERE review_status = 'verified' AND (saved_at IS NULL OR saved_at < reviewed_at);

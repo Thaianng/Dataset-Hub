@@ -63,11 +63,11 @@ test('Hub displays current and frozen KIE/QA; native history can load and restor
     await page.goto(`/datasets/${fixture.dataset}?tab=viewer`);
     await page.getByTestId('viewer-mode-table').click();
     await page.getByTestId(`image-open-${hash}`).click();
-    await expect(page.locator('[data-testid^="image-object-"]').filter({has: page.locator('.hub-object-number')})).toHaveCount(4);
+    await expect(page.locator('[data-testid^="infer-block-"]').filter({has: page.locator('.infer-block-number')})).toHaveCount(4);
     await page.getByTestId('image-view-version').selectOption('document-before');
-    await expect(page.locator('[data-testid^="image-object-"]').filter({has: page.locator('.hub-object-number')})).toHaveCount(4);
-    await page.getByTestId('image-object-0').click();
-    await expect(page.getByTestId('image-label-text')).toBeVisible();
+    await expect(page.locator('[data-testid^="infer-block-"]').filter({has: page.locator('.infer-block-number')})).toHaveCount(4);
+    await page.getByTestId('infer-block-0').click();
+    await expect(page.getByTestId('infer-block-0').locator('.infer-block-content')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.goto(`/tasks/${fixture.task}/jobs/${fixture.job}`);
     await page.getByTestId('document-label-tab').click();

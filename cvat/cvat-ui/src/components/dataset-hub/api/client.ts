@@ -93,7 +93,7 @@ export type IvpCluster = { id: string; name: string; cluster_url: string; is_act
 export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string; template_id: string; name: string };
 export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
 export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
-export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[] };
+export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean };
 export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number; cer: number | null;
   detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
 export type EvaluationReport = { run_name: string; state: "running" | "succeeded" | "failed"; checkpoint: string | null;
@@ -141,8 +141,82 @@ export function startIvpDeployment(id: string): Promise<IvpDeployment> {
 export function stopIvpDeployment(id: string): Promise<IvpDeployment> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/stop`, { method: "PATCH" });
 }
-export function inferIvpModel(id: string, body: { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number }): Promise<InferResult> {
+export type InferBody = { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number };
+export function inferIvpModel(id: string, body: InferBody): Promise<InferResult> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });
+}
+export type InferEndpoint = { name: string; url: string; model: string; task: InferTask | null; prompt: string | null; max_tokens: number | null };
+export function getInferEndpoints(): Promise<InferEndpoint[]> { return request("/v1/mlops/endpoints"); }
+export function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null; api_key: string | null }): Promise<InferResult> {
+  return request("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
+}
+export type InferRunTask = Exclude<InferTask, "question-answering">;
+export type InferRun = {
+  run_id: string; dataset_id: string; status: "running" | "merging" | "done" | "failed" | "cancelled"; preset: string | null;
+  endpoint_url: string; model: string; task: InferRunTask; max_tokens: number; n_total: number; n_done: number; n_failed: number;
+  n_truncated: number; n_verified: number; n_saved: number; annotation_set_id: string | null; verified_set_id: string | null;
+  sync_error: string | null; error_msg: string | null; created_by: string; created_at: string; updated_at: string;
+};
+export type InferReviewStatus = "new" | "edited" | "verified" | "removed";
+export type InferRunItem = {
+  content_sha256: string; original_name: string; width: number; height: number; status: "pending" | "claimed" | "done" | "failed";
+  truncated: boolean; elapsed_ms: number | null; error_msg: string | null; n_regions: number | null;
+  review_status: InferReviewStatus; edited: boolean; saved: boolean;
+};
+export type InferRunItemResult = InferRunItem & { raw_text: string | null; regions: PredictedRegion[] | null; edited_regions: PredictedRegion[] | null };
+export function createInferRun(body: { dataset_id: string; preset: string | null; url: string | null; model: string | null;
+  task: InferRunTask; prompt: string; max_tokens: number; content_sha256s?: string[] }): Promise<InferRun> {
+  return request("/v1/mlops/infer-runs", { method: "POST", body: JSON.stringify(body) });
+}
+export function listInferRuns(datasetId: string, signal: AbortSignal): Promise<InferRun[]> {
+  return request(`/v1/mlops/infer-runs?dataset_id=${encodeURIComponent(datasetId)}`, { signal });
+}
+export function getInferRun(runId: string, signal: AbortSignal): Promise<InferRun & { items: InferRunItem[] }> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}`, { signal });
+}
+export function getInferRunItem(runId: string, hash: string, signal: AbortSignal): Promise<InferRunItemResult> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, { signal });
+}
+export function prioritizeInferRunItem(runId: string, hash: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/prioritize`, { method: "POST" });
+}
+// Edited blocks, a return to the model's blocks, and/or a review decision; verified images are saved into the dataset.
+export function reviewInferRunItem(runId: string, hash: string,
+  body: { regions?: PredictedRegion[]; revert?: boolean; review_status?: InferReviewStatus }): Promise<InferRunItemResult> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+export function retryInferRunItem(runId: string, hash: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/retry`, { method: "POST" });
+}
+export function cancelInferRun(runId: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
+}
+// One PDF page rendered at 200 dpi for the single test on the Infer page; the server keeps nothing.
+// The playground keeps a PDF on the server for a few hours and reads its pages one by one; nothing reaches a dataset.
+export type PlaygroundPdf = { id: string; name: string; n_pages: number };
+export async function keepPlaygroundPdf(file: File): Promise<PlaygroundPdf> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch("/v1/mlops/playground/pdf", { method: "POST", body: form, headers: apiKey ? { "X-API-Key": apiKey } : {} });
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
+  return response.json();
+}
+/** A page as PNG at `dpi` (what the model gets), or a JPEG thumbnail of `width` pixels. */
+export async function getPlaygroundPage(id: string, page: number, width?: number, dpi?: number): Promise<Blob> {
+  const apiKey = getStoredApiKey();
+  const query = width ? `?width=${width}` : dpi ? `?dpi=${dpi}` : "";
+  const response = await hubFetch(`/v1/mlops/playground/pdf/${id}/pages/${page}${query}`, { method: "GET", headers: apiKey ? { "X-API-Key": apiKey } : {} });
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
+  return response.blob();
+}
+// A PDF already landed through uploadDirect: the server renders each page at `dpi` (default 200) and commits it as an image.
+export function splitPdf(body: { dataset_id: string; source_system: string; landing_key: string; original_name: string; created_by: string; dpi?: number }):
+  Promise<{ n_pages: number; n_images_committed: number; n_images_quarantined: number; content_sha256s: string[] }> {
+  return request("/v1/ingest/pdf-split", { method: "POST", body: JSON.stringify(body) });
+}
+export function getImageUrl(hash: string, signal: AbortSignal): Promise<{ url: string }> {
+  return request(`/v1/images/${encodeURIComponent(hash)}`, { signal });
 }
 
 export type StudioResult = {
