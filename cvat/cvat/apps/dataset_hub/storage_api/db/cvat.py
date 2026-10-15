@@ -10,6 +10,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict
 
 from storage_api.errors import ConflictError
+from storage_api.task_contracts import CVAT_FORMATS
 
 
 DOCUMENT_KEY = """CASE
@@ -63,9 +64,9 @@ def publish_checkpoints(connection: Connection, task_id: int, revision: str, ent
         last_annotation_set_id=COALESCE(%s,last_annotation_set_id),
         label_tasks=ARRAY(SELECT DISTINCT s.task FROM annotation_sets s
             WHERE s.dataset_id=cvat_tasks.dataset_id AND s.source_system='cvat'
-                AND s.metadata->>'cvat_task_id'=cvat_tasks.task_id::text AND s.discarded_at IS NULL
-            UNION SELECT unnest(cvat_tasks.label_tasks)) WHERE task_id=%s""",
-        (revision, entries[-1].annotation_set_id if entries else None, task_id))
+                AND s.metadata->>'cvat_task_id'=cvat_tasks.task_id::text AND s.discarded_at IS NULL AND s.task=ANY(%s)
+            UNION SELECT task FROM unnest(cvat_tasks.label_tasks) AS scopes(task) WHERE task=ANY(%s)) WHERE task_id=%s""",
+        (revision, entries[-1].annotation_set_id if entries else None, list(CVAT_FORMATS), list(CVAT_FORMATS), task_id))
 
 
 class CVATTaskDataset(TypedDict):

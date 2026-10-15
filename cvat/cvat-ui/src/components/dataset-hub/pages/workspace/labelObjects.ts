@@ -57,9 +57,9 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.label.question, task: entry.task,
         bbox: null, polygons: [], geometry: "QA · Toàn ảnh", data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } } }];
     }
-    if (entry.task === "text-recognition" && entry.annotation_format === "jsonl") {
-      if (typeof entry.label.text !== "string") throw new Error("Nhãn OCR phải có nội dung text.");
-      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: "OCR", task: entry.task,
+    if (["text-recognition", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl") {
+      if (typeof entry.label.text !== "string") throw new Error(`Nhãn ${entry.task} phải có nội dung text.`);
+      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.task === "text-recognition" ? "OCR" : "Image-to-Text", task: entry.task,
         bbox: null, polygons: [], geometry: "Text · Toàn ảnh", data: entry.label }];
     }
     if (!Array.isArray(entry.label.annotations)) return [];

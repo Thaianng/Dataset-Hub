@@ -205,6 +205,8 @@ def test_mixed_labels_roundtrip_and_deleted_scope() -> None:
     parts = partition_labels(content, scopes, "object-detection")
     assert json.loads(parts["visual-question-answering"])["annotations"] == []
     assert sum(len(json.loads(part)["annotations"]) for part in parts.values()) == 3
+    mixed_scopes = partition_labels(content, [*scopes, "image-text-to-text"], "object-detection")
+    assert mixed_scopes == parts
 
 
 def test_label_comparison_ignores_storage_task_partition() -> None:

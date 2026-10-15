@@ -8,6 +8,7 @@ import hmac
 import logging
 from threading import Event
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -241,7 +242,9 @@ async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-
             cvat_user = storage.database.resolve_cvat_user(int(cvat_user_id))
             if cvat_user is None:
                 return JSONResponse(status_code=403, content={"detail": "CVAT account is not linked to an active Dataset Hub account"})
-            if storage.database.is_annotator(cvat_user.user_id):
+            if storage.database.is_annotator(cvat_user.user_id) and not (
+                request.method == "POST" and re.fullmatch(r"/v1/cvat/jobs/[0-9]+/objects", path)
+            ):
                 return JSONResponse(status_code=403, content={"detail": "Annotator accounts can access assigned CVAT jobs only"})
             request.state.current_user = cvat_user
             return await call_next(request)

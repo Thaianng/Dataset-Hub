@@ -9,7 +9,7 @@ from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDo
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_annotations, frame_hash
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.workspace_models import ImageLabels
-from storage_api.task_contracts import Classification, ImageText, VisualQA
+from storage_api.task_contracts import CVAT_FORMATS, Classification, ImageText, VisualQA
 from storage_client.document_labels import DocumentField
 
 
@@ -20,6 +20,11 @@ class NamedAnnotation(CocoAnnotation):
 class ImageCOCO(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     annotations: list[NamedAnnotation]
+
+
+def editable_image_labels(entries: list[ImageLabels]) -> list[ImageLabels]:
+    """CVAT owns its supported task scopes; other labels stay in the Hub workspace."""
+    return [entry for entry in entries if entry.task in CVAT_FORMATS]
 
 
 def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
@@ -89,7 +94,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
         documents: list[CocoDocument] = []
         approved: set[str] = set()
         for digest in sorted(hashes):
-            entries = labels[digest]
+            entries = editable_image_labels(labels[digest])
             if entries and all(entry.review_status == "accepted" for entry in entries):
                 approved.add(digest)
             for entry in entries:

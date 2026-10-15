@@ -11,7 +11,7 @@ from uuid import UUID
 from storage_api.cvat_annotations import frame_hash
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.cvat_rebuild_models import JobSnapshot, TaskReplacement, TaskSnapshot
-from storage_api.cvat_revert import TaskRevert, image_label_document, native_meta, prepare_tasks, apply_native_tasks
+from storage_api.cvat_revert import TaskRevert, editable_image_labels, image_label_document, native_meta, prepare_tasks, apply_native_tasks
 from storage_api.db import cvat_rebuilds as records
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.deps import StorageContext
@@ -72,7 +72,7 @@ def validate_rebuilds(storage: StorageContext, dataset_id: UUID, labels: dict[st
         if row.task_id not in replaced:
             config = snapshot(storage, row)
             for digest in set(config.catalogue) & labels.keys():
-                for entry in labels[digest]:
+                for entry in editable_image_labels(labels[digest]):
                     image_label_document(entry, digest)
 
 

@@ -69,6 +69,19 @@ def test_progress() -> None:
         annotations_url = f"{root}/jobs/{job.pk}/annotations"
         progress_url = f"{root}/dataset-hub/v1/cvat/jobs/{job.pk}/frames"
 
+        preparation_url = f"{root}/dataset-hub/v1/cvat/jobs/{job.pk}/objects"
+        prepared = requests.post(preparation_url, headers=headers[1], timeout=20)
+        assert prepared.status_code == 200 and prepared.json() == {"migrated": 0}, prepared.text
+        with psycopg.connect(database_url) as db:
+            db.execute("INSERT INTO dataset_members(dataset_id,user_id,role,added_by) VALUES(%s,%s,'viewer',%s)",
+                (dataset, identities[2], identities[0]))
+        denied_preparation = requests.post(preparation_url, headers=headers[2], timeout=20)
+        assert denied_preparation.status_code == 403, denied_preparation.text
+        for method, path in [("GET", f"/cvat/jobs/{job.pk}/objects"), ("POST", f"/cvat/jobs/{job.pk}/objects/extra"),
+                             ("GET", "/me"), ("GET", f"/datasets/{dataset}"), ("POST", f"/cvat/tasks/{task.pk}/document-labels")]:
+            denied_hub = requests.request(method, f"{root}/dataset-hub/v1{path}", headers=headers[1], timeout=20)
+            assert denied_hub.status_code == 403, (method, path, denied_hub.text)
+
         def read(frame: int) -> FrameState:
             result = requests.get(f"{progress_url}/{frame}/progress", headers=headers[1], timeout=20)
             assert result.status_code == 200, result.text

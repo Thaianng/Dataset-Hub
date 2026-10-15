@@ -6,6 +6,7 @@ from typing import cast
 from pydantic import JsonValue, TypeAdapter
 
 from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.task_contracts import CVAT_FORMATS
 
 
 def partition_labels(content: bytes, scopes: list[str], spatial_task: str) -> dict[str, bytes]:
@@ -14,7 +15,7 @@ def partition_labels(content: bytes, scopes: list[str], spatial_task: str) -> di
     document = CocoDocument.model_validate(payload)
     categories = {category.id: category.name for category in document.categories}
     raw_annotations = cast(list[JsonValue], payload["annotations"])
-    groups: dict[str, list[JsonValue]] = {scope: [] for scope in scopes}
+    groups: dict[str, list[JsonValue]] = {scope: [] for scope in scopes if scope in CVAT_FORMATS}
     for annotation, raw in zip(document.annotations, raw_annotations, strict=True):
         field = annotation.document_annotation
         if annotation.label_task == "image-classification":

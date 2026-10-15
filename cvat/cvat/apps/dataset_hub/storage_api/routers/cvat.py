@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
-from storage_api.cvat_revert import image_label_document
+from storage_api.cvat_revert import editable_image_labels, image_label_document
 from storage_api.routers.asset_workspace import read_labels
 from storage_api.cvat_content import ensure_content_attributes
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, coco_to_annotations, frame_hash
@@ -53,10 +53,12 @@ def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes:
             raise CVATAnnotationError(f"Working annotation disappeared: annotation_set_id={identifier}")
         descriptors[identifier] = descriptor
     documents: list[CocoDocument] = []
+    scopes: set[str] = {task}
     for digest, entries in read_labels(storage, assets, descriptors, None).items():
-        for entry in entries:
+        for entry in editable_image_labels(entries):
             documents.append(image_label_document(entry, digest))
-    return documents, {digest: digest for digest in hashes}, sorted({task, *(row.task for row in descriptors.values())})
+            scopes.add(entry.task)
+    return documents, {digest: digest for digest in hashes}, sorted(scopes)
 
 
 def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:

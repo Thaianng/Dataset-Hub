@@ -9,6 +9,7 @@ from psycopg_pool import ConnectionPool
 
 from storage_api.errors import ConflictError
 from storage_api.revert_models import RevertLabel, RevertMember, WorkingState
+from storage_api.task_contracts import CVAT_FORMATS
 
 
 def working_state(pool: ConnectionPool, dataset_id: UUID) -> WorkingState:
@@ -65,8 +66,9 @@ def replace_workspace(pool: ConnectionPool, dataset_id: UUID, version: str, memb
             SELECT DISTINCT s.task FROM annotation_sets s
             JOIN annotation_set_assets sa USING(annotation_set_id)
             JOIN cvat_task_assets ca ON ca.content_sha256=sa.content_sha256 AND ca.task_id=t.task_id
-            WHERE s.dataset_id=t.dataset_id AND s.discarded_at IS NULL
-            UNION SELECT unnest(t.label_tasks)) WHERE t.dataset_id=%s""", (dataset_id,))
+            WHERE s.dataset_id=t.dataset_id AND s.discarded_at IS NULL AND s.task=ANY(%s)
+            UNION SELECT task FROM unnest(t.label_tasks) AS scopes(task) WHERE task=ANY(%s))
+            WHERE t.dataset_id=%s""", (list(CVAT_FORMATS), list(CVAT_FORMATS), dataset_id))
         connection.execute("DELETE FROM cvat_job_sync WHERE task_id IN (SELECT task_id FROM cvat_tasks WHERE dataset_id=%s)", (dataset_id,))
         connection.execute("""UPDATE cvat_tasks t SET archived=EXISTS (
             SELECT 1 FROM cvat_task_rebuilds r WHERE r.source_task_id=t.task_id

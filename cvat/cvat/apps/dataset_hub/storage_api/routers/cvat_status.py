@@ -35,13 +35,15 @@ def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
     job = models.Job.objects.select_related("segment__task").filter(pk=job_id).first()
     if job is None:
         raise HTTPException(404, f"CVAT job {job_id} does not exist")
-    dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
-    if dataset_id is None:
-        return ObjectPreparation(migrated=0)
     user = current_user(request)
     if user is None:
         raise HTTPException(403, "An authenticated Hub account is required")
     native_id = storage.database.cvat_user_id(user.user_id)
+    if storage.database.is_annotator(user.user_id) and (native_id is None or job.assignee_id != native_id):
+        raise HTTPException(403, f"Only the assigned annotator can prepare CVAT objects: job_id={job_id}")
+    dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
+    if dataset_id is None:
+        return ObjectPreparation(migrated=0)
     if native_id is None or job.assignee_id != native_id:
         require_owner(storage, request, dataset_id, min_role="viewer")
     if not needs_field_migration(job_id):

@@ -2,6 +2,7 @@
 
 from typing import cast
 from uuid import UUID
+from copy import deepcopy
 
 from pydantic import JsonValue, TypeAdapter
 
@@ -48,7 +49,8 @@ def migrate_job_fields(storage: StorageContext, dataset_id: UUID, job_id: int, a
     with capacity_transaction():
         job = models.Job.objects.select_for_update().get(pk=job_id)
         models.Task.objects.select_for_update().get(pk=task.id)
-        raw = TypeAdapter(dict[str, JsonValue]).validate_python(get_job_data(job_id))
+        # CVAT's lazy point lists must be materialized before Pydantic reads them.
+        raw = TypeAdapter(dict[str, JsonValue]).validate_python(deepcopy(get_job_data(job_id)))
         document = CVATAnnotations.model_validate(raw)
         values = {(kind, node.id): legacy_value(node, attribute.id)
             for kind, nodes in (("tags", document.tags), ("shapes", document.shapes))
