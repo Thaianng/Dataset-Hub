@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Alert, Button, InputNumber, Progress, Segmented, Spin, Tag, Tooltip } from "antd";
 import { CheckCircleOutlined, ExperimentOutlined, LeftOutlined, PauseOutlined, PicLeftOutlined, PlayCircleOutlined, RedoOutlined,
-  RightOutlined, CloudUploadOutlined, SettingOutlined } from "@ant-design/icons";
+  RightOutlined, CloseOutlined, CloudUploadOutlined, SettingOutlined } from "@ant-design/icons";
 import AnnotationContent, { hasAnnotationHtml } from "components/common/annotation-content";
 import { getPlaygroundPage, keepPlaygroundPdf } from "../api/client";
 import type { InferResult, InferTask, PlaygroundPdf } from "../api/client";
@@ -159,16 +159,25 @@ function Thumb({ cache, page, state, active, onOpen }: { cache: PageCache; page:
   </button></li>;
 }
 
+type Doc = { id: number; source: Source | null; pages: PageState[] };
+
+function countOf(pages: PageState[]): Record<PageState["status"], number> {
+  const counts = { done: 0, error: 0, running: 0, queued: 0, idle: 0 };
+  pages.forEach((item) => { counts[item.status] += 1; });
+  return counts;
+}
+
 /**
- * The playground: one image or a whole PDF, run page by page and shown as image + blocks. Nothing is saved;
- * the PDF stays on the server for a few hours so pages can be read without uploading it again.
+ * The playground: images and PDFs added this session, listed on the left, each run page by page and shown as
+ * image + blocks. Nothing is saved; a PDF stays on the server for a few hours so pages can be read without
+ * uploading it again, and the list itself is gone on reload.
  */
 export default function InferPlayground({ fields, parameters, summary, task, ready, notReadyHint, run, onBusyChange }: {
   fields: ReactNode; parameters: ReactNode; summary: string; task: InferTask; ready: boolean; notReadyHint: string;
   run: (image: string | null) => Promise<InferResult>; onBusyChange: (busy: boolean) => void;
 }) {
-  const [source, setSource] = useState<Source | null>(null);
-  const [pages, setPages] = useState<PageState[]>([IDLE]);
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(null);
   const [current, setCurrent] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -178,87 +187,132 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   const [dpi, setDpi] = useState(() => Number(remembered("dh-infer-pdf-dpi", "200")) || 200);
   const [settings, setSettings] = useState(() => remembered("dh-infer-playground-settings", "0") === "1");
   const [width, startResize] = useSideWidth("dh-infer-result-width", 440);
-  const inFlight = useRef(new Set<number>());
-  const generation = useRef(0);
+  const inFlight = useRef(new Set<string>());
+  const nextId = useRef(1);
+  // ponytail: one cache per PDF and dpi, freed when the document leaves the list or the page unmounts; an old dpi's
+  // pages linger until then.
+  const caches = useRef(new Map<string, PageCache>());
+  const dpiRef = useRef(dpi);
+  dpiRef.current = dpi;
   const latestRun = useRef(run);
   latestRun.current = run;
 
+  function cacheFor(pdfId: string): PageCache {
+    const key = `${pdfId}:${dpiRef.current}`;
+    let cache = caches.current.get(key);
+    if (!cache) { cache = new PageCache(pdfId, dpiRef.current); caches.current.set(key, cache); }
+    return cache;
+  }
+  useEffect(() => () => { caches.current.forEach((cache) => cache.close()); }, []);
+
+  const doc = docs.find((item) => item.id === activeId) ?? null;
+  const source = doc?.source ?? null;
+  const pages = doc?.pages ?? [IDLE];
   const pdf = source?.kind === "pdf" ? source.pdf : null;
   // A new dpi is a new set of page images; results already shown stay until the page is run again.
-  const cache = useMemo(() => pdf ? new PageCache(pdf.id, dpi) : null, [pdf?.id, dpi]);
-  useEffect(() => () => cache?.close(), [cache]);
+  const cache = pdf ? cacheFor(pdf.id) : null;
   const [pageUrl, pageError] = usePage(cache, current + 1);
   // Until the 200 dpi page arrives, the thumbnail stands in for it so a click shows the page at once.
   const imageUrl = source?.kind === "image" ? source.url : pageUrl || cache?.peek(current + 1, THUMB_WIDTH) || "";
   const page = pages[current] ?? IDLE;
-  const counts = { done: 0, error: 0, running: 0, queued: 0, idle: 0 };
-  pages.forEach((item) => { counts[item.status] += 1; });
-  const busy = counts.running + counts.queued > 0;
+  const counts = countOf(pages);
+  const all = countOf(docs.flatMap((item) => item.pages));
+  const busy = all.running + all.queued > 0;
   const boxes = task !== "question-answering";
   const canRun = ready && (!boxes || !!source);
 
   useEffect(() => { onBusyChange(busy); }, [busy]);
   useEffect(() => () => onBusyChange(false), []);
-  useEffect(() => { setSelection(NO_SELECTION); }, [current, source]);
+  useEffect(() => { setSelection(NO_SELECTION); }, [current, activeId]);
   useEffect(() => {
     // Fetch the neighbours ahead so ‹ › and ←/→ open them at once.
     [current, current + 2].filter((page) => page >= 1 && page <= pages.length).forEach((page) => { cache?.get(page).catch(() => undefined); });
   }, [cache, current]);
 
-  // The queue: whenever a slot is free, start the page on screen if it waits, otherwise the first waiting page.
+  function setPage(id: number, index: number, next: PageState): void {
+    setDocs((items) => items.map((item) => item.id === id ? { ...item, pages: item.pages.map((state, position) => position === index ? next : state) } : item));
+  }
+
+  // The queue: whenever a slot is free, start the page on screen if it waits, then the open document's pages, then
+  // the other documents in list order.
   useEffect(() => {
     const free = WORKERS - inFlight.current.size;
     if (free <= 0) return;
-    const order = [current, ...pages.map((_, index) => index)].filter((index, position, all) => all.indexOf(index) === position);
-    const picks = order.filter((index) => pages[index]?.status === "queued" && !inFlight.current.has(index)).slice(0, free);
+    const picks: { doc: Doc; index: number }[] = [];
+    [...(doc ? [doc] : []), ...docs.filter((item) => item !== doc)].forEach((item) => {
+      const order = [...(item === doc ? [current] : []), ...item.pages.map((_, index) => index)];
+      order.forEach((index) => {
+        if (picks.length < free && item.pages[index]?.status === "queued" && !inFlight.current.has(`${item.id}:${index}`)
+          && !picks.some((pick) => pick.doc === item && pick.index === index)) picks.push({ doc: item, index });
+      });
+    });
     if (!picks.length) return;
-    picks.forEach((index) => inFlight.current.add(index));
-    setPages((items) => items.map((item, index) => picks.includes(index) ? { status: "running" } : item));
-    picks.forEach((index) => { void work(index, source, cache, generation.current); });
-  }, [pages, current]);
+    picks.forEach((pick) => inFlight.current.add(`${pick.doc.id}:${pick.index}`));
+    setDocs((items) => items.map((item) => {
+      const mine = picks.filter((pick) => pick.doc.id === item.id);
+      return mine.length ? { ...item, pages: item.pages.map((state, index) => mine.some((pick) => pick.index === index) ? { status: "running" } : state) } : item;
+    }));
+    picks.forEach((pick) => { void work(pick.doc, pick.index); });
+  }, [docs, current]);
 
-  async function work(index: number, from: Source | null, pageCache: PageCache | null, ticket: number): Promise<void> {
+  async function work(item: Doc, index: number): Promise<void> {
     let next: PageState;
     try {
-      const image = !from ? null : from.kind === "image" ? from.url : await dataUrl((await pageCache!.get(index + 1)).blob);
+      const from = item.source;
+      const image = !from ? null : from.kind === "image" ? from.url : await dataUrl((await cacheFor(from.pdf.id).get(index + 1)).blob);
       next = { status: "done", result: await latestRun.current(image) };
     } catch (reason) { next = { status: "error", error: message(reason) }; }
-    if (ticket !== generation.current) return;
-    inFlight.current.delete(index);
-    setPages((items) => items.map((item, position) => position === index ? next : item));
+    inFlight.current.delete(`${item.id}:${index}`);
+    // A document removed meanwhile is simply not in the list any more.
+    setPage(item.id, index, next);
   }
 
-  function load(next: Source | null, n: number): void {
-    generation.current += 1;
-    inFlight.current = new Set();
-    setSource(next); setCurrent(0); setError("");
+  function add(next: Source | null, n: number): void {
+    const id = nextId.current++;
     // A new file runs at once when the model and prompt are ready, like the IDP webapp.
-    const start: PageState = ready && (!boxes || !!next) && next ? { status: "queued" } : IDLE;
-    setPages(Array.from({ length: n }, () => start));
+    const start: PageState = ready && (!boxes || !!next) ? { status: "queued" } : IDLE;
+    setDocs((items) => [...items, { id, source: next, pages: Array.from({ length: n }, () => start) }]);
+    setActiveId(id); setCurrent(0);
   }
-  async function fileSelected(file: File | undefined): Promise<void> {
-    setError("");
-    if (!file) { load(null, 1); return; }
-    if (file.size > MAX_UPLOAD) { setError("File vượt quá 50 MB."); return; }
+  function open(id: number): void {
+    if (id !== activeId) { setActiveId(id); setCurrent(0); }
+  }
+  function remove(id: number): void {
+    const gone = docs.find((item) => item.id === id)?.source;
+    const rest = docs.filter((item) => item.id !== id);
+    if (gone?.kind === "pdf" && !rest.some((item) => item.source?.kind === "pdf" && item.source.pdf.id === gone.pdf.id)) {
+      [...caches.current.keys()].filter((key) => key.startsWith(`${gone.pdf.id}:`)).forEach((key) => { caches.current.get(key)!.close(); caches.current.delete(key); });
+    }
+    setDocs(rest);
+    if (id === activeId) { setActiveId(rest[rest.length - 1]?.id ?? null); setCurrent(0); }
+  }
+  async function fileSelected(file: File): Promise<void> {
+    if (file.size > MAX_UPLOAD) { setError(`${file.name}: vượt quá 50 MB.`); return; }
     if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
       setLoading(true);
-      try { const kept = await keepPlaygroundPdf(file); load({ kind: "pdf", name: file.name, pdf: kept }, kept.n_pages); }
+      try { const kept = await keepPlaygroundPdf(file); add({ kind: "pdf", name: file.name, pdf: kept }, kept.n_pages); }
       catch (reason) { setError(message(reason)); }
       finally { setLoading(false); }
       return;
     }
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { setError("Chỉ nhận PDF, PNG, JPG, WEBP."); return; }
-    try { load({ kind: "image", name: file.name, url: await imageForInfer(file) }, 1); }
+    try { add({ kind: "image", name: file.name, url: await imageForInfer(file) }, 1); }
     catch (reason) { setError(message(reason)); }
   }
+  // Copied out of the input before its value is reset (that empties the live FileList), so the same file can be added again.
+  async function filesSelected(files: File[]): Promise<void> {
+    setError("");
+    for (const file of files) await fileSelected(file);
+  }
   function runAll(): void {
-    setPages((items) => items.map((item) => item.status === "running" ? item : { status: "queued" }));
+    if (!doc) { add(null, 1); return; }
+    setDocs((items) => items.map((item) => item.id === doc.id ? { ...item, pages: item.pages.map((state) => state.status === "running" ? state : { status: "queued" }) } : item));
   }
   function runPage(index: number): void {
-    setPages((items) => items.map((item, position) => position === index && item.status !== "running" ? { status: "queued" } : item));
+    if (doc && pages[index]?.status !== "running") setPage(doc.id, index, { status: "queued" });
   }
   function stop(): void {
-    setPages((items) => items.map((item) => item.status === "queued" ? IDLE : item));
+    setDocs((items) => items.map((item) => ({ ...item, pages: item.pages.map((state) => state.status === "queued" ? IDLE : state) })));
   }
   function go(index: number): void {
     if (index >= 0 && index < pages.length) setCurrent(index);
@@ -307,6 +361,14 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
       : <div className="infer-answer">{hasAnnotationHtml(result.text) ? <AnnotationContent content={result.text} /> : <p>{result.text}</p>}</div>}
   </aside>;
 
+  const docStatus = (item: Doc): ReactNode => {
+    const c = countOf(item.pages);
+    const n = item.pages.length;
+    const pagesLabel = item.source?.kind === "pdf" ? `${n} trang` : item.source ? "Ảnh" : "Chỉ prompt";
+    return <small>{pagesLabel}{c.running || c.queued ? <> · <Spin size="small" /> {c.done}/{n}</> : c.error ? <span className="error"> · {c.error} lỗi</span>
+      : c.done ? <span className="done"> · {n > 1 ? `${c.done}/${n} xong` : "Xong"}</span> : " · Chưa chạy"}</small>;
+  };
+
   return <div className="infer-columns infer-playground-columns">
     <form className="training-card infer-form infer-input-card" data-testid="infer-input" onSubmit={(event) => { event.preventDefault(); runAll(); }}>
       <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden="true" /></span>
@@ -318,22 +380,30 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
       {settings && fields}
       <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{boxes ? "Bắt buộc" : "Tuỳ chọn"}</span></span>
         <label className="infer-upload" htmlFor="infer-image"><CloudUploadOutlined aria-hidden="true" />
-          <span><strong>{loading ? "Đang tải PDF lên…" : source ? source.name : "Click để tải lên hoặc kéo thả"}</strong>
-            <small>{pdf ? `${pdf.n_pages} trang` : "PDF, PNG, JPG, WEBP (tối đa 50 MB)"}</small></span>
-          <input id="infer-image" data-testid="infer-image" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
-            aria-required={boxes} disabled={loading} onChange={(event) => void fileSelected(event.target.files?.[0])} />
+          <span><strong>{loading ? "Đang tải PDF lên…" : "Click để tải lên hoặc kéo thả"}</strong>
+            <small>PDF, PNG, JPG, WEBP (tối đa 50 MB)</small></span>
+          <input id="infer-image" data-testid="infer-image" type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
+            aria-required={boxes && !docs.length} disabled={loading} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void filesSelected(files); }} />
         </label>
         {settings && <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
           <InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
             onChange={(value) => { if (value) { setDpi(value); remember("dh-infer-pdf-dpi", String(value)); } }} />
           <small>Ảnh gửi nguyên bản; chỉ PDF được render theo DPI này.</small>
-        </label>}</div>
+        </label>}
+        {docs.length > 0 && <ol className="infer-docs" data-testid="infer-docs" aria-label="Tài liệu đã thêm">
+          {docs.map((item) => <li key={item.id} className={item.id === activeId ? "active" : ""} data-testid={`infer-doc-${item.id}`}>
+            <button type="button" className="infer-doc" aria-current={item.id === activeId ? "true" : undefined} onClick={() => open(item.id)}>
+              <span className="infer-doc-name">{item.source?.name ?? "Chỉ prompt"}</span>{docStatus(item)}</button>
+            <Tooltip title="Bỏ khỏi danh sách"><Button type="text" size="small" icon={<CloseOutlined />} aria-label={`Bỏ ${item.source?.name ?? "mục chỉ prompt"}`}
+              onClick={() => remove(item.id)} /></Tooltip>
+          </li>)}
+        </ol>}</div>
       {settings && parameters}
       {error && <Alert data-testid="infer-input-error" type="error" showIcon message={error} />}
       <div className="infer-submit-area">
         {!ready && <p className="training-hint">{notReadyHint}</p>}
-        {counts.queued ? <Button danger icon={<PauseOutlined />} data-testid="infer-stop" onClick={stop}>Dừng hàng đợi ({counts.queued} trang chờ)</Button>
-          : counts.running ? <Button type="primary" loading data-testid="infer-submit">Đang chạy {counts.running} trang…</Button>
+        {all.queued ? <Button danger icon={<PauseOutlined />} data-testid="infer-stop" onClick={stop}>Dừng hàng đợi ({all.queued} trang chờ)</Button>
+          : all.running ? <Button type="primary" loading data-testid="infer-submit">Đang chạy {all.running} trang…</Button>
           : <Button type="primary" icon={<PlayCircleOutlined />} htmlType="submit" data-testid="infer-submit" disabled={!canRun || loading}>
             {multi ? `Chạy ${finished ? "lại " : ""}tất cả ${pages.length} trang` : finished ? "Chạy lại" : "Chạy infer"}</Button>}
       </div>
@@ -341,12 +411,12 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     <section className="training-card infer-result" aria-live="polite" aria-busy={busy} data-testid="infer-result">
       <div className="infer-panel-heading"><span className="infer-panel-icon"><CheckCircleOutlined aria-hidden="true" /></span>
         <div><h3>Kết quả</h3><p>{multi ? `${counts.done}/${pages.length} trang xong${counts.running ? ` · ${counts.running} đang chạy` : ""}${counts.error ? ` · ${counts.error} lỗi` : ""}`
-          : "Phản hồi trực tiếp từ model."}</p></div>
+          : source ? source.name : "Phản hồi trực tiếp từ model."}</p></div>
         {multi && <Progress className="infer-queue-progress" percent={Math.round((finished / pages.length) * 100)} size="small"
           status={busy ? "active" : counts.error ? "exception" : "normal"} />}
         {!multi && result && <Tag color="success">{result.elapsed_ms.toLocaleString("vi-VN")} ms</Tag>}
       </div>
-      {!source && !result && page.status === "idle" ? <div className="infer-result-empty"><span className="infer-empty-icon"><ExperimentOutlined aria-hidden="true" /></span>
+      {!doc ? <div className="infer-result-empty"><span className="infer-empty-icon"><ExperimentOutlined aria-hidden="true" /></span>
         <strong>Sẵn sàng cho lần thử đầu tiên</strong><p>Chọn model, nhập prompt rồi thêm ảnh hoặc PDF.<br />PDF được chạy lần lượt từng trang.</p></div>
       : !source ? <div className="infer-playground text-only">{sidePanel}</div>
       : <div className={`infer-playground${multi && thumbs ? " with-thumbs" : ""}`} style={{ "--infer-side": `${width}px` } as CSSProperties} data-testid="infer-boxes">
