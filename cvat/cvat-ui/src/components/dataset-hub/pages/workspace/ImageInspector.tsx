@@ -66,11 +66,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const data = workspaceQuery.data;
   const objects = useMemo(() => data?.objects ?? [], [data]);
   const [selection, select] = useObjectSelection(objects, selected, setSelected);
-  // Raw shows the stored label object per card, where the Infer page shows the model text.
-  const regions = useMemo(() => objects.map((object) => {
-    const region = labelRegion(object, item.width, item.height);
-    return side === "raw" ? { ...region, text: JSON.stringify(object.data, null, 2) } : region;
-  }), [objects, item.width, item.height, side]);
+  const regions = useMemo(() => objects.map((object) => labelRegion(object, item.width, item.height)), [objects, item.width, item.height]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;

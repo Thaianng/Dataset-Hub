@@ -96,7 +96,6 @@ function polygonBounds(polygons: number[][]): number[] | null {
   return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
 }
 
-const px = (value: number): number => Math.round(value * 10) / 10;
 
 /** A stored label as the Infer canvas/list draw it: pixel geometry scaled to 0-1000, text or content as the card body. */
 export function labelRegion(object: LabelObject, width: number, height: number): Region {
@@ -108,7 +107,8 @@ export function labelRegion(object: LabelObject, width: number, height: number):
     label: object.category,
     bbox_2d: bbox ? [clamp(bbox[0] * sx), clamp(bbox[1] * sy), clamp((bbox[0] + bbox[2]) * sx), clamp((bbox[1] + bbox[3]) * sy)] : null,
     polygons: object.polygons.map((polygon) => polygon.map((value, index) => value * (index % 2 ? sy : sx))),
-    geometry: object.bbox ? `x ${px(object.bbox[0])} · y ${px(object.bbox[1])} · w ${px(object.bbox[2])} · h ${px(object.bbox[3])}` : object.geometry,
+    // A box shows its 0-1000 corners like the Infer page; only whole-image labels keep their wording.
+    geometry: bbox ? undefined : object.geometry,
     text: typeof object.data.text === "string" ? object.data.text : typeof object.data.content === "string" ? object.data.content : null,
   };
 }

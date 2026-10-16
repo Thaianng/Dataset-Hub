@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { AutoComplete, Button, Input, InputNumber } from "antd";
+import { AutoComplete, Button, Input, InputNumber, Typography } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import AnnotationContent, { hasAnnotationHtml } from "components/common/annotation-content";
 import type { PredictedRegion } from "../api/client";
@@ -13,7 +13,8 @@ export const LAYOUT_LABELS = ["Title", "Section Header", "Header", "Footer", "Pa
 
 function Content({ text, raw = false }: { text: string | null; raw?: boolean }) {
   if (!text) return <p className="infer-block-empty">Không có nội dung</p>;
-  if (raw) return <pre className="infer-block-raw">{text}</pre>;
+  if (raw) return <div className="infer-block-raw-row"><pre className="infer-block-raw">{text}</pre>
+    <Typography.Text copyable={{ text, tooltips: ["Sao chép HTML", "Đã sao chép"] }} data-testid="infer-block-copy" onClick={(event) => event.stopPropagation()} /></div>;
   return hasAnnotationHtml(text) ? <AnnotationContent content={text} /> : <p>{text}</p>;
 }
 

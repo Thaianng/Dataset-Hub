@@ -72,8 +72,7 @@ test("image inspector renders HTML documents and tables safely in working and fr
     expect(await page.evaluate(() => "__labelScriptRan" in window)).toBe(false);
     expect(unsafeRequests).toEqual([]);
     await page.getByTestId("image-side-view").getByText("Raw").click();
-    const source = await page.getByTestId("infer-block-0").locator(".infer-block-raw").innerText();
-    expect(JSON.parse(source).text).toBe(html);
+    expect(await page.getByTestId("infer-block-0").locator(".infer-block-raw").innerText()).toBe(html);
     await page.screenshot({ path: "../../../.state/image-label-table.png", animations: "disabled" });
     await page.getByTestId("image-side-view").getByText("Hiển thị").click();
     await page.getByTestId("infer-block-1").click();
@@ -89,7 +88,7 @@ test("image inspector renders HTML documents and tables safely in working and fr
     await expect(document.locator("script, img, iframe, a, [onclick], [style]")).toHaveCount(0);
     await page.getByTestId("image-side-view").getByText("Raw").click();
     await expect(page.getByTestId("infer-block-2").locator(".infer-block-raw")).toBeVisible();
-    expect(JSON.parse(await page.getByTestId("infer-block-2").locator(".infer-block-raw").innerText()).text).toBe(documentHtml);
+    expect(await page.getByTestId("infer-block-2").locator(".infer-block-raw").innerText()).toBe(documentHtml);
     await page.getByTestId("image-side-view").getByText("Hiển thị").click();
     await page.screenshot({ path: "../../../.state/image-label-html.png", animations: "disabled" });
     await page.setViewportSize({ width: 700, height: 900 });
