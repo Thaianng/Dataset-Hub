@@ -1,0 +1,3 @@
+FROM postgres:17
+
+RUN printf 'CREATE DATABASE dataset_hub_storage;\n' > /docker-entrypoint-initdb.d/10-dataset-hub.sql

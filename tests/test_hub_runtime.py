@@ -50,6 +50,45 @@ def test_environment_roundtrip_uses_compose_quoting(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(
     os.environ.get("HUB_RUNTIME_INTEGRATION") != "1",
+    reason="Requires the shared CVAT PostgreSQL image and an isolated Docker container",
+)
+def test_shared_cvat_postgres_initializes_both_databases() -> None:
+    name = f"hub-postgres-test-{uuid4().hex[:10]}"
+    password = "isolated-postgres-password"
+    try:
+        docker([
+            "run", "-d", "--name", name,
+            "--tmpfs", "/var/lib/postgresql/data",
+            "-e", "POSTGRES_USER=dataset_hub",
+            "-e", f"POSTGRES_PASSWORD={password}",
+            "-e", "POSTGRES_DB=cvat",
+            "dataset-hub-cvat-postgres:local",
+        ])
+        command = [
+            "exec", "-e", f"PGPASSWORD={password}", name,
+            "psql", "-h", "127.0.0.1", "-U", "dataset_hub", "-d", "cvat",
+            "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c",
+            "SELECT datname FROM pg_database WHERE datname IN ('cvat','dataset_hub_storage') ORDER BY datname",
+        ]
+        for attempt in range(30):
+            response = subprocess.run(["docker", *command], text=True, capture_output=True, check=False)
+            if response.returncode == 0:
+                assert response.stdout.splitlines() == ["cvat", "dataset_hub_storage"]
+                break
+            if attempt == 29:
+                raise TimeoutError(f"Shared PostgreSQL did not initialize both databases: {response.stderr}")
+            time.sleep(1)
+        assert docker([
+            "exec", "-e", f"PGPASSWORD={password}", name,
+            "psql", "-h", "127.0.0.1", "-U", "dataset_hub", "-d", "dataset_hub_storage",
+            "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", "SELECT current_user",
+        ]).strip() == "dataset_hub"
+    finally:
+        docker(["rm", "-f", name])
+
+
+@pytest.mark.skipif(
+    os.environ.get("HUB_RUNTIME_INTEGRATION") != "1",
     reason="Requires isolated Docker integration",
 )
 def test_fresh_setup_prepares_resources_and_is_idempotent(tmp_path: Path) -> None:

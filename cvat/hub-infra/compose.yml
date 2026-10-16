@@ -1,5 +1,15 @@
 # Dataset Hub runtime. Load explicitly after cvat/docker-compose.yml.
 # External volumes retain the existing Hub and NiFi data. Legacy services are optional.
+x-cvat-database: &cvat-database
+  environment: &cvat-database-env
+    CVAT_POSTGRES_HOST: cvat_db
+    CVAT_POSTGRES_DBNAME: cvat
+    CVAT_POSTGRES_USER: dataset_hub
+    CVAT_POSTGRES_PASSWORD: ${HUB_POSTGRES_PASSWORD:?Run make setup}
+  depends_on:
+    cvat_db:
+      condition: service_healthy
+
 services:
   cvat_vector:
     image: dataset-hub-cvat-vector:local
@@ -48,6 +58,7 @@ services:
     extra_hosts:
     - host.docker.internal:host-gateway
     environment:
+      <<: *cvat-database-env
       ALLOWED_HOSTS: '*'
       CVAT_CSRF_TRUSTED_ORIGINS: ${CVAT_CSRF_TRUSTED_ORIGINS:-${CVAT_PUBLIC_URL:?Run make setup}}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-${CVAT_PUBLIC_URL:?Run make setup}}
@@ -66,27 +77,35 @@ services:
         aliases:
         - cvat-server
     depends_on:
-      postgres:
+      cvat_db:
         condition: service_healthy
   cvat_worker_import:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
   cvat_worker_chunks:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
   cvat_worker_export:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
   cvat_worker_consensus:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
     profiles: [optional-workers]
   cvat_worker_utils:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
     profiles: [optional-workers]
   cvat_worker_annotation:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
     profiles: [optional-workers]
   cvat_worker_webhooks:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
     profiles: [optional-workers]
   cvat_worker_quality_reports:
+    <<: *cvat-database
     image: dataset-hub-cvat-server:local
     profiles: [optional-workers]
   cvat_ui:
@@ -105,24 +124,29 @@ services:
     ports: !override
     - 0.0.0.0:${CVAT_UI_PORT:-8086}:8080
     - 127.0.0.1:8096:8090
-  postgres:
-    image: postgres:17
+  cvat_db:
+    image: dataset-hub-cvat-postgres:local
+    build:
+      context: ..
+      dockerfile: cvat/hub-infra/Dockerfile.postgres
     shm_size: 1gb
-    environment:
+    ports:
+    - 0.0.0.0:5432:5432
+    environment: !override
       POSTGRES_USER: dataset_hub
       POSTGRES_PASSWORD: ${HUB_POSTGRES_PASSWORD:?Run make setup}
-      POSTGRES_DB: dataset_hub_storage
+      POSTGRES_DB: cvat
     healthcheck:
       test:
       - CMD-SHELL
-      - pg_isready -U dataset_hub -d dataset_hub_storage
+      - pg_isready -U dataset_hub -d cvat
       interval: 2s
       timeout: 3s
       retries: 30
-    volumes:
+    volumes: !override
     - hub-postgres-data:/var/lib/postgresql/data
-    container_name: dataset-hub-postgres-1
     networks:
+      cvat: null
       hub:
         aliases:
         - postgres

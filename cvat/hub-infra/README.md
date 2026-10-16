@@ -19,9 +19,16 @@ Hub retains its PostgreSQL schema, S3 objects, Iceberg catalog, and API contract
 
 The tracked entry point is `cvat/docker-compose.yml` plus
 `cvat/hub-infra/compose.yml`. All active services use project `cvat`.
-There are 16 default services, including the databases, queues, workers,
+There are 15 default services, including the database, queues, workers,
 ingestion and analytics used by the current application. The Hub API runs
 inside `cvat_server`; `storage-api` is a compatibility Nginx gateway.
+
+`cvat_db` runs PostgreSQL 17 with two databases: `cvat` for native annotation
+state and `dataset_hub_storage` for the Hub registry and Iceberg catalog. Both
+use the `dataset_hub` role and `HUB_POSTGRES_PASSWORD`. The `postgres` network
+alias preserves existing Hub connection URLs. Port 5432 is published on all
+IPv4 interfaces. The shared instance retains the external `HUB_POSTGRES_VOLUME`;
+new volumes initialize both databases through the PostgreSQL entrypoint.
 
 Docker with Compose 2.24.4 or newer, Python 3.10+ and Make are required.
 From a fresh checkout:
