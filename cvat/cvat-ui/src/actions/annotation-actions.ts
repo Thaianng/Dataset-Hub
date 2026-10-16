@@ -18,6 +18,10 @@ import {
 import logger, { EventScope } from 'cvat-logger';
 import { getCVATStore } from 'cvat-store';
 import { prepareCVATObjects } from 'components/dataset-hub/api/client';
+import {
+    AnnotationTask, annotationTaskNames, availableAnnotationTasks, matchesAnnotationTask, taskLabels, taskAllowsShape,
+} from 'utils/annotation-task';
+import message from 'antd/lib/message';
 
 import {
     ActiveControl,
@@ -144,6 +148,7 @@ export enum AnnotationActionTypes {
     UNDO_ACTION_FAILED = 'UNDO_ACTION_FAILED',
     REDO_ACTION_FAILED = 'REDO_ACTION_FAILED',
     CHANGE_ANNOTATIONS_FILTERS = 'CHANGE_ANNOTATIONS_FILTERS',
+    CHANGE_ANNOTATION_TASK = 'CHANGE_ANNOTATION_TASK',
     CHANGE_SHOW_SEARCH_FRAMES_MODAL = 'CHANGE_SHOW_SEARCH_FRAMES_MODAL',
     FETCH_ANNOTATIONS_SUCCESS = 'FETCH_ANNOTATIONS_SUCCESS',
     FETCH_ANNOTATIONS_FAILED = 'FETCH_ANNOTATIONS_FAILED',
@@ -395,6 +400,25 @@ export function fetchAnnotationsAsync(): ThunkAction {
                 },
             });
         }
+    };
+}
+
+export function changeAnnotationTask(task: AnnotationTask): ThunkAction<void> {
+    return (dispatch: ThunkDispatch, getState): void => {
+        const state = getState().annotation;
+        if (state.taskContext === task) return;
+        const available = availableAnnotationTasks(state.job.labels, state.annotations.states, state.job.taskCategories);
+        if (!available.includes(task)) {
+            throw new Error(`Tác vụ ${annotationTaskNames[task]} chưa được cấu hình cho dataset hoặc job này.`);
+        }
+        if (state.canvas.activeControl !== ActiveControl.CURSOR || state.editing.objectState ||
+            (state.canvas.instance instanceof Canvas && state.canvas.instance.mode() !== Canvas2DMode.IDLE)) {
+            throw new Error('Hoàn tất thao tác đang làm hoặc nhấn Esc trước khi đổi tác vụ.');
+        }
+        dispatch({
+            type: AnnotationActionTypes.CHANGE_ANNOTATION_TASK,
+            payload: { task, label: taskLabels(state.job.labels, task)[0] ?? null },
+        });
     };
 }
 
@@ -1032,7 +1056,7 @@ export function getJobAsync({
             const start = Date.now();
 
             getCore().config.globalObjectsCounter = 0;
-            await prepareCVATObjects(jobID);
+            const { task_categories: taskCategories } = await prepareCVATObjects(jobID);
             const [job] = await cvat.jobs.get({ jobID });
             let gtJob: Job | null = null;
             if (job.type === JobType.ANNOTATION || job.type === JobType.CONSENSUS_REPLICA) {
@@ -1093,6 +1117,7 @@ export function getJobAsync({
                 payload: {
                     openTime,
                     job,
+                    taskCategories,
                     frameNumbers,
                     jobMeta,
                     queryParameters,
@@ -1344,6 +1369,13 @@ export function createAnnotationsAsync(
     return async (dispatch: ThunkDispatch): Promise<number[]> => {
         try {
             const { jobInstance } = receiveAnnotationsParameters();
+            const { taskContext, workspace } = getStore().getState().annotation;
+            const mismatched = statesToCreate.find((state) => state instanceof ObjectState &&
+                [Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
+                !matchesAnnotationTask(state, taskContext));
+            if (mismatched) {
+                throw new Error(`Nhãn không thuộc ${annotationTaskNames[taskContext]}. Chọn đúng tác vụ hoặc Tất cả.`);
+            }
             const clientIds = await jobInstance.annotations.put(statesToCreate);
             // Reveal layers after creation so newly created objects are immediately visible.
             const createdZLayers = Array.from(new Set(statesToCreate.flatMap((state) => (
@@ -1638,9 +1670,14 @@ export function pasteShapeAsync(): ThunkAction {
                 frame: { number: frameNumber },
             },
             drawing: { activeInitialState: initialState },
+            taskContext,
         } = getStore().getState().annotation;
 
         if (initialState && canvasInstance) {
+            if (!matchesAnnotationTask(initialState, taskContext)) {
+                message.warning(`Nhãn sao chép không thuộc ${annotationTaskNames[taskContext]}. Chọn Tất cả để dán.`);
+                return;
+            }
             const activeControl = ShapeTypeToControl[initialState.shapeType as ShapeType] || ActiveControl.CURSOR;
 
             canvasInstance.cancel();
@@ -1692,6 +1729,7 @@ export function repeatDrawShapeAsync(): ThunkAction {
             canvas: { instance: canvasInstance },
             annotations: { states },
             job: { labels },
+            taskContext,
             player: {
                 frame: { number: frameNumber },
             },
@@ -1708,6 +1746,11 @@ export function repeatDrawShapeAsync(): ThunkAction {
             },
         } = getStore().getState().annotation;
 
+        if (!taskLabels(labels, taskContext).some((label) => label.id === activeLabelID) ||
+            (activeObjectType !== ObjectType.TAG && !taskAllowsShape(taskContext, activeShapeType))) {
+            message.warning(`Chọn nhãn của tác vụ ${annotationTaskNames[taskContext]} trước khi gán nhãn.`);
+            return;
+        }
         let activeControl = ActiveControl.CURSOR;
         if (activeInteractor && activeInteractorParameters && activeLabelID && canvasInstance instanceof Canvas) {
             if (activeInteractor.kind.includes('tracker')) {

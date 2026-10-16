@@ -17,7 +17,7 @@ def normalization_images(pool: ConnectionPool, hashes: list[bytes]) -> dict[str,
     with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         rows = cursor.execute("""
             SELECT encode(i.content_sha256,'hex') AS content_sha256,i.width,i.height,b.mime
-            FROM images i JOIN blobs b USING(content_sha256)
+            FROM display_images i JOIN blobs b USING(content_sha256)
             WHERE i.content_sha256=ANY(%s) AND b.kind='image'
         """, (hashes,)).fetchall()
     images = TypeAdapter(list[NormalizationImage]).validate_python(rows)

@@ -19,6 +19,7 @@ import {
 import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/opencv-wrapper';
 import { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
 import { ImageFilter } from 'utils/image-processing';
+import type { AnnotationTask } from 'utils/annotation-task';
 
 export interface AudioState {
     player: {
@@ -874,6 +875,7 @@ export interface EditingState {
 }
 
 export interface AnnotationState {
+    taskContext: AnnotationTask;
     historyPreview: { loading: boolean; revision: string } | null;
     activities: {
         loads: {
@@ -904,6 +906,7 @@ export interface AnnotationState {
     job: {
         openTime: null | number;
         labels: Label[];
+        taskCategories: string[];
         requestedId: number | null;
         meta: FramesMetaData | null;
         instance: Job | null | undefined;

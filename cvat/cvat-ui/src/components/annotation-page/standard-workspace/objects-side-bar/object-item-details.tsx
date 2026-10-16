@@ -11,14 +11,14 @@ import InputNumber from 'antd/lib/input-number';
 import Tag from 'antd/lib/tag';
 import CVATTooltip from 'components/common/cvat-tooltip';
 
-import { Source } from 'cvat-core-wrapper';
+import { Attribute, Source } from 'cvat-core-wrapper';
 import ItemAttribute from './object-item-attribute';
 
 interface Props {
     clientID: number;
     readonly: boolean;
     collapsed: boolean;
-    attributes: any[];
+    attributes: Attribute[];
     values: Record<number, string>;
     changeAttribute(attrID: number, value: string): void;
     collapse(): void;
@@ -103,7 +103,16 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
     const withScore = isConsensus;
     const withVotes = isConsensus;
 
-    const hasDetails = attributes.length > 0 || sizeParams !== null;
+    const content = attributes.find((attribute) => attribute.name === 'content' && attribute.inputType === 'text');
+    const details = attributes.filter((attribute) => attribute !== content);
+    const hasDetails = details.length > 0 || sizeParams !== null;
+    const renderAttribute = (attribute: Attribute): JSX.Element => (
+        <Row key={attribute.id} align='middle' justify='start' className='cvat-object-item-attribute-wrapper'>
+            <ItemAttribute clientID={clientID} readonly={readonly} attrValue={values[attribute.id]}
+                attrInputType={attribute.inputType} attrName={attribute.name} attrID={attribute.id}
+                attrValues={attribute.values} changeAttribute={changeAttribute} />
+        </Row>
+    );
 
     const baseTooltipAlign = {
         points: ['bl', 'tl'],
@@ -144,7 +153,7 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
         </Row>
     ) : null;
 
-    if (!hasDetails) {
+    if (!hasDetails && !content) {
         if (scoreVotesElement) {
             return scoreVotesElement;
         }
@@ -152,66 +161,50 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
     }
 
     return (
-        <Row>
-            <Collapse
-                className='cvat-objects-sidebar-state-item-collapse'
-                activeKey={collapsed ? [] : ['details']}
-                onChange={collapse}
-                items={[{
-                    key: 'details',
-                    label: (
-                        <Row style={{ width: '100%' }} align='middle' justify='space-between'>
-                            <Text style={{ fontSize: 10 }} type='secondary'>DETAILS</Text>
-                            {scoreVotesElement}
-                        </Row>
-                    ),
-                    children: [
-                        sizeParams && (
-                            <Row key='size' justify='space-around' className='cvat-objects-sidebar-size-params'>
-                                {sizeFields.map((field) => (
-                                    <Col key={field.key}>
-                                        <CVATTooltip title={field.tooltip}>
-                                            <Text type='secondary'>
-                                                {`${field.label}:`}
-                                            </Text>
-                                        </CVATTooltip>
-                                        <InputNumber
-                                            value={sizeParams[field.key] || ''}
-                                            onChange={(value) => {
-                                                if (typeof value === 'number') {
-                                                    changeSize(field.type, value);
-                                                }
-                                            }}
-                                            disabled={readonly}
-                                        />
-                                    </Col>
-                                ))}
+        <div className='cvat-object-item-details'>
+            {content && renderAttribute(content)}
+            {!hasDetails && scoreVotesElement}
+            {hasDetails && <Row>
+                <Collapse
+                    className='cvat-objects-sidebar-state-item-collapse'
+                    activeKey={collapsed ? [] : ['details']}
+                    onChange={collapse}
+                    items={[{
+                        key: 'details',
+                        label: (
+                            <Row style={{ width: '100%' }} align='middle' justify='space-between'>
+                                <Text style={{ fontSize: 10 }} type='secondary'>DETAILS</Text>
+                                {scoreVotesElement}
                             </Row>
                         ),
-                        ...attributes.map(
-                            (attribute: any): JSX.Element => (
-                                <Row
-                                    key={attribute.id}
-                                    align='middle'
-                                    justify='start'
-                                    className='cvat-object-item-attribute-wrapper'
-                                >
-                                    <ItemAttribute
-                                        clientID={clientID}
-                                        readonly={readonly}
-                                        attrValue={values[attribute.id]}
-                                        attrInputType={attribute.inputType}
-                                        attrName={attribute.name}
-                                        attrID={attribute.id}
-                                        attrValues={attribute.values}
-                                        changeAttribute={changeAttribute}
-                                    />
+                        children: [
+                            sizeParams && (
+                                <Row key='size' justify='space-around' className='cvat-objects-sidebar-size-params'>
+                                    {sizeFields.map((field) => (
+                                        <Col key={field.key}>
+                                            <CVATTooltip title={field.tooltip}>
+                                                <Text type='secondary'>
+                                                    {`${field.label}:`}
+                                                </Text>
+                                            </CVATTooltip>
+                                            <InputNumber
+                                                value={sizeParams[field.key] || ''}
+                                                onChange={(value) => {
+                                                    if (typeof value === 'number') {
+                                                        changeSize(field.type, value);
+                                                    }
+                                                }}
+                                                disabled={readonly}
+                                            />
+                                        </Col>
+                                    ))}
                                 </Row>
                             ),
-                        )],
-                }]}
-            />
-        </Row>
+                            ...details.map(renderAttribute)],
+                    }]}
+                />
+            </Row>}
+        </div>
     );
 }
 

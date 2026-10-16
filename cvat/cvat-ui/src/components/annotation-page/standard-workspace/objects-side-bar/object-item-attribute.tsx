@@ -5,6 +5,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Col } from 'antd/lib/grid';
 import Select from 'antd/lib/select';
+import Segmented from 'antd/lib/segmented';
+import 'components/common/annotation-view-switch.scss';
 import Radio, { RadioChangeEvent } from 'antd/lib/radio';
 import Checkbox, { CheckboxChangeEvent } from 'antd/lib/checkbox';
 import InputNumber from 'antd/lib/input-number';
@@ -51,6 +53,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
     const ref = useRef<TextAreaRef>(null);
     const [selectionStart, setSelectionStart] = useState<number>(attrValue.length);
     const [localAttrValue, setAttributeValue] = useState(attrValue);
+    const [view, setView] = useState<'rendered' | 'raw'>('rendered');
 
     useEffect(() => {
         // attribute value updated from inside the app (for example undo/redo)
@@ -182,38 +185,39 @@ function ItemAttributeComponent(props: Props): JSX.Element {
     }
 
     return (
-        <>
-            <Col span={8} style={attrNameStyle}>
-                <Text className='cvat-text'>{attrName}</Text>
-            </Col>
-            <Col span={16}>
-                <TextArea
-                    data-testid={`object-attribute-${clientID}-${attrID}`}
-                    ref={ref}
-                    size='small'
-                    disabled={readonly}
-                    style={{
-                        height: Math.min(120, attrValue.split('\n').length * 24),
-                        minHeight: Math.min(120, attrValue.split('\n').length * 24),
-                    }}
-                    onChange={(event: React.ChangeEvent<HTMLTextAreaElement>): void => {
-                        if (ref.current?.resizableTextArea?.textArea) {
-                            setSelectionStart(ref.current.resizableTextArea.textArea.selectionStart);
-                        }
-                        setAttributeValue(event.target.value);
-                    }}
-                    value={localAttrValue}
-                    className='cvat-object-item-text-attribute'
-                />
-                {hasAnnotationHtml(localAttrValue) && (
-                    <details open className='cvat-annotation-html-preview' data-testid='attribute-html-preview'>
-                        <summary>Xem nội dung</summary>
-                        <AnnotationContent content={localAttrValue} />
-                    </details>
-                )}
-                <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={setAttributeValue} />
-            </Col>
-        </>
+        <Col span={24}>
+            <div className='cvat-object-item-content-heading'>
+                <span className='cvat-object-item-text-attribute-label' id={`attribute-label-${clientID}-${attrID}`}>
+                    {attrName === 'content' ? 'Nội dung' : attrName}
+                </span>
+                <Segmented className='cvat-annotation-view-switch' size='small' value={view} aria-label='Cách hiển thị nội dung'
+                    options={[
+                        { value: 'rendered', label: <span data-testid={`attribute-view-rendered-${clientID}-${attrID}`}>Hiển thị</span> },
+                        { value: 'raw', label: <span data-testid={`attribute-view-raw-${clientID}-${attrID}`}>Raw</span> },
+                    ]}
+                    onChange={(value) => setView(value as 'rendered' | 'raw')} />
+            </div>
+            {view === 'raw' ? <TextArea
+                id={`object-attribute-${clientID}-${attrID}`}
+                data-testid={`object-attribute-${clientID}-${attrID}`}
+                aria-labelledby={`attribute-label-${clientID}-${attrID}`}
+                ref={ref}
+                readOnly={readonly}
+                autoSize={{ minRows: 3, maxRows: 10 }}
+                onChange={(event: React.ChangeEvent<HTMLTextAreaElement>): void => {
+                    if (ref.current?.resizableTextArea?.textArea) {
+                        setSelectionStart(ref.current.resizableTextArea.textArea.selectionStart);
+                    }
+                    setAttributeValue(event.target.value);
+                }}
+                value={localAttrValue}
+                className='cvat-object-item-text-attribute'
+            /> : <div className='cvat-object-item-value-preview' role='region' aria-labelledby={`attribute-label-${clientID}-${attrID}`}
+                data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' : `attribute-value-preview-${clientID}-${attrID}`}>
+                {localAttrValue ? <AnnotationContent content={localAttrValue} /> : <span className='cvat-object-item-value-empty'>Chưa có nội dung</span>}
+            </div>}
+            <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={setAttributeValue} />
+        </Col>
     );
 }
 

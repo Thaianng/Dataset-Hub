@@ -14,6 +14,7 @@ import Tag from 'antd/lib/tag';
 import Form, { FormInstance } from 'antd/lib/form';
 import Badge from 'antd/lib/badge';
 import Modal from 'antd/lib/modal';
+import Alert from 'antd/lib/alert';
 import { Store } from 'antd/lib/form/interface';
 
 import { SerializedAttribute, LabelType } from 'cvat-core-wrapper';
@@ -37,16 +38,19 @@ export enum AttributeType {
 interface Props {
     label: LabelOptColor | null;
     labelNames: string[];
-    onSubmit: (label: LabelOptColor) => void;
+    onSubmit: (label: LabelOptColor) => void | Promise<void>;
     onSkeletonSubmit?: () => SkeletonConfiguration | null;
     resetSkeleton?: () => void;
     onCancel: () => void;
     showLabelType?: boolean;
+    labelTypes?: LabelType[];
 }
+
+interface State { submitting: boolean; error: string }
 
 type InputRef = React.ComponentRef<typeof Input>;
 
-export default class LabelForm extends React.Component<Props> {
+export default class LabelForm extends React.Component<Props, State> {
     private formRef: RefObject<FormInstance>;
     private inputNameRef: RefObject<InputRef>;
 
@@ -54,6 +58,7 @@ export default class LabelForm extends React.Component<Props> {
         super(props);
         this.formRef = React.createRef<FormInstance>();
         this.inputNameRef = React.createRef<InputRef>();
+        this.state = { submitting: false, error: '' };
     }
 
     private focus = (): void => {
@@ -62,7 +67,7 @@ export default class LabelForm extends React.Component<Props> {
         });
     };
 
-    private handleSubmit = (values: Store): void => {
+    private handleSubmit = async (values: Store): Promise<void> => {
         const {
             label, onSubmit, onSkeletonSubmit, onCancel, resetSkeleton,
         } = this.props;
@@ -80,32 +85,40 @@ export default class LabelForm extends React.Component<Props> {
             }
         }
 
-        onSubmit({
-            name: values.name,
-            id: label ? label.id : idGenerator(),
-            color: values.color,
-            type: values.type || label?.type || LabelType.ANY,
-            attributes: (values.attributes || []).map((attribute: Store) => {
-                let attrValues: string | string[] = attribute.values;
-                if (!Array.isArray(attrValues)) {
-                    if (attribute.type === AttributeType.NUMBER) {
-                        attrValues = attrValues.split(';');
-                    } else {
-                        attrValues = [attrValues];
+        this.setState({ submitting: true, error: '' });
+        try {
+            await onSubmit({
+                name: values.name,
+                id: label ? label.id : idGenerator(),
+                color: values.color,
+                type: values.type || label?.type || LabelType.ANY,
+                attributes: (values.attributes || []).map((attribute: Store) => {
+                    let attrValues: string | string[] = attribute.values;
+                    if (!Array.isArray(attrValues)) {
+                        if (attribute.type === AttributeType.NUMBER) {
+                            attrValues = attrValues.split(';');
+                        } else {
+                            attrValues = [attrValues];
+                        }
                     }
-                }
-                attrValues = attrValues.map((value: string) => value.trim());
+                    attrValues = attrValues.map((value: string) => value.trim());
 
-                return {
-                    ...attribute,
-                    values: attrValues,
-                    default_value: attribute.default_value && attrValues.includes(attribute.default_value) ?
-                        attribute.default_value : attrValues[0],
-                    input_type: attribute.type.toLowerCase(),
-                };
-            }),
-            ...(skeletonConfiguration || {}),
-        });
+                    return {
+                        ...attribute,
+                        values: attrValues,
+                        default_value: attribute.default_value && attrValues.includes(attribute.default_value) ?
+                            attribute.default_value : attrValues[0],
+                        input_type: attribute.type.toLowerCase(),
+                    };
+                }),
+                ...(skeletonConfiguration || {}),
+            });
+        } catch (error) {
+            this.setState({ error: String(error) });
+            return;
+        } finally {
+            this.setState({ submitting: false });
+        }
 
         if (this.formRef.current) {
             // resetFields does not remove existed attributes
@@ -176,7 +189,7 @@ export default class LabelForm extends React.Component<Props> {
                     },
                 ]}
             >
-                <Input className='cvat-attribute-name-input' placeholder='Name' />
+                <Input className='cvat-attribute-name-input' placeholder='Name' data-testid={`cvat-attribute-name-${key}`} />
             </Form.Item>
         );
     }
@@ -190,6 +203,7 @@ export default class LabelForm extends React.Component<Props> {
                 <Form.Item name={[key, 'type']}>
                     <Select
                         className='cvat-attribute-type-input'
+                        data-testid={`cvat-attribute-type-${key}`}
                         disabled={locked}
                         onChange={(value: AttributeType) => {
                             const attrs = this.formRef.current?.getFieldValue('attributes');
@@ -215,7 +229,7 @@ export default class LabelForm extends React.Component<Props> {
                             Checkbox
                         </Select.Option>
                         <Select.Option value={AttributeType.TEXT} className='cvat-attribute-type-input-text'>
-                            Text
+                            <span data-testid='cvat-attribute-type-text-option'>Text</span>
                         </Select.Option>
                         <Select.Option value={AttributeType.NUMBER} className='cvat-attribute-type-input-number'>
                             Number
@@ -369,7 +383,8 @@ export default class LabelForm extends React.Component<Props> {
 
         return (
             <Form.Item name={[key, 'values']}>
-                <Input.TextArea className='cvat-attribute-values-input' placeholder='Default value' />
+                <Input.TextArea className='cvat-attribute-values-input' placeholder='Default value'
+                    data-testid={`cvat-attribute-values-${key}`} />
             </Form.Item>
         );
     }
@@ -401,6 +416,7 @@ export default class LabelForm extends React.Component<Props> {
                     <Button
                         type='link'
                         className='cvat-delete-attribute-button'
+                        data-testid={`cvat-attribute-delete-${key}`}
                         onClick={(): void => {
                             if (attr.id >= 0) {
                                 Modal.confirm({
@@ -410,7 +426,7 @@ export default class LabelForm extends React.Component<Props> {
                                     content: 'This action cannot be undone. ' +
                                         'Corresponding attribute annotation values will be removed.',
                                     type: 'warning',
-                                    okButtonProps: { type: 'primary', danger: true },
+                                    okButtonProps: { type: 'primary', danger: true, id: 'cvat-attribute-delete-confirm' },
                                     onOk: () => {
                                         this.removeAttribute(key);
                                     },
@@ -495,6 +511,7 @@ export default class LabelForm extends React.Component<Props> {
                 ]}
             >
                 <Input
+                    data-testid='cvat-label-name'
                     ref={this.inputNameRef}
                     placeholder='Label name'
                     className='cvat-label-name-input'
@@ -510,9 +527,9 @@ export default class LabelForm extends React.Component<Props> {
     }
 
     private renderLabelTypeInput(): JSX.Element {
-        const { onSkeletonSubmit } = this.props;
+        const { onSkeletonSubmit, labelTypes } = this.props;
         const isSkeleton = !!onSkeletonSubmit;
-        const types = Object.values(LabelType)
+        const types = (labelTypes ?? Object.values(LabelType))
             .filter((type: string) => type !== LabelType.SKELETON);
         const { label } = this.props;
         const locked = !!label?.has_parent;
@@ -520,6 +537,7 @@ export default class LabelForm extends React.Component<Props> {
         return (
             <Form.Item name='type'>
                 <Select
+                    data-testid='cvat-label-type'
                     className='cvat-label-type-input'
                     disabled={isSkeleton || locked}
                     showSearch={false}
@@ -546,7 +564,7 @@ export default class LabelForm extends React.Component<Props> {
     private renderNewAttributeButton(): JSX.Element {
         return (
             <Form.Item>
-                <Button onClick={this.addAttribute} className='cvat-new-attribute-button'>
+                <Button onClick={this.addAttribute} className='cvat-new-attribute-button' data-testid='cvat-label-add-attribute'>
                     Add an attribute
                     <PlusCircleOutlined />
                 </Button>
@@ -562,6 +580,8 @@ export default class LabelForm extends React.Component<Props> {
         return (
             <CVATTooltip title={tooltipTitle}>
                 <Button
+                    data-testid='cvat-label-save'
+                    loading={this.state.submitting}
                     className='cvat-submit-new-label-button'
                     style={{ width: '150px' }}
                     type='primary'
@@ -579,6 +599,7 @@ export default class LabelForm extends React.Component<Props> {
         return (
             <CVATTooltip title='Do not save the label and return'>
                 <Button
+                    data-testid='cvat-label-cancel'
                     className='cvat-cancel-new-label-button'
                     type='primary'
                     danger
@@ -643,10 +664,13 @@ export default class LabelForm extends React.Component<Props> {
 
     public render(): JSX.Element {
         const { label, onSkeletonSubmit, showLabelType = true } = this.props;
+        const { submitting, error } = this.state;
         const isSkeleton = !!onSkeletonSubmit;
 
         return (
             <Form
+                disabled={submitting}
+                data-testid='cvat-label-form'
                 initialValues={{
                     name: label?.name || '',
                     type: label?.type || (isSkeleton ? LabelType.SKELETON : LabelType.ANY),
@@ -664,6 +688,7 @@ export default class LabelForm extends React.Component<Props> {
                 layout='vertical'
                 ref={this.formRef}
             >
+                {error && <Alert type='error' showIcon message={error} data-testid='cvat-label-error' />}
                 <Row justify='start' align='top'>
                     <Col span={8}>{this.renderLabelNameInput()}</Col>
                     {showLabelType && (

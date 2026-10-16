@@ -36,6 +36,7 @@ import CVATTooltip from 'components/common/cvat-tooltip';
 import ApproximationAccuracy from 'components/annotation-page/standard-workspace/controls-side-bar/approximation-accuracy';
 import { enableImageFilter as enableImageFilterAction, disableImageFilter as disableImageFilterAction } from 'actions/settings-actions';
 import { ImageFilter, ImageFilterAlias, hasFilter } from 'utils/image-processing';
+import { taskLabels } from 'utils/annotation-task';
 import { openAnnotationsActionModal } from 'components/annotation-page/annotations-actions/annotations-actions-modal';
 import withVisibilityHandling from './handle-popover-visibility';
 
@@ -103,7 +104,7 @@ function mapStateToProps(state: CombinedState): Props {
         defaultApproxPolyAccuracy,
         jobInstance: jobInstance as Job,
         currentZOrder,
-        labels,
+        labels: taskLabels(labels, state.annotation.taskContext),
         frame,
         frameData,
         toolsBlockerState,
@@ -145,6 +146,10 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
     }
 
     public componentDidUpdate(prevProps: Props, prevState: State): void {
+        if (!this.props.labels.some((label) => label.id === this.state.activeLabelID) &&
+            this.state.activeLabelID !== (this.props.labels[0]?.id ?? null)) {
+            this.setState({ activeLabelID: this.props.labels[0]?.id ?? null });
+        }
         const { approxPolyAccuracy } = this.state;
         const {
             isActivated, defaultApproxPolyAccuracy,

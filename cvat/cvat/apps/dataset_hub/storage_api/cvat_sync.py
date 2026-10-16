@@ -6,7 +6,7 @@ import json
 from uuid import UUID, uuid4
 
 from storage_api.annotation import commit_annotation
-from storage_api.cvat_label_bundle import partition_labels
+from storage_api.cvat_label_bundle import LABEL_PARTITION_REVISION, partition_labels
 from storage_api.cvat_content import content_attributes, named_fields
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, annotations_to_coco, frame_hash
 from storage_api.cvat_client import CVATError, CVATJob, CVATTask, configured_cvat
@@ -27,7 +27,7 @@ def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str) 
 
 def task_revision(task: CVATTask, jobs: list[CVATJob]) -> str:
     return hashlib.sha256(json.dumps([
-        task.updated_date, [job.model_dump(mode="json") for job in jobs],
+        LABEL_PARTITION_REVISION, task.updated_date, [job.model_dump(mode="json") for job in jobs],
     ], sort_keys=True).encode()).hexdigest()
 
 
@@ -51,7 +51,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
     checkpoints: list[CVATJobCheckpoint] = []
     for job in jobs:
         revision = hashlib.sha256(json.dumps([
-            job.model_dump(mode="json"), definitions, meta.model_dump(mode="json"),
+            LABEL_PARTITION_REVISION, job.model_dump(mode="json"), definitions, meta.model_dump(mode="json"),
         ], sort_keys=True).encode()).hexdigest()
         if job.id in known and known[job.id].revision == revision:
             continue

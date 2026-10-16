@@ -19,6 +19,7 @@ import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { useResetShortcutsOnUnmount } from 'utils/hooks';
 import { getCVATStore } from 'cvat-store';
+import { taskLabels, taskAllowsShape } from 'utils/annotation-task';
 
 const componentShortcuts: Record<string, KeyMapItem> = {};
 
@@ -39,11 +40,12 @@ registerComponentShortcuts(componentShortcuts);
 function LabelsListComponent(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { jobLabels, keyMap } = useSelector((state: CombinedState) => ({
+    const { jobLabels, keyMap, taskContext } = useSelector((state: CombinedState) => ({
         jobLabels: state.annotation.job.labels,
         keyMap: state.shortcuts.keyMap,
+        taskContext: state.annotation.taskContext,
     }), shallowEqual);
-    const labels = useMemo(() => jobLabels.filter((label) => !['KIE', 'QA'].includes(label.name)), [jobLabels]);
+    const labels = useMemo(() => taskLabels(jobLabels, taskContext), [jobLabels, taskContext]);
 
     const labelIDs = labels.map((label: any): number => label.id);
 
@@ -110,11 +112,20 @@ function LabelsListComponent(): JSX.Element {
                         activeShapeType: ShapeType.MASK,
                     }, false));
                 } else {
+                    let nextObjectType = activeObjectType;
+                    if (['ocr', 'classification'].includes(taskContext)) nextObjectType = ObjectType.TAG;
+                    else if (activeObjectType === ObjectType.TAG) nextObjectType = ObjectType.SHAPE;
+                    let nextShapeType: ShapeType | null = label.type as unknown as ShapeType;
+                    if (nextObjectType === ObjectType.TAG) nextShapeType = null;
+                    else if (label.type === LabelType.ANY) {
+                        nextShapeType = taskContext === 'segmentation' ? ShapeType.POLYGON : ShapeType.RECTANGLE;
+                        if (activeShapeType !== null && activeShapeType !== ShapeType.SKELETON &&
+                            taskAllowsShape(taskContext, activeShapeType)) nextShapeType = activeShapeType;
+                    }
                     dispatch(rememberObject({
                         activeLabelID: labelID,
-                        activeObjectType: activeObjectType !== ObjectType.TAG ? activeObjectType : ObjectType.SHAPE,
-                        activeShapeType: label.type === LabelType.ANY && activeShapeType !== ShapeType.SKELETON ?
-                            activeShapeType : label.type as unknown as ShapeType,
+                        activeObjectType: nextObjectType,
+                        activeShapeType: nextShapeType,
                     }, false));
                 }
 

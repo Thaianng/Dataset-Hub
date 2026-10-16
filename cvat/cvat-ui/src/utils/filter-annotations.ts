@@ -5,6 +5,7 @@
 import { getCVATStore } from 'cvat-store';
 import { CombinedState, Workspace } from 'reducers';
 import { ObjectState, ObjectType } from 'cvat-core-wrapper';
+import { matchesAnnotationTask } from 'utils/annotation-task';
 
 export interface FilterAnnotationsParams {
     workspace: Workspace;
@@ -31,6 +32,8 @@ export function filterAnnotations(annotations: ObjectState[], params: FilterAnno
     } = state.annotation.job;
 
     const filteredAnnotations = annotations.filter((objectState) => {
+        if ([Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
+            !matchesAnnotationTask(objectState, state.annotation.taskContext)) return false;
         if (Array.isArray(exclude) && exclude.includes(objectState.objectType)) {
             return false;
         }

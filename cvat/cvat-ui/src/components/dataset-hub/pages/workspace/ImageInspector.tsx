@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import "components/common/annotation-view-switch.scss";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Modal, Segmented, Spin, Tabs, Tag } from "antd";
@@ -139,7 +140,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
         <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
         <aside className="infer-side" aria-label="Nhãn của ảnh">
           <div className="infer-inspector-head"><div className="infer-inspector-title">
-            <Segmented size="small" value={side} data-testid="image-side-view" aria-label="Cách hiển thị nhãn"
+            <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid="image-side-view" aria-label="Cách hiển thị nhãn"
               options={[{ value: "rendered", label: <span data-testid="image-side-rendered">Hiển thị</span> }, { value: "raw", label: <span data-testid="image-side-raw">Raw</span> }]} onChange={(value) => setSide(value as "rendered" | "raw")} />
             <small>{objects.length} nhãn</small>
           </div></div>

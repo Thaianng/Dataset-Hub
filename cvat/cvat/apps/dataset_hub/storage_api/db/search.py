@@ -78,7 +78,7 @@ def search(pool: ConnectionPool, request: SearchRequest) -> SearchPage:
                b.s3_bucket, b.s3_key, b.mime, b.size_bytes, i.width, i.height, i.phash64
         FROM image_aliases a
         JOIN blobs b ON b.content_sha256 = a.content_sha256
-        JOIN images i ON i.content_sha256 = a.content_sha256
+        JOIN display_images i ON i.content_sha256 = a.content_sha256
         WHERE {' AND '.join(conditions)} AND a.superseded_by IS NULL AND a.discarded_at IS NULL
         ORDER BY a.ingested_at DESC, a.alias_id DESC
         LIMIT %s
@@ -133,7 +133,7 @@ def aliases_by_content(
                        i.width, i.height, i.phash64
                 FROM image_aliases a
                 JOIN blobs b ON b.content_sha256 = a.content_sha256
-                JOIN images i ON i.content_sha256 = a.content_sha256
+                JOIN display_images i ON i.content_sha256 = a.content_sha256
                 WHERE a.dataset_id = %s AND a.content_sha256 = ANY(%s)
                 ORDER BY a.content_sha256, (a.superseded_by IS NULL AND a.discarded_at IS NULL) DESC, a.ingested_at DESC
                 """,
@@ -154,7 +154,7 @@ def image(pool: ConnectionPool, content_hash: bytes) -> dict[str, Any] | None:
                        (SELECT count(*) FROM image_aliases a
                          WHERE a.content_sha256 = b.content_sha256) AS alias_count
                 FROM blobs b
-                JOIN images i ON i.content_sha256 = b.content_sha256
+                JOIN display_images i ON i.content_sha256 = b.content_sha256
                 WHERE b.content_sha256 = %s
                 """,
                 (content_hash,),

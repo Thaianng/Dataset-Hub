@@ -8,6 +8,7 @@ import { connect } from 'react-redux';
 import { RadioChangeEvent } from 'antd/lib/radio';
 
 import { CombinedState } from 'reducers';
+import { taskDrawingLabels } from 'utils/annotation-task';
 import { rememberObject } from 'actions/annotation-actions';
 import { Canvas, RectDrawingMethod, CuboidDrawingMethod } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
@@ -36,7 +37,7 @@ interface StateToProps {
     normalizedKeyMap: Record<string, string>;
     canvasInstance: Canvas | Canvas3d;
     shapeType: ShapeType;
-    labels: any[];
+    labels: Label[];
     jobInstance: any;
 }
 
@@ -78,7 +79,7 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
     return {
         ...own,
         canvasInstance: canvasInstance as Canvas,
-        labels,
+        labels: taskDrawingLabels(labels, state.annotation.taskContext, own.shapeType),
         normalizedKeyMap,
         jobInstance,
     };
@@ -96,8 +97,6 @@ interface State {
 
 class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
     private minimumPoints = 3;
-    private satisfiedLabels: Label[];
-
     private isPolyShape: boolean;
 
     constructor(props: Props) {
@@ -105,15 +104,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
 
         const { shapeType } = props;
         this.isPolyShape = [ShapeType.POLYGON, ShapeType.POLYLINE].includes(shapeType);
-        this.satisfiedLabels = props.labels.filter((label: Label) => {
-            if (shapeType === ShapeType.SKELETON) {
-                return label.type === LabelType.SKELETON;
-            }
-
-            return !['KIE', 'QA'].includes(label.name) && ['any', shapeType].includes(label.type as string);
-        });
-
-        const defaultLabelID = this.satisfiedLabels.length ? this.satisfiedLabels[0].id as number : null;
+        const defaultLabelID = props.labels.length ? props.labels[0].id as number : null;
         const defaultRectDrawingMethod = RectDrawingMethod.CLASSIC;
         const defaultCuboidDrawingMethod = CuboidDrawingMethod.CLASSIC;
         this.state = {
@@ -130,6 +121,11 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         } else if (shapeType === ShapeType.POINTS) {
             this.minimumPoints = 1;
         }
+    }
+
+    public static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+        return props.labels.some((label) => label.id === state.selectedLabelID) ? null :
+            { selectedLabelID: props.labels[0]?.id ?? null };
     }
 
     private onDraw(objectType: ObjectType): void {
@@ -153,7 +149,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 numberOfPoints,
                 shapeType,
                 simplifyPoly: effectiveSimplifyPoly,
-                skeletonSVG: selectedLabel && selectedLabel.type === ShapeType.SKELETON ?
+                skeletonSVG: selectedLabel.type === LabelType.SKELETON ?
                     selectedLabel.structure.svg : undefined,
                 crosshair: [ShapeType.RECTANGLE, ShapeType.CUBOID, ShapeType.ELLIPSE].includes(shapeType),
             });
@@ -214,8 +210,9 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
     };
 
     public render(): JSX.Element {
-        const { satisfiedLabels } = this;
-        const { normalizedKeyMap, shapeType, jobInstance } = this.props;
+        const {
+            labels, normalizedKeyMap, shapeType, jobInstance,
+        } = this.props;
         const {
             rectDrawingMethod, cuboidDrawingMethod, selectedLabelID, numberOfPoints, simplifyPoly,
         } = this.state;
@@ -223,7 +220,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         return (
             <DrawShapePopoverComponent
                 jobInstance={jobInstance}
-                labels={satisfiedLabels}
+                labels={labels}
                 shapeType={shapeType}
                 minimumPoints={this.minimumPoints}
                 selectedLabelID={selectedLabelID}

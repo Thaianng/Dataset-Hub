@@ -17,8 +17,10 @@ import {
 import ControlsSideBarComponent from 'components/annotation-page/standard-workspace/controls-side-bar/controls-side-bar';
 import { ActiveControl, CombinedState, Rotation } from 'reducers';
 import { KeyMap } from 'utils/mousetrap-react';
+import { AnnotationTask, taskLabels } from 'utils/annotation-task';
 
 interface StateToProps {
+    taskContext: AnnotationTask;
     canvasInstance: Canvas;
     rotateAll: boolean;
     activeControl: ActiveControl;
@@ -53,10 +55,11 @@ function mapStateToProps(state: CombinedState): StateToProps {
     } = state;
 
     return {
+        taskContext: state.annotation.taskContext,
         rotateAll,
         canvasInstance: canvasInstance as Canvas,
         activeControl,
-        labels,
+        labels: taskLabels(labels, state.annotation.taskContext),
         normalizedKeyMap,
         keyMap,
         frameData,

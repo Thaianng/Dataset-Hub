@@ -187,6 +187,12 @@ def project(pool: ConnectionPool, dataset_id: UUID) -> CVATProjectRow | None:
     return CVATProjectRow.model_validate(row) if row else None
 
 
+def project_dataset(pool: ConnectionPool, project_id: int) -> UUID | None:
+    with pool.connection() as connection:
+        row = connection.execute("SELECT dataset_id FROM cvat_projects WHERE project_id=%s", (project_id,)).fetchone()
+    return row[0] if row is not None else None
+
+
 def create_project(pool: ConnectionPool, dataset_id: UUID, project_id: int) -> CVATProjectRow:
     with pool.connection() as connection:
         connection.execute("INSERT INTO cvat_projects(dataset_id, project_id) VALUES (%s, %s)", (dataset_id, project_id))
@@ -249,18 +255,9 @@ def list_tasks(pool: ConnectionPool, dataset_id: UUID) -> list[CVATTaskRow]:
 
 
 def _pending_unit_source(connection: Connection, dataset_id: UUID) -> str:
-    duplicate = connection.execute(f"""
-            SELECT encode(a.content_sha256,'hex') FROM image_aliases a
-            WHERE a.dataset_id=%s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
-            GROUP BY a.content_sha256 HAVING count(*)>1 AND bool_or(({DOCUMENT_KEY}) IS NOT NULL)
-            LIMIT 1
-    """, (dataset_id,)).fetchone()
-    if duplicate:
-        raise ConflictError(f"Cannot assign documents with identical page content: dataset_id={dataset_id}, "
-            f"content_sha256={duplicate[0]}. Page identity must be resolved before assignment; no task was created.")
-    source = f"""WITH assets AS (
-            SELECT DISTINCT ON (a.content_sha256) a.content_sha256,
-                COALESCE(({DOCUMENT_KEY}), 'img:' || encode(a.content_sha256,'hex')) AS unit,
+    """Collapse exact document copies while retaining distinct page positions."""
+    source = f"""WITH aliases AS (
+            SELECT a.alias_id,a.content_sha256,({DOCUMENT_KEY}) AS document,
                 COALESCE((a.attrs->'custom_source'->>'page_index')::bigint,
                     (a.attrs->>'page_index')::bigint) AS page,
                 a.original_name,
@@ -269,11 +266,36 @@ def _pending_unit_source(connection: Connection, dataset_id: UUID) -> str:
                         AND ca.content_sha256=a.content_sha256) AS assigned
             FROM image_aliases a WHERE a.dataset_id=%s
                 AND a.superseded_by IS NULL AND a.discarded_at IS NULL
-            ORDER BY a.content_sha256,a.alias_id
+        ), document_pages AS (
+            SELECT document,bool_and(page IS NOT NULL) AS indexed,
+                jsonb_agg(DISTINCT jsonb_build_array(page,encode(content_sha256,'hex'))
+                    ORDER BY jsonb_build_array(page,encode(content_sha256,'hex'))) AS signature
+            FROM aliases WHERE document IS NOT NULL GROUP BY document
+        ), documents AS (
+            SELECT document,CASE WHEN indexed OR jsonb_array_length(signature)=1
+                THEN min(document) OVER (PARTITION BY signature) ELSE document END AS canonical
+            FROM document_pages
+        ), pages AS (
+            SELECT a.*,COALESCE(d.canonical,'img:' || encode(a.content_sha256,'hex')) AS unit
+            FROM aliases a LEFT JOIN documents d USING(document)
+        ), assets AS (
+            SELECT DISTINCT ON (content_sha256) content_sha256,unit,page,original_name,assigned
+            FROM pages ORDER BY content_sha256,(document IS NULL),alias_id
         ), units AS (
             SELECT unit,count(*) AS pages,bool_or(assigned) AS any_assigned,
                 bool_and(assigned) AS all_assigned FROM assets GROUP BY unit
         ) """
+    duplicate = connection.execute(source + """
+            SELECT encode(content_sha256,'hex') FROM pages WHERE document IS NOT NULL
+            GROUP BY content_sha256 HAVING count(DISTINCT unit)>1
+                OR count(DISTINCT jsonb_build_array(page))>1
+                OR count(DISTINCT original_name) FILTER (WHERE page IS NULL)>1
+            LIMIT 1
+    """, (dataset_id,)).fetchone()
+    if duplicate:
+        raise ConflictError(f"Cannot assign documents with identical page content: dataset_id={dataset_id}, "
+            f"content_sha256={duplicate[0]}. Documents differ in content or page order, or repeat the image "
+            "at different positions. Resolve these page identities before assignment; no task was created.")
     partial = connection.execute(source +
         "SELECT unit FROM units WHERE any_assigned AND NOT all_assigned LIMIT 1",
         (dataset_id,)).fetchone()

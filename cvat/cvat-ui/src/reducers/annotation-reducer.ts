@@ -66,6 +66,7 @@ export function labelShapeType(labelData?: Label | Partial<LabelType>): ShapeTyp
 }
 
 const defaultState: AnnotationState = {
+    taskContext: 'all',
     historyPreview: null,
     activities: {
         loads: {},
@@ -93,6 +94,7 @@ const defaultState: AnnotationState = {
     job: {
         openTime: null,
         labels: [],
+        taskCategories: [],
         requestedId: null,
         queryParameters: {
             initialOpenGuide: false,
@@ -200,9 +202,11 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
         case AnnotationActionTypes.GET_JOB: {
             return {
                 ...state,
+                taskContext: 'all',
                 job: {
                     ...state.job,
                     instance: null,
+                    taskCategories: [],
                     requestedId: action.payload.requestedId,
                     fetching: true,
                 },
@@ -216,6 +220,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
         case AnnotationActionTypes.GET_JOB_SUCCESS: {
             const {
                 job,
+                taskCategories,
                 jobMeta,
                 openTime,
                 frameNumbers,
@@ -271,6 +276,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 job: {
                     ...state.job,
                     openTime,
+                    taskCategories,
                     frameNumbers,
                     fetching: false,
                     instance: job,
@@ -1034,6 +1040,37 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 },
             };
         }
+        case AnnotationActionTypes.CHANGE_ANNOTATION_TASK: {
+            const { task, label } = action.payload;
+            const isTag = label?.type === LabelType.TAG || task === 'classification' || task === 'ocr';
+            let activeShapeType = labelShapeType(label);
+            if (isTag) activeShapeType = null;
+            else if (task === 'segmentation' && label?.type === LabelType.ANY) activeShapeType = ShapeType.POLYGON;
+            return {
+                ...state,
+                taskContext: task,
+                annotations: {
+                    ...state.annotations,
+                    activatedStateID: null,
+                    activatedElementID: null,
+                    activatedAttributeID: null,
+                    highlightedConflict: null,
+                },
+                canvas: {
+                    ...state.canvas,
+                    contextMenu: { ...state.canvas.contextMenu, visible: false },
+                },
+                drawing: {
+                    ...state.drawing,
+                    activeLabelID: label?.id ?? null,
+                    activeObjectType: isTag ? ObjectType.TAG : ObjectType.SHAPE,
+                    activeShapeType,
+                    activeInteractor: undefined,
+                    activeInteractorParameters: {},
+                    activeNumOfPoints: undefined,
+                },
+            };
+        }
         case AnnotationActionTypes.SWITCH_Z_LAYER: {
             const { cur } = action.payload;
             const frame = state.player.frame.number;
@@ -1157,10 +1194,20 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 return state;
             }
             const nextStates = state.annotations.states.filter((_state) => !_state.isGroundTruth);
+            const label = state.job.labels.find((item) => !['KIE', 'QA'].includes(item.name)) ?? null;
 
             return {
                 ...state,
                 workspace,
+                taskContext: 'all',
+                drawing: state.taskContext === 'all' ? state.drawing : {
+                    ...state.drawing,
+                    activeLabelID: label?.id ?? null,
+                    activeObjectType: label?.type === LabelType.TAG ? ObjectType.TAG : ObjectType.SHAPE,
+                    activeShapeType: labelShapeType(label),
+                    activeInteractor: undefined,
+                    activeInteractorParameters: {},
+                },
                 annotations: {
                     ...state.annotations,
                     states: nextStates,

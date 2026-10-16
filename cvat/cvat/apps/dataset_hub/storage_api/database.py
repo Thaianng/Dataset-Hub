@@ -340,6 +340,9 @@ class DatabaseConnector:
     def cvat_project(self, dataset_id: UUID) -> db_cvat.CVATProjectRow | None:
         return db_cvat.project(self._pool, dataset_id)
 
+    def cvat_project_dataset(self, project_id: int) -> UUID | None:
+        return db_cvat.project_dataset(self._pool, project_id)
+
     def create_cvat_project(self, dataset_id: UUID, project_id: int) -> db_cvat.CVATProjectRow:
         return db_cvat.create_project(self._pool, dataset_id, project_id)
 

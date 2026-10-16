@@ -47,6 +47,7 @@ import DetectorRunner, {
 } from 'components/model-runner-modal/detector-runner';
 import RegionOfInterestInputComponent from 'components/model-runner-modal/region-of-interest-input';
 import LabelSelector from 'components/label-selector/label-selector';
+import { taskLabels } from 'utils/annotation-task';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import CVATMarkdown from 'components/common/cvat-markdown';
 
@@ -125,7 +126,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         trackers,
         isActivated: activeControl === ActiveControl.AI_TOOLS,
         activeLabelID,
-        labels,
+        labels: taskLabels(labels, state.annotation.taskContext),
         states,
         canvasInstance: canvasInstance as Canvas,
         jobInstance: jobInstance as Job,
@@ -313,6 +314,10 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
     }
 
     public componentDidUpdate(prevProps: Props, prevState: State): void {
+        if (!this.props.labels.some((label) => label.id === this.state.activeLabelID) &&
+            this.state.activeLabelID !== (this.props.labels[0]?.id ?? null)) {
+            this.setState({ activeLabelID: this.props.labels[0]?.id ?? null });
+        }
         const {
             isActivated, defaultApproxPolyAccuracy, states, toolsBlockerState, jobInstance,
         } = this.props;

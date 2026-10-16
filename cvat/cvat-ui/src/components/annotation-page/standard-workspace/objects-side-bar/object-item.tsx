@@ -122,6 +122,7 @@ function ObjectItemComponent(props: Props): JSX.Element {
                         !event.target.closest('button, input, textarea, a, .ant-select, .ant-dropdown-trigger')) assignBox();
                 }}
                 id={`cvat-objects-sidebar-state-item-${clientID}`}
+                data-label-id={labelID}
                 className={`${className}${zLayerDragProps ? ' cvat-objects-sidebar-state-item-draggable' : ''}`}
                 style={{ '--state-item-background': `${color}` } as React.CSSProperties}
             >

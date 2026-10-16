@@ -10,6 +10,7 @@ import { updateAnnotationsAsync } from 'actions/annotation-actions';
 import LabelItemComponent from 'components/annotation-page/standard-workspace/objects-side-bar/label-item';
 import { CombinedState } from 'reducers';
 import { ObjectType } from 'cvat-core-wrapper';
+import { matchesAnnotationTask } from 'utils/annotation-task';
 
 interface OwnProps {
     labelID: number;
@@ -45,7 +46,7 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
         label,
         labelColor: label.color,
         labelName: label.name,
-        objectStates,
+        objectStates: objectStates.filter((object) => matchesAnnotationTask(object, state.annotation.taskContext)),
         jobInstance,
         frameNumber,
     };

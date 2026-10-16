@@ -61,7 +61,8 @@ export default function LabelSelector(props: Props): JSX.Element {
 
                 return false;
             }}
-            defaultValue={labels[0].id}
+            defaultValue={labels[0]?.id}
+            disabled={!labels.length || rest.disabled}
             onChange={(newValue: string) => {
                 const [label] = labels.filter((_label: any): boolean => _label.id === +newValue);
                 if (label) {
@@ -77,7 +78,12 @@ export default function LabelSelector(props: Props): JSX.Element {
             }}
         >
             {labels.map((label: any) => (
-                <Select.Option title={label.name} key={label.id} value={label.id}>
+                <Select.Option
+                    data-testid={`label-option-${label.id}`}
+                    title={label.name}
+                    key={label.id}
+                    value={label.id}
+                >
                     <span className='cvat-label-selector-option'>
                         <LabelColorDot color={label.color} />
                         {label.name}

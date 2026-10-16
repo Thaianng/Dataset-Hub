@@ -455,6 +455,14 @@ CREATE TABLE IF NOT EXISTS images (
 
 CREATE INDEX IF NOT EXISTS images_phash_idx ON images (phash64);
 
+-- Stored dimensions describe source pixels; annotation coordinates follow EXIF display orientation.
+CREATE OR REPLACE VIEW display_images AS
+SELECT content_sha256,
+       CASE WHEN exif->>'Orientation' IN ('5', '6', '7', '8') THEN height ELSE width END AS width,
+       CASE WHEN exif->>'Orientation' IN ('5', '6', '7', '8') THEN width ELSE height END AS height,
+       channels, phash64, exif, capture_ts
+FROM images;
+
 -- ═══════════════ 3. IMAGE_ALIASES — một dòng cho mỗi lần nộp ═══════════════
 ALTER TABLE datasets ADD COLUMN IF NOT EXISTS working_base_version TEXT;
 ALTER TABLE datasets ADD COLUMN IF NOT EXISTS working_revert_version TEXT;

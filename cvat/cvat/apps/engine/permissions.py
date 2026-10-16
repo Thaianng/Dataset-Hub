@@ -726,6 +726,9 @@ class TaskPermission(
 
     def check_access(self) -> PermissionResult:
         from cvat.apps.dataset_hub.workforce_review import review_task_ids
+        from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+        if self.obj is not None and is_hub_admin(self.user_id):
+            return PermissionResult(allow=True)
         if self.obj is not None and self.obj.pk in review_task_ids(self.user_id):
             return PermissionResult(allow=self.scope in {"view", "view:annotations", "view:data", "view:metadata"})
         if is_annotator(self.user_id) and self.obj is not None:

@@ -26,7 +26,12 @@ def field_label_name(key: str, existing: set[str], maximum: int) -> str:
 
 
 def ensure_native_fields(task_id: int, keys: set[str]) -> dict[str, CVATField]:
-    """The caller holds the dataset lock and a native database transaction."""
+    """Reuse explicit KIE identities, never promote an existing ordinary class.
+
+The caller holds the dataset lock and a native database transaction. A detection
+class may have no objects yet; it still keeps its own label ID when a field has
+the same name. field_label_name disambiguates the new KIE label in that case.
+"""
     from django.db import transaction
     from cvat.apps.engine import models
     from cvat.apps.dataset_manager.formats.utils import get_label_color
@@ -47,17 +52,8 @@ def ensure_native_fields(task_id: int, keys: set[str]) -> dict[str, CVATField]:
         known = {field.key for field in definitions.values()}
         maximum = models.Label._meta.get_field("name").max_length
         for key in sorted(keys - known):
-            leaf = key.rsplit(".", 1)[-1].strip() or key
-            candidate = labels.filter(name=leaf, type="any").first()
-            reusable = candidate is not None and set(candidate.attributespec_set.values_list("name", flat=True)) <= {"content"} and not any(
-                model.objects.filter(label=candidate).exists() for model in
-                (models.LabeledImage, models.LabeledShape, models.LabeledTrack, models.LabeledInterval))
-            if reusable:
-                label = candidate
-                name = label.name
-            else:
-                name = field_label_name(key, existing, maximum)
-                label = labels.create(name=name, type="any", color=get_label_color(name, [label.color for label in labels.all()]))
+            name = field_label_name(key, existing, maximum)
+            label = labels.create(name=name, type="any", color=get_label_color(name, [label.color for label in labels.all()]))
             attribute = models.AttributeSpec.objects.create(label=label, name="kie_key", mutable=False,
                 input_type="text", default_value=key, values="")
             content, _ = models.AttributeSpec.objects.get_or_create(label=label, name="content",

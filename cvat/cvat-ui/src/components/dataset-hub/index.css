@@ -1855,6 +1855,48 @@ button {
   box-shadow: none;
 }
 
+@media (min-width: 1201px) {
+  .hf-scope.detail-page,
+  .detail-page .detail-shell {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .detail-page .detail-shell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-page .detail-header {
+    flex-shrink: 0;
+  }
+
+  .detail-page .detail-body {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    padding-bottom: 24px;
+  }
+
+  .detail-page .detail-content-panel {
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .detail-page .detail-sidenav,
+  .detail-page .side-panel {
+    position: static;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .detail-page .detail-sidenav {
+    height: 100%;
+  }
+}
+
 .detail-page .side-panel-heading > span,
 .detail-page .tab-section-heading > span {
   color: var(--color-frozen);

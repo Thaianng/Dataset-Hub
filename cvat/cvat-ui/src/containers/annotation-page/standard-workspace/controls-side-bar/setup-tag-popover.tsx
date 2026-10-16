@@ -6,6 +6,7 @@ import React from 'react';
 import { connect } from 'react-redux';
 
 import { CombinedState } from 'reducers';
+import { taskTagLabels } from 'utils/annotation-task';
 import { createAnnotationsAsync, rememberObject } from 'actions/annotation-actions';
 import SetupTagPopoverComponent from 'components/annotation-page/standard-workspace/controls-side-bar/setup-tag-popover';
 
@@ -25,7 +26,7 @@ interface StateToProps {
     canvasInstance: Canvas;
     jobInstance: any;
     states: any[];
-    labels: any[];
+    labels: Label[];
     frame: number;
 }
 
@@ -61,7 +62,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         canvasInstance: canvasInstance as Canvas,
         jobInstance,
         states,
-        labels,
+        labels: taskTagLabels(labels, state.annotation.taskContext),
         frame,
         normalizedKeyMap,
     };
@@ -76,17 +77,12 @@ interface State {
 }
 
 class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
-    private satisfiedLabels: Label[];
     constructor(props: Props) {
         super(props);
 
         const { states } = props;
         const frameTags = states.filter((objectState: any): boolean => objectState.objectType === ObjectType.TAG);
-        this.satisfiedLabels = props.labels.filter((label: Label) => (
-            ['any', ObjectType.TAG].includes(label.type)
-        ));
-
-        const defaultLabelID = this.satisfiedLabels.length ? this.satisfiedLabels[0].id as number : null;
+        const defaultLabelID = props.labels.length ? props.labels[0].id as number : null;
         this.state = {
             selectedLabelID: defaultLabelID,
             canAddSelectedTag: frameTags.every((objectState: any): boolean => objectState.label.id !== defaultLabelID),
@@ -97,21 +93,24 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
     public componentDidUpdate(prevProps: Props, prevState: State): void {
         const { frameTags: prevFrameTags } = prevState;
         const { frame: prevFrame } = prevProps;
-        const { states, frame } = this.props;
+        const { states, frame, labels } = this.props;
         const { selectedLabelID } = this.state;
+        const nextLabelID = labels.some((label) => label.id === selectedLabelID) ?
+            selectedLabelID : labels[0]?.id ?? null;
 
         const frameTags = states.filter((objectState: any): boolean => objectState.objectType === ObjectType.TAG);
-        if (prevFrame === frame && prevFrameTags.length === frameTags.length) {
+        if (prevFrame === frame && prevFrameTags.length === frameTags.length && nextLabelID === selectedLabelID) {
             // do not update state if not necessary
             return;
         }
 
         const canAddSelectedTag = frameTags
-            .every((objectState: any): boolean => objectState.label.id !== selectedLabelID);
+            .every((objectState: any): boolean => objectState.label.id !== nextLabelID);
 
         this.setState({
             frameTags,
             canAddSelectedTag,
+            selectedLabelID: nextLabelID,
         });
     }
 
@@ -150,11 +149,11 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
 
     public render(): JSX.Element {
         const { selectedLabelID } = this.state;
-        const { normalizedKeyMap } = this.props;
+        const { normalizedKeyMap, labels } = this.props;
 
         return (
             <SetupTagPopoverComponent
-                labels={this.satisfiedLabels}
+                labels={labels}
                 selectedLabelID={selectedLabelID}
                 repeatShapeShortcut={normalizedKeyMap.SWITCH_DRAW_MODE_STANDARD_CONTROLS}
                 onChangeLabel={this.onChangeLabel}

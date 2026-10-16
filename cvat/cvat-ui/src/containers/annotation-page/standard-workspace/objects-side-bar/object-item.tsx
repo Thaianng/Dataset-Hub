@@ -36,6 +36,7 @@ import { Canvas, CanvasMode } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import { filterApplicableLabels } from 'utils/filter-applicable-labels';
 import { toClipboard } from 'utils/to-clipboard';
+import { taskLabels } from 'utils/annotation-task';
 
 interface OwnProps {
     clientID: number;
@@ -107,11 +108,15 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
     const { objectStates: states, clientID } = own;
     const stateIDs = states.map((_state: any): number => _state.clientID);
     const index = stateIDs.indexOf(clientID);
+    const visibleLabels = taskLabels(labels, state.annotation.taskContext);
+    const currentLabel = states[index].label;
+    const selectableLabels = visibleLabels.some((label) => label.id === currentLabel.id) ?
+        visibleLabels : [...visibleLabels, currentLabel];
 
     return {
         objectState: states[index],
         attributes: jobAttributes[states[index].label.id as number],
-        labels: labels.filter((label) => !['KIE', 'QA'].includes(label.name)),
+        labels: selectableLabels,
         ready,
         activeControl,
         colorBy,

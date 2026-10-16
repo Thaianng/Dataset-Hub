@@ -22,8 +22,32 @@ from storage_api.workspace_models import ImageSelection
 router = APIRouter()
 
 
+class ProjectLabelSettings(BaseModel):
+    dataset_id: UUID
+    task_categories: list[str]
+    can_edit: bool
+
+
+@router.get("/v1/cvat/projects/{project_id}/label-settings", response_model=ProjectLabelSettings | None)
+def project_label_settings(project_id: int, request: Request) -> ProjectLabelSettings | None:
+    """Expose dataset task choices without granting native label write permissions."""
+    storage = context(request)
+    dataset_id = storage.database.cvat_project_dataset(project_id)
+    if dataset_id is None:
+        return None
+    row = require_owner(storage, request, dataset_id, min_role="viewer")
+    user = current_user(request)
+    dataset = storage.database.dataset(dataset_id)
+    if dataset is None:
+        raise HTTPException(404, f"Dataset linked to CVAT project {project_id} does not exist: dataset_id={dataset_id}")
+    can_edit = user is not None and (user.is_admin or row["owner_id"] == user.user_id
+        or storage.database.dataset_member_role(dataset_id, user.user_id) == "editor")
+    return ProjectLabelSettings(dataset_id=dataset_id, task_categories=dataset["task_categories"], can_edit=can_edit)
+
+
 class ObjectPreparation(BaseModel):
     migrated: int = Field(ge=0)
+    task_categories: list[str]
 
 
 @router.post("/v1/cvat/jobs/{job_id}/objects", response_model=ObjectPreparation)
@@ -43,18 +67,22 @@ def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
         raise HTTPException(403, f"Only the assigned annotator can prepare CVAT objects: job_id={job_id}")
     dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
     if dataset_id is None:
-        return ObjectPreparation(migrated=0)
+        return ObjectPreparation(migrated=0, task_categories=[])
     if native_id is None or job.assignee_id != native_id:
         require_owner(storage, request, dataset_id, min_role="viewer")
+    dataset = storage.database.dataset(dataset_id)
+    if dataset is None:
+        raise HTTPException(404, f"Dataset linked to CVAT job {job_id} does not exist: dataset_id={dataset_id}")
     if not needs_field_migration(job_id):
-        return ObjectPreparation(migrated=0)
+        return ObjectPreparation(migrated=0, task_categories=dataset["task_categories"])
     lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
     if lock is None:
         raise HTTPException(409, "Dataset đang được cập nhật. Mở lại job sau khi đồng bộ hoàn tất.")
     try:
         if storage.database.working_state(dataset_id).reverting_to is not None:
             raise HTTPException(409, "Hoàn tất thao tác cập nhật dataset trước khi mở job.")
-        return ObjectPreparation(migrated=migrate_job_fields(storage, dataset_id, job_id, actor_name(request)))
+        return ObjectPreparation(migrated=migrate_job_fields(storage, dataset_id, job_id, actor_name(request)),
+            task_categories=dataset["task_categories"])
     except (CVATAnnotationError, ValidationError) as error:
         raise HTTPException(422, str(error)) from error
     except CVATError as error:

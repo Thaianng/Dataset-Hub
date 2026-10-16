@@ -1,0 +1,46 @@
+@import '../../base';
+
+.ant-segmented.ant-segmented-sm.cvat-annotation-view-switch {
+    flex-shrink: 0;
+    padding: 2px;
+    border: 1px solid #d5cdbd;
+    border-radius: $border-radius-base;
+    background: $header-color;
+    color: #5f594f;
+    font-size: 12px;
+
+    .ant-segmented-item,
+    .ant-segmented-thumb {
+        border-radius: 6px;
+    }
+
+    .ant-segmented-item-label {
+        min-height: 24px;
+        padding-inline: 10px;
+        line-height: 24px;
+        font-weight: 600;
+    }
+
+    .ant-segmented-item-selected,
+    .ant-segmented-thumb {
+        background: $background-color-1;
+        box-shadow: 0 1px 2px rgba(31, 30, 25, 12%);
+    }
+
+    .ant-segmented-item-selected {
+        color: #a9001e;
+    }
+
+    .ant-segmented-item:hover:not(.ant-segmented-item-selected):not(.ant-segmented-item-disabled) {
+        color: $text-color;
+
+        &::after {
+            background: rgba(255, 253, 248, 60%);
+        }
+    }
+
+    .ant-segmented-item:has(.ant-segmented-item-input:focus-visible) {
+        outline: 2px solid $text-color;
+        outline-offset: 1px;
+    }
+}

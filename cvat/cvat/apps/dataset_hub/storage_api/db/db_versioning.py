@@ -146,7 +146,7 @@ def _member_statement(
                ) AS annotation_set_ids,
                {original_split_select}
         FROM blobs b
-        JOIN images i ON i.content_sha256 = b.content_sha256
+        JOIN display_images i ON i.content_sha256 = b.content_sha256
         WHERE {' AND '.join(conditions)}
         ORDER BY b.seq
     """
@@ -238,7 +238,7 @@ def stream_members_for_annotation_set(
                    LIMIT 1
                ) AS original_split
         FROM blobs b
-        JOIN images i ON i.content_sha256 = b.content_sha256
+        JOIN display_images i ON i.content_sha256 = b.content_sha256
         WHERE {' AND '.join(conditions)}
         ORDER BY b.seq
     """

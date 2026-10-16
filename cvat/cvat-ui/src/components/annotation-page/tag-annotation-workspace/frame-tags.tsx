@@ -20,10 +20,11 @@ import { filterAnnotations } from 'utils/filter-annotations';
 function FrameTags(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { highlightedConflict, states, workspace } = useSelector((state: CombinedState) => ({
+    const { highlightedConflict, states, workspace, taskContext } = useSelector((state: CombinedState) => ({
         highlightedConflict: state.annotation.annotations.highlightedConflict,
         states: state.annotation.annotations.states,
         workspace: state.annotation.workspace,
+        taskContext: state.annotation.taskContext,
     }), shallowEqual);
 
     const [frameTags, setFrameTags] = useState<ObjectState[]>([]);
@@ -37,7 +38,7 @@ function FrameTags(): JSX.Element {
         setFrameTags(
             filterAnnotations(states, { workspace, include: [ObjectType.TAG] }),
         );
-    }, [states]);
+    }, [states, workspace, taskContext]);
 
     const tagClassName = useCallback((tag: ObjectState): string => {
         const tagHighlighted = (highlightedConflict?.annotationConflicts || [])

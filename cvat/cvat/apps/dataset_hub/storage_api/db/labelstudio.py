@@ -277,7 +277,7 @@ def image_dimensions(
         return {}
     with pool.connection() as connection:
         rows = connection.execute(
-            "SELECT encode(content_sha256, 'hex'), width, height FROM images "
+            "SELECT encode(content_sha256, 'hex'), width, height FROM display_images "
             "WHERE content_sha256 = ANY(%s)",
             (content_hashes,),
         ).fetchall()

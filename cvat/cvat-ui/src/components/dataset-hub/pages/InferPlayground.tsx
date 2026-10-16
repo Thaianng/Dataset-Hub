@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "components/common/annotation-view-switch.scss";
 import type { CSSProperties, ReactNode } from "react";
 import { Alert, Button, InputNumber, Progress, Segmented, Spin, Tag, Tooltip } from "antd";
 import { CheckCircleOutlined, ExperimentOutlined, LeftOutlined, PauseOutlined, PicLeftOutlined, PlayCircleOutlined, RedoOutlined,
@@ -346,7 +347,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   const sidePanel = <aside className="infer-side" data-testid="infer-side">
     <div className="infer-inspector-head">
       <div className="infer-inspector-title">
-        <Segmented size="small" value={side} data-testid="infer-side-view" aria-label="Cách hiển thị kết quả"
+        <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid="infer-side-view" aria-label="Cách hiển thị kết quả"
           options={[{ value: "rendered", label: "Hiển thị" }, { value: "raw", label: "Raw" }]}
           onChange={(value) => { setSide(value as "rendered" | "raw"); remember("dh-infer-playground-side", String(value)); }} />
         {result && <small>{boxes ? `${result.regions.length} khối · ` : ""}{(result.elapsed_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s</small>}

@@ -11,7 +11,8 @@ import {
 } from 'reducers';
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
 import { Canvas, CanvasMode } from 'cvat-canvas-wrapper';
-import { LabelType } from 'cvat-core-wrapper';
+import { LabelType, ShapeType } from 'cvat-core-wrapper';
+import { AnnotationTask, taskAllowsShape, taskTagLabels } from 'utils/annotation-task';
 
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -45,6 +46,7 @@ import SliceControl, { Props as SliceControlProps } from './slice-control';
 type Label = CombinedState['annotation']['job']['labels'][0];
 
 interface Props {
+    taskContext: AnnotationTask;
     canvasInstance: Canvas;
     activeControl: ActiveControl;
     keyMap: KeyMap;
@@ -159,6 +161,7 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         resetGroup,
         redrawShape,
         frameData,
+        taskContext,
     } = props;
 
     const controlsDisabled = !labels.length || frameData.deleted;
@@ -171,7 +174,8 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
     let cuboidControlVisible = withUnspecifiedType;
     let maskControlVisible = withUnspecifiedType;
     let tagControlVisible = withUnspecifiedType;
-    const skeletonControlVisible = labels.some((label: Label) => label.type === 'skeleton');
+    const skeletonControlVisible = labels.some((label: Label) => label.type === 'skeleton') &&
+        taskAllowsShape(taskContext, ShapeType.SKELETON);
     labels.forEach((label: Label) => {
         rectangleControlVisible = rectangleControlVisible || label.type === LabelType.RECTANGLE;
         polygonControlVisible = polygonControlVisible || label.type === LabelType.POLYGON;
@@ -182,6 +186,14 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         maskControlVisible = maskControlVisible || label.type === LabelType.MASK;
         tagControlVisible = tagControlVisible || label.type === LabelType.TAG;
     });
+    rectangleControlVisible = rectangleControlVisible && taskAllowsShape(taskContext, ShapeType.RECTANGLE);
+    polygonControlVisible = polygonControlVisible && taskAllowsShape(taskContext, ShapeType.POLYGON);
+    polylineControlVisible = polylineControlVisible && taskAllowsShape(taskContext, ShapeType.POLYLINE);
+    pointsControlVisible = pointsControlVisible && taskAllowsShape(taskContext, ShapeType.POINTS);
+    ellipseControlVisible = ellipseControlVisible && taskAllowsShape(taskContext, ShapeType.ELLIPSE);
+    cuboidControlVisible = cuboidControlVisible && taskAllowsShape(taskContext, ShapeType.CUBOID);
+    maskControlVisible = maskControlVisible && taskAllowsShape(taskContext, ShapeType.MASK);
+    tagControlVisible = tagControlVisible && taskTagLabels(labels, taskContext).length > 0;
 
     const containerRef = React.useRef<HTMLDivElement>(null);
     const containerHeightRef = React.useRef<number>(Number.MAX_SAFE_INTEGER);

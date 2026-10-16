@@ -24,7 +24,7 @@ def test_document_assignment() -> None:
                     db.execute("""CREATE TABLE image_aliases(alias_id uuid PRIMARY KEY, dataset_id uuid,
                         content_sha256 bytea, attrs jsonb, original_name text, superseded_by uuid, discarded_at timestamptz);
                         CREATE TABLE cvat_tasks(task_id bigint PRIMARY KEY, dataset_id uuid, task text, title text,
-                            created_by text, archived bool NOT NULL DEFAULT false);
+                            created_by text, label_tasks text[], archived bool NOT NULL DEFAULT false);
                         CREATE TABLE cvat_task_assets(task_id bigint, content_sha256 bytea, page_order integer,
                             PRIMARY KEY(task_id,content_sha256));""")
                 dataset = uuid4()
@@ -35,7 +35,7 @@ def test_document_assignment() -> None:
                             f"page-{index}.png") for index, digest in reversed(list(enumerate(pages)))])
                 assert pending_assets(pool, dataset, "object-detection", 500) == pages
                 assert balanced_pending_assets(pool, dataset, "object-detection", 3) == pages
-                create_task(pool, 1, dataset, "object-detection", "book", "test", pages)
+                create_task(pool, 1, dataset, "object-detection", "book", "test", pages, ["object-detection"])
                 assert task_assets(pool, 1) == pages
                 assert pending_assets(pool, dataset, "object-detection", 500) == []
                 with pool.connection() as db:
@@ -48,6 +48,40 @@ def test_document_assignment() -> None:
                 with pool.connection() as db:
                     db.execute("UPDATE cvat_tasks SET archived=true")
                 assert pending_assets(pool, dataset, "object-detection", 500) == pages
+                with pool.connection() as db, db.cursor() as cursor:
+                    cursor.executemany("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)",
+                        [(uuid4(), dataset, digest,
+                            Jsonb({"custom_source": {"document_id": "book-copy", "page_index": index}}),
+                            f"copy-{index}.png") for index, digest in enumerate(pages)])
+                    db.execute("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)",
+                        (uuid4(), dataset, pages[0],
+                            Jsonb({"custom_source": {"document_id": "book", "page_index": 0}}), "page-0.png"))
+                    db.execute("INSERT INTO image_aliases VALUES(%s,%s,%s,'{}',%s,NULL,NULL)",
+                        (uuid4(), dataset, pages[0], "standalone-copy.png"))
+                assert pending_assets(pool, dataset, "object-detection", 500) == pages
+                assert balanced_pending_assets(pool, dataset, "object-detection", 10) == pages
+                repeated = uuid4()
+                with pool.connection() as db:
+                    db.execute("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)",
+                        (repeated, dataset, pages[0],
+                            Jsonb({"custom_source": {"document_id": "book", "page_index": len(pages)}}), "repeated.png"))
+                try:
+                    balanced_pending_assets(pool, dataset, "object-detection", 1)
+                    raise AssertionError("A repeated page position was silently dropped")
+                except ConflictError as error:
+                    assert "identical page content" in str(error)
+                with pool.connection() as db:
+                    db.execute("DELETE FROM image_aliases WHERE alias_id=%s", (repeated,))
+                    db.execute("UPDATE image_aliases SET attrs=jsonb_set(attrs,'{custom_source,page_index}', '9') "
+                        "WHERE attrs->'custom_source'->>'document_id'='book-copy' AND content_sha256=%s", (pages[0],))
+                try:
+                    pending_assets(pool, dataset, "object-detection", 500)
+                    raise AssertionError("Incompatible document page positions were merged")
+                except ConflictError as error:
+                    assert "identical page content" in str(error)
+                with pool.connection() as db:
+                    db.execute("UPDATE image_aliases SET attrs=jsonb_set(attrs,'{custom_source,page_index}', '0') "
+                        "WHERE attrs->'custom_source'->>'document_id'='book-copy' AND content_sha256=%s", (pages[0],))
                 with pool.connection() as db:
                     db.execute("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)",
                         (uuid4(), dataset, pages[0], Jsonb({"custom_source": {"document_id": "other", "page_index": 0}}), "duplicate.png"))
@@ -56,6 +90,19 @@ def test_document_assignment() -> None:
                     raise AssertionError("Identical pages were silently dropped")
                 except ConflictError as error:
                     assert "identical page content" in str(error)
+                with pool.connection() as db, db.cursor() as cursor:
+                    db.execute("DELETE FROM image_aliases")
+                    copies = [sha256(f"single-page-{index}".encode()).digest() for index in range(12)]
+                    cursor.executemany("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)",
+                        [(uuid4(), dataset, digest, Jsonb({"custom_source": {
+                            "document_id": f"{source}/{index}", "page_index": 0, "page_count": 1}}),
+                            f"{source}/{index}.png") for source in ("data", "copenai")
+                            for index, digest in enumerate(copies)])
+                assert set(pending_assets(pool, dataset, "object-detection", 500)) == set(copies)
+                single_batch = balanced_pending_assets(pool, dataset, "object-detection", 3)
+                assert len(single_batch) == 4
+                create_task(pool, 100, dataset, "object-detection", "copies", "test", single_batch, ["object-detection"])
+                assert len(pending_assets(pool, dataset, "object-detection", 500)) == 8
                 with pool.connection() as db:
                     db.execute("DELETE FROM image_aliases")
                     for index in range(4):
@@ -63,7 +110,7 @@ def test_document_assignment() -> None:
                             (uuid4(), dataset, pages[index], Jsonb({"source_pdf": "same.pdf", "source_pdf_key": f"pdf/{index // 2}",
                                 "page_index": index % 2}), f"page-{index}.png"))
                 assert pending_assets(pool, dataset, "object-detection", 1) == pages[:2]
-                create_task(pool, 2, dataset, "object-detection", "pdf", "test", pages[:2])
+                create_task(pool, 2, dataset, "object-detection", "pdf", "test", pages[:2], ["object-detection"])
                 assert pending_assets(pool, dataset, "object-detection", 1) == pages[2:4]
                 with pool.connection() as db:
                     db.execute("UPDATE image_aliases SET attrs='{}'::jsonb")
@@ -77,7 +124,7 @@ def test_document_assignment() -> None:
                 for task_id in range(10, 14):
                     batch = pending_assets(pool, dataset, "object-detection", 500)
                     assert len(batch) == 500
-                    create_task(pool, task_id, dataset, "object-detection", "batch", "test", batch)
+                    create_task(pool, task_id, dataset, "object-detection", "batch", "test", batch, ["object-detection"])
                     batches.extend(batch)
                 assert len(set(batches)) == 2000
                 assert pending_assets(pool, dataset, "object-detection", 500) == []
@@ -92,7 +139,7 @@ def test_document_assignment() -> None:
                 assert len(balanced_pending_assets(pool, dataset, "object-detection", 3)) == 20
                 packed = pending_assets(pool, dataset, "object-detection", 5)
                 assert len(packed) == 4
-                create_task(pool, 99, dataset, "object-detection", "packed", "test", packed)
+                create_task(pool, 99, dataset, "object-detection", "packed", "test", packed, ["object-detection"])
                 assert len(pending_assets(pool, dataset, "object-detection", 500)) == 56
                 assert len(balanced_pending_assets(pool, dataset, "object-detection", 2)) == 28
         finally:
@@ -101,4 +148,6 @@ def test_document_assignment() -> None:
 
 if __name__ == "__main__":
     test_document_assignment()
-    print("PASS: 1201-page document kept intact, page order persisted, partial assignment rejected, duplicate identity rejected, archived tasks ignored, same-name PDFs separated, standalone capacity respected")
+    print("PASS: Exact document copies deduplicated, 1201-page order retained, merged single-page copies balanced, "
+        "repeated or incompatible positions rejected, partial assignments rejected, archived tasks ignored, "
+        "same-name PDFs separated, standalone capacity respected")

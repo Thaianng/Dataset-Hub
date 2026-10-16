@@ -37,6 +37,7 @@ import {
 import { ObjectState, ObjectType, ShapeType } from 'cvat-core-wrapper';
 import { RenderData } from 'cvat-canvas-wrapper';
 import { filterAnnotations } from 'utils/filter-annotations';
+import { AnnotationTask, matchesAnnotationTask } from 'utils/annotation-task';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
@@ -49,6 +50,7 @@ import { openAnnotationsActionModal } from 'components/annotation-page/annotatio
 import { OBJECTS_SIDEBAR_OPEN_Z_LAYER_EVENT } from 'utils/objects-sidebar';
 
 interface StateToProps {
+    taskContext: AnnotationTask;
     jobInstance: any;
     frameNumber: any;
     statesHidden: boolean;
@@ -252,7 +254,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
     let statesHidden = true;
     let statesLocked = true;
 
-    objectStates.forEach((objectState: ObjectState) => {
+    objectStates.filter((object: ObjectState) => matchesAnnotationTask(object, state.annotation.taskContext) &&
+        !(object.objectType === ObjectType.TAG && object.label.name === 'QA')).forEach((objectState: ObjectState) => {
         const { lock } = objectState;
         if (!lock) {
             if (objectState.objectType === ObjectType.SHAPE || objectState.objectType === ObjectType.TRACK) {
@@ -269,6 +272,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
     });
 
     return {
+        taskContext: state.annotation.taskContext,
         statesHidden,
         statesLocked,
         statesCollapsedAll: collapsedAll,
@@ -402,10 +406,11 @@ class ObjectsListContainer extends React.PureComponent<Props, State> {
         window.removeEventListener(OBJECTS_SIDEBAR_OPEN_Z_LAYER_EVENT, this.onOpenZLayerInSidebar);
     }
 
-    public componentDidUpdate(): void {
+    public componentDidUpdate(prevProps: Props): void {
         const { objectStates } = this.props;
         const { objectStates: prevObjectStates } = this.state;
-        if (objectStates !== prevObjectStates) {
+        if (objectStates !== prevObjectStates || prevProps.taskContext !== this.props.taskContext ||
+            prevProps.workspace !== this.props.workspace) {
             this.updateObjects();
         }
     }

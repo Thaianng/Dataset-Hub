@@ -72,6 +72,16 @@ def frame_hash(name: str) -> str:
     return value
 
 
+def object_category(category: str, fields: dict[str, CVATField], annotation_id: int) -> str:
+    """A plain class cannot silently acquire another annotation's KIE identity."""
+    if category in fields:
+        raise CVATAnnotationError(
+            f"Object category {category!r} conflicts with KIE field {fields[category].key!r}: "
+            f"annotation_id={annotation_id}; rename the object category before importing"
+        )
+    return category
+
+
 def coco_to_shapes(
     documents: list[CocoDocument], references: dict[str, str],
     frames: list[CVATFrame], labels: dict[str, int], task: str, content_attributes: dict[str, int], fields: dict[str, CVATField],
@@ -100,6 +110,8 @@ def coco_to_shapes(
                 if field.kind != "kie" or annotation.text is None:
                     raise CVATAnnotationError(f"Spatial document annotation requires a KIE key and text: id={annotation.id}")
                 category = field_labels.get(field.key, category)
+            else:
+                category = object_category(category, fields, annotation.id)
             if category == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
                 continue
             if category not in labels:
@@ -348,7 +360,8 @@ def coco_to_annotations(
                     raise CVATAnnotationError(f"Classification references an unknown image/category: id={annotation.id}")
                 digest = references.get(images[annotation.image_id])
                 if digest in positions:
-                    tags.append(CVATTag(frame=positions[digest], label_id=labels[categories[annotation.category_id]], attributes=[]))
+                    category = object_category(categories[annotation.category_id], fields, annotation.id)
+                    tags.append(CVATTag(frame=positions[digest], label_id=labels[category], attributes=[]))
                 continue
             if field is None and categories.get(annotation.category_id) == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
                 if annotation.image_id not in images:

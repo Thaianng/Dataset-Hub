@@ -1394,8 +1394,27 @@ export function enableDocumentLabels(taskId: number): Promise<{ enabled: boolean
   return request(`/v1/cvat/tasks/${taskId}/document-labels`, { method: "POST" });
 }
 
-export function prepareCVATObjects(jobId: number): Promise<{ migrated: number }> {
-  return request(`/v1/cvat/jobs/${jobId}/objects`, { method: "POST" });
+interface CVATObjectPreparation { migrated: number; task_categories: string[] }
+
+export interface CVATProjectLabelSettings { dataset_id: string; task_categories: string[]; can_edit: boolean }
+
+export async function getCVATProjectLabelSettings(projectId: number, signal: AbortSignal): Promise<CVATProjectLabelSettings | null> {
+  const result = await request<Partial<CVATProjectLabelSettings> | null>(`/v1/cvat/projects/${projectId}/label-settings`, { signal });
+  if (result === null) return null;
+  if (!result || typeof result.dataset_id !== "string" || typeof result.can_edit !== "boolean" ||
+    !Array.isArray(result.task_categories) || !result.task_categories.every((task) => typeof task === "string")) {
+    throw new Error(`Invalid project label settings: project_id=${projectId}; expected dataset_id, task_categories and can_edit`);
+  }
+  return { dataset_id: result.dataset_id, task_categories: result.task_categories, can_edit: result.can_edit };
+}
+
+export async function prepareCVATObjects(jobId: number): Promise<CVATObjectPreparation> {
+  const result = await request<Partial<CVATObjectPreparation>>(`/v1/cvat/jobs/${jobId}/objects`, { method: "POST" });
+  if (!result || typeof result.migrated !== "number" || !Number.isInteger(result.migrated) || result.migrated < 0 ||
+    !Array.isArray(result.task_categories) || !result.task_categories.every((task) => typeof task === "string")) {
+    throw new Error(`Invalid CVAT object preparation response: job_id=${jobId}; expected migrated and task_categories`);
+  }
+  return { migrated: result.migrated, task_categories: result.task_categories };
 }
 
 export function previewDatasetMerge(sourceIds: string[]): Promise<DatasetMergePreview> {

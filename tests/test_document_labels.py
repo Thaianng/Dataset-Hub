@@ -5,12 +5,12 @@ from pathlib import Path
 
 from PIL import Image
 import pytest
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from storage_client.custom_labels import custom_to_coco, stream_custom_to_coco
 from storage_api.coco_to_labelstudio import CocoDocument
 from storage_api.coco_validation import validate_coco
-from storage_api.cvat_annotations import CVATDataMeta, CVATFrame, annotations_to_coco, coco_to_annotations
+from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, annotations_to_coco, coco_to_annotations
 from storage_api.cvat_label_bundle import partition_labels
 from storage_api.cvat_content import CVATField
 from storage_api.errors import AnnotationValidationError
@@ -125,3 +125,75 @@ def test_named_fields_share_native_object_content_without_losing_full_keys() -> 
     restored = coco_to_annotations([CocoDocument.model_validate_json(content)], {digest: digest}, frames,
         labels, "object-detection", attributes, fields)
     assert restored.shapes == native.shapes and restored.tags == native.tags
+
+
+@pytest.mark.parametrize("primary_task", ["key-information-extraction", "object-detection", "visual-question-answering"])
+def test_mixed_fields_partition_relabel_delete_and_restore(primary_task: str) -> None:
+    digest = "d" * 64
+    frames = [CVATFrame(name=digest, width=100, height=100)]
+    meta = CVATDataMeta(frames=frames, deleted_frames=[])
+    labels = {"passport · field": 7, "passport": 8, "QA": 9}
+    names = {value: key for key, value in labels.items()}
+    attributes = {"passport · field": 17, "passport": 18, "QA": 19}
+    content_ids = {labels[key]: value for key, value in attributes.items()}
+    field = CVATField(key="F06B.passport", attribute_id=27)
+    fields = {"passport · field": field}
+    field_ids = {7: field}
+    document = CocoDocument.model_validate({
+        "images": [{"id": 1, "file_name": digest}],
+        "categories": [{"id": 1, "name": "KIE"}, {"id": 2, "name": "passport"}, {"id": 3, "name": "QA"}],
+        "annotations": [
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 20, 30, 10], "text": "TR7800535",
+             "document_annotation": {"kind": "kie", "key": field.key}},
+            {"id": 2, "image_id": 1, "category_id": 1, "text": "Unboxed value",
+             "document_annotation": {"kind": "kie", "key": field.key}},
+            {"id": 3, "image_id": 1, "category_id": 2, "bbox": [10, 20, 30, 10]},
+            {"id": 4, "image_id": 1, "category_id": 3, "text": "Yes",
+             "document_annotation": {"kind": "qa", "key": "Is this a passport?"}},
+        ],
+    })
+    native = coco_to_annotations([document], {digest: digest}, frames, labels, primary_task, attributes, fields)
+    assert [shape.points for shape in native.shapes] == [[10, 20, 40, 30], [10, 20, 40, 30]]
+    scopes = ["key-information-extraction", "object-detection", "visual-question-answering"]
+    content, _ = annotations_to_coco(native, meta, names, {digest}, content_ids, field_ids)
+    parts = partition_labels(content, scopes, primary_task)
+    parsed = {task: CocoDocument.model_validate_json(value) for task, value in parts.items()}
+    assert {task: len(value.annotations) for task, value in parsed.items()} == {
+        "key-information-extraction": 2, "object-detection": 1, "visual-question-answering": 1,
+    }
+    assert all(annotation.document_annotation is None for annotation in parsed["object-detection"].annotations)
+    assert {annotation.document_annotation.key for annotation in parsed["key-information-extraction"].annotations} == {field.key}
+    restored = coco_to_annotations(list(parsed.values()), {digest: digest}, frames, labels, primary_task, attributes, fields)
+    assert sorted(restored.shapes, key=lambda shape: shape.label_id) == sorted(native.shapes, key=lambda shape: shape.label_id)
+    assert sorted(restored.tags, key=lambda tag: tag.label_id) == sorted(native.tags, key=lambda tag: tag.label_id)
+
+    changed = native.model_copy(update={"shapes": [
+        native.shapes[0].model_copy(update={"label_id": 8, "attributes": [{"spec_id": 18, "value": "TR7800535"}]}),
+        native.shapes[1],
+    ]})
+    content, _ = annotations_to_coco(changed, meta, names, {digest}, content_ids, field_ids)
+    changed_parts = {task: CocoDocument.model_validate_json(value) for task, value in partition_labels(content, scopes, primary_task).items()}
+    assert len(changed_parts["key-information-extraction"].annotations) == 1
+    assert len(changed_parts["object-detection"].annotations) == 2
+
+    deleted = native.model_copy(update={"shapes": [native.shapes[0]]})
+    content, _ = annotations_to_coco(deleted, meta, names, {digest}, content_ids, field_ids)
+    remaining = {task: CocoDocument.model_validate_json(value) for task, value in partition_labels(content, scopes, primary_task).items()}
+    assert remaining["object-detection"].annotations == []
+    assert len(remaining["key-information-extraction"].annotations) == 2
+    assert len(remaining["visual-question-answering"].annotations) == 1
+
+
+@pytest.mark.parametrize("annotation", [
+    {"bbox": [10, 20, 30, 10]},
+    {"label_task": "image-classification"},
+])
+def test_plain_category_cannot_reuse_a_named_kie_identity(annotation: dict[str, JsonValue]) -> None:
+    digest = "e" * 64
+    document = CocoDocument.model_validate({
+        "images": [{"id": 1, "file_name": digest}], "categories": [{"id": 1, "name": "passport"}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 1, **annotation}],
+    })
+    with pytest.raises(CVATAnnotationError, match="conflicts with KIE field.*rename the object category"):
+        coco_to_annotations([document], {digest: digest}, [CVATFrame(name=digest, width=100, height=100)],
+            {"passport": 7}, "object-detection", {"passport": 17}, {"passport": CVATField(key="F06B.passport", attribute_id=27)})

@@ -21,6 +21,14 @@ HASH = "a" * 64
 IMAGE = NormalizationImage(content_sha256=HASH, width=160, height=100, mime="image/png")
 
 
+def test_coco_dimensions_must_match_the_image_coordinate_space() -> None:
+    content = json.dumps({"images": [{"id": 1, "file_name": "page.png", "width": 100, "height": 160}],
+        "categories": [], "annotations": []}).encode()
+    with pytest.raises(AnnotationValidationError, match="COCO dimensions differ"):
+        normalize_annotation(content, uuid4(), "object-detection", "coco", "labels.json", {},
+            {"page.png": HASH}, {HASH: IMAGE})
+
+
 def test_spatial_sources_keep_coordinates_and_custom_coco_fields() -> None:
     yolo = normalize_annotation(
         b"0 0.5 0.5 0.5 0.4\n",

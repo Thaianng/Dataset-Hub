@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import 'components/common/annotation-view-switch.scss';
 import { useDispatch, useSelector } from 'react-redux';
-import { Alert, Button, Empty, Input, Popconfirm } from 'antd';
+import { Alert, Button, Empty, Input, Popconfirm, Segmented } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { CombinedState } from 'reducers';
 import { getCore, ObjectState, ObjectType } from 'cvat-core-wrapper';
@@ -10,6 +11,7 @@ import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotati
 import './styles.scss';
 
 type Value = { kind: 'qa'; key: string; value: string };
+type ContentView = 'rendered' | 'raw';
 
 function decode(content: string): Value {
     const value: Value = JSON.parse(content);
@@ -53,7 +55,7 @@ function ValueForm({ initial, disabled, onApply, onCancel }: {
     </div>;
 }
 
-function FieldCard({ state, disabled }: { state: ObjectState; disabled: boolean }): JSX.Element {
+function FieldCard({ state, disabled, view }: { state: ObjectState; disabled: boolean; view: ContentView }): JSX.Element {
     const dispatch = useDispatch();
     const [editing, setEditing] = useState(false);
     const attribute = state.label.attributes.find((item) => item.name === 'content');
@@ -62,7 +64,7 @@ function FieldCard({ state, disabled }: { state: ObjectState; disabled: boolean 
     catch (error) { return <Alert type='error' message={String(error)} />; }
     return <article className='cvat-document-card' data-testid={`document-card-${state.clientID}`}>
         <div className='cvat-document-card-heading'>
-            <span>QA</span>
+            <span className='cvat-document-card-badge'>QA · {state.clientID}</span>
             <Popconfirm title='Xóa câu hỏi này?' okButtonProps={{ id: 'document-delete-confirm' }}
                 onConfirm={() => dispatch(removeObject(state, false))}>
                 <Button size='small' type='text' danger icon={<DeleteOutlined />} aria-label='Xóa câu hỏi'
@@ -75,12 +77,14 @@ function FieldCard({ state, disabled }: { state: ObjectState; disabled: boolean 
             await dispatch(updateAnnotationsAsync([state]));
             setEditing(false);
         }} /> : <>
+            {view === 'raw' ? <pre className='cvat-document-raw' data-testid='document-raw'>{JSON.stringify(value, null, 2)}</pre> : <>
             {hasAnnotationHtml(value.key) ? <details open className='cvat-annotation-html-preview' data-testid='document-html-preview'>
                 <summary>Câu hỏi</summary><AnnotationContent content={value.key} />
             </details> : <strong>{value.key}</strong>}
             {hasAnnotationHtml(value.value) ? <details open className='cvat-annotation-html-preview' data-testid='document-html-preview'>
                 <summary>Câu trả lời</summary><AnnotationContent content={value.value} />
             </details> : <p className='cvat-document-value'>{value.value || '—'}</p>}
+            </>}
             <Button size='small' data-testid='document-edit' disabled={disabled || state.lock}
                 onClick={() => setEditing(true)}>Chỉnh sửa</Button>
         </>}
@@ -97,6 +101,7 @@ export default function DocumentLabelEditor(): JSX.Element {
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState('');
     const [enabling, setEnabling] = useState(false);
+    const [view, setView] = useState<ContentView>('rendered');
     const fields = states.filter((item) => item.objectType === ObjectType.TAG && item.label.name === 'QA');
     const label = labels.find((item) => item.name === 'QA');
     const attribute = label?.attributes.find((item) => item.name === 'content');
@@ -110,10 +115,17 @@ export default function DocumentLabelEditor(): JSX.Element {
     };
     return <section className='cvat-document-editor' data-testid='document-label-editor'>
         {error && <Alert type='error' showIcon message={error} />}
-        {!attribute ? <Button data-testid='document-enable' loading={enabling} disabled={uploading}
-            onClick={() => { enable(); }}>Bật QA</Button> :
-            <Button icon={<PlusOutlined />} data-testid='document-add' disabled={uploading}
-                onClick={() => setAdding(true)}>Thêm câu hỏi</Button>}
+        <div className='cvat-document-toolbar'>
+            {fields.length > 0 && <Segmented className='cvat-annotation-view-switch' size='small' value={view} aria-label='Cách hiển thị câu hỏi'
+                options={[
+                    { value: 'rendered', label: <span data-testid='document-view-rendered'>Hiển thị</span> },
+                    { value: 'raw', label: <span data-testid='document-view-raw'>Raw</span> },
+                ]} onChange={(value) => setView(value as ContentView)} />}
+            {!attribute ? <Button data-testid='document-enable' loading={enabling} disabled={uploading}
+                onClick={() => { enable(); }}>Bật QA</Button> :
+                <Button icon={<PlusOutlined />} data-testid='document-add' disabled={uploading}
+                    onClick={() => setAdding(true)}>Thêm câu hỏi</Button>}
+        </div>
         {adding && label && attribute && <ValueForm key={frame} initial={{ kind: 'qa', key: '', value: '' }}
             disabled={uploading} onCancel={() => setAdding(false)} onApply={async (value) => {
                 const state = new (getCore().classes.ObjectState)({ objectType: ObjectType.TAG,
@@ -122,7 +134,7 @@ export default function DocumentLabelEditor(): JSX.Element {
                 setAdding(false);
             }} />}
         <div className='cvat-document-fields'>
-            {fields.map((item) => <FieldCard key={`${frame}-${item.clientID}`} state={item} disabled={uploading} />)}
+            {fields.map((item) => <FieldCard key={`${frame}-${item.clientID}`} state={item} disabled={uploading} view={view} />)}
             {!fields.length && !adding && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description='Chưa có câu hỏi trên ảnh này' />}
         </div>
     </section>;

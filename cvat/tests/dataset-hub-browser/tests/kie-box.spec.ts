@@ -31,6 +31,25 @@ test('named KIE fields use Objects and the native box controls beside QA', async
     await expect(page.getByTestId('document-mode-kie')).toHaveCount(0);
     const selected = await names.first().getAttribute('data-testid');
     if (!selected) throw new Error('The field has no stable ID');
+    for (const width of [1600, 1024]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const name of await names.all()) {
+            await expect(name.locator('.cvat-label-color-dot')).toBeVisible();
+            const text = await name.locator('.cvat-object-item-label-name').textContent();
+            if (text === null) throw new Error('An unboxed field must contain its full label name');
+            await expect(name).toHaveAttribute('title', text);
+            expect(await name.evaluate(element => {
+                const card = element.closest('.cvat-objects-sidebar-state-item');
+                if (!card) throw new Error('An unboxed field must belong to an object card');
+                const button = element.getBoundingClientRect();
+                const bounds = card.getBoundingClientRect();
+                return button.left >= bounds.left && button.right <= bounds.right &&
+                    element.scrollWidth <= element.clientWidth;
+            })).toBe(true);
+        }
+    }
+    await page.screenshot({ path: '/tmp/kie-unboxed-labels.png' });
+    await page.setViewportSize({ width: 1600, height: 1000 });
     await names.first().click();
     await expect(page.locator('.cvat_canvas_shape_drawing')).toHaveCount(1);
     await page.keyboard.press('Escape');
@@ -50,7 +69,7 @@ test('named KIE fields use Objects and the native box controls beside QA', async
     if (!shapeId || !/^cvat_canvas_shape_[0-9]+$/.test(shapeId)) throw new Error('The native box has no stable ID');
     const state = shapeId.slice('cvat_canvas_shape_'.length);
     const card = page.locator(`#cvat-objects-sidebar-state-item-${state}`);
-    await card.locator('.cvat-objects-sidebar-state-item-collapse .ant-collapse-header').click();
+    await card.locator('[data-testid^="attribute-view-raw-"]').click();
     const content = card.locator('[data-testid^="object-attribute-"]');
     await expect(content).toHaveCount(1);
     await content.fill('Corrected field value');

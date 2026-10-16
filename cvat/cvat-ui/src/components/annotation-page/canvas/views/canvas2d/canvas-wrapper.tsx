@@ -65,6 +65,7 @@ import {
 import { reviewActions } from 'actions/review-actions';
 
 import { filterAnnotations } from 'utils/filter-annotations';
+import type { AnnotationTask } from 'utils/annotation-task';
 import { ImageFilter } from 'utils/image-processing';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -76,6 +77,7 @@ const cvat = getCore();
 const MAX_DISTANCE_TO_OPEN_SHAPE = 50;
 
 interface StateToProps {
+    taskContext: AnnotationTask;
     canvasInstance: Canvas | Canvas3d | null;
     jobInstance: any;
     activatedStateID: number | null;
@@ -220,6 +222,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
     } = state;
 
     return {
+        taskContext: state.annotation.taskContext,
         canvasInstance,
         jobInstance,
         frameData,
@@ -611,6 +614,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             prevProps.annotations !== annotations ||
             prevProps.frameData !== frameData ||
             prevProps.hiddenZLayers !== hiddenZLayers ||
+            prevProps.taskContext !== this.props.taskContext ||
+            prevProps.workspace !== this.props.workspace ||
             prevProps.renderData !== renderData
         ) {
             this.updateCanvas();

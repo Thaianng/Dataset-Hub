@@ -63,7 +63,7 @@ def document_pages(
             SELECT a.alias_id,a.dataset_id,encode(a.content_sha256,'hex') AS content_sha256,
                 a.source_system,a.original_name,a.original_path,a.attrs,a.ingested_at,
                 b.s3_bucket,b.s3_key,b.mime,b.size_bytes,i.width,i.height,i.phash64
-            FROM image_aliases a JOIN blobs b USING(content_sha256) JOIN images i USING(content_sha256)
+            FROM image_aliases a JOIN blobs b USING(content_sha256) JOIN display_images i USING(content_sha256)
             WHERE {ACTIVE} AND {DOCUMENT}=%s
             ORDER BY (a.attrs->'custom_source'->>'page_index')::bigint,a.original_name,a.alias_id
             OFFSET %s LIMIT %s

@@ -9,13 +9,13 @@ import { Row, Col } from 'antd/lib/grid';
 import Title from 'antd/lib/typography/Title';
 import Text from 'antd/lib/typography/Text';
 
-import { getCore, Project } from 'cvat-core-wrapper';
-import LabelsEditor from 'components/labels-editor/labels-editor';
+import { getCore, Project, SerializedLabel } from 'cvat-core-wrapper';
 import BugTrackerEditor from 'components/task-page/bug-tracker-editor';
 import UserSelector from 'components/task-page/user-selector';
 import MdGuideControl from 'components/md-guide/md-guide-control';
 import { CombinedState } from 'reducers';
 import { usePlugins } from 'utils/hooks';
+import TaskLabelsEditor from './task-labels-editor';
 
 const core = getCore();
 
@@ -85,13 +85,14 @@ export default function DetailsComponent(props: DetailsComponentProps): JSX.Elem
                     />
                 </Col>
             </Row>
-            <LabelsEditor
-                labels={project.labels.map((label) => label.toJSON())}
-                onSubmit={(labels: any[]): Promise<Project> => (
-                    onUpdateProject(project, {
-                        labels: labels.map((labelData): any => new core.classes.Label(labelData)),
-                    })
-                )}
+            <TaskLabelsEditor
+                projectId={project.id}
+                labels={project.labels}
+                onSubmit={async (labels: SerializedLabel[]): Promise<void> => {
+                    await onUpdateProject(project, {
+                        labels: labels.map((labelData) => new core.classes.Label(labelData)),
+                    });
+                }}
             />
         </div>
     );

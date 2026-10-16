@@ -1,6 +1,11 @@
+@import 'base';
+
 .cvat-document-editor { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; height: 100%; }
 .cvat-document-fields { display: grid; gap: 12px; }
 .cvat-document-card { border: 1px solid #dedbd4; border-radius: 10px; background: #fffdf9; padding: 14px; overflow-wrap: anywhere; }
+.cvat-document-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cvat-document-card-badge { padding: 2px 6px; border: 1px solid $border-color-1; border-radius: 4px; color: $text-color; font-size: 11px; font-weight: 600; }
+.cvat-document-raw { margin: 0 0 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.6; }
 .cvat-document-card-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: #706d64; }
 .cvat-document-value { white-space: pre-wrap; margin: 8px 0 12px; line-height: 1.6; }
 .cvat-document-form { display: grid; gap: 12px; }

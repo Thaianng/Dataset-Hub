@@ -1,0 +1,377 @@
+// Copyright (C) CVAT.ai Corporation
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-task-labels-editor {
+    margin-top: $grid-unit-size * 3;
+    padding-top: $grid-unit-size * 3;
+    border-top: 1px solid $border-color-1;
+    color: $text-color;
+
+    ::selection {
+        background: #f5d5dc;
+        color: #621127;
+    }
+
+    input {
+        caret-color: #ac0028;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible {
+        outline: 2px solid #ac0028;
+        outline-offset: 3px;
+    }
+
+    .cvat-task-labels-heading,
+    .cvat-task-labels-actions,
+    .cvat-task-label-search,
+    .cvat-task-label-row-actions {
+        display: flex;
+        align-items: center;
+        gap: $grid-unit-size * 1.5;
+    }
+
+    .cvat-task-labels-heading,
+    .cvat-task-label-search {
+        justify-content: space-between;
+    }
+
+    h3 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+
+        > span {
+            display: inline-block;
+            margin-left: $grid-unit-size;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: $background-color-2;
+            color: #625e53;
+            font-size: 13px;
+            font-weight: 400;
+        }
+    }
+
+    .ant-tabs {
+        margin-top: $grid-unit-size * 2;
+    }
+
+    .ant-tabs-nav {
+        margin-bottom: $grid-unit-size * 2;
+    }
+
+    .ant-tabs-tab {
+        padding: 12px 0;
+    }
+
+    .ant-tabs-tab + .ant-tabs-tab {
+        margin-left: $grid-unit-size * 3;
+    }
+
+    .cvat-task-label-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .ant-tabs-tab .cvat-task-label-tab > .anticon {
+        margin: 0;
+    }
+
+    .ant-tabs-ink-bar,
+    .ant-btn-primary:not(:disabled, .ant-btn-dangerous) {
+        background: #ac0028;
+        border-color: #ac0028;
+    }
+
+    .ant-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn,
+    .ant-tabs-tab:hover,
+    .ant-pagination .ant-pagination-item-active a,
+    a {
+        color: #ac0028;
+    }
+
+    a {
+        font-size: 13px;
+        text-decoration: none;
+        text-underline-offset: 3px;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    .ant-btn-primary:not(:disabled, .ant-btn-dangerous):hover {
+        background: #8c0021;
+        border-color: #8c0021;
+    }
+
+    .ant-input:hover,
+    .ant-input-affix-wrapper:hover,
+    .ant-select:not(.ant-select-disabled):hover .ant-select-selector {
+        border-color: #ac0028;
+    }
+
+    .ant-input-affix-wrapper:focus-within,
+    .cvat-task-label-form .ant-input:focus,
+    .ant-select-focused:not(.ant-select-disabled) .ant-select-selector {
+        outline: 2px solid #ac0028;
+        outline-offset: 1px;
+        border-color: #ac0028;
+        box-shadow: none;
+    }
+
+    .cvat-task-label-count {
+        min-width: 20px;
+        padding: 0 5px;
+        border-radius: 4px;
+        background: $background-color-2;
+        color: #625e53;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        line-height: 20px;
+        text-align: center;
+    }
+
+    .ant-tabs-tab-active .cvat-task-label-count {
+        background: #f9e4e9;
+        color: #8c0021;
+    }
+
+    .cvat-task-label-search {
+        margin-bottom: $grid-unit-size * 2;
+
+        .ant-input-affix-wrapper {
+            max-width: 520px;
+            min-width: 0;
+            height: 36px;
+        }
+
+        .ant-input-prefix {
+            margin-right: $grid-unit-size;
+            color: #625e53;
+        }
+
+        .ant-btn {
+            height: 36px;
+            flex-shrink: 0;
+        }
+    }
+
+    .cvat-task-label-list-caption,
+    .cvat-task-label-grid-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: $grid-unit-size;
+        color: #625e53;
+        font-size: 12px;
+    }
+
+    .cvat-task-label-list-caption {
+        margin: $grid-unit-size * 2 0 $grid-unit-size;
+
+        > span:last-child {
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    .ant-input::placeholder,
+    .ant-empty-description {
+        color: #625e53;
+        opacity: 1;
+    }
+
+    .cvat-task-label-grid-toolbar {
+        display: flex;
+        justify-content: flex-end;
+        margin: -4px 0 4px;
+
+        .ant-btn {
+            color: #625e53;
+            font-size: 12px;
+        }
+    }
+
+    .cvat-task-label-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: $grid-unit-size;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        > li {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+            min-height: 96px;
+            padding: 10px 12px 6px;
+            border: 1px solid $border-color-1;
+            border-radius: $border-radius-base;
+            background: $background-color-1;
+
+            &:hover,
+            &:focus-within {
+                background: #f9f6ef;
+            }
+        }
+    }
+
+    .cvat-task-label-name {
+        display: flex;
+        align-items: flex-start;
+        gap: $grid-unit-size;
+        min-width: 0;
+
+        strong {
+            display: -webkit-box;
+            overflow: hidden;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+
+        .cvat-task-label-dot {
+            margin-top: 5px;
+        }
+    }
+
+    .cvat-task-label-dot {
+        display: inline-block;
+        flex-shrink: 0;
+        width: 10px;
+        height: 10px;
+        border: 1px solid rgba(31, 30, 25, 20%);
+        border-radius: 3px;
+    }
+
+    .cvat-task-label-key {
+        overflow: hidden;
+        color: #625e53;
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .cvat-task-label-grid-meta {
+        margin-top: auto;
+
+        > span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+    .cvat-task-label-row-actions {
+        flex-shrink: 0;
+        gap: 0;
+
+        .ant-btn {
+            width: 30px;
+            height: 30px;
+            padding: 4px;
+        }
+    }
+
+    > .ant-pagination {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: $grid-unit-size * 2 0;
+        font-size: 12px;
+
+        .ant-pagination-total-text {
+            margin-right: auto;
+            color: #625e53;
+        }
+
+        .ant-pagination-item-active {
+            border-color: #ac0028;
+            background: #fdf0f3;
+        }
+    }
+
+    .cvat-task-label-form {
+        margin-bottom: $grid-unit-size * 2;
+        padding: $grid-unit-size * 2;
+        border: 1px solid $border-color-1;
+        border-radius: $border-radius-base;
+        background: $background-color-2;
+
+        .ant-alert {
+            margin-bottom: $grid-unit-size * 2;
+        }
+
+        .ant-input[readonly] {
+            background: #f0ece3;
+        }
+    }
+
+    .cvat-task-label-context {
+        display: grid;
+        grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr);
+        gap: $grid-unit-size * 2;
+        margin-bottom: $grid-unit-size * 2;
+
+        > div {
+            display: grid;
+            gap: $grid-unit-size;
+            font-size: 13px;
+        }
+
+        .ant-select {
+            width: 100%;
+        }
+    }
+
+    .cvat-task-label-advanced {
+        padding-top: $grid-unit-size * 2;
+        border-top: 1px solid $border-color-1;
+
+        summary {
+            width: fit-content;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        > details {
+            margin-top: $grid-unit-size * 2;
+        }
+    }
+
+    .cvat-task-label-native-actions {
+        display: flex;
+        gap: $grid-unit-size;
+        margin-top: $grid-unit-size;
+    }
+
+    @media (width <= 800px) {
+        .cvat-task-label-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (width <= 520px) {
+        .cvat-task-label-search {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .cvat-task-label-grid,
+        .cvat-task-label-context {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+}

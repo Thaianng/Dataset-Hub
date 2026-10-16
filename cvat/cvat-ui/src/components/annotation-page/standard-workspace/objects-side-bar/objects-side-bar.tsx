@@ -5,18 +5,31 @@
 
 import './styles.scss';
 import React, {
-    Dispatch, TransitionEvent, useEffect, useState,
+    TransitionEvent, useEffect, useState,
 } from 'react';
-import { AnyAction } from 'redux';
 import { connect } from 'react-redux';
-import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
+import {
+    AppstoreOutlined, BorderOutlined, FontSizeOutlined, FormOutlined, MenuFoldOutlined,
+    MenuUnfoldOutlined, MessageOutlined, PartitionOutlined, TagsOutlined,
+} from '@ant-design/icons';
 import Tabs from 'antd/lib/tabs';
 import Layout from 'antd/lib/layout';
+import Select from 'antd/lib/select';
+import Tooltip from 'antd/lib/tooltip';
+import message from 'antd/lib/message';
 
-import { CombinedState } from 'reducers';
-import { DimensionType } from 'cvat-core-wrapper';
+import {
+    ActiveControl, CombinedState, Workspace,
+} from 'reducers';
+import {
+    DimensionType, Job, Label, ObjectState,
+} from 'cvat-core-wrapper';
+import { ThunkDispatch } from 'utils/redux';
+import {
+    AnnotationTask, annotationTaskNames, availableAnnotationTasks, taskLabels,
+} from 'utils/annotation-task';
 import LabelsList from 'components/annotation-page/standard-workspace/objects-side-bar/labels-list';
-import { collapseSidebar as collapseSidebarAction } from 'actions/annotation-actions';
+import { collapseSidebar as collapseSidebarAction, changeAnnotationTask } from 'actions/annotation-actions';
 import DocumentLabelEditor from 'components/annotation-page/document-label-editor/document-label-editor';
 import AppearanceBlock from 'components/annotation-page/appearance-block';
 import IssuesListComponent from 'components/annotation-page/standard-workspace/objects-side-bar/issues-list';
@@ -28,11 +41,19 @@ interface OwnProps {
 
 interface StateToProps {
     sidebarCollapsed: boolean;
-    jobInstance: any;
+    jobInstance: Job | null | undefined;
+    taskContext: AnnotationTask;
+    labels: Label[];
+    taskCategories: string[];
+    states: ObjectState[];
+    annotator: boolean;
+    taskSwitchBlocked: boolean;
+    workspace: Workspace;
 }
 
 interface DispatchToProps {
     collapseSidebar(): void;
+    changeTask(task: AnnotationTask): void;
 }
 
 function mapStateToProps(state: CombinedState): StateToProps {
@@ -46,22 +67,47 @@ function mapStateToProps(state: CombinedState): StateToProps {
     return {
         sidebarCollapsed,
         jobInstance,
+        taskContext: state.annotation.taskContext,
+        labels: state.annotation.job.labels,
+        taskCategories: state.annotation.job.taskCategories,
+        states: state.annotation.annotations.states,
+        annotator: state.auth.user?.accountType === 'annotator',
+        workspace: state.annotation.workspace,
+        taskSwitchBlocked: state.annotation.canvas.activeControl !== ActiveControl.CURSOR ||
+            !!state.annotation.editing.objectState || !!state.annotation.simplify.objectState ||
+            state.annotation.player.navigationBlocked || state.annotation.annotations.saving.uploading ||
+            !!state.annotation.historyPreview?.loading,
     };
 }
 
-function mapDispatchToProps(dispatch: Dispatch<AnyAction>): DispatchToProps {
+function mapDispatchToProps(dispatch: ThunkDispatch): DispatchToProps {
     return {
+        changeTask(task: AnnotationTask): void {
+            dispatch(changeAnnotationTask(task));
+        },
         collapseSidebar(): void {
             dispatch(collapseSidebarAction());
         },
     };
 }
 
+const taskIcons: Record<AnnotationTask, JSX.Element> = {
+    all: <AppstoreOutlined />,
+    kie: <FormOutlined />,
+    detection: <BorderOutlined />,
+    ocr: <FontSizeOutlined />,
+    qa: <MessageOutlined />,
+    segmentation: <PartitionOutlined />,
+    classification: <TagsOutlined />,
+};
+
 function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.Element {
     const {
-        sidebarCollapsed, collapseSidebar, objectsList, jobInstance,
+        sidebarCollapsed, collapseSidebar, objectsList, jobInstance, taskContext, labels,
+        taskSwitchBlocked, changeTask, workspace, states, taskCategories, annotator,
     } = props;
     const [activeTab, setActiveTab] = useState('objects');
+    useEffect(() => { setActiveTab('objects'); }, [jobInstance?.id, workspace]);
     useEffect((): () => void => {
         const onOpenZLayer = (): void => {
             setActiveTab('objects');
@@ -91,11 +137,28 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
     };
 
     const is2D = jobInstance ? jobInstance.dimension === DimensionType.DIMENSION_2D : true;
+    const tasks = availableAnnotationTasks(labels, states, taskCategories);
+    const showTaskSelector = is2D && [Workspace.STANDARD, Workspace.REVIEW].includes(workspace);
+    const needsLabels = taskContext !== 'all' && taskContext !== 'qa' && !taskLabels(labels, taskContext).length;
+    const projectLabels = ['detection', 'segmentation', 'classification'].includes(taskContext);
+    const selectTask = (task: AnnotationTask): void => {
+        try {
+            changeTask(task);
+            setActiveTab(task === 'qa' ? 'document' : 'objects');
+        } catch (error) {
+            message.warning(String(error));
+        }
+    };
+    const selectTab = (tab: string): void => {
+        if (tab === 'document' && tasks.includes('qa')) selectTask('qa');
+        else if (taskContext === 'qa') selectTask('all');
+        setActiveTab(tab);
+    };
     return (
         <Layout.Sider
             className='cvat-objects-sidebar'
             theme='light'
-            width={activeTab === 'document' ? 420 : 320}
+            width={320}
             collapsedWidth={0}
             reverseArrow
             collapsible
@@ -110,10 +173,41 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                 {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
             </span>
 
+            {showTaskSelector && !sidebarCollapsed && <div className='cvat-annotation-task-selector'>
+                <span id='cvat-annotation-task-label'>Tác vụ</span>
+                <Tooltip title={taskSwitchBlocked ? 'Hoàn tất thao tác hoặc nhấn Esc trước khi đổi tác vụ.' : null}>
+                    <Select<AnnotationTask>
+                        id='cvat-annotation-task'
+                        data-testid='annotation-task-selector'
+                        aria-labelledby='cvat-annotation-task-label'
+                        popupClassName='cvat-annotation-task-options'
+                        value={taskContext}
+                        disabled={taskSwitchBlocked}
+                        onChange={selectTask}
+                        options={tasks.map((task) => ({
+                            value: task,
+                            label: <span className='cvat-annotation-task-option' data-testid={`annotation-task-option-${task}`}>
+                                {taskIcons[task]}<span>{annotationTaskNames[task]}</span>
+                            </span>,
+                        }))}
+                    />
+                </Tooltip>
+            </div>}
+            {showTaskSelector && !sidebarCollapsed && needsLabels && <div
+                className='cvat-annotation-task-empty' data-testid='annotation-task-empty' role='status'
+            >
+                <strong>Chưa có lớp nhãn {annotationTaskNames[taskContext]}</strong>
+                <p>{projectLabels ? 'Quản lý cần thêm lớp nhãn trong Project CVAT, rồi mở lại job để gán nhãn.' :
+                    `Tải nhãn ${annotationTaskNames[taskContext]} vào Hub, rồi mở lại job để gán nhãn.`}</p>
+                {projectLabels && !annotator && jobInstance?.projectId && <a href={`/projects/${jobInstance.projectId}`}
+                    target='_blank' rel='noopener noreferrer' data-testid='annotation-task-configure'>
+                    Mở cấu hình nhãn
+                </a>}
+            </div>}
             <Tabs
                 type='card'
                 activeKey={activeTab}
-                onChange={setActiveTab}
+                onChange={selectTab}
                 className='cvat-objects-sidebar-tabs'
                 items={[{
                     key: 'objects',
@@ -124,7 +218,16 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                     label: 'Labels',
                     forceRender: true,
                     children: <LabelsList />,
-                }, ...(is2D ? [{ key: 'document', label: <span data-testid='document-label-tab'>QA</span>, children: <DocumentLabelEditor key={jobInstance?.id} /> }, { key: 'issues', label: 'Issues', children: <IssuesListComponent /> }] : [])]}
+                }, ...(is2D ? [{
+                    key: 'document',
+                    disabled: taskSwitchBlocked,
+                    label: <span data-testid='document-label-tab'>QA</span>,
+                    children: <DocumentLabelEditor key={jobInstance?.id} />,
+                }, {
+                    key: 'issues',
+                    label: 'Issues',
+                    children: <IssuesListComponent />,
+                }] : [])]}
             />
             {!sidebarCollapsed && activeTab !== 'document' && <AppearanceBlock />}
         </Layout.Sider>

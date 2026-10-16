@@ -10,12 +10,74 @@ import Text from 'antd/lib/typography/Text';
 import modal from 'antd/lib/modal';
 import { EditOutlined, BuildOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 
-import { SerializedLabel, SerializedAttribute } from 'cvat-core-wrapper';
+import { SerializedLabel, SerializedAttribute, LabelType } from 'cvat-core-wrapper';
 import RawViewer from './raw-viewer';
 import ConstructorViewer, { CreatorType } from './constructor-viewer';
 import ConstructorCreator from './constructor-creator';
 import ConstructorUpdater from './constructor-updater';
 import { idGenerator, LabelOptColor } from './common';
+
+function findLabelByID(labels: SerializedLabel[], id: number | undefined): SerializedLabel | null {
+    if (typeof id === 'undefined') {
+        return null;
+    }
+
+    return labels.find((label: SerializedLabel): boolean => label.id === id) ?? null;
+}
+
+function findDeletedAttributes(label: LabelOptColor, originalLabel: SerializedLabel): SerializedAttribute[] {
+    const currentAttributeIDs = new Set(label.attributes
+        .map((attr: SerializedAttribute): number | undefined => attr.id)
+        .filter((id: number | undefined): id is number => typeof id !== 'undefined' && id >= 0));
+
+    return originalLabel.attributes
+        .filter((attr: SerializedAttribute): boolean => (
+            typeof attr.id !== 'undefined' && attr.id >= 0 && !currentAttributeIDs.has(attr.id)
+        )).map((attr: SerializedAttribute): SerializedAttribute => ({
+            ...attr,
+            values: [...attr.values],
+            deleted: true,
+        }));
+}
+
+export function transformLabel(
+    label: LabelOptColor,
+    originalLabels: SerializedLabel[],
+): LabelOptColor {
+    const originalLabel = findLabelByID(originalLabels, label.id);
+    const transformed: SerializedLabel = {
+        name: label.name,
+        id: label.id as number < 0 ? undefined : label.id,
+        color: label.color,
+        type: label.type ?? LabelType.ANY,
+        attributes: label.attributes.map((attr: SerializedAttribute): SerializedAttribute => ({
+            ...attr,
+            id: attr.id as number < 0 ? undefined : attr.id,
+            input_type: attr.input_type.toLowerCase() as SerializedAttribute['input_type'],
+            values: [...attr.values],
+        })),
+    };
+
+    if (originalLabel) {
+        transformed.attributes.push(...findDeletedAttributes(label, originalLabel));
+    }
+
+    if (label.type === 'skeleton') {
+        transformed.svg = label.svg;
+        transformed.sublabels = (label.sublabels || [])
+            .map((internalLabel: LabelOptColor) => {
+                const originalSublabel = originalLabel ?
+                    findLabelByID(originalLabel.sublabels || [], internalLabel.id) :
+                    null;
+                return transformLabel(
+                    internalLabel,
+                    originalSublabel ? [originalSublabel] : [],
+                );
+            });
+    }
+
+    return transformed;
+}
 
 enum ConstructorMode {
     SHOW = 'SHOW',
@@ -60,7 +122,7 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
     }
 
     public componentDidUpdate(prevProps: LabelsEditorProps): void {
-        function transformLabel(label: SerializedLabel): LabelOptColor {
+        function displayLabel(label: SerializedLabel): LabelOptColor {
             return {
                 name: label.name,
                 id: label.id || idGenerator(),
@@ -84,7 +146,7 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
         const { labels } = this.props;
 
         if (!prevProps || prevProps.labels !== labels) {
-            const transformedLabels = labels.map(transformLabel);
+            const transformedLabels = labels.map(displayLabel);
             this.setState({
                 savedLabels: transformedLabels.filter((label: LabelOptColor) => (label.id as number) >= 0),
                 unsavedLabels: transformedLabels.filter((label: LabelOptColor) => (label.id as number) < 0),
@@ -187,68 +249,6 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
         savedLabels: LabelOptColor[],
         unsavedLabels: LabelOptColor[],
     ): Promise<void> {
-        function findLabelByID(labels: SerializedLabel[], id?: number): SerializedLabel | null {
-            if (typeof id === 'undefined') {
-                return null;
-            }
-
-            return labels.find((label: SerializedLabel): boolean => label.id === id) ?? null;
-        }
-
-        function findDeletedAttributes(label: LabelOptColor, originalLabel: SerializedLabel): SerializedAttribute[] {
-            const currentAttributeIDs = new Set(label.attributes
-                .map((attr: SerializedAttribute): number | undefined => attr.id)
-                .filter((id: number | undefined): id is number => typeof id !== 'undefined' && id >= 0));
-
-            return originalLabel.attributes
-                .filter((attr: SerializedAttribute): boolean => (
-                    typeof attr.id !== 'undefined' && attr.id >= 0 && !currentAttributeIDs.has(attr.id)
-                )).map((attr: SerializedAttribute): SerializedAttribute => ({
-                    ...attr,
-                    values: [...attr.values],
-                    deleted: true,
-                }));
-        }
-
-        function transformLabel(
-            label: LabelOptColor,
-            originalLabels: SerializedLabel[],
-        ): LabelOptColor {
-            const originalLabel = findLabelByID(originalLabels, label.id);
-            const transformed: any = {
-                name: label.name,
-                id: label.id as number < 0 ? undefined : label.id,
-                color: label.color,
-                type: label.type ?? 'any',
-                attributes: label.attributes.map((attr: SerializedAttribute): SerializedAttribute => ({
-                    ...attr,
-                    id: attr.id as number < 0 ? undefined : attr.id,
-                    input_type: attr.input_type.toLowerCase() as SerializedAttribute['input_type'],
-                    values: [...attr.values],
-                })),
-            };
-
-            if (originalLabel) {
-                transformed.attributes.push(...findDeletedAttributes(label, originalLabel));
-            }
-
-            if (label.type === 'skeleton') {
-                transformed.svg = label.svg;
-                transformed.sublabels = (label.sublabels || [])
-                    .map((internalLabel: LabelOptColor) => {
-                        const originalSublabel = originalLabel ?
-                            findLabelByID(originalLabel.sublabels || [], internalLabel.id) :
-                            null;
-                        return transformLabel(
-                            internalLabel,
-                            originalSublabel ? [originalSublabel] : [],
-                        );
-                    });
-            }
-
-            return transformed;
-        }
-
         const {
             labels,
             onSubmit,

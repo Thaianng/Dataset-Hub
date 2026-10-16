@@ -15,7 +15,7 @@ import Text from 'antd/lib/typography/Text';
 import { ColorBy } from 'reducers';
 import CVATTooltip from 'components/common/cvat-tooltip';
 import LabelSelector from 'components/label-selector/label-selector';
-import { ObjectType, ShapeType } from 'cvat-core-wrapper';
+import { Label, ObjectType, ShapeType } from 'cvat-core-wrapper';
 import ItemMenu from './object-item-menu';
 import ColorPicker from './color-picker';
 
@@ -104,7 +104,7 @@ interface Props {
     clientID: number;
     serverID: number | null;
     labelID: number;
-    labels: any[];
+    labels: Label[];
     shapeType: ShapeType;
     objectType: ObjectType;
     isGroundTruth: boolean;
@@ -192,6 +192,8 @@ function ItemTopComponent(props: Props): JSX.Element {
     const [colorPickerVisible, setColorPickerVisible] = useState(false);
     const [layerPopoverVisible, setLayerPopoverVisible] = useState(false);
     const [objectMenuVisible, setObjectMenuVisible] = useState(false);
+    const selectedLabel = labels.find((label) => label.id === labelID);
+    if (!selectedLabel) throw new Error(`Object ${clientID} references missing label ${labelID}`);
 
     let objectActions: JSX.Element | null = null;
 
@@ -284,7 +286,7 @@ function ItemTopComponent(props: Props): JSX.Element {
 
     return (
         <Row align='middle'>
-            <Col span={10}>
+            <Col span={6}>
                 <Text style={{ fontSize: 12 }}>{clientID}</Text>
                 {isGroundTruth ? <Text style={{ fontSize: 12 }}>&nbsp;GT</Text> : null}
                 <br />
@@ -296,11 +298,13 @@ function ItemTopComponent(props: Props): JSX.Element {
                     {type}
                 </Text>
             </Col>
-            <Col span={12}>
+            <Col span={16} style={{ minWidth: 0 }}>
                 {assignBox ? <Button type='text' size='small' disabled={locked}
                     data-testid={`object-label-${clientID}`} onClick={assignBox}
+                    title={selectedLabel.name}
                     className='cvat-objects-sidebar-state-item-label-selector'>
-                    {labels.find((label) => label.id === labelID)?.name}
+                    <span className='cvat-label-color-dot' style={{ background: selectedLabel.color }} />
+                    <span className='cvat-object-item-label-name'>{selectedLabel.name}</span>
                 </Button> : <CVATTooltip title='Change current label'>
                     <LabelSelector
                         disabled={locked || shapeType === ShapeType.SKELETON}
