@@ -71,10 +71,10 @@ test("image inspector renders HTML documents and tables safely in working and fr
     await expect(table.locator("script, img, iframe, [onerror]")).toHaveCount(0);
     expect(await page.evaluate(() => "__labelScriptRan" in window)).toBe(false);
     expect(unsafeRequests).toEqual([]);
-    await page.getByTestId("image-side-view").getByText("Raw").click();
+    await page.getByTestId("image-side-view").click();
     expect(await page.getByTestId("infer-block-0").locator(".infer-block-raw").innerText()).toBe(html);
     await page.screenshot({ path: "../../../.state/image-label-table.png", animations: "disabled" });
-    await page.getByTestId("image-side-view").getByText("Hiển thị").click();
+    await page.getByTestId("image-side-view").click();
     await page.getByTestId("infer-block-1").click();
     await expect(page.getByTestId("infer-block-1").locator(".infer-block-content")).toHaveText("Văn bản thường <không phải bảng>");
     await page.getByTestId("infer-block-2").click();
@@ -86,10 +86,10 @@ test("image inspector renders HTML documents and tables safely in working and fr
     await expect(document.locator("ol")).toHaveAttribute("start", "3");
     await expect(document.locator("blockquote")).toHaveText("Đã thanh toán");
     await expect(document.locator("script, img, iframe, a, [onclick], [style]")).toHaveCount(0);
-    await page.getByTestId("image-side-view").getByText("Raw").click();
+    await page.getByTestId("image-side-view").click();
     await expect(page.getByTestId("infer-block-2").locator(".infer-block-raw")).toBeVisible();
     expect(await page.getByTestId("infer-block-2").locator(".infer-block-raw").innerText()).toBe(documentHtml);
-    await page.getByTestId("image-side-view").getByText("Hiển thị").click();
+    await page.getByTestId("image-side-view").click();
     await page.screenshot({ path: "../../../.state/image-label-html.png", animations: "disabled" });
     await page.setViewportSize({ width: 700, height: 900 });
     await page.screenshot({ path: "../../../.state/image-label-html-mobile.png", animations: "disabled" });

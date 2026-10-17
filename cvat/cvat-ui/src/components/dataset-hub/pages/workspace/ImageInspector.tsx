@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Modal, Segmented, Spin, Tabs, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { Alert, Button, Modal, Segmented, Spin, Tabs, Tag, Tooltip } from "antd";
+import { CodeOutlined, DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
 import type { AliasItem, VersionResponse } from "../../api/types";
 import ImageCanvas, { useObjectSelection } from "./ImageCanvas";
@@ -13,6 +13,8 @@ import { useSideWidth } from "../InferCanvas";
 import type { CSSProperties } from "react";
 import { labelObjects, labelRegion, LabelObject } from "./labelObjects";
 import { pageSynthetic, type SyntheticPage } from "./synthetic";
+import KieFields from "./KieFields";
+import { kieBoxObjects, kieBoxes, kieLeafCount } from "./kie";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
 function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
@@ -30,7 +32,6 @@ function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
       : <p>{synthetic.skipped ? "Tài liệu được giữ sạch (không degradation)." : "Không có tham số degradation cho trang này."}</p>}
     {synthetic.augraphy_profile && <p>augraphy profile {synthetic.augraphy_profile}</p>}
     {synthetic.blocks && <details><summary>Khối bố cục ({synthetic.blocks.length})</summary><pre>{JSON.stringify(synthetic.blocks, null, 2)}</pre></details>}
-    {synthetic.fields !== undefined && <details><summary>Trường KIE</summary><pre>{JSON.stringify(synthetic.fields, null, 2)}</pre></details>}
   </div>;
 }
 
@@ -46,6 +47,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const [refresh, setRefresh] = useState(0);
   const [reviewing, setReviewing] = useState(false);
   const [side, setSide] = useState<"rendered" | "raw">("rendered");
+  const [panel, setPanel] = useState<"blocks" | "kie">("blocks");
   const [width, startResize] = useSideWidth("dh-inspector-width", 560);
 
   const user = useCurrentUser();
@@ -65,7 +67,20 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   });
   const data = workspaceQuery.data;
   const objects = useMemo(() => data?.objects ?? [], [data]);
-  const [selection, select] = useObjectSelection(objects, selected, setSelected);
+  const synthetic = pageSynthetic(item);
+  // The pusher stores the document's KIE answer on page 1 only; field locations (kie_boxes) ride on every page.
+  const kie = synthetic !== null && synthetic.fields !== undefined && typeof synthetic.fields === "object" && synthetic.fields !== null;
+  const kieElsewhere = synthetic !== null && !kie && synthetic.truth !== "parsing" && synthetic.page > 1;
+  const kieCount = kie ? kieLeafCount(synthetic.fields) : 0;
+  // Parsing blocks and KIE fields share the side panel: a switch when the page has both, otherwise whichever exists.
+  const both = kie && objects.length > 0;
+  const showKie = kie && (!both || panel === "kie");
+  const boxes = useMemo(() => kieBoxes(synthetic?.kie_boxes), [synthetic?.kie_boxes]);
+  const kieObjects = useMemo(() => kie && boxes ? kieBoxObjects(boxes, synthetic.fields, item.width, item.height) : [],
+    [kie, boxes, synthetic?.fields, item.width, item.height]);
+  // The canvas draws the panel's own boxes: parsing blocks, or the KIE field locations (none when the page has no locations).
+  const canvasObjects = showKie ? kieObjects : objects;
+  const [selection, select] = useObjectSelection(canvasObjects, selected, setSelected);
   const regions = useMemo(() => objects.map((object) => labelRegion(object, item.width, item.height)), [objects, item.width, item.height]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
@@ -73,12 +88,12 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   useEffect(() => {
     const previous = previousObjects.current;
     setSelected((key) => {
-      if (objects.some((object) => object.key === key)) return key;
+      if (canvasObjects.some((object) => object.key === key)) return key;
       const identity = previous.find((object) => object.key === key)?.identity;
-      return identity ? objects.find((object) => object.identity === identity)?.key ?? null : null;
+      return identity ? canvasObjects.find((object) => object.identity === identity)?.key ?? null : null;
     });
-    previousObjects.current = objects;
-  }, [objects]);
+    previousObjects.current = canvasObjects;
+  }, [canvasObjects]);
   useEffect(() => { setSelected(null); setError(null); }, [datasetId, item.content_sha256, version]);
   function refreshImage(): void {
     setError(null);
@@ -94,7 +109,6 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   }
 
   const selectedTitle = tab === "history" ? "Lịch sử nhãn" : version ?? "Bản đang làm";
-  const synthetic = pageSynthetic(item);
   return <Modal open getContainer={false} footer={null} onCancel={onClose} width="94vw" style={{ top: 24 }}
     className="hub-image-inspector" title={<div className="hub-inspector-title"><strong>{item.original_name}</strong>
       <Tag>{selectedTitle}</Tag></div>}>
@@ -131,17 +145,26 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
       onClose={() => setRemoving(false)} onUpdated={() => { onClose(); onUpdated(); }} />}
     {tab === "history" ? <ImageLabelHistory key={refresh} datasetId={datasetId} item={item} /> :
       <div className="hub-inspector-workspace" style={{ "--infer-side": `${width}px` } as CSSProperties}>
-        <ImageCanvas item={item} objects={objects} selected={selected} onSelect={setSelected} />
+        <ImageCanvas item={item} objects={canvasObjects} selected={selected} onSelect={setSelected} />
         <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
         <aside className="infer-side" aria-label="Nhãn của ảnh">
           <div className="infer-inspector-head"><div className="infer-inspector-title">
-            <Segmented size="small" value={side} data-testid="image-side-view" aria-label="Cách hiển thị nhãn"
-              options={[{ value: "rendered", label: "Hiển thị" }, { value: "raw", label: "Raw" }]} onChange={(value) => setSide(value as "rendered" | "raw")} />
-            <small>{objects.length} nhãn</small>
+            {both ? <Segmented size="small" value={panel} data-testid="image-panel" aria-label="Nội dung bên phải"
+              options={[{ value: "blocks", label: <span className="hub-panel parsing">Parsing · {objects.length}</span> },
+                { value: "kie", label: <span className="hub-panel kie">KIE · {kieCount}</span> }]}
+              onChange={(value) => { setSelected(null); setPanel(value as "blocks" | "kie"); }} />
+              : <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className="hub-panel parsing">Parsing</span> · {objects.length} nhãn</>}
+                {kieElsewhere ? " · KIE ở trang 1" : ""}</small>}
+            <Tooltip title={side === "raw" ? "Đang xem raw · bấm để xem bản hiển thị" : "Đang xem bản hiển thị · bấm để xem raw (HTML / JSON)"}>
+              <Button size="small" className="hub-raw-toggle" type={side === "raw" ? "primary" : "default"} icon={<CodeOutlined />}
+                aria-pressed={side === "raw"} aria-label="Raw / Rendered" data-testid="image-side-view"
+                onClick={() => setSide(side === "raw" ? "rendered" : "raw")}>{side === "raw" ? "Raw" : "Rendered"}</Button></Tooltip>
           </div></div>
           {workspaceQuery.isPending ? <Spin /> : <>
-            {objects.length === 0 && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : "Chưa có nhãn được lưu"}</p>}
-            {objects.length > 0 && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
+            {objects.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ? "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
+            {objects.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
+            {showKie && synthetic && <KieFields fields={synthetic.fields} schema={synthetic.schema} raw={side === "raw"}
+              objects={kieObjects} selection={selection} onSelect={select("list")} />}
             <div className="hub-inspector-extra">
             {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
               {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {label.annotation_format}</strong>

@@ -9,7 +9,15 @@ Selected samples are staged as a Custom --samples tree (hardlinks, unique
 <form>__<sample>_page_NNNN.png names, one <page>.attrs.json per page) and
 uploaded by the stock `update_dataset update --label-format custom --samples`.
 Per-page generation info lands in image attrs under "synthetic"; the dataset
-summary lands in datasets.metadata["synthetic"] (is_synthetic=true).
+summary lands in datasets.metadata["synthetic"] (is_synthetic=true). A sample's
+KIE answer (fields.json) rides on its first page as "fields", with its schema
+as "schema" in the kie-result form ({fields: [{key, type, description, fields}]}):
+the schema of kie-result/<form>__<sample>.json when the dataset has one, else
+built from fields.json with descriptions from the template's
+schema.descriptions.json under --templates (default: scripts/lift/templates
+found above --root). Every page carries "kie_boxes", the field locations that
+fall on it (JSON Pointer -> [[x0, y0, x1, y1], ...] in 0-1000), when fields.json
+has "locations".
 
 The stage dir is never written inside --root. Reuse the same --stage-dir to
 resume an interrupted upload. The summary describes the latest push only:
@@ -107,6 +115,96 @@ def select(samples: list[Sample], forms: list[str] | None, per_form: int | None,
     return chosen
 
 
+def find_templates(root: Path) -> Path | None:
+    """scripts/lift/templates of the data-synthetic checkout that holds --root (generated/<name>)."""
+    for parent in root.resolve().parents:
+        candidate = parent / "scripts" / "lift" / "templates"
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def form_descriptions(templates: Path | None, form: str) -> dict | None:
+    """The template's schema.descriptions.json: the fields tree with a "vi | en" line per leaf."""
+    if templates is None:
+        return None
+    return read_json(templates / base_form(form.removeprefix("lift-")) / "schema.descriptions.json")
+
+
+def _description(node) -> str | None:
+    if isinstance(node, list):
+        node = node[0] if node else None
+    if isinstance(node, dict):
+        node = node.get("__desc")
+    if not isinstance(node, str) or not node.strip():
+        return None
+    return node.split(" | ", 1)[0].strip()[:300]      # the Vietnamese half; kie-result caps descriptions at 300
+
+
+def _field(key: str, shape, values: list, described) -> dict:
+    """One kie-result field: the shape (blank schema or value) sets the kind, values tell boolean from string."""
+    present = [value for value in values if value not in (None, "")]
+    entry = {"key": key}
+    if isinstance(shape, dict):
+        entry["type"] = "object"
+        rows = [value for value in present if isinstance(value, dict)]
+        entry["fields"] = _fields(shape, rows, described)
+    elif isinstance(shape, list) and shape and isinstance(shape[0], dict):
+        entry["type"] = "table"
+        rows = [row for value in present if isinstance(value, list) for row in value if isinstance(row, dict)]
+        entry["fields"] = _fields(shape[0], rows, described[0] if isinstance(described, list) and described else described)
+    elif isinstance(shape, list) or any(isinstance(value, list) for value in present):
+        entry["type"] = "list"
+    elif any(isinstance(value, bool) for value in present):
+        entry["type"] = "boolean"
+    else:
+        entry["type"] = "string"
+    description = _description(described)
+    if description:
+        entry["description"] = description
+    return entry
+
+
+def _fields(shape: dict, rows: list[dict], described) -> list[dict]:
+    keys = [key for key in shape if key != "__desc"]
+    keys += [key for row in rows for key in row if key not in keys and key != "__desc"]
+    described = described if isinstance(described, dict) else {}
+    return [_field(key, shape.get(key, next((row[key] for row in rows if key in row), None)),
+                   [row[key] for row in rows if key in row], described.get(key)) for key in keys]
+
+
+def kie_schema(fields: dict, descriptions: dict | None) -> dict | None:
+    """fields.json -> kie-result schema. Its blank `schema` gives the shape (keys of empty tables too);
+    the answer tells booleans apart; schema.descriptions.json adds one line per field."""
+    answer = fields.get("fields")
+    if not isinstance(answer, dict):
+        return None
+    shape = fields.get("schema") if isinstance(fields.get("schema"), dict) else answer
+    result = _fields(shape, [answer], descriptions)
+    return {"fields": result} if result else None
+
+
+def kie_result_schema(root: Path, stem: str) -> dict | None:
+    """The schema of kie-result/<form>__<sample>.json (descriptions included), when the dataset ships one."""
+    result = read_json(root / "kie-result" / f"{stem}.json")
+    schema = result.get("schema") if isinstance(result, dict) else None
+    return schema if isinstance(schema, dict) and isinstance(schema.get("fields"), list) and schema["fields"] else None
+
+
+def kie_boxes(fields: dict | None, page: int) -> dict | None:
+    """fields.json locations on one page: {pointer: [{page: "0", bbox}]} -> {pointer: [[x0, y0, x1, y1], ...]}."""
+    locations = (fields or {}).get("locations")
+    if not isinstance(locations, dict):
+        return None
+    boxes = {}
+    for pointer, entries in locations.items():
+        found = [entry["bbox"] for entry in entries if isinstance(entry, dict) and str(entry.get("page")) == str(page - 1)
+                 and isinstance(entry.get("bbox"), list) and len(entry["bbox"]) == 4]
+        if found:
+            boxes[pointer] = found
+    return boxes or None
+
+
 def link(source: Path, target: Path) -> None:
     if target.exists():
         return
@@ -116,10 +214,11 @@ def link(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
-def stage(root: Path, chosen: list[Sample], stage_dir: Path) -> dict:
+def stage(root: Path, chosen: list[Sample], stage_dir: Path, templates: Path | None = None) -> dict:
     """Write the Custom samples tree and return metadata["synthetic"]."""
     if stage_dir.resolve().is_relative_to(root.resolve()):
         raise ValueError("--stage-dir must be outside --root")
+    descriptions: dict[str, dict | None] = {}
     manifest = read_manifest(root)
     meta = read_json(root / "dataset.json", {}) or {}
     hardness = read_json(root / "hardness.json", {}) or {}
@@ -137,6 +236,9 @@ def stage(root: Path, chosen: list[Sample], stage_dir: Path) -> dict:
         document = read_json(folder / f"{sid}.labels.json")
         fields = read_json(folder / f"{sid}.fields.json")
         truth = "both" if document and fields else "kie" if fields else "parsing"
+        if fields and sample.form not in descriptions:
+            descriptions[sample.form] = form_descriptions(templates, sample.form)
+        schema = (kie_result_schema(root, stem) or kie_schema(fields, descriptions[sample.form])) if fields else None
         document = document or {"pages": {}}
         for page, _ in sample.pages:      # kie-only samples and short label files get empty pages
             document["pages"].setdefault(str(page - 1), {"boxes": []})
@@ -160,6 +262,8 @@ def stage(root: Path, chosen: list[Sample], stage_dir: Path) -> dict:
                 "blocks": blocks.get(str(page - 1)),
                 # Document-level truth (~28 KB): first page only, not repeated per page.
                 "fields": (fields or {}).get("fields") if page == sample.pages[0][0] else None,
+                "schema": schema if page == sample.pages[0][0] else None,
+                "kie_boxes": kie_boxes(fields, page),
             }
             info = {key: value for key, value in info.items() if value is not None}
             link(folder / png, target / f"{stem}_page_{page:04d}.png")
@@ -230,6 +334,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, required=True, help="data-synthetic dataset directory (contains raw/)")
     parser.add_argument("--stage-dir", type=Path, required=True, help="Staging tree; same disk as --root, outside it")
+    parser.add_argument("--templates", type=Path, help="data-synthetic scripts/lift/templates (schema.descriptions.json); "
+                        "default: found above --root")
     parser.add_argument("--slug", required=True)
     parser.add_argument("--pretty-name")
     parser.add_argument("--dataset-id", type=UUID, default=None, help="Default: new UUID")
@@ -252,7 +358,10 @@ def main() -> None:
     chosen = select(scan(arguments.root), arguments.forms, arguments.per_form, arguments.limit)
     if not chosen:
         parser.error("No samples selected")
-    summary = stage(arguments.root, chosen, arguments.stage_dir)
+    templates = arguments.templates or find_templates(arguments.root)
+    if arguments.templates and not arguments.templates.is_dir():
+        parser.error(f"--templates is not a directory: {arguments.templates}")
+    summary = stage(arguments.root, chosen, arguments.stage_dir, templates)
     print(json.dumps({"dataset_id": str(arguments.dataset_id), "stage_dir": str(arguments.stage_dir),
                       "totals": summary["totals"], "forms": len(summary["forms"])}, ensure_ascii=False), flush=True)
     if not arguments.dry_run:
