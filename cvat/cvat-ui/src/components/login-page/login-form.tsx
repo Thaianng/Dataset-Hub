@@ -105,7 +105,7 @@ function LoginFormComponent(props: Props): JSX.Element {
                 <Title level={2}> Đăng nhập </Title>
             </Col>
             <Form
-                className={`cvat-login-form ${credential ? 'cvat-login-form-extended' : ''}`}
+                className='cvat-login-form cvat-login-form-extended'
                 layout='vertical'
                 form={form}
                 onFinish={(loginData: LoginData) => {
@@ -118,6 +118,12 @@ function LoginFormComponent(props: Props): JSX.Element {
                             className='cvat-credentials-form-item'
                             name='credential'
                             label='Email hoặc tên đăng nhập'
+                            rules={[
+                                {
+                                    required: true,
+                                    message: 'Vui lòng nhập email hoặc tên đăng nhập',
+                                },
+                            ]}
                         >
                             <Input
                                 autoComplete='username'
@@ -141,40 +147,31 @@ function LoginFormComponent(props: Props): JSX.Element {
                                 }}
                             />
                         </Form.Item>
-                        {
-                            credential && (
-                                <Form.Item
-                                    className='cvat-credentials-form-item'
-                                    name='password'
-                                    label='Mật khẩu'
-                                    rules={[
-                                        {
-                                            required: true,
-                                            message: 'Vui lòng nhập mật khẩu',
-                                        },
-                                    ]}
-                                >
-                                    <Input.Password
-                                        id='password'
-                                        autoComplete='current-password'
-                                    />
-                                </Form.Item>
-                            )
-                        }
-                        {
-                            !!credential && (
-                                <Form.Item>
-                                    <Button
-                                        className='cvat-credentials-action-button'
-                                        loading={fetching}
-                                        disabled={!credential}
-                                        htmlType='submit'
-                                    >
-                                        Đăng nhập
-                                    </Button>
-                                </Form.Item>
-                            )
-                        }
+                        <Form.Item
+                            className='cvat-credentials-form-item'
+                            name='password'
+                            label='Mật khẩu'
+                            rules={[
+                                {
+                                    required: true,
+                                    message: 'Vui lòng nhập mật khẩu',
+                                },
+                            ]}
+                        >
+                            <Input.Password
+                                id='password'
+                                autoComplete='current-password'
+                            />
+                        </Form.Item>
+                        <Form.Item>
+                            <Button
+                                className='cvat-credentials-action-button'
+                                loading={fetching}
+                                htmlType='submit'
+                            >
+                                Đăng nhập
+                            </Button>
+                        </Form.Item>
                     </>
                 )}
                 {
