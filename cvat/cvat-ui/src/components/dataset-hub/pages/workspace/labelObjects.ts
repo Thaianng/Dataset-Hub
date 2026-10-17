@@ -10,6 +10,8 @@ export interface LabelObject {
   polygons: number[][];
   geometry: string;
   data: { [key: string]: JsonValue };
+  /** Số hiển thị trên box và trong danh sách (mặc định: thứ tự trong mảng + 1). */
+  number?: number;
 }
 
 export function isRecord(value: JsonValue): value is { [key: string]: JsonValue } {
@@ -105,6 +107,7 @@ export function labelRegion(object: LabelObject, width: number, height: number):
   const bbox = object.bbox ?? polygonBounds(object.polygons);
   return {
     label: object.category,
+    number: object.number,
     bbox_2d: bbox ? [clamp(bbox[0] * sx), clamp(bbox[1] * sy), clamp((bbox[0] + bbox[2]) * sx), clamp((bbox[1] + bbox[3]) * sy)] : null,
     polygons: object.polygons.map((polygon) => polygon.map((value, index) => value * (index % 2 ? sy : sx))),
     // A box shows its 0-1000 corners like the Infer page; only whole-image labels keep their wording.

@@ -163,19 +163,58 @@ export function kiePointer(key: string): string {
   return key.replace(/^kie:\d+:/, "");
 }
 
-/** Các box KIE của trang như nhãn trên canvas: bbox pixel [x, y, w, h], tên trường làm nhãn, giá trị làm nội dung. */
-export function kieBoxObjects(boxes: KieBoxes, fields: unknown, width: number, height: number): LabelObject[] {
-  const values = new Map(leaves(valueTree(fields, [])).map((node) => [node.path, node]));
+/** Số thứ tự của từng trường lá (1..n theo thứ tự cây giá trị): hiện trong cây và trên box cùng trường. */
+export function leafNumbers(fields: unknown, schema?: unknown): Map<string, number> {
+  const list = leaves(valueTree(fields, storedSchema(schema) ?? inferSchema(fields)));
+  return new Map(list.map((node, index) => [node.path, index + 1]));
+}
+
+/** Các box KIE của trang như nhãn trên canvas: bbox pixel [x, y, w, h], tên trường làm nhãn, giá trị làm nội dung, số trùng với cây. */
+export function kieBoxObjects(boxes: KieBoxes, fields: unknown, width: number, height: number, schema?: unknown): LabelObject[] {
+  const values = new Map(leaves(valueTree(fields, storedSchema(schema) ?? inferSchema(fields))).map((node) => [node.path, node]));
+  const numbers = leafNumbers(fields, schema);
   const sx = width / 1000;
   const sy = height / 1000;
-  return Object.entries(boxes).flatMap(([pointer, list]) => list.map((box, index) => {
+  const objects = Object.entries(boxes).flatMap(([pointer, list]) => list.map((box, index): LabelObject => {
     const node = values.get(pointer);
     const text = node?.value === undefined || node.value === null ? "" : String(node.value);
     return {
-      key: kieBoxKey(pointer, index), identity: null, task: "kie", geometry: "KIE",
+      key: kieBoxKey(pointer, index), identity: null, task: "kie", geometry: "KIE", number: numbers.get(pointer),
       category: node?.key ?? pointer.split("/").pop()?.replace(/~1/g, "/").replace(/~0/g, "~") ?? pointer,
       bbox: [box[0] * sx, box[1] * sy, (box[2] - box[0]) * sx, (box[3] - box[1]) * sy], polygons: [],
       data: { text, kie_pointer: pointer },
     };
   }));
+  return objects.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+}
+
+/** Nhãn KIE dạng COCO (document_annotation kind "kie", mỗi nhãn một khoá toàn trang) gộp thành đáp án {khoá: giá trị}; khoá lặp thành danh sách. */
+export function isKieLabel(object: LabelObject): boolean {
+  return object.geometry.startsWith("KIE");
+}
+
+export function fieldsFromLabels(objects: LabelObject[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const object of objects) {
+    const text = typeof object.data.text === "string" ? object.data.text : "";
+    const current = fields[object.category];
+    fields[object.category] = current === undefined ? text : Array.isArray(current) ? [...current, text] : [current, text];
+  }
+  return fields;
+}
+
+/** Nhãn KIE dạng COCO có vị trí: đổi khoá sang kie:<i>:<con trỏ> (như kieBoxObjects) để cây trường nối được với box trên canvas. */
+export function kieLabelObjects(objects: LabelObject[], fields: unknown): LabelObject[] {
+  const numbers = leafNumbers(fields);
+  const counts = new Map<string, number>();
+  for (const object of objects) counts.set(object.category, (counts.get(object.category) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return objects.flatMap((object) => {
+    const index = seen.get(object.category) ?? 0;
+    seen.set(object.category, index + 1);
+    if (object.bbox === null && object.polygons.length === 0) return [];
+    const base = `/${escapeToken(object.category)}`;
+    const pointer = (counts.get(object.category) ?? 0) > 1 ? `${base}/${index}` : base;
+    return [{ ...object, key: kieBoxKey(pointer, 0), number: numbers.get(pointer), data: { ...object.data, kie_pointer: pointer } }];
+  }).sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }

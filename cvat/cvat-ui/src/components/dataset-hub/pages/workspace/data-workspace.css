@@ -129,20 +129,22 @@
 .hub-kie-row.branch:hover { background: var(--color-surface-sunken, #f6f7f9); }
 .hub-kie-caret { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--color-muted-foreground); font-size: 10px; line-height: 18px; text-align: center; cursor: pointer; align-self: center; }
 .hub-kie-caret:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 3px; }
-/* Lá có box trên ảnh: ô vuông màu trùng box, bấm để chọn; chọn từ ảnh thì nháy sáng như danh sách khối. */
-.hub-kie-pin { color: var(--box-color); font-size: 11px; cursor: pointer; }
+/* Mỗi lá một số màu như danh sách khối (cùng số, cùng màu với box trên ảnh); lá có box: bấm để chọn, chọn từ ảnh thì nháy sáng. */
+.hub-kie-number { flex: 0 0 auto; display: inline-grid; min-width: 22px; height: 20px; padding: 0 5px; place-items: center; border-radius: 4px; background: var(--box-color); color: #fff; font-size: 11px; font-weight: 600; align-self: center; }
+.hub-kie-number:not(.located) { opacity: .55; }
 .hub-kie-row.located { cursor: pointer; border-left: 3px solid transparent; padding-left: calc(5px + var(--depth, 0) * 16px); }
 .hub-kie-row.located:hover { background: var(--color-surface-sunken, #f6f7f9); }
 .hub-kie-row.selected { background: var(--color-primary-subtle); border-left-color: var(--box-color); }
 .hub-kie-row.flash { animation: infer-flash 1.2s ease-out; }
-.hub-kie-key { flex: 0 1 auto; max-width: 60%; color: var(--color-muted-foreground); overflow-wrap: anywhere; }
+/* Tên trường không bao giờ gãy từng chữ: giữ một dòng, quá dài thì cắt bằng …; giá trị chiếm phần còn lại và xuống dòng. */
+.hub-kie-key { flex: 0 0 auto; max-width: 50%; color: var(--color-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hub-kie-row.branch .hub-kie-key { color: var(--color-foreground); font-weight: 600; }
 .hub-kie-key.row { font-weight: 500; color: var(--color-muted-foreground); }
 .hub-kie-type { flex: 0 0 auto; padding: 0 5px; border-radius: 4px; background: #eef0f4; color: #596273; font-family: var(--font-mono, monospace); font-size: 10px; line-height: 16px; white-space: nowrap; }
 .hub-kie-type.table { background: #ede9fe; color: #5b21b6; }
 .hub-kie-type.list { background: #e0f2fe; color: #075985; }
 .hub-kie-type.boolean { background: #fef3c7; color: #92400e; }
-.hub-kie-value { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-foreground); }
+.hub-kie-value { flex: 1 1 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-foreground); }
 .hub-kie-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted-foreground); }
 .hub-kie-empty { color: var(--color-muted-foreground); }
 .hub-kie-bool { font-family: var(--font-mono, monospace); font-size: 11px; padding: 0 4px; border-radius: 4px; }

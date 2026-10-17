@@ -14,7 +14,7 @@ import type { CSSProperties } from "react";
 import { labelObjects, labelRegion, LabelObject } from "./labelObjects";
 import { pageSynthetic, type SyntheticPage } from "./synthetic";
 import KieFields from "./KieFields";
-import { kieBoxObjects, kieBoxes, kieLeafCount } from "./kie";
+import { fieldsFromLabels, isKieLabel, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount } from "./kie";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
 function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
@@ -47,7 +47,7 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const [refresh, setRefresh] = useState(0);
   const [reviewing, setReviewing] = useState(false);
   const [side, setSide] = useState<"rendered" | "raw">("rendered");
-  const [panel, setPanel] = useState<"blocks" | "kie">("blocks");
+  const [panel, setPanel] = useState<"blocks" | "kie" | null>(null);
   const [width, startResize] = useSideWidth("dh-inspector-width", 560);
 
   const user = useCurrentUser();
@@ -67,21 +67,29 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   });
   const data = workspaceQuery.data;
   const objects = useMemo(() => data?.objects ?? [], [data]);
+  // Stored KIE labels (COCO document_annotation, one key per label) are fields too, not parsing blocks.
+  const parsing = useMemo(() => objects.filter((object) => !isKieLabel(object)), [objects]);
+  const labelKie = useMemo(() => objects.filter(isKieLabel), [objects]);
   const synthetic = pageSynthetic(item);
   // The pusher stores the document's KIE answer on page 1 only; field locations (kie_boxes) ride on every page.
-  const kie = synthetic !== null && synthetic.fields !== undefined && typeof synthetic.fields === "object" && synthetic.fields !== null;
+  const syntheticKie = synthetic !== null && synthetic.fields !== undefined && typeof synthetic.fields === "object" && synthetic.fields !== null;
+  const kieFields = useMemo(() => syntheticKie ? synthetic.fields : labelKie.length > 0 ? fieldsFromLabels(labelKie) : undefined,
+    [syntheticKie, synthetic?.fields, labelKie]);
+  const kie = kieFields !== undefined;
   const kieElsewhere = synthetic !== null && !kie && synthetic.truth !== "parsing" && synthetic.page > 1;
-  const kieCount = kie ? kieLeafCount(synthetic.fields) : 0;
+  const kieCount = kie ? kieLeafCount(kieFields) : 0;
   // Parsing blocks and KIE fields share the side panel: a switch when the page has both, otherwise whichever exists.
-  const both = kie && objects.length > 0;
-  const showKie = kie && (!both || panel === "kie");
+  const both = kie && parsing.length > 0;
+  const activePanel = panel ?? "blocks";
+  const showKie = kie && (!both || activePanel === "kie");
   const boxes = useMemo(() => kieBoxes(synthetic?.kie_boxes), [synthetic?.kie_boxes]);
-  const kieObjects = useMemo(() => kie && boxes ? kieBoxObjects(boxes, synthetic.fields, item.width, item.height) : [],
-    [kie, boxes, synthetic?.fields, item.width, item.height]);
+  const kieObjects = useMemo(() => syntheticKie && boxes ? kieBoxObjects(boxes, synthetic.fields, item.width, item.height, synthetic.schema)
+    : kieLabelObjects(labelKie, kieFields),
+  [syntheticKie, boxes, synthetic?.fields, synthetic?.schema, labelKie, kieFields, item.width, item.height]);
   // The canvas draws the panel's own boxes: parsing blocks, or the KIE field locations (none when the page has no locations).
-  const canvasObjects = showKie ? kieObjects : objects;
+  const canvasObjects = showKie ? kieObjects : parsing;
   const [selection, select] = useObjectSelection(canvasObjects, selected, setSelected);
-  const regions = useMemo(() => objects.map((object) => labelRegion(object, item.width, item.height)), [objects, item.width, item.height]);
+  const regions = useMemo(() => parsing.map((object) => labelRegion(object, item.width, item.height)), [parsing, item.width, item.height]);
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;
@@ -149,11 +157,11 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
         <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
         <aside className="infer-side" aria-label="Nhãn của ảnh">
           <div className="infer-inspector-head"><div className="infer-inspector-title">
-            {both ? <Segmented size="small" value={panel} data-testid="image-panel" aria-label="Nội dung bên phải"
-              options={[{ value: "blocks", label: <span className="hub-panel parsing">Parsing · {objects.length}</span> },
+            {both ? <Segmented size="small" value={activePanel} data-testid="image-panel" aria-label="Nội dung bên phải"
+              options={[{ value: "blocks", label: <span className="hub-panel parsing">Parsing · {parsing.length}</span> },
                 { value: "kie", label: <span className="hub-panel kie">KIE · {kieCount}</span> }]}
               onChange={(value) => { setSelected(null); setPanel(value as "blocks" | "kie"); }} />
-              : <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className="hub-panel parsing">Parsing</span> · {objects.length} nhãn</>}
+              : <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className="hub-panel parsing">Parsing</span> · {parsing.length} nhãn</>}
                 {kieElsewhere ? " · KIE ở trang 1" : ""}</small>}
             <Tooltip title={side === "raw" ? "Đang xem raw · bấm để xem bản hiển thị" : "Đang xem bản hiển thị · bấm để xem raw (HTML / JSON)"}>
               <Button size="small" className="hub-raw-toggle" type={side === "raw" ? "primary" : "default"} icon={<CodeOutlined />}
@@ -161,9 +169,9 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
                 onClick={() => setSide(side === "raw" ? "rendered" : "raw")}>{side === "raw" ? "Raw" : "Rendered"}</Button></Tooltip>
           </div></div>
           {workspaceQuery.isPending ? <Spin /> : <>
-            {objects.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ? "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
-            {objects.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
-            {showKie && synthetic && <KieFields fields={synthetic.fields} schema={synthetic.schema} raw={side === "raw"}
+            {parsing.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ? "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
+            {parsing.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
+            {showKie && <KieFields fields={kieFields} schema={synthetic?.schema} raw={side === "raw"}
               objects={kieObjects} selection={selection} onSelect={select("list")} />}
             <div className="hub-inspector-extra">
             {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>

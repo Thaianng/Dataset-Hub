@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, JSX } from "react";
 import { Button, Switch, Typography } from "antd";
-import { BorderOutlined, CaretRightOutlined } from "@ant-design/icons";
+import { CaretRightOutlined } from "@ant-design/icons";
 import { NO_SELECTION, reveal } from "../InferCanvas";
 import type { Selection } from "../InferCanvas";
 import { categoryColor } from "./labelColors";
@@ -36,7 +36,7 @@ function Value({ node }: { node: KieNode }) {
   return <span className="hub-kie-value">{typeof node.value === "string" ? node.value : JSON.stringify(node.value)}</span>;
 }
 
-type Link = { located: Set<string>; selected: string | null; flash: string | null; pick: (pointer: string) => void };
+type Link = { numbers: Map<string, number>; located: Set<string>; selected: string | null; flash: string | null; pick: (pointer: string) => void };
 
 function Node({ node, depth, collapsed, toggle, link }: {
   node: KieNode; depth: number; collapsed: Set<string>; toggle: (path: string) => void; link: Link;
@@ -46,18 +46,18 @@ function Node({ node, depth, collapsed, toggle, link }: {
   const row = /^Hàng \d+$/.test(node.key) && node.type === "object";
   const preview = row && !open ? node.children.find((child) => child.value !== undefined && !child.empty)?.value : undefined;
   const label = summary(node);
-  // Lá có vị trí trên ảnh: bấm để chọn box trên canvas, màu trùng với box.
+  // Mỗi lá một số và một màu như danh sách khối; lá có vị trí trên ảnh: bấm để chọn box cùng số, cùng màu.
   const located = !branch && link.located.has(node.path);
   const selected = located && link.selected === node.path;
-  const style = { "--depth": depth, ...(located ? { "--box-color": categoryColor(node.key) } : {}) } as CSSProperties;
+  const style = { "--depth": depth, ...(branch ? {} : { "--box-color": categoryColor(node.key) }) } as CSSProperties;
   return <li role="treeitem" aria-expanded={branch ? open : undefined} aria-selected={located ? selected : undefined}
     data-testid={`kie-node${node.path.replace(/\//g, "-")}`} data-pointer={located ? node.path : undefined}>
     <div className={`hub-kie-row${branch ? " branch" : ""}${node.empty ? " empty" : ""}${located ? " located" : ""}${selected ? " selected" : ""}${link.flash === node.path ? " flash" : ""}`}
       style={style} onClick={branch ? () => toggle(node.path) : located ? () => link.pick(node.path) : undefined}>
       {branch ? <button type="button" className="hub-kie-caret" aria-label={open ? `Thu gọn ${node.key}` : `Mở rộng ${node.key}`}
         onClick={(event) => { event.stopPropagation(); toggle(node.path); }}><CaretRightOutlined rotate={open ? 90 : 0} /></button>
-        : located ? <span className="hub-kie-caret hub-kie-pin" title="Có vị trí trên ảnh"><BorderOutlined /></span> : <span className="hub-kie-caret" />}
-      <span className={`hub-kie-key${row ? " row" : ""}`}>{node.key}</span>
+        : <span className={`hub-kie-number${located ? " located" : ""}`} title={located ? "Có vị trí trên ảnh" : undefined}>{link.numbers.get(node.path)}</span>}
+      <span className={`hub-kie-key${row ? " row" : ""}`} title={node.key}>{node.key}</span>
       {label && <span className={`hub-kie-type ${node.type}`}>{label}</span>}
       {!branch && <Value node={node} />}
       {preview !== undefined && <span className="hub-kie-preview">{typeof preview === "string" ? preview : JSON.stringify(preview)}</span>}
@@ -110,6 +110,7 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
   const paths = useMemo(() => branches(nodes), [nodes]);
   const allCollapsed = paths.length > 0 && paths.every((path) => collapsed.has(path));
   const text = useMemo(() => JSON.stringify(schema ? { fields: fieldList } : fields, null, 2), [schema, fieldList, fields]);
+  const numbers = useMemo(() => new Map(all.map((node, index) => [node.path, index + 1])), [all]);
   const located = useMemo(() => new Set(objects.map((object) => kiePointer(object.key))), [objects]);
   const selectedPointer = selection.index === null ? null : kiePointer(objects[selection.index]?.key ?? "");
   useEffect(() => {
@@ -139,7 +140,7 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
     const index = objects.findIndex((object) => kiePointer(object.key) === pointer);
     onSelect(selectedPointer === pointer || index < 0 ? null : index);
   }
-  const link: Link = { located, selected: selectedPointer, flash, pick };
+  const link: Link = { numbers, located, selected: selectedPointer, flash, pick };
   return <section className="hub-kie" data-testid="image-kie" aria-label="Trường KIE">
     <div className="hub-kie-head">
       <div className="hub-kie-title"><strong>KIE</strong>
@@ -152,7 +153,7 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
           onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(paths))}>{allCollapsed ? "Mở rộng" : "Thu gọn"}</Button>}
       </div>
     </div>
-    {schema && !declared && <p className="hub-kie-note">Schema suy ra từ đáp án, chưa có mô tả trường (push_synthetic mới lưu kèm schema và mô tả).</p>}
+    {schema && !declared && <p className="hub-kie-note">Schema suy ra từ đáp án; dataset này chưa lưu schema kèm mô tả trường.</p>}
     {raw ? <pre className="hub-kie-raw" data-testid="image-kie-raw">{text}</pre>
       : schema ? <table role="treegrid" className="hub-kie-schema" aria-label="Schema trường KIE" data-testid="image-kie-schema-table">
         <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
