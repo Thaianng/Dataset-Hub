@@ -69,12 +69,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.database_pool_max_size,
     )
     database.open()
-    # .env (IDP_PRELABEL_URL/PRELABEL_*) là giá trị khởi tạo LẦN ĐẦU — từ đây
-    # trở đi prelabel_worker đọc lại từ bảng, sửa qua UI admin có hiệu lực
-    # ngay không cần restart. WHERE NOT EXISTS bên trong: gọi lại mỗi lần
-    # khởi động không ghi đè config admin đã sửa. Xem
-    # db/prelabel_config.py::seed_prelabel_config_from_settings.
-    database.seed_prelabel_config_from_settings(settings, updated_by="system:startup-seed")
     s3 = S3Connector(
         internal_endpoint=settings.s3_internal_endpoint,
         public_endpoint=settings.s3_public_endpoint,
@@ -103,7 +97,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.storage = StorageContext(
         settings=settings, database=database, s3=s3, iceberg=iceberg
     )
-    start_prelabel_worker(database, s3, settings)
+    start_prelabel_worker(database, s3, settings, iceberg)
     start_infer_workers(database, s3, settings)
     start_pii_scan_worker(database, s3, settings)
     start_large_file_worker(database, s3, settings)

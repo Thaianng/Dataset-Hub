@@ -1,12 +1,4 @@
-"""Client HTTP gọi vision LLM để quét PII trong 1 ảnh (SEC-07).
-
-Endpoint OpenAI-chat-completions-compatible, 1 request/response đồng bộ —
-khác IDP-Prelabel-Pipeline (prelabel_client.py) không có khái niệm
-session/poll, nên client này chỉ có 1 hàm.
-
-`requests` (sync), không `httpx.AsyncClient`: cùng lý do prelabel_client.py —
-storage_api gần như toàn bộ sync, song song hoá bằng ThreadPoolExecutor.
-"""
+"""Call an OpenAI-compatible vision model synchronously to scan one image for PII."""
 
 from __future__ import annotations
 

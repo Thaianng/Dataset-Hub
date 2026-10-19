@@ -1,0 +1,30 @@
+.hub-prelabel-drawer .ant-drawer-header { padding: 20px 24px; }
+.hub-prelabel-drawer .ant-drawer-body { padding: 24px; background: var(--color-surface); }
+.hub-prelabel-drawer .ant-drawer-footer { padding: 16px 24px; background: var(--color-surface); }
+.hub-prelabel-setup { display: flex; flex-direction: column; gap: 20px; }
+.hub-prelabel-intro h3, .hub-prelabel-test-heading h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.hub-prelabel-intro p, .hub-prelabel-test-heading p { margin: 6px 0 0; color: var(--color-muted-foreground); font-size: 13px; }
+.hub-prelabel-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 0; padding: 20px; border: 1px solid var(--color-border); border-radius: 12px; }
+.hub-prelabel-fields legend { width: auto; margin: 0; padding: 0 8px; font-size: 14px; font-weight: 600; }
+.hub-prelabel-fields label { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--color-foreground); font-size: 13px; }
+.hub-prelabel-fields :is(.ant-input-number, .ant-select) { width: 100%; }
+.hub-prelabel-prompt { grid-column: 1 / -1; font-size: 13px; }
+.hub-prelabel-prompt summary { padding: 4px 0; cursor: pointer; }
+.hub-prelabel-prompt label { margin-top: 12px; }
+.hub-prelabel-prompt p { margin: 8px 0 0; color: var(--color-muted-foreground); font-size: 12px; }
+.hub-prelabel-test-heading, .hub-prelabel-footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hub-prelabel-test-heading { justify-content: space-between; }
+.hub-prelabel-footer > span { flex: 1; min-width: 200px; font-size: 13px; }
+.hub-prelabel-footer small { display: block; margin-top: 4px; color: var(--color-muted-foreground); font-size: 12px; }
+.hub-prelabel-preview.infer-playground { height: 640px; }
+.hub-prelabel-result-state { display: grid; place-content: center; justify-items: center; flex: 1; padding: 24px; color: var(--color-muted-foreground); text-align: center; }
+.hub-prelabel-result-state > .anticon { font-size: 24px; }
+.hub-prelabel-preview .infer-inspector-title { flex-wrap: wrap; }
+.hub-prelabel-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .hub-prelabel-drawer :is(.ant-drawer-body, .ant-drawer-footer) { padding: 16px; }
+  .hub-prelabel-fields { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .hub-prelabel-preview.infer-playground { height: auto; }
+  .hub-prelabel-preview .infer-canvas { min-height: 400px; }
+  .hub-prelabel-preview .infer-side { min-height: 240px; }
+}

@@ -292,9 +292,7 @@ def resolve_reference_rows(references: set[str], rows: list[tuple[str | None, st
                 resolved[reference] = digest
 
     if hex_refs:
-        # Reference là chính content_sha256 hex (vd COCO file_name = sha256,
-        # dùng bởi prelabel_coco.py) — hợp lệ khi và chỉ khi đó là ảnh ACTIVE
-        # của ĐÚNG dataset này, không phải "tồn tại ở bất kỳ đâu trong kho".
+        # Content hashes in COCO file_name must refer to active images in this dataset.
         # `rows` ở trên đã là danh sách alias active của dataset này, digest
         # ở vị trí thứ 3 của mỗi hàng — dùng lại, không round-trip DB thêm.
         known_in_dataset = {str(content_hex) for _, _, content_hex in rows}

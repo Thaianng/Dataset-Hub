@@ -6,12 +6,15 @@ environment variable. Keys only come from the request or the environment; nothin
 
 import os
 import time
+import logging
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr, TypeAdapter, ValidationError, field_validator
 
 from storage_api.inference_geometry import parse_regions
-from storage_api.ivp import ChatResponse, InferRequest, InferResult, InferTask, user_content
+from storage_api.ivp import ChatResponse, InferRequest, InferResult, InferTask, InferTimings, user_content
+
+logger = logging.getLogger(__name__)
 
 HTML_LAYOUT_PROMPT = """OCR this image to HTML, arranged as layout blocks. Each layout block must be a div with a data-bbox attribute in x0 y0 x1 y1 format. Bounding boxes are normalized to the 0-1000 range. The data-label attribute must contain exactly one of these labels:
 
@@ -73,16 +76,17 @@ def chat_completions_url(url: str) -> str:
 
 
 def infer_endpoint(endpoint: Endpoint, body: InferRequest) -> InferResult:
-    # ponytail: synchronous call; behind the 60 s Coder proxy long pages 504 in the browser. Async job + polling if that bites.
+    started = time.monotonic()
     content = user_content(body)
     key = endpoint.api_key.get_secret_value() if endpoint.api_key else ""
     target = chat_completions_url(endpoint.url)
-    started = time.monotonic()
+    prepared = time.monotonic()
     try:
         response = httpx.post(target, json={"model": endpoint.model, "messages": [{"role": "user", "content": content}],
             "max_tokens": body.max_tokens, "temperature": body.temperature, "stream": False},
             headers={"Authorization": f"Bearer {key}"} if key else {}, timeout=600, follow_redirects=False)
         response.raise_for_status()
+        received = time.monotonic()
         result = ChatResponse.model_validate_json(response.content)
     except (httpx.HTTPStatusError, ValidationError) as error:
         detail = response.text[:1000]
@@ -96,4 +100,11 @@ def infer_endpoint(endpoint: Endpoint, body: InferRequest) -> InferResult:
         raise InferError(f"{endpoint.model} at {target} returned an empty completion")
     truncated = choice.finish_reason == "length"
     regions = parse_regions(text, truncated) if body.task != "question-answering" else []
-    return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions, truncated=truncated)
+    finished = time.monotonic()
+    timings = InferTimings(prepare_ms=round((prepared - started) * 1000),
+        endpoint_ms=round((received - prepared) * 1000), parse_ms=round((finished - received) * 1000))
+    logger.info("infer.endpoint_completed", extra={"endpoint": target, "model": endpoint.model, "task": body.task,
+        "request_image_chars": len(body.image) if body.image else 0, "response_bytes": len(response.content),
+        **timings.model_dump()})
+    return InferResult(text=text, elapsed_ms=round((finished - started) * 1000), regions=regions,
+        truncated=truncated, timings=timings)

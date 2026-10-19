@@ -30,6 +30,7 @@ import type {
   PiiScanItemResponse,
   PiiScanRunResponse,
   PrelabelRunResponse,
+  PrelabelEndpointConfig,
   PresignBatchResponse,
   PublishRequestResponse,
   PurgeResult,
@@ -170,7 +171,10 @@ export type DeployRequest = DeploymentResources & { repository: string; revision
   template_id: string; name: string };
 export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
 export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
-export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean };
+export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean;
+  request_elapsed_ms?: number; client_prepare_ms?: number; timings?: {
+    prepare_ms: number; endpoint_ms: number; parse_ms: number; storage_ms: number; queue_ms: number;
+  } | null };
 export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number;
   cer: number | null;
   detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
@@ -238,9 +242,11 @@ export function inferIvpModel(id: string, body: InferBody): Promise<InferResult>
 export type InferEndpoint = { name: string; url: string; model: string; task: InferTask | null; prompt: string |
    null; max_tokens: number | null };
 export function getInferEndpoints(): Promise<InferEndpoint[]> { return request("/v1/mlops/endpoints"); }
-export function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null;
+export async function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null;
   api_key: string | null }): Promise<InferResult> {
-  return request("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
+  const started = performance.now();
+  const result = await request<InferResult>("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
+  return { ...result, request_elapsed_ms: Math.round(performance.now() - started) };
 }
 export type InferRunTask = Exclude<InferTask, "question-answering">;
 export type InferRun = {
@@ -996,15 +1002,42 @@ export function startSource(
   );
 }
 
-// ── Prelabel: chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh dataset ────────────
-export function startPrelabelRun(
-  datasetId: string,
-  createdBy: string,
-): Promise<PrelabelRunResponse> {
-  return request<PrelabelRunResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/prelabel/run`,
-    { method: "POST", body: JSON.stringify({ created_by: createdBy }) },
-  );
+// Endpoint prelabel previews, runs and immutable versions.
+export type PrelabelPreview = { preview_id: string; content_sha256: string; result: InferResult };
+export function getPrelabelDefaults(datasetId: string, signal: AbortSignal): Promise<{
+  prompt: string; max_tokens: number;
+}> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/prelabel/defaults`, { signal });
+}
+export async function previewPrelabel(
+  datasetId: string, config: PrelabelEndpointConfig, hash: string, signal: AbortSignal,
+): Promise<PrelabelPreview> {
+  const started = performance.now();
+  type Progress = Omit<PrelabelPreview, "result"> & {
+    status: "pending" | "running" | "done" | "failed"; result: InferResult | null; error_msg: string | null;
+  };
+  const path = `/v1/datasets/${encodeURIComponent(datasetId)}/prelabel/preview`;
+  let preview = await request<Progress>(path, {
+    method: "POST", body: JSON.stringify({ ...config, content_sha256: hash }), signal,
+  });
+  while (preview.status === "pending" || preview.status === "running") {
+    await new Promise<void>((resolve) => { window.setTimeout(resolve, 1000); });
+    signal.throwIfAborted();
+    preview = await request<Progress>(`${path}/${encodeURIComponent(preview.preview_id)}`, { signal });
+  }
+  if (preview.status === "failed" || preview.result === null) {
+    throw new ApiError(422, preview.error_msg ?? `Preview ${preview.preview_id} finished without a result`);
+  }
+  return {
+    preview_id: preview.preview_id,
+    content_sha256: preview.content_sha256,
+    result: { ...preview.result, request_elapsed_ms: Math.round(performance.now() - started) },
+  };
+}
+export function startEndpointPrelabel(datasetId: string, previewId: string): Promise<PrelabelRunResponse> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/prelabel/endpoint/run`, {
+    method: "POST", body: JSON.stringify({ preview_id: previewId }),
+  });
 }
 
 export function listPrelabelRuns(datasetId: string, signal: AbortSignal): Promise<PrelabelRunResponse[]> {
@@ -1219,7 +1252,7 @@ export function getStats(): Promise<StatsResponse> {
 // Đóng băng một version mới. Backend đã có sẵn (POST /v1/versions) từ trước
 // nhưng chưa có hàm gọi ở đây — UI freeze chưa từng được nối.
 //
-// `created_by` ở đây (và ở restoreVersion/startPrelabelRun/commitAnnotation/
+// `created_by` ở đây (và ở restoreVersion/commitAnnotation/
 // registerSource) là giá trị BẮT BUỘC của model nhưng KHÔNG quyết định gì:
 // server ghi đè bằng display_name của chính API key này
 // (storage_api/deps.py::stamp_creator). UI vẫn điền tên user đang đăng nhập để

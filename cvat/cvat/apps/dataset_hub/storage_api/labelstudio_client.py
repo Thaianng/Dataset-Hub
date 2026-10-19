@@ -10,8 +10,7 @@ hạn (exp ~ năm 2226). Không cache access token trong process: gọi
 `POST /api/token/refresh/` rẻ, còn cache sai (token hết hạn giữa chừng một
 batch dài) tốn công xử lý hơn nhiều so với gọi lại.
 
-`requests` (sync), giữ nhất quán style với prelabel_client.py — storage_api
-không dùng asyncio, song song hoá bằng ThreadPoolExecutor khi cần.
+Synchronous requests allow worker threads to call this connector concurrently.
 
 Định dạng ảnh trong Task.data: đã test thật (project tạm trên instance
 ngoài, đã xoá) và xác nhận COCO export của Label Studio tự sinh

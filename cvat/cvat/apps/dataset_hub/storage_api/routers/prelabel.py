@@ -1,8 +1,15 @@
 from uuid import UUID, uuid4
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request, status
 
-from storage_api import prelabel_client
+from storage_api.db import prelabel as prelabel_db
+from storage_api.prelabel_endpoint import (
+    EndpointPrelabelStart, PrelabelEndpointConfig, PrelabelEndpointDefaults, PrelabelPreviewRequest, PrelabelPreviewResponse,
+    PrelabelPreviewRow, checked_preview_result, configured_prelabel_endpoint, get_preview,
+    save_preview,
+)
+from storage_api.openai_infer import HTML_LAYOUT_PROMPT, InferError
 from storage_api.deps import (
     StorageContext,
     context,
@@ -11,19 +18,86 @@ from storage_api.deps import (
     stamp_creator,
 )
 from storage_api.models import (
-    FreezeVersionRequest,
     PrelabelReleaseRequest,
-    PrelabelRunCreateRequest,
     PrelabelRunResponse,
     SearchRequest,
-    SplitRatio,
     VersionResponse,
-    VersionSelector,
 )
 from storage_api.errors import ConflictError
-from storage_api.versioning import describe_version, freeze_version_from_annotation_set
+from storage_api.prelabel_version import release_prelabel_version
 
 router = APIRouter()
+
+
+@router.get("/v1/datasets/{dataset_id}/prelabel/defaults", response_model=PrelabelEndpointDefaults)
+def endpoint_prelabel_defaults(dataset_id: UUID, request: Request) -> PrelabelEndpointDefaults:
+    require_owner(context(request), request, dataset_id)
+    return PrelabelEndpointDefaults(prompt=HTML_LAYOUT_PROMPT, max_tokens=8192)
+
+
+@router.post("/v1/datasets/{dataset_id}/prelabel/preview", response_model=PrelabelPreviewResponse)
+def preview_endpoint_prelabel(dataset_id: UUID, body: PrelabelPreviewRequest, request: Request) -> PrelabelPreviewResponse:
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Custom endpoint prelabel requires a Hub admin, as in Infer")
+    if not storage.database.active_dataset_image_hashes(dataset_id, [bytes.fromhex(body.content_sha256)]):
+        raise HTTPException(404, f"Preview image is not active in dataset: dataset_id={dataset_id}, content_sha256={body.content_sha256}")
+    config = PrelabelEndpointConfig.model_validate(body.model_dump(exclude={"content_sha256"}))
+    row = PrelabelPreviewRow(preview_id=uuid4(), dataset_id=dataset_id, actor_id=user.user_id,
+        content_sha256=body.content_sha256, config=config, result=None, status="pending", error_msg=None,
+        created_at=datetime.now(UTC))
+    save_preview(storage.database._pool, row)
+    return PrelabelPreviewResponse.model_validate(row.model_dump())
+
+
+@router.get("/v1/datasets/{dataset_id}/prelabel/preview/{preview_id}", response_model=PrelabelPreviewResponse)
+def endpoint_prelabel_preview_status(dataset_id: UUID, preview_id: UUID, request: Request) -> PrelabelPreviewResponse:
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Custom endpoint prelabel requires a Hub admin, as in Infer")
+    try:
+        row = get_preview(storage.database._pool, preview_id, dataset_id, user.user_id)
+    except ConflictError as error:
+        raise HTTPException(409, str(error)) from error
+    return PrelabelPreviewResponse.model_validate(row.model_dump())
+
+
+@router.post("/v1/datasets/{dataset_id}/prelabel/endpoint/run", response_model=PrelabelRunResponse, status_code=201)
+def start_endpoint_prelabel(dataset_id: UUID, body: EndpointPrelabelStart, request: Request) -> PrelabelRunResponse:
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Custom endpoint prelabel requires a Hub admin, as in Infer")
+    try:
+        preview = get_preview(storage.database._pool, body.preview_id, dataset_id, user.user_id)
+    except ConflictError as error:
+        raise HTTPException(409, str(error)) from error
+    if preview.status != "done" or preview.result is None:
+        raise HTTPException(409, f"Preview is not complete: preview_id={preview.preview_id}, status={preview.status}, error={preview.error_msg}")
+    try:
+        checked_preview_result(preview.result)
+    except InferError as error:
+        raise HTTPException(422, str(error)) from error
+    configured_prelabel_endpoint(preview.config)
+    images = _list_all_active_images(storage, dataset_id)
+    if not any(image[0] == preview.content_sha256 for image in images):
+        raise HTTPException(409, "The preview image was removed from Live; choose an active image and preview again")
+    try:
+        run_id = prelabel_db.create_prelabel_run(storage.database._pool, uuid4(), dataset_id, user.display_name,
+            images, preview.config.model_dump(mode="json"), preview.preview_id)
+    except ConflictError as error:
+        raise HTTPException(409, str(error)) from error
+    row = storage.database.prelabel_run(run_id)
+    if row is None:
+        raise RuntimeError(f"Created prelabel run disappeared: run_id={run_id}")
+    storage.database.record_audit(user.user_id, "prelabel.endpoint_started", dataset_id,
+        {"run_id": str(run_id), "preview_id": str(preview.preview_id), "model": preview.config.model})
+    return PrelabelRunResponse(**row)
 
 
 def _require_prelabel_run(storage: StorageContext, run_id: UUID) -> dict:
@@ -36,7 +110,6 @@ def _require_prelabel_run(storage: StorageContext, run_id: UUID) -> dict:
     return row
 
 
-# ── Prelabel runs: chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh dataset ───────
 def _list_all_active_images(storage: StorageContext, dataset_id: UUID) -> list[tuple[str, str, int, int]]:
     """Loop cursor tới hết, giống cách UI dùng /v1/assets/search — nhưng gọi
     thẳng database.search() ở đây vì đây là việc nội bộ server, không cần
@@ -63,40 +136,6 @@ def _list_all_active_images(storage: StorageContext, dataset_id: UUID) -> list[t
         cursor = page.next_cursor
 
 
-@router.post(
-    "/v1/datasets/{dataset_id}/prelabel/run",
-    response_model=PrelabelRunResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def start_prelabel_run(
-    dataset_id: UUID, body: PrelabelRunCreateRequest, request: Request
-) -> PrelabelRunResponse:
-    """Liệt kê MỌI ảnh active của dataset, ghi 1 run + N item ('pending').
-    Thread nền (storage_api/prelabel_worker.py) tự nhặt và xử lý — xem đó để
-    biết toàn bộ luồng: gọi IDP-Prelabel-Pipeline qua HTTP và gộp thành một
-    annotation revision live. Dataset version chỉ được tạo bởi checkpoint ở
-    tab Phiên bản."""
-    storage = context(request)
-    require_owner(storage, request, dataset_id)
-    body = stamp_creator(request, body)
-    if storage.database.active_prelabel_run_for_dataset(dataset_id) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"dataset already has an active prelabel run: dataset_id={str(dataset_id)!r}",
-        )
-    images = _list_all_active_images(storage, dataset_id)
-    if not images:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"dataset has no active images to prelabel: dataset_id={str(dataset_id)!r}",
-        )
-    run_id = uuid4()
-    storage.database.create_prelabel_run(run_id, dataset_id, body.created_by, images)
-    row = storage.database.prelabel_run(run_id)
-    assert row is not None
-    return PrelabelRunResponse(**row)
-
-
 @router.get("/v1/datasets/{dataset_id}/prelabel/runs", response_model=list[PrelabelRunResponse])
 def list_prelabel_runs(dataset_id: UUID, request: Request) -> list[PrelabelRunResponse]:
     storage = context(request)
@@ -115,40 +154,19 @@ def get_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
 
 @router.post("/v1/prelabel/runs/{run_id}/cancel", response_model=PrelabelRunResponse)
 def cancel_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
-    """Stop new claims and cancel every provider session already queued or running."""
+    """Stop new claims and discard results from requests still in flight."""
     storage = context(request)
     row = _require_prelabel_run(storage, run_id)
     require_owner(storage, request, row["dataset_id"])
     user = current_user(request)
     cancelled_by = user.display_name if user is not None else "internal-service"
     try:
-        session_ids = storage.database.cancel_prelabel_run(run_id, cancelled_by)
+        cancelled = storage.database.cancel_prelabel_run(run_id, cancelled_by)
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    assert session_ids is not None
-
-    config = storage.database.prelabel_config()
-    base_url = str(config["base_url"]) if config is not None else storage.settings.idp_prelabel_url
-    timeout = (
-        float(config["submit_timeout_seconds"])
-        if config is not None
-        else storage.settings.prelabel_submit_timeout_seconds
-    )
-    for session_id in session_ids:
-        try:
-            prelabel_client.cancel_session(base_url, session_id, timeout)
-        except Exception as error:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=(
-                    f"run was marked cancelled but provider session could not be stopped: "
-                    f"run_id={run_id!s}, session_id={session_id!r}, error={error}"
-                ),
-            ) from error
-
-    updated = storage.database.prelabel_run(run_id)
-    assert updated is not None
-    return PrelabelRunResponse(**updated)
+    if not cancelled:
+        raise HTTPException(404, f"Prelabel run disappeared during cancellation: run_id={run_id}")
+    return PrelabelRunResponse(**_require_prelabel_run(storage, run_id))
 
 
 @router.post("/v1/prelabel/runs/{run_id}/pause", response_model=PrelabelRunResponse)
@@ -228,90 +246,6 @@ def release_prelabel_run(
             ),
         )
 
-    annotation_set = storage.database.annotation_set(run["annotation_set_id"])
-    if (
-        annotation_set is None
-        or annotation_set.dataset_id != run["dataset_id"]
-        or annotation_set.source_system != "idp-prelabel"
-        or annotation_set.metadata.get("prelabel_run_id") != str(run_id)
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "prelabel annotation set does not match its run provenance: "
-                f"run_id={run_id!s}, annotation_set_id={run['annotation_set_id']!s}"
-            ),
-        )
-
-    lock = storage.database.try_acquire_dataset_version_lock(run["dataset_id"])
-    if lock is None:
-        try:
-            lock = storage.database.wait_for_dataset_version_lock(run["dataset_id"], 30)
-        except ConflictError as error:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    try:
-        existing = storage.database.version_by_dataset(run["dataset_id"], body.dataset_version)
-        if existing is not None:
-            selector = existing.get("selector") or {}
-            if selector.get("prelabel_run_id") != str(run_id):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "dataset version already belongs to another snapshot: "
-                        f"dataset_id={run['dataset_id']!s}, dataset_version={body.dataset_version!r}"
-                    ),
-                )
-            if not storage.database.link_prelabel_release(run_id, body.dataset_version):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=f"prelabel run could not be linked to its released version: run_id={run_id!s}",
-                )
-            return describe_version(existing)
-
-        dataset = storage.database.dataset(run["dataset_id"])
-        if dataset is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"dataset does not exist: dataset_id={run['dataset_id']!s}",
-            )
-        freeze_request = FreezeVersionRequest(
-            dataset_name=str(dataset["slug"]),
-            dataset_version=body.dataset_version,
-            dataset_id=run["dataset_id"],
-            created_by=body.created_by,
-            selector=VersionSelector(dataset_id=run["dataset_id"]),
-            split=SplitRatio(train=100, val=0, test=0),
-        )
-        version = freeze_version_from_annotation_set(
-            storage.s3,
-            storage.database,
-            storage.iceberg,
-            freeze_request,
-            run["annotation_set_id"],
-            run_id,
-        )
-        if not storage.database.link_prelabel_release(run_id, body.dataset_version):
-            raise RuntimeError(
-                "prelabel version was frozen but could not be linked to its run: "
-                f"run_id={run_id!s}, dataset_version={body.dataset_version!r}"
-            )
-        user = current_user(request)
-        storage.database.record_audit(
-            user.user_id if user is not None else None,
-            "prelabel.released",
-            run["dataset_id"],
-            {
-                "run_id": str(run_id),
-                "annotation_set_id": str(run["annotation_set_id"]),
-                "dataset_version": body.dataset_version,
-            },
-        )
-        return version
-    except ConflictError as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
-        ) from error
-    finally:
-        storage.database.release_dataset_version_lock(lock, run["dataset_id"])
+    user = current_user(request)
+    return release_prelabel_version(storage, run_id, body.dataset_version, body.created_by,
+        user.user_id if user is not None else None)

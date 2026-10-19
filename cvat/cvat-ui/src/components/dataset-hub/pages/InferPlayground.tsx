@@ -13,6 +13,7 @@ import AnnotationContent, { hasAnnotationHtml } from "components/common/annotati
 import { getPlaygroundPage, keepPlaygroundPdf } from "../api/client";
 import type { InferResult, InferTask, PlaygroundPdf } from "../api/client";
 import InferBlocks from "./InferBlocks";
+import InferTiming from "./InferTiming";
 import InferCanvas, { NO_SELECTION, useSideWidth } from "./InferCanvas";
 import type { Selection } from "./InferCanvas";
 
@@ -290,10 +291,20 @@ export default function InferPlayground({
   async function work(item: Doc, index: number): Promise<void> {
     let next: PageState;
     try {
+      const started = performance.now();
       const from = item.source;
       const image = !from ? null : from.kind === "image" ? from.url :
         await dataUrl((await cacheFor(from.pdf.id).get(index + 1)).blob);
-      next = { status: "done", result: await latestRun.current(image) };
+      const prepared = performance.now();
+      const result = await latestRun.current(image);
+      next = {
+        status: "done",
+        result: {
+          ...result,
+          client_prepare_ms: Math.round(prepared - started),
+          request_elapsed_ms: Math.round(performance.now() - started),
+        },
+      };
     } catch (reason) { next = { status: "error", error: message(reason) }; }
     inFlight.current.delete(`${item.id}:${index}`);
     // A document removed meanwhile is simply not in the list any more.
@@ -412,8 +423,7 @@ export default function InferPlayground({
             setSide(value as "rendered" | "raw"); remember("dh-infer-playground-side",
               String(value));
           }} />
-        {result && <small>{boxes ? `${result.regions.length} khối · ` : ""}{
-          (result.elapsed_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s</small>}
+        {result && <InferTiming result={result} />}
         {result && <Tooltip title="Chạy lại trang này với cấu hình hiện tại"><Button size="small" icon={
           <RedoOutlined />} aria-label="Chạy lại trang này"
         data-testid="infer-rerun-page" disabled={!canRun || page.status === "running" || page.status === "queued"}

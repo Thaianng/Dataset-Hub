@@ -1,14 +1,7 @@
-"""Orchestrator: run IDP prelabel and commit one live COCO annotation set.
+"""Run endpoint prelabel, commit COCO labels and freeze an immutable dataset version.
 
-Vì sao 1 thread nền thay vì BackgroundTasks/endpoint "step" kiểu NiFi/asyncio
-task: BackgroundTasks chết theo request, không resume được nếu process
-restart; endpoint "step" thừa phức tạp khi việc chỉ là gọi HTTP; asyncio task
-lệch style sync toàn bộ codebase. Thread nền poll bảng Postgres tự nhiên
-resume sau restart, đúng tinh thần claim_source_items() đã có cho NiFi.
-
-Advisory lock (WORKER_LOCK_KEY) đảm bảo chỉ 1 instance storage_api thực sự
-chạy vòng lặp này nếu sau này scale nhiều instance — mỗi instance vẫn tự
-spawn thread, nhưng chỉ 1 thắng lock nên không tranh chấp claim.
+Database claims survive restarts. One advisory lock prevents multiple instances
+from running the worker loop concurrently.
 """
 
 from __future__ import annotations
@@ -18,73 +11,42 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
+from pydantic import JsonValue
 
-from storage_api import prelabel_client, prelabel_coco
 from storage_api.annotation import commit_annotation
 from storage_api.database import DatabaseConnector
 from storage_api.models import AnnotationCommitRequest
-from storage_api.prelabel_coco import PrelabelResponseSchema
+from storage_api.deps import StorageContext
+from storage_api.iceberg import IcebergConnector
+from storage_api.infer_worker import build_coco as build_endpoint_coco
+from storage_api.ivp import InferResult
+from storage_api.prelabel_endpoint import (
+    PrelabelEndpointConfig, checked_preview_result, claim_preview, fail_preview, finish_preview, infer_dataset_image,
+)
+from storage_api.prelabel_version import release_prelabel_version
 from storage_api.s3 import S3Connector, landing_key
 from storage_api.settings import Settings
 
 logger = logging.getLogger(__name__)
 
-POLL_IDLE_SECONDS = 5.0
+POLL_IDLE_SECONDS = 0.5
+WORKER_LOCK_WAIT_SECONDS = 5.0
 POLL_ITEMS_EMPTY_SECONDS = 2.0
 LOOP_ERROR_BACKOFF_SECONDS = 10.0
-
-
-@dataclass(frozen=True)
-class _PrelabelRuntimeConfig:
-    """Snapshot của prelabel_config (bảng DB, sửa qua UI admin) hoặc — nếu
-    bảng trống — Settings từ .env. Đọc 1 LẦN mỗi _tick(), không phải mỗi
-    item: admin đổi provider giữa chừng một run dài chỉ ảnh hưởng từ tick kế
-    tiếp, không xé một run đang chạy dở ra hai provider khác nhau."""
-
-    base_url: str
-    concurrency: int
-    poll_interval_seconds: float
-    submit_timeout_seconds: float
-    session_timeout_seconds: float
-    schema: PrelabelResponseSchema
-
-
-def _load_runtime_config(database: DatabaseConnector, settings: Settings) -> _PrelabelRuntimeConfig:
-    row = database.prelabel_config()
-    if row is None:
-        return _PrelabelRuntimeConfig(
-            base_url=settings.idp_prelabel_url,
-            concurrency=settings.prelabel_concurrency,
-            poll_interval_seconds=settings.prelabel_poll_interval_seconds,
-            submit_timeout_seconds=settings.prelabel_submit_timeout_seconds,
-            session_timeout_seconds=settings.prelabel_session_timeout_seconds,
-            schema=settings.prelabel_schema,
-        )
-    # database.prelabel_response_schema() đọc lại cùng bảng lần nữa — chấp
-    # nhận được vì _load_runtime_config chạy 1 lần mỗi _tick (không phải mỗi
-    # item), đổi lại dùng chung đúng 1 chỗ map field->PrelabelResponseSchema
-    # thay vì lặp lại ở đây (xem db/prelabel_config.py::_row_to_schema).
-    return _PrelabelRuntimeConfig(
-        base_url=row["base_url"],
-        concurrency=row["concurrency"],
-        poll_interval_seconds=row["poll_interval_seconds"],
-        submit_timeout_seconds=row["submit_timeout_seconds"],
-        session_timeout_seconds=row["session_timeout_seconds"],
-        schema=database.prelabel_response_schema(settings.prelabel_schema),
-    )
+# Allow the endpoint HTTP timeout (600 seconds) plus image storage and preparation.
+CLAIM_TIMEOUT_SECONDS = 900.0
 
 
 def start_worker_thread(
     database: DatabaseConnector,
     s3: S3Connector,
     settings: Settings,
+    iceberg: IcebergConnector,
 ) -> threading.Thread:
     thread = threading.Thread(
-        target=_worker_loop, args=(database, s3, settings), name="prelabel-worker", daemon=True
+        target=_worker_loop, args=(database, s3, settings, iceberg), name="prelabel-worker", daemon=True
     )
     thread.start()
     return thread
@@ -94,6 +56,7 @@ def _worker_loop(
     database: DatabaseConnector,
     s3: S3Connector,
     settings: Settings,
+    iceberg: IcebergConnector,
 ) -> None:
     # Đợi schema.sql của MỌI process xong trước khi chạm bảng. Không có rào
     # này, truy vấn đầu tiên của worker có thể khoá vòng với ALTER TABLE trong
@@ -104,14 +67,14 @@ def _worker_loop(
     while lock_connection is None:
         lock_connection = database.try_acquire_prelabel_worker_lock()
         if lock_connection is None:
-            logger.info("prelabel worker: instance khác đang giữ lock, thử lại sau %ss", POLL_IDLE_SECONDS)
-            time.sleep(POLL_IDLE_SECONDS)
+            logger.info("prelabel worker: instance khác đang giữ lock, thử lại sau %ss", WORKER_LOCK_WAIT_SECONDS)
+            time.sleep(WORKER_LOCK_WAIT_SECONDS)
 
     logger.info("prelabel worker: đã giữ advisory lock, bắt đầu vòng lặp")
     try:
         while True:
             try:
-                _tick(database, s3, settings)
+                _tick(database, s3, settings, iceberg)
             except Exception:
                 logger.exception("prelabel worker: lỗi trong vòng lặp, backoff %ss rồi thử lại", LOOP_ERROR_BACKOFF_SECONDS)
                 time.sleep(LOOP_ERROR_BACKOFF_SECONDS)
@@ -123,29 +86,51 @@ def _tick(
     database: DatabaseConnector,
     s3: S3Connector,
     settings: Settings,
+    iceberg: IcebergConnector,
 ) -> None:
+    preview = claim_preview(database._pool)
+    if preview is not None:
+        try:
+            result = infer_dataset_image(database, s3, settings, preview.config, preview.content_sha256)
+            if preview.claimed_at is None:
+                raise RuntimeError(f"Claimed preview has no claim timestamp: preview_id={preview.preview_id}")
+            queue_ms = max(0, round((preview.claimed_at - preview.created_at).total_seconds() * 1000))
+            if result.timings is not None:
+                result = result.model_copy(update={"elapsed_ms": result.elapsed_ms + queue_ms,
+                    "timings": result.timings.model_copy(update={"queue_ms": queue_ms})})
+            if not result.truncated:
+                checked_preview_result(result)
+            finish_preview(database._pool, preview.preview_id, result)
+        except Exception as error:
+            logger.exception("prelabel.preview_failed", extra={"preview_id": str(preview.preview_id)})
+            fail_preview(database._pool, preview.preview_id, str(error))
+        return
     run = database.claim_next_running_prelabel_run()
     if run is None:
         time.sleep(POLL_IDLE_SECONDS)
         return
 
-    # 1 lần mỗi tick, không mỗi item — xem docstring _PrelabelRuntimeConfig.
-    runtime = _load_runtime_config(database, settings)
     run_id = run["run_id"]
-    claim_timeout = runtime.session_timeout_seconds * 1.5
+    if run.get("endpoint_config") is None:
+        database.finish_prelabel_run(
+            run_id, "failed", run["annotation_set_id"], run["dataset_version"],
+            "The IDP prelabel pipeline has been removed. Preview an image with a custom endpoint and start a new run.",
+        )
+        return
+    endpoint_config = PrelabelEndpointConfig.model_validate(run["endpoint_config"])
     # Claim no more than the executor can start. Pause then has a strict,
     # understandable boundary: only requests already running may complete.
-    items = database.claim_prelabel_items(run_id, runtime.concurrency, claim_timeout)
+    items = database.claim_prelabel_items(run_id, settings.prelabel_concurrency, CLAIM_TIMEOUT_SECONDS)
     if not items:
         if database.prelabel_run_fully_resolved(run_id):
-            _finalize_run(database, s3, settings, runtime.schema, run_id)
+            _finalize_run(database, s3, settings, run_id, iceberg)
         else:
             time.sleep(POLL_ITEMS_EMPTY_SECONDS)
         return
 
-    with ThreadPoolExecutor(max_workers=runtime.concurrency) as executor:
+    with ThreadPoolExecutor(max_workers=settings.prelabel_concurrency) as executor:
         futures = {
-            executor.submit(_process_item, database, s3, settings, runtime, run_id, item): item
+            executor.submit(_process_endpoint_item, database, s3, settings, endpoint_config, run_id, item): item
             for item in items
         }
         for future in as_completed(futures):
@@ -154,70 +139,40 @@ def _tick(
                 future.result()
             except Exception as error:  # noqa: BLE001 - lỗi item không được chặn item khác
                 logger.warning(
-                    "prelabel item lỗi: run_id=%s content_sha256=%s error=%s",
-                    run_id, item["content_sha256"], error,
+                    "prelabel.item_failed",
+                    extra={"run_id": str(run_id), "content_sha256": item["content_sha256"], "error": str(error)},
                 )
                 database.mark_prelabel_item_failed(run_id, item["content_sha256"], str(error))
 
 
-def _process_item(
-    database: DatabaseConnector,
-    s3: S3Connector,
-    settings: Settings,
-    runtime: _PrelabelRuntimeConfig,
-    run_id: Any,
-    item: dict[str, Any],
+def _process_endpoint_item(
+    database: DatabaseConnector, s3: S3Connector, settings: Settings,
+    config: PrelabelEndpointConfig, run_id: UUID, item: dict[str, JsonValue],
 ) -> None:
-    image = database.image(bytes.fromhex(item["content_sha256"]))
-    if image is None:
-        raise RuntimeError(f"image not found for content_sha256={item['content_sha256']!r}")
-    image_bytes = s3.read_object(
-        str(image["s3_bucket"]), str(image["s3_key"]), settings.max_image_bytes, "MAX_IMAGE_BYTES"
-    )
-    session_id = prelabel_client.submit_image(
-        runtime.base_url,
-        image_bytes,
-        item["original_name"],
-        runtime.submit_timeout_seconds,
-    )
-    attached = database.attach_prelabel_session(
-        run_id, item["content_sha256"], session_id
-    )
-    if not attached:
-        prelabel_client.cancel_session(runtime.base_url, session_id, runtime.submit_timeout_seconds)
-        raise prelabel_client.PrelabelCancelled(
-            f"run was cancelled before provider session attach: run_id={run_id!s}, session_id={session_id!r}"
-        )
-    prelabel_client.poll_until_done(
-        runtime.base_url,
-        session_id,
-        runtime.poll_interval_seconds,
-        runtime.session_timeout_seconds,
-    )
-    result = prelabel_client.fetch_result(
-        runtime.base_url, session_id, runtime.submit_timeout_seconds
-    )
-    current_run = database.prelabel_run(run_id)
-    if current_run is None or current_run["status"] == "cancelled":
+    content_sha256 = str(item["content_sha256"])
+    result = infer_dataset_image(database, s3, settings, config, content_sha256)
+    checked_preview_result(result)
+    current = database.prelabel_run(run_id)
+    if current is None or current["status"] == "cancelled":
         return
-    moment = datetime.now(UTC)
-    key = landing_key(s3.raw_root, "idp-prelabel", f"{item['content_sha256']}.json", moment, uuid4().hex)
-    s3.put_landing(key, json.dumps(result).encode("utf-8"), "application/json")
-    database.mark_prelabel_item_done(run_id, item["content_sha256"], session_id, key)
+    key = landing_key(s3.raw_root, "model-prelabel", f"{content_sha256}.json", datetime.now(UTC), uuid4().hex)
+    s3.put_landing(key, result.model_dump_json().encode("utf-8"), "application/json")
+    database.mark_prelabel_item_done(run_id, content_sha256, key)
 
 
 def _finalize_run(
     database: DatabaseConnector,
     s3: S3Connector,
     settings: Settings,
-    schema: PrelabelResponseSchema,
-    run_id: Any,
+    run_id: UUID,
+    iceberg: IcebergConnector,
 ) -> None:
     if not database.mark_prelabel_run_merging(run_id):
         return
     run = database.prelabel_run(run_id)
     if run is None:
         return
+    endpoint_config = PrelabelEndpointConfig.model_validate(run["endpoint_config"])
 
     done_items = database.done_prelabel_items(run_id)
     if not done_items:
@@ -227,16 +182,21 @@ def _finalize_run(
         )
         return
 
-    committed_annotation_set_id: Any = None
+    committed_annotation_set_id = run["annotation_set_id"]
     try:
-        images: list[tuple[str, str, int, int, list[dict[str, Any]]]] = []
+        if committed_annotation_set_id is not None:
+            version = release_prelabel_version(StorageContext(settings, database, s3, iceberg), run_id,
+                f"prelabel-{run_id}", run["created_by"], None)
+            database.finish_prelabel_run(run_id, "done", committed_annotation_set_id, version.dataset_version, run["error_msg"])
+            return
+        endpoint_images: list[dict[str, JsonValue]] = []
         for row in done_items:
             content = s3.read_object(s3.bucket, row["result_landing_key"], settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES")
-            envelope = json.loads(content)
-            boxes = prelabel_coco.boxes_from_idp_result(envelope, schema)
-            images.append((row["content_sha256"], row["original_name"], row["width"], row["height"], boxes))
+            result = InferResult.model_validate_json(content)
+            endpoint_images.append({"content_sha256": row["content_sha256"], "width": row["width"], "height": row["height"],
+                "regions": [region.model_dump(mode="json") for region in result.regions]})
 
-        coco_document = prelabel_coco.build_coco(images)
+        coco_document = build_endpoint_coco(endpoint_images)
         coco_bytes = json.dumps(coco_document).encode("utf-8")
         moment = datetime.now(UTC)
         coco_landing_key = landing_key(s3.raw_root, "idp-prelabel", f"prelabel-{run_id}.json", moment, uuid4().hex)
@@ -245,7 +205,7 @@ def _finalize_run(
         commit_request = AnnotationCommitRequest(
             annotation_set_id=uuid4(),
             dataset_id=run["dataset_id"],
-            task="object-detection",
+            task="text-detection" if endpoint_config.task == "text-detection" else "object-detection",
             annotation_format="coco",
             media_type="application/json",
             source_system="idp-prelabel",
@@ -253,7 +213,7 @@ def _finalize_run(
             landing_key=coco_landing_key,
             created_by=run["created_by"],
             assets=[row["content_sha256"] for row in done_items],
-            metadata={"prelabel_run_id": str(run_id)},
+            metadata={"prelabel_run_id": str(run_id), "endpoint": run.get("endpoint_config")},
         )
         commit_result = commit_annotation(
             s3, database, commit_request, settings.max_annotation_bytes, "accepted"
@@ -263,12 +223,13 @@ def _finalize_run(
         error_msg = None
         if run["n_failed"] > 0:
             error_msg = f"{run['n_failed']}/{run['n_total']} ảnh lỗi, annotation set chỉ gồm ảnh xử lý thành công"
-        database.finish_prelabel_run(
-            run_id, "done", commit_result.annotation_set.annotation_set_id, None, error_msg,
-        )
+        database.finish_prelabel_run(run_id, "merging", committed_annotation_set_id, None, error_msg)
+        version = release_prelabel_version(StorageContext(settings, database, s3, iceberg), run_id,
+            f"prelabel-{run_id}", run["created_by"], None)
+        database.finish_prelabel_run(run_id, "done", committed_annotation_set_id, version.dataset_version, error_msg)
     except Exception as error:
         logger.exception("prelabel finalize lỗi: run_id=%s", run_id)
         detail = str(error)
         if committed_annotation_set_id is not None:
             detail += f"; annotation_set_id={committed_annotation_set_id} was committed before the failure"
-        database.finish_prelabel_run(run_id, "failed", None, None, detail)
+        database.finish_prelabel_run(run_id, "failed", committed_annotation_set_id, None, detail)

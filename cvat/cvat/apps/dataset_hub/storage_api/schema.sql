@@ -964,12 +964,9 @@ CREATE TABLE IF NOT EXISTS upload_slots (
 
 CREATE INDEX IF NOT EXISTS upload_slots_started_idx ON upload_slots (started_at);
 
--- ═══ 8c. PRELABEL_RUNS — chạy IDP-Prelabel-Pipeline trên toàn bộ ảnh dataset ═══
--- Bấm "Chạy full prelabel" trên trang Annotation gọi hàng loạt IDP-Prelabel-Pipeline
--- (service OCR+layout riêng, HTTP) cho từng ảnh active của dataset, gộp kết quả
--- thành 1 annotation set COCO rồi freeze 1 version mới. Theo đúng khuôn
--- ingest_sources/ingest_source_items: mỗi ảnh là 1 dòng có thể claim/retry độc
--- lập, 1 ảnh lỗi không chặn ảnh khác hay cả run.
+-- Endpoint prelabel runs and immutable dataset publication.
+-- Each image is claimed independently; completed results are stored in S3,
+-- committed as COCO, then pinned in an immutable dataset version.
 CREATE TABLE IF NOT EXISTS prelabel_runs (
     run_id     UUID PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),
@@ -978,8 +975,7 @@ CREATE TABLE IF NOT EXISTS prelabel_runs (
     n_total    BIGINT NOT NULL DEFAULT 0,
     n_done     BIGINT NOT NULL DEFAULT 0,
     n_failed   BIGINT NOT NULL DEFAULT 0,
-    -- Annotation set is saved when merge completes; dataset_version is linked
-    -- only after the user releases this run as an immutable version.
+    -- Finalization commits the annotation set, then links its immutable version.
     annotation_set_id UUID,
     dataset_version   TEXT,
     error_msg  TEXT,
@@ -991,6 +987,23 @@ CREATE TABLE IF NOT EXISTS prelabel_runs (
 CREATE INDEX IF NOT EXISTS prelabel_runs_dataset_idx
     ON prelabel_runs (dataset_id, created_at DESC);
 
+ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS endpoint_config JSONB;
+ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS preview_id UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS prelabel_runs_preview_idx ON prelabel_runs(preview_id) WHERE preview_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS prelabel_endpoint_previews (
+    preview_id UUID PRIMARY KEY,
+    dataset_id UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    actor_id UUID NOT NULL,
+    content_sha256 TEXT NOT NULL,
+    config JSONB NOT NULL,
+    result JSONB,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','done','failed')),
+    error_msg TEXT,
+    claimed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS prelabel_run_items (
     run_id         UUID NOT NULL REFERENCES prelabel_runs (run_id) ON DELETE CASCADE,
     content_sha256 TEXT NOT NULL,
@@ -999,8 +1012,6 @@ CREATE TABLE IF NOT EXISTS prelabel_run_items (
     height         INTEGER,
     status         TEXT NOT NULL DEFAULT 'pending'
                    CHECK (status IN ('pending', 'claimed', 'done', 'failed', 'cancelled')),
-    -- session_id phía IDP-Prelabel-Pipeline, giữ lại để debug.
-    session_id     TEXT,
     claimed_at     TIMESTAMPTZ,
     completed_at   TIMESTAMPTZ,
     failed_at      TIMESTAMPTZ,
@@ -1023,46 +1034,8 @@ ALTER TABLE prelabel_run_items DROP CONSTRAINT IF EXISTS prelabel_run_items_stat
 ALTER TABLE prelabel_run_items ADD CONSTRAINT prelabel_run_items_status_check
     CHECK (status IN ('pending', 'claimed', 'done', 'failed', 'cancelled'));
 
--- ═══ 8d. PRELABEL_CONFIG — provider prelabel, sửa qua UI admin không cần restart ═══
--- Singleton (đúng 1 dòng, id luôn TRUE — CHECK ép không insert được dòng thứ 2).
--- Trước đây IDP_PRELABEL_URL/PRELABEL_* chỉ đọc từ .env lúc storage_api khởi
--- động (settings.py, frozen suốt vòng đời process) — đổi provider phải sửa
--- .env rồi restart container. Bảng này thay .env làm nguồn sự thật khi đã có
--- dòng: prelabel_worker.py đọc lại đầu MỖI run thay vì đọc Settings 1 lần.
--- .env vẫn cần cho LẦN CHẠY ĐẦU (chưa có dòng nào) — xem
--- storage_api/db/prelabel_config.py::load_or_seed.
-CREATE TABLE IF NOT EXISTS prelabel_config (
-    id                     BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
-    base_url               TEXT NOT NULL,
-    concurrency            INTEGER NOT NULL CHECK (concurrency > 0 AND concurrency <= 16),
-    poll_interval_seconds  DOUBLE PRECISION NOT NULL CHECK (poll_interval_seconds > 0),
-    submit_timeout_seconds DOUBLE PRECISION NOT NULL CHECK (submit_timeout_seconds > 0),
-    session_timeout_seconds DOUBLE PRECISION NOT NULL CHECK (session_timeout_seconds > 0),
-    -- Hình dạng JSON của response — field-by-field, khớp
-    -- storage_api/prelabel_coco.py::PrelabelResponseSchema. Tên cột thêm
-    -- tiền tố response_ để không đụng base_url/concurrency ở trên.
-    response_page_path            TEXT NOT NULL,
-    response_chunks_field         TEXT NOT NULL,
-    response_tables_field         TEXT NOT NULL,
-    response_objects_field        TEXT NOT NULL,
-    response_id_field             TEXT NOT NULL,
-    response_label_field          TEXT NOT NULL,
-    response_bbox_field           TEXT NOT NULL,
-    response_content_field        TEXT NOT NULL,
-    response_content_html_field   TEXT NOT NULL,
-    response_reading_order_field  TEXT NOT NULL,
-    response_score_field          TEXT NOT NULL,
-    updated_by TEXT NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
-);
-
 -- ═══ 8e. PII_SCAN — quét PII/thông tin nhạy cảm bằng vision LLM (SEC-07) ═════
--- Cùng khuôn prelabel_runs/prelabel_run_items nhưng ĐƠN GIẢN HƠN: model OpenAI-
--- chat-completions-compatible trả kết quả ngay trong 1 HTTP call, không có
--- khái niệm session/poll phía provider như IDP-Prelabel-Pipeline — nên không
--- cần cột session_id/claimed_at kiểu "giữ chỗ đang xử lý". Kết quả PII rất
--- nhỏ (vài trăm byte JSON/ảnh, không phải OCR full-page) nên lưu THẲNG JSONB
--- trong bảng, không trỏ S3 landing như prelabel_run_items.result_landing_key.
+-- PII results are small and stored directly in JSONB rather than S3.
 CREATE TABLE IF NOT EXISTS pii_scan_runs (
     run_id     UUID PRIMARY KEY,
     dataset_id UUID NOT NULL REFERENCES datasets (dataset_id),

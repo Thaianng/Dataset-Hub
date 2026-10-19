@@ -668,9 +668,10 @@ cần metadata đầy đủ gọi `describe_dataset()` sau đó.
   Gọi bằng `X-Service-Key` thì 403: một version không có người tạo thật thì
   vết truy xuất trông như thật mà không phải.
 
-Sáu route đóng dấu: `POST /v1/versions`, `.../versions/{v}/restore`,
+Các route đóng dấu: `POST /v1/versions`, `.../versions/{v}/restore`,
 `/v1/annotations/commit`, `/v1/datasets/{id}/sources`,
-`/v1/datasets/{id}/prelabel/run`, `/v1/ingest/pdf-split`. Hai route
+`/v1/prelabel/runs/{id}/release`, `/v1/ingest/pdf-split`. Prelabel mới lấy
+người tạo trực tiếp từ tài khoản đã xác thực tại `/v1/datasets/{id}/prelabel/endpoint/run`. Hai route
 `/v1/ingest/sources/{id}/items/{n}/commit-{label,parquet}` KHÔNG đóng dấu —
 chỉ NiFi gọi được, và `created_by` của chúng đã là user đã đăng ký nguồn, chép
 xuống từ `ingest_sources`. `tests/test_creator_stamping.py` duyệt mọi route

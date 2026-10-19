@@ -132,7 +132,6 @@ def test_fresh_setup_prepares_resources_and_is_idempotent(tmp_path: Path) -> Non
             "S3_ACCESS_KEY_ID": "configuration-test-access",
             "S3_SECRET_ACCESS_KEY": "configuration-test-secret",
             "S3_BUCKET": "configuration-test-bucket",
-            "IDP_PRELABEL_URL": "http://model-test:8000",
             "PII_SCAN_MODEL_URL": "http://model-test:8000",
             "PII_SCAN_MODEL_TOKEN": "configuration-test-token",
             "CVAT_DOCKER_SOCKET": current["CVAT_DOCKER_SOCKET"],

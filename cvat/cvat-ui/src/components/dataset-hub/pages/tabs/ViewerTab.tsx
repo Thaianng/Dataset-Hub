@@ -4,7 +4,9 @@ import {
 } from "react";
 import { Button, Checkbox } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
-import { LayoutGrid, Rows3, FileStack } from "lucide-react";
+import {
+  ArrowDown, ArrowUpToLine, LayoutGrid, Rows3, FileStack,
+} from "lucide-react";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
 import DocumentsView from "./DocumentsView";
@@ -232,8 +234,6 @@ export default function ViewerTab({
   const loading = activeQuery.isFetching;
   const searched = activeQuery.isSuccess;
   const error = activeQuery.error?.message ?? workingQuery.error?.message;
-  const nextCursor = liveQuery.hasNextPage;
-  const frozenNextCursor = frozenQuery.hasNextPage ? 1 : null;
   const frozenMemberCount = frozenQuery.data?.pages[0]?.member_count;
   function refreshAssets(): void {
     void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId] });
@@ -500,30 +500,40 @@ export default function ViewerTab({
             <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value,
               label]) => <option key={value} value={value}>{label}</option>)}
           </select><span>{versionName ? "Phiên bản chỉ xem" : "Lưu trong CVAT → đồng bộ bản đang làm"}</span></div>
-        {canSelect && items.length > 0 && <div className="hub-image-selection-bar" data-testid="viewer-selection-bar">
-          <Checkbox data-testid="image-select-visible" disabled={filteredItems.length === 0}
-            checked={filteredItems.length > 0 && visibleChecked === filteredItems.length}
-            indeterminate={visibleChecked > 0 && visibleChecked < filteredItems.length}
-            onChange={(event) => {
-              const { checked } = event.target;
-              selectionAnchor.current = null;
-              setCheckedHashes((previous) => {
-                const next = new Set(previous);
-                for (const item of filteredItems) {
-                  if (checked) next.add(item.content_sha256); else next.delete(item.content_sha256);
-                }
-                return next;
-              });
-            }}>Chọn {filteredItems.length} ảnh đang hiển thị</Checkbox>
-          <span role="status" data-testid="image-selection-count">Đã chọn {checkedHashes.size} ảnh</span>
-          {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={
-            clearImageSelection}>Bỏ chọn</Button>}
-          <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
-            onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` :
-              "ảnh đã chọn"}</Button>
+        {canSelect && items.length > 0 && <div className={cn("hub-image-selection", checkedHashes.size > 0 &&
+          "has-selection")} data-testid="viewer-selection-bar">
+          <div className="hub-image-selection-bar">
+            <div className="hub-image-selection-summary">
+              <Checkbox data-testid="image-select-visible" disabled={filteredItems.length === 0}
+                checked={filteredItems.length > 0 && visibleChecked === filteredItems.length}
+                indeterminate={visibleChecked > 0 && visibleChecked < filteredItems.length}
+                onChange={(event) => {
+                  const { checked } = event.target;
+                  selectionAnchor.current = null;
+                  setCheckedHashes((previous) => {
+                    const next = new Set(previous);
+                    for (const item of filteredItems) {
+                      if (checked) next.add(item.content_sha256); else next.delete(item.content_sha256);
+                    }
+                    return next;
+                  });
+                }}>Chọn <strong>{filteredItems.length}</strong> ảnh đang hiển thị</Checkbox>
+              <span className="hub-image-selection-count" role="status" data-testid="image-selection-count">
+                Đã chọn <strong>{checkedHashes.size}</strong> ảnh
+              </span>
+              {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={
+                clearImageSelection}>Bỏ chọn</Button>}
+            </div>
+            <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
+              onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` :
+                "ảnh đã chọn"}</Button>
+          </div>
+          <div className="hub-image-selection-hint">
+            <span><kbd>Shift</kbd> + click để chọn dải</span>
+            <span><kbd>Ctrl/Cmd</kbd> + click để chọn thêm</span>
+            {view === "grid" && <span>Kéo chuột để quét chọn</span>}
+          </div>
         </div>}
-        {canSelect && items.length > 0 && <p className="hub-image-selection-hint">Shift + click để chọn một dải ảnh{
-          view === "grid" ? " · Kéo chuột để quét chọn" : ""} · Ctrl/Cmd + click để chọn thêm</p>}
         {summaryError && <div className="error-banner" role="alert">Không tải được trạng thái nhãn: {
           summaryError}</div>}
         {statusFilter && filteredItems.length === 0 && <div className=
@@ -638,35 +648,28 @@ export default function ViewerTab({
           </div>
         )}
 
-        {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
-          <div className="viewer-load-more">
-            <span>Hiển thị tối đa 180 ảnh mỗi lượt.</span>
-            <button className="btn" data-testid="viewer-return-first" disabled={loading} onClick={() => {
-              void client.resetQueries({
-                queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" :
-                  "members"],
-              });
-            }}>Về đầu danh sách</button>
+        {items.length > 0 && <div className="viewer-pagination" data-testid="viewer-pagination">
+          <div className="viewer-pagination-summary">
+            <span data-testid="viewer-visible-count">Đang hiển thị <strong>{filteredItems.length}</strong> ảnh</span>
+            <small>{activeQuery.hasNextPage || activeQuery.data?.pageParams[0] !== null ?
+              "Tối đa 180 ảnh mỗi lượt." : "Đã tải hết ảnh."}</small>
           </div>
-        )}
-        {isLive && nextCursor && (
-          <div className="load-more-row">
-            <button className="btn" data-testid="viewer-live-next" onClick={() => {
-              void liveQuery.fetchNextPage();
-            }} disabled={loading}>
+          <div className="viewer-pagination-actions">
+            {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
+              <Button icon={<ArrowUpToLine size={15} aria-hidden />} data-testid="viewer-return-first"
+                disabled={loading} onClick={() => {
+                  void client.resetQueries({
+                    queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" : "members"],
+                  });
+                }}>Về đầu danh sách</Button>
+            )}
+            {activeQuery.hasNextPage && <Button type="primary" icon={<ArrowDown size={15} aria-hidden />}
+              data-testid={isLive ? "viewer-live-next" : "viewer-frozen-next"} loading={loading} disabled={loading}
+              onClick={() => { void activeQuery.fetchNextPage(); }}>
               {loading ? "Đang tải..." : "Xem thêm"}
-            </button>
+            </Button>}
           </div>
-        )}
-        {!isLive && frozenNextCursor != null && (
-          <div className="load-more-row">
-            <button className="btn" data-testid="viewer-frozen-next" onClick={() => {
-              void frozenQuery.fetchNextPage();
-            }} disabled={loading}>
-              {loading ? "Đang tải..." : "Xem thêm"}
-            </button>
-          </div>
-        )}
+        </div>}
 
         {lightboxIndex !== null && filteredItems[lightboxIndex] && <ImageInspector
           key={`${filteredItems[lightboxIndex].content_sha256}:${versionName}`}

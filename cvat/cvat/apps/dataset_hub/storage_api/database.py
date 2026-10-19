@@ -39,7 +39,6 @@ from storage_api.db import ingest_sources as db_ingest_sources
 from storage_api.db import labelstudio as db_labelstudio
 from storage_api.db import pii_scan as db_pii_scan
 from storage_api.db import prelabel as db_prelabel
-from storage_api.db import prelabel_config as db_prelabel_config
 from storage_api.db import publish as db_publish
 from storage_api.db import search as db_search
 from storage_api.db import tasks as db_tasks
@@ -70,7 +69,6 @@ from storage_api.models import (
     StatsResponse,
     VersionSelector,
 )
-from storage_api.prelabel_coco import PrelabelResponseSchema
 from storage_api.settings import Settings
 from storage_api.auth import CurrentUser
 
@@ -944,21 +942,12 @@ class DatabaseConnector:
                        actor_name: str, request: "VersionReviewRequest") -> None:
         return db_versioning.review_version(self._pool, dataset_id, dataset_version, actor_id, actor_name, request)
 
-    # ── Prelabel runs (IDP-Prelabel-Pipeline) ───────────────────────────────────
+    # Endpoint prelabel runs.
     def try_acquire_prelabel_worker_lock(self) -> Any | None:
         return db_prelabel.try_acquire_worker_lock(self._pool)
 
     def release_prelabel_worker_lock(self, connection: Any) -> None:
         return db_prelabel.release_worker_lock(self._pool, connection)
-
-    def create_prelabel_run(
-        self,
-        run_id: UUID,
-        dataset_id: UUID,
-        created_by: str,
-        images: list[tuple[str, str, int, int]],
-    ) -> None:
-        return db_prelabel.create_prelabel_run(self._pool, run_id, dataset_id, created_by, images)
 
     def active_prelabel_run_for_dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
         return db_prelabel.active_prelabel_run_for_dataset(self._pool, dataset_id)
@@ -977,14 +966,7 @@ class DatabaseConnector:
     ) -> list[dict[str, Any]]:
         return db_prelabel.claim_prelabel_items(self._pool, run_id, limit, claim_timeout_seconds)
 
-    def attach_prelabel_session(
-        self, run_id: UUID, content_sha256: str, session_id: str
-    ) -> bool:
-        return db_prelabel.attach_prelabel_session(
-            self._pool, run_id, content_sha256, session_id
-        )
-
-    def cancel_prelabel_run(self, run_id: UUID, cancelled_by: str) -> list[str] | None:
+    def cancel_prelabel_run(self, run_id: UUID, cancelled_by: str) -> bool:
         return db_prelabel.cancel_prelabel_run(self._pool, run_id, cancelled_by)
 
     def pause_prelabel_run(self, run_id: UUID) -> bool:
@@ -997,10 +979,10 @@ class DatabaseConnector:
         return db_prelabel.link_prelabel_release(self._pool, run_id, dataset_version)
 
     def mark_prelabel_item_done(
-        self, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
+        self, run_id: UUID, content_sha256: str, result_landing_key: str
     ) -> None:
         return db_prelabel.mark_prelabel_item_done(
-            self._pool, run_id, content_sha256, session_id, result_landing_key
+            self._pool, run_id, content_sha256, result_landing_key
         )
 
     def mark_prelabel_item_failed(self, run_id: UUID, content_sha256: str, error: str) -> None:
@@ -1105,38 +1087,6 @@ class DatabaseConnector:
 
     def delete_labelstudio_project(self, project_id: int) -> None:
         return db_labelstudio.delete_labelstudio_project(self._pool, project_id)
-
-    # ── Provider prelabel — cấu hình sửa qua UI admin (db/prelabel_config.py) ──
-    def prelabel_config(self) -> dict[str, Any] | None:
-        return db_prelabel_config.prelabel_config(self._pool)
-
-    def prelabel_response_schema(self, fallback: PrelabelResponseSchema) -> PrelabelResponseSchema:
-        return db_prelabel_config.prelabel_response_schema(self._pool, fallback)
-
-    def seed_prelabel_config_from_settings(self, settings: Settings, updated_by: str) -> None:
-        return db_prelabel_config.seed_prelabel_config_from_settings(self._pool, settings, updated_by)
-
-    def update_prelabel_config(
-        self,
-        *,
-        base_url: str,
-        concurrency: int,
-        poll_interval_seconds: float,
-        submit_timeout_seconds: float,
-        session_timeout_seconds: float,
-        schema: PrelabelResponseSchema,
-        updated_by: str,
-    ) -> dict[str, Any]:
-        return db_prelabel_config.update_prelabel_config(
-            self._pool,
-            base_url=base_url,
-            concurrency=concurrency,
-            poll_interval_seconds=poll_interval_seconds,
-            submit_timeout_seconds=submit_timeout_seconds,
-            session_timeout_seconds=session_timeout_seconds,
-            schema=schema,
-            updated_by=updated_by,
-        )
 
     # ── PII scan (SEC-07) ────────────────────────────────────────────────────
     def try_acquire_pii_scan_worker_lock(self) -> Any | None:

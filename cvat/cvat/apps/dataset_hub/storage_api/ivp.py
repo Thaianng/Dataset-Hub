@@ -211,12 +211,21 @@ class ChatResponse(BaseModel):
     choices: list[ChatChoice] = Field(min_length=1)
 
 
+class InferTimings(BaseModel):
+    prepare_ms: int
+    endpoint_ms: int
+    parse_ms: int
+    storage_ms: int = 0
+    queue_ms: int = 0
+
+
 class InferResult(BaseModel):
     text: str
     elapsed_ms: int
     regions: list[PredictedRegion] = Field(default_factory=list)
     # The model hit max_tokens: regions are the blocks that finished before the cut.
     truncated: bool = False
+    timings: InferTimings | None = None
 
 
 def upright(content: bytes) -> tuple[bytes, str, int]:

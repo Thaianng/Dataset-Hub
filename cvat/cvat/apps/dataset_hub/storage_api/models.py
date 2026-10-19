@@ -710,10 +710,16 @@ class SourceWorkItem(BaseModel):
     created_by: str
 
 
-class PrelabelRunCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+class PrelabelEndpointConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
-    created_by: CreatorName
+    preset: str | None = Field(max_length=80)
+    url: str = Field(pattern=r"^https?://", max_length=2000)
+    model: str = Field(min_length=1, max_length=200)
+    task: Literal["object-detection", "text-detection", "document-layout"]
+    prompt: str = Field(min_length=1, max_length=16000, pattern=r"\S")
+    max_tokens: int = Field(ge=1, le=32768)
+    temperature: float = Field(ge=0, le=2)
 
 
 class PrelabelReleaseRequest(BaseModel):
@@ -725,6 +731,8 @@ class PrelabelReleaseRequest(BaseModel):
 
 class PrelabelRunResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
+
+    endpoint_config: PrelabelEndpointConfig | None = None
 
     run_id: UUID
     dataset_id: UUID

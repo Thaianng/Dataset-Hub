@@ -1,7 +1,7 @@
 import { CaretRightOutlined, PauseOutlined, RocketOutlined } from "@ant-design/icons";
 import { Input, Modal } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   cancelPrelabelRun,
@@ -9,11 +9,11 @@ import {
   pausePrelabelRun,
   releasePrelabelRun,
   resumePrelabelRun,
-  startPrelabelRun,
 } from "../../api/client";
 import type { DatasetResponse, PrelabelRunResponse } from "../../api/types";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { Icon } from "../../components/hf/icons";
+import PrelabelEndpointDialog from "./PrelabelEndpointDialog";
 
 const STATUS_LABEL: Record<PrelabelRunResponse["status"], string> = {
   pending: "Đang chờ xử lý",
@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<PrelabelRunResponse["status"], string> = {
   cancelled: "Đã hủy",
 };
 
-type RunAction = "start" | "pause" | "resume" | "cancel" | "release" | null;
+type RunAction = "pause" | "resume" | "cancel" | "release" | null;
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? `${error.status}: ${error.message}` : String(error);
@@ -57,9 +57,15 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
     refetchInterval: (query) => (query.state.data?.some(isPolling) ? 3000 : 30_000),
   });
   const run = runsQuery.data?.find(isOpen) ?? runsQuery.data?.[0] ?? null;
+  useEffect(() => {
+    if (run?.dataset_version) {
+      void client.invalidateQueries({ queryKey: ["dataset", currentUser?.user_id, datasetId] });
+    }
+  }, [run?.dataset_version, client, currentUser?.user_id, datasetId]);
   const [action, setAction] = useState<RunAction>(null);
   const [actionError, setError] = useState<string | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
+  const [endpointOpen, setEndpointOpen] = useState(false);
   const [version, setVersion] = useState(suggestedVersion);
   const error = actionError ?? runsQuery.error?.message;
   const open = isOpen(run);
@@ -90,8 +96,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   }
 
   function start(): void {
-    if (!currentUser) return;
-    void runAction("start", () => startPrelabelRun(datasetId, currentUser.display_name));
+    setEndpointOpen(true);
   }
 
   function pause(): void {
@@ -128,15 +133,20 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
 
   return <div className="labeling-prelabel">
     <div className="labeling-prelabel-heading">
-      <div><h2>Gợi ý nhãn tự động</h2><span>Chạy model, kiểm soát tiến trình và phát hành thành phiên bản bất
-        biến.</span></div>
-      <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
-        disabled={action !== null || runsQuery.isPending || runsQuery.isError || open || !currentUser} data-testid=
-          "prelabel-start">
-        <Icon name="spark" />{action === "start" ? "Đang khởi tạo…" : run?.status === "paused" ?
-          "Prelabel đã tạm dừng" : open ? "Prelabel đang chạy" : "Chạy Prelabel"}
-      </button>
+      <div><h2>Gợi ý nhãn tự động</h2><span>Thử một ảnh, duyệt kết quả rồi Prelabel toàn bộ.
+        Tự tạo phiên bản khi hoàn tất.</span></div>
+      <div className="hub-prelabel-actions">
+        <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
+          disabled={action !== null || runsQuery.isPending || runsQuery.isError || open || !currentUser?.is_admin}
+          title={currentUser?.is_admin ? undefined : "Chỉ quản trị viên được cấu hình endpoint Prelabel"} data-testid=
+            "prelabel-start">
+          <Icon name="spark" />{run?.status === "paused" ?
+            "Prelabel đã tạm dừng" : open ? "Prelabel đang chạy" : "Chạy Prelabel"}
+        </button>
+      </div>
     </div>
+    {endpointOpen && <PrelabelEndpointDialog dataset={dataset} initial={run?.endpoint_config ?? null}
+      onClose={() => setEndpointOpen(false)} onStarted={updateRun} />}
     {error && <div className="annotation-prelabel-error" role="alert"><Icon name=
       "spark" /><div><strong>Không thể cập nhật Prelabel</strong><span>{error}</span></div></div>}
     {run && <div className="annotation-prelabel-status">
@@ -195,8 +205,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
         <span className="annotation-prelabel-state">Thất bại</span></div><div className=
         "annotation-prelabel-failure"><strong>Nguyên nhân</strong><p>{run.error_msg ||
              "Server không trả về nguyên nhân cụ thể."}</p><button type="button" className="btn" onClick={start}
-          disabled={action !== null || !currentUser}>{action === "start" ? "Đang thử lại…" :
-            "Chạy lại Prelabel"}</button></div></div>}
+          disabled={action !== null || !currentUser?.is_admin}>Chạy lại Prelabel</button></div></div>}
       {run.status === "cancelled" && <div className="annotation-prelabel-card cancelled"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">■</span><div className=
           "annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Tiến trình đã hủy</strong><small>Run {
@@ -204,8 +213,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
           className="annotation-prelabel-state">Đã hủy</span></div><div className=
         "annotation-prelabel-failure"><strong>Kết quả</strong><p>{
           run.n_done.toLocaleString()} ảnh đã hoàn tất trước khi hủy. Không phát hành phiên bản từ run này.</p>
-        <button type="button" className="btn" onClick={start} disabled={action !== null || !currentUser}>{
-          action === "start" ? "Đang khởi tạo…" : "Chạy Prelabel mới"}</button></div></div>}
+        <button type="button" className="btn" onClick={start} disabled={action !== null || !currentUser?.is_admin}>
+          Chạy Prelabel mới</button></div></div>}
     </div>}
     <Modal title="Phát hành phiên bản Prelabel" visible={releaseOpen} onCancel={() => setReleaseOpen(false)} onOk={
       () => { void release(); }} okText={action === "release" ? "Đang đóng băng…" : "Đóng băng & phát hành"}

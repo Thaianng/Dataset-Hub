@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID
 
-from storage_api.prelabel_worker import _finalize_run
+from storage_api.prelabel_worker import _finalize_run, _tick
 
 RUN_ID = UUID("00000000-0000-4000-8000-000000000010")
 DATASET_ID = UUID("00000000-0000-4000-8000-000000000001")
@@ -12,6 +12,7 @@ ANNOTATION_SET_ID = UUID("00000000-0000-4000-8000-000000000020")
 class _Database:
     def __init__(self) -> None:
         self.finished: tuple | None = None
+        self.annotation_set_id: UUID | None = None
 
     def mark_prelabel_run_merging(self, run_id: UUID) -> bool:
         return True
@@ -22,6 +23,12 @@ class _Database:
             "created_by": "owner",
             "n_total": 1,
             "n_failed": 0,
+            "annotation_set_id": self.annotation_set_id,
+            "error_msg": None,
+            "endpoint_config": {
+                "preset": None, "url": "https://model.example", "model": "layout", "task": "object-detection",
+                "prompt": "Read layout", "max_tokens": 1024, "temperature": 0,
+            },
         }
 
     def done_prelabel_items(self, run_id: UUID) -> list[dict]:
@@ -59,30 +66,50 @@ class _S3:
     def read_object(
         self, bucket: str, key: str, max_bytes: int, setting_name: str
     ) -> bytes:
-        return b"{}"
+        return b'{"text":"[]","elapsed_ms":10,"regions":[{"label":"paragraph","bbox_2d":[0,0,500,500],"text":"Hello"}]}'
 
     def put_landing(self, key: str, content: bytes, media_type: str) -> None:
         return None
 
 
-def test_prelabel_commits_live_annotation_without_freezing_dataset_version() -> None:
+def test_prelabel_commits_and_automatically_freezes_dataset_version() -> None:
     database = _Database()
     result = SimpleNamespace(
         annotation_set=SimpleNamespace(annotation_set_id=ANNOTATION_SET_ID)
     )
-    with patch(
-        "storage_api.prelabel_worker.prelabel_coco.boxes_from_idp_result",
-        return_value=[],
-    ), patch(
-        "storage_api.prelabel_worker.prelabel_coco.build_coco",
-        return_value={"images": [], "annotations": [], "categories": []},
-    ), patch("storage_api.prelabel_worker.commit_annotation", return_value=result):
+    with patch("storage_api.prelabel_worker.commit_annotation", return_value=result), patch(
+        "storage_api.prelabel_worker.release_prelabel_version",
+        return_value=SimpleNamespace(dataset_version=f"prelabel-{RUN_ID}"),
+    ) as release:
         _finalize_run(
             database,
             _S3(),
             SimpleNamespace(max_annotation_bytes=1024),
-            SimpleNamespace(),
             RUN_ID,
+            SimpleNamespace(),
         )
 
-    assert database.finished == (RUN_ID, "done", ANNOTATION_SET_ID, None, None)
+    assert database.finished == (RUN_ID, "done", ANNOTATION_SET_ID, f"prelabel-{RUN_ID}", None)
+    assert release.call_args.args[1:3] == (RUN_ID, f"prelabel-{RUN_ID}")
+
+
+def test_prelabel_resumes_version_publication_without_recommitting_labels() -> None:
+    database = _Database()
+    database.annotation_set_id = ANNOTATION_SET_ID
+    with patch("storage_api.prelabel_worker.commit_annotation") as commit, patch(
+        "storage_api.prelabel_worker.release_prelabel_version",
+        return_value=SimpleNamespace(dataset_version=f"prelabel-{RUN_ID}"),
+    ):
+        _finalize_run(database, _S3(), SimpleNamespace(), RUN_ID, SimpleNamespace())
+    commit.assert_not_called()
+    assert database.finished == (RUN_ID, "done", ANNOTATION_SET_ID, f"prelabel-{RUN_ID}", None)
+
+
+def test_legacy_unfinished_run_fails_without_calling_removed_provider() -> None:
+    database = _Database()
+    run = {"run_id": RUN_ID, "annotation_set_id": ANNOTATION_SET_ID, "dataset_version": None, "endpoint_config": None}
+    with patch("storage_api.prelabel_worker.claim_preview", return_value=None):
+        _tick(SimpleNamespace(_pool=None, claim_next_running_prelabel_run=lambda: run,
+            finish_prelabel_run=database.finish_prelabel_run), _S3(), SimpleNamespace(), SimpleNamespace())
+    assert database.finished[:4] == (RUN_ID, "failed", ANNOTATION_SET_ID, None)
+    assert "start a new run" in database.finished[4]

@@ -330,7 +330,18 @@ export interface IngestSourceItemSelectionResponse {
   n_changed: number;
 }
 
+export interface PrelabelEndpointConfig {
+  preset: string | null;
+  url: string;
+  model: string;
+  task: "object-detection" | "text-detection" | "document-layout";
+  prompt: string;
+  max_tokens: number;
+  temperature: number;
+}
+
 export interface PrelabelRunResponse {
+  endpoint_config: PrelabelEndpointConfig | null;
   run_id: string;
   dataset_id: string;
   status: "pending" | "running" | "paused" | "merging" | "done" | "failed" | "cancelled";

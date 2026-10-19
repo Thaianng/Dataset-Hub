@@ -1,9 +1,6 @@
-import dataclasses
 import os
 
 from pydantic import BaseModel, ConfigDict, Field
-
-from storage_api.prelabel_coco import DEFAULT_PRELABEL_SCHEMA, PrelabelResponseSchema
 
 
 class Settings(BaseModel):
@@ -52,25 +49,9 @@ class Settings(BaseModel):
     max_direct_upload_files: int = Field(gt=0)
     max_direct_upload_bytes: int = Field(gt=0)
 
-    # IDP-Prelabel-Pipeline: service OCR+layout riêng, gọi qua HTTP để chạy
-    # "full prelabel" hàng loạt trên ảnh của 1 dataset. Base URL gồm cả
-    # API_PREFIX của service đó (vd http://idp-prelabel-api:8000/api/v1).
-    idp_prelabel_url: str
     prelabel_concurrency: int = Field(gt=0, le=16)
-    prelabel_poll_interval_seconds: float = Field(gt=0)
-    prelabel_submit_timeout_seconds: float = Field(gt=0)
-    # 1 ảnh không xong trong khoảng này -> coi là lỗi, item được retry.
-    prelabel_session_timeout_seconds: float = Field(gt=0)
-    # Hình dạng JSON của response prelabel — mặc định khớp IDP-Prelabel-Pipeline.
-    # Đổi provider khác (schema JSON khác) chỉ cần đổi PRELABEL_RESPONSE_* trong
-    # .env, không sửa code. Xem prelabel_coco.py::PrelabelResponseSchema.
-    prelabel_schema: PrelabelResponseSchema = DEFAULT_PRELABEL_SCHEMA
 
-    # PII scan (SEC-07): vision LLM OpenAI-chat-completions-compatible, quét
-    # từng ảnh phát hiện PII (mặt người, giấy tờ, biển số...). Không có bảng
-    # config riêng trong DB như prelabel_config — phạm vi tính năng này chỉ
-    # cần chạy được, không cần đổi provider qua UI không restart; token là
-    # secret nên luôn từ env, không rớt vào DB dù có bảng config hay không.
+    # PII scan credentials remain server-side.
     pii_scan_model_url: str
     pii_scan_model_token: str = Field(min_length=1)
     pii_scan_model_name: str = "/models"
@@ -154,39 +135,6 @@ def parse_positive_integer(name: str) -> int:
     return parsed
 
 
-def parse_positive_float(name: str) -> float:
-    value = require_environment(name)
-    try:
-        parsed = float(value)
-    except ValueError as error:
-        raise RuntimeError(
-            f"environment variable must be a number: name={name}, value={value!r}"
-        ) from error
-    if parsed <= 0:
-        raise RuntimeError(
-            f"environment variable must be positive: name={name}, value={parsed}"
-        )
-    return parsed
-
-
-def load_prelabel_schema() -> PrelabelResponseSchema:
-    """Đọc PRELABEL_RESPONSE_<TÊN_FIELD_HOA> — mỗi biến optional, thiếu thì
-    giữ đúng giá trị mặc định (khớp IDP-Prelabel-Pipeline hiện tại). Không
-    dùng require_environment(): admin chỉ cần set biến nào thật sự khác mặc
-    định khi đổi provider, không phải khai lại toàn bộ field mỗi lần.
-
-    Duyệt qua `fields()` thay vì liệt kê tay từng field: PrelabelResponseSchema
-    có 10 field cùng một khuôn "PRELABEL_RESPONSE_<TÊN> hoặc mặc định", liệt kê
-    tay nghĩa là một field mới trong dataclass phải nhớ sửa thêm ở đây."""
-    overrides = {
-        f.name: optional_environment(f"PRELABEL_RESPONSE_{f.name.upper()}")
-        for f in dataclasses.fields(DEFAULT_PRELABEL_SCHEMA)
-    }
-    return dataclasses.replace(
-        DEFAULT_PRELABEL_SCHEMA, **{name: value for name, value in overrides.items() if value}
-    )
-
-
 def load_settings() -> Settings:
     settings = Settings(
         database_url=require_environment("DATABASE_URL"),
@@ -209,12 +157,7 @@ def load_settings() -> Settings:
         max_concurrent_uploads=parse_positive_integer("MAX_CONCURRENT_UPLOADS"),
         max_direct_upload_files=parse_positive_integer("MAX_DIRECT_UPLOAD_FILES"),
         max_direct_upload_bytes=parse_positive_integer("MAX_DIRECT_UPLOAD_BYTES"),
-        idp_prelabel_url=require_environment("IDP_PRELABEL_URL"),
         prelabel_concurrency=parse_positive_integer("PRELABEL_CONCURRENCY"),
-        prelabel_poll_interval_seconds=parse_positive_float("PRELABEL_POLL_INTERVAL_SECONDS"),
-        prelabel_submit_timeout_seconds=parse_positive_float("PRELABEL_SUBMIT_TIMEOUT_SECONDS"),
-        prelabel_session_timeout_seconds=parse_positive_float("PRELABEL_SESSION_TIMEOUT_SECONDS"),
-        prelabel_schema=load_prelabel_schema(),
         pii_scan_model_url=require_environment("PII_SCAN_MODEL_URL"),
         pii_scan_model_token=require_environment("PII_SCAN_MODEL_TOKEN"),
         internal_service_key=require_environment("INTERNAL_SERVICE_KEY"),

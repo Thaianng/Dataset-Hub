@@ -1,8 +1,6 @@
-"""Prelabel runs — chạy IDP-Prelabel-Pipeline hàng loạt trên ảnh của 1 dataset.
+"""Persist endpoint prelabel runs and independently claimable image items.
 
-Theo đúng khuôn ingest_sources/ingest_source_items (db/ingest_sources.py):
-mỗi ảnh là 1 dòng claim/retry độc lập, `FOR UPDATE SKIP LOCKED` để nhiều
-worker (nếu có) không kéo trùng, timeout coi như mất -> cho claim lại.
+Claims use row locks and expire after a worker interruption.
 """
 
 from __future__ import annotations
@@ -11,7 +9,11 @@ from typing import Any
 from uuid import UUID
 
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
+from pydantic import JsonValue
+
+from storage_api.errors import ConflictError
 
 MAX_ITEM_RETRIES = 3
 
@@ -56,15 +58,27 @@ def create_prelabel_run(
     dataset_id: UUID,
     created_by: str,
     images: list[tuple[str, str, int, int]],
-) -> None:
+    endpoint_config: dict[str, JsonValue],
+    preview_id: UUID,
+) -> UUID:
     """images: list[(content_sha256_hex, original_name, width, height)]."""
     with pool.connection() as connection:
+        connection.execute("SELECT dataset_id FROM datasets WHERE dataset_id=%s FOR UPDATE", (dataset_id,)).fetchone()
+        existing = connection.execute("SELECT run_id FROM prelabel_runs WHERE preview_id=%s", (preview_id,)).fetchone()
+        if existing is not None:
+            return existing[0]
+        active = connection.execute(
+            "SELECT run_id FROM prelabel_runs WHERE dataset_id=%s AND status IN ('pending','running','paused','merging')",
+            (dataset_id,),
+        ).fetchone()
+        if active is not None:
+            raise ConflictError(f"Dataset already has an active prelabel run: dataset_id={dataset_id}, run_id={active[0]}")
         connection.execute(
             """
-            INSERT INTO prelabel_runs (run_id, dataset_id, status, n_total, created_by)
-            VALUES (%s, %s, 'pending', %s, %s)
+            INSERT INTO prelabel_runs (run_id, dataset_id, status, n_total, created_by, endpoint_config, preview_id)
+            VALUES (%s, %s, 'pending', %s, %s, %s, %s)
             """,
-            (run_id, dataset_id, len(images), created_by),
+            (run_id, dataset_id, len(images), created_by, Jsonb(endpoint_config), preview_id),
         )
         with connection.cursor() as cursor:
             cursor.executemany(
@@ -78,6 +92,7 @@ def create_prelabel_run(
                     for content_sha256, original_name, width, height in images
                 ],
             )
+    return run_id
 
 
 def active_prelabel_run_for_dataset(pool: ConnectionPool, dataset_id: UUID) -> dict[str, Any] | None:
@@ -122,7 +137,7 @@ def claim_next_running_prelabel_run(pool: ConnectionPool) -> dict[str, Any] | No
             row = cursor.execute(
                 """
                 SELECT run_id FROM prelabel_runs
-                WHERE status IN ('pending', 'running')
+                WHERE status IN ('pending', 'running', 'merging')
                 ORDER BY created_at ASC
                 LIMIT 1
                 """
@@ -144,9 +159,7 @@ def claim_next_running_prelabel_run(pool: ConnectionPool) -> dict[str, Any] | No
 def claim_prelabel_items(
     pool: ConnectionPool, run_id: UUID, limit: int, claim_timeout_seconds: float
 ) -> list[dict[str, Any]]:
-    """`status='pending'` HOẶC `status='claimed'` quá timeout (worker trước
-    coi như đã mất item đó, vd process bị kill giữa chừng khi đang poll IDP)
-    -> claim lại. Mẫu y hệt claim_source_items() trong db/ingest_sources.py."""
+    """Claim pending images or reclaim images abandoned by an interrupted worker."""
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             return cursor.execute(
@@ -179,37 +192,15 @@ def claim_prelabel_items(
             ).fetchall()
 
 
-def attach_prelabel_session(
-    pool: ConnectionPool, run_id: UUID, content_sha256: str, session_id: str
-) -> bool:
-    """Attach the provider session only while the item and run are active."""
-    with pool.connection() as connection:
-        row = connection.execute(
-            """
-            UPDATE prelabel_run_items item
-            SET session_id = %s
-            WHERE item.run_id = %s AND item.content_sha256 = %s
-              AND item.status = 'claimed'
-              AND EXISTS (
-                  SELECT 1 FROM prelabel_runs run
-                  WHERE run.run_id = item.run_id AND run.status IN ('pending', 'running', 'paused')
-              )
-            RETURNING item.content_sha256
-            """,
-            (session_id, run_id, content_sha256),
-        ).fetchone()
-        return row is not None
-
-
-def cancel_prelabel_run(pool: ConnectionPool, run_id: UUID, cancelled_by: str) -> list[str] | None:
-    """Atomically stop claims and return provider sessions that must be cancelled."""
+def cancel_prelabel_run(pool: ConnectionPool, run_id: UUID, cancelled_by: str) -> bool:
+    """Atomically stop claims and discard any late results."""
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
             run = cursor.execute(
                 "SELECT status FROM prelabel_runs WHERE run_id = %s FOR UPDATE", (run_id,)
             ).fetchone()
             if run is None:
-                return None
+                return False
             if run["status"] in {"done", "failed", "merging"}:
                 raise ValueError(f"prelabel run is already terminal: run_id={run_id!s}, status={run['status']!r}")
             if run["status"] != "cancelled":
@@ -230,14 +221,7 @@ def cancel_prelabel_run(pool: ConnectionPool, run_id: UUID, cancelled_by: str) -
                     """,
                     (run_id,),
                 )
-            rows = cursor.execute(
-                """
-                SELECT session_id FROM prelabel_run_items
-                WHERE run_id = %s AND status = 'cancelled' AND session_id IS NOT NULL
-                """,
-                (run_id,),
-            ).fetchall()
-            return [str(row["session_id"]) for row in rows]
+            return True
 
 
 def pause_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
@@ -276,7 +260,7 @@ def link_prelabel_release(pool: ConnectionPool, run_id: UUID, dataset_version: s
             """
             UPDATE prelabel_runs
             SET dataset_version = %s, updated_at = clock_timestamp()
-            WHERE run_id = %s AND status = 'done' AND annotation_set_id IS NOT NULL
+            WHERE run_id = %s AND status IN ('done', 'merging') AND annotation_set_id IS NOT NULL
               AND (dataset_version IS NULL OR dataset_version = %s)
             RETURNING run_id
             """,
@@ -286,14 +270,14 @@ def link_prelabel_release(pool: ConnectionPool, run_id: UUID, dataset_version: s
 
 
 def mark_prelabel_item_done(
-    pool: ConnectionPool, run_id: UUID, content_sha256: str, session_id: str, result_landing_key: str
+    pool: ConnectionPool, run_id: UUID, content_sha256: str, result_landing_key: str
 ) -> None:
     with pool.connection() as connection:
         completed = connection.execute(
             """
             UPDATE prelabel_run_items item
             SET status = 'done', completed_at = clock_timestamp(),
-                session_id = %s, result_landing_key = %s
+                result_landing_key = %s
             WHERE item.run_id = %s AND item.content_sha256 = %s AND item.status = 'claimed'
               AND EXISTS (
                   SELECT 1 FROM prelabel_runs run
@@ -301,7 +285,7 @@ def mark_prelabel_item_done(
               )
             RETURNING item.content_sha256
             """,
-            (session_id, result_landing_key, run_id, content_sha256),
+            (result_landing_key, run_id, content_sha256),
         ).fetchone()
         if completed is None:
             return
@@ -416,7 +400,7 @@ def mark_prelabel_run_merging(pool: ConnectionPool, run_id: UUID) -> bool:
         row = connection.execute(
             """
             UPDATE prelabel_runs SET status = 'merging', updated_at = clock_timestamp()
-            WHERE run_id = %s AND status = 'running'
+            WHERE run_id = %s AND status IN ('running', 'merging')
             RETURNING run_id
             """,
             (run_id,),

@@ -150,7 +150,7 @@ def test_release_freezes_the_exact_prelabel_annotation_set() -> None:
     frozen = object()
 
     with patch("storage_api.routers.prelabel.require_owner", return_value={}), patch(
-        "storage_api.routers.prelabel.freeze_version_from_annotation_set",
+        "storage_api.prelabel_version.freeze_version_from_annotation_set",
         return_value=frozen,
     ) as freeze:
         result = release_prelabel_run(RUN_ID, body, request)

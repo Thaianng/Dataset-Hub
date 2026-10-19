@@ -20,7 +20,6 @@ from storage_api.models import (
     IngestSourceCreateRequest,
     PdfSplitRequest,
     PrelabelReleaseRequest,
-    PrelabelRunCreateRequest,
 )
 from storage_api.s3 import S3Connector
 from storage_api.settings import Settings
@@ -46,7 +45,6 @@ CreatorStamped = TypeVar(
     IngestSourceCreateRequest,
     PdfSplitRequest,
     PrelabelReleaseRequest,
-    PrelabelRunCreateRequest,
 )
 
 
