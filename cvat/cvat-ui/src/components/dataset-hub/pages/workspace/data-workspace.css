@@ -25,6 +25,9 @@
 .hub-inspector-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 480px; height: min(72vh, 850px); }
 /* Labels tab: the Infer workspace — canvas, drag handle, block list — inside the modal. */
 .hub-inspector-workspace { display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) 6px var(--infer-side, 560px); min-height: 480px; height: min(72vh, 850px); }
+/* Tài liệu nhiều trang: dải hình thu nhỏ như playground Infer, bấm để mở trang khác ngay trong inspector. */
+.hub-inspector-workspace.with-thumbs { grid-template-columns: 112px minmax(0, 1fr) 6px var(--infer-side, 560px); }
+.hub-inspector-thumbs { border-right: 1px solid var(--color-border); }
 .hub-image-canvas { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .hub-inspector-extra { padding: 0 16px 20px; }
 .hub-inspector-sidebar { overflow-y: auto; min-width: 0; padding: 0 16px 20px; border-left: 1px solid var(--color-border); }
@@ -132,6 +135,8 @@
 /* Mỗi lá một số màu như danh sách khối (cùng số, cùng màu với box trên ảnh); lá có box: bấm để chọn, chọn từ ảnh thì nháy sáng. */
 .hub-kie-number { flex: 0 0 auto; display: inline-grid; min-width: 22px; height: 20px; padding: 0 5px; place-items: center; border-radius: 4px; background: var(--box-color); color: #fff; font-size: 11px; font-weight: 600; align-self: center; }
 .hub-kie-number:not(.located) { opacity: .55; }
+.hub-kie-row.remote { border-left-style: dashed; border-left-color: var(--box-color); }
+.hub-kie-page { flex: 0 0 auto; padding: 0 5px; border-radius: 4px; background: var(--color-primary-subtle); color: var(--color-primary); font-size: 10px; line-height: 16px; white-space: nowrap; }
 .hub-kie-row.located { cursor: pointer; border-left: 3px solid transparent; padding-left: calc(5px + var(--depth, 0) * 16px); }
 .hub-kie-row.located:hover { background: var(--color-surface-sunken, #f6f7f9); }
 .hub-kie-row.selected { background: var(--color-primary-subtle); border-left-color: var(--box-color); }

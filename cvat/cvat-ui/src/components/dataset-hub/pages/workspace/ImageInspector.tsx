@@ -14,7 +14,8 @@ import type { CSSProperties } from "react";
 import { labelObjects, labelRegion, LabelObject } from "./labelObjects";
 import { pageSynthetic, type SyntheticPage } from "./synthetic";
 import KieFields from "./KieFields";
-import { fieldsFromLabels, isKieLabel, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount } from "./kie";
+import { fieldsFromLabels, isKieLabel, kieBoxKey, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount } from "./kie";
+import { useDocumentPages } from "./documentPages";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
 function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
@@ -35,13 +36,21 @@ function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
   </div>;
 }
 
-export default function ImageInspector({ datasetId, item, version: initialVersion, versions, onClose, onPrevious, onNext, onAssignment, onUpdated }: {
+export default function ImageInspector({ datasetId, item: listItem, version: initialVersion, versions, onClose, onPrevious, onNext, onAssignment, onUpdated }: {
   datasetId: string; item: AliasItem; version: string | null; versions: VersionResponse[];
   onClose: () => void; onPrevious: (() => void) | null; onNext: (() => void) | null; onAssignment: () => void; onUpdated: () => void;
 }) {
   const [removing, setRemoving] = useState(false);
   const [version, setVersion] = useState<string | null>(initialVersion);
   const [selected, setSelected] = useState<string | null>(null);
+  // A multi-page document: the thumbnails open another page of the same document inside this inspector; the list arrows still move through the list.
+  const [pageItem, setPageItem] = useState<AliasItem | null>(null);
+  useEffect(() => setPageItem(null), [listItem.content_sha256]);
+  const item = pageItem !== null && pageItem.content_sha256 !== listItem.content_sha256 ? pageItem : listItem;
+  const pages = useDocumentPages(datasetId, item);
+  const pageIndex = pages.findIndex((entry) => entry.content_sha256 === item.content_sha256);
+  // A field clicked on another page: open that page, then select its box once the page's objects exist.
+  const pending = useRef<string | null>(null);
   const [tab, setTab] = useState("labels");
   const [actionError, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -71,10 +80,13 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const parsing = useMemo(() => objects.filter((object) => !isKieLabel(object)), [objects]);
   const labelKie = useMemo(() => objects.filter(isKieLabel), [objects]);
   const synthetic = pageSynthetic(item);
-  // The pusher stores the document's KIE answer on page 1 only; field locations (kie_boxes) ride on every page.
-  const syntheticKie = synthetic !== null && synthetic.fields !== undefined && typeof synthetic.fields === "object" && synthetic.fields !== null;
-  const kieFields = useMemo(() => syntheticKie ? synthetic.fields : labelKie.length > 0 ? fieldsFromLabels(labelKie) : undefined,
-    [syntheticKie, synthetic?.fields, labelKie]);
+  // The pusher stores the document's KIE answer (and schema) on page 1 only; field locations (kie_boxes) ride on every page.
+  const pageSynthetics = useMemo(() => pages.map(pageSynthetic), [pages]);
+  const answerPage = useMemo(() => pageSynthetics.find((entry) => entry !== null && entry.fields !== undefined && typeof entry.fields === "object" && entry.fields !== null) ?? null, [pageSynthetics]);
+  const syntheticKie = synthetic !== null && answerPage !== null;
+  const kieFields = useMemo(() => syntheticKie ? answerPage.fields : labelKie.length > 0 ? fieldsFromLabels(labelKie) : undefined,
+    [syntheticKie, answerPage, labelKie]);
+  const kieSchema = syntheticKie ? answerPage.schema : undefined;
   const kie = kieFields !== undefined;
   const kieElsewhere = synthetic !== null && !kie && synthetic.truth !== "parsing" && synthetic.page > 1;
   const kieCount = kie ? kieLeafCount(kieFields) : 0;
@@ -83,9 +95,25 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const activePanel = panel ?? "blocks";
   const showKie = kie && (!both || activePanel === "kie");
   const boxes = useMemo(() => kieBoxes(synthetic?.kie_boxes), [synthetic?.kie_boxes]);
-  const kieObjects = useMemo(() => syntheticKie && boxes ? kieBoxObjects(boxes, synthetic.fields, item.width, item.height, synthetic.schema)
+  const kieObjects = useMemo(() => syntheticKie && boxes ? kieBoxObjects(boxes, kieFields, item.width, item.height, kieSchema)
     : kieLabelObjects(labelKie, kieFields),
-  [syntheticKie, boxes, synthetic?.fields, synthetic?.schema, labelKie, kieFields, item.width, item.height]);
+  [syntheticKie, boxes, kieSchema, labelKie, kieFields, item.width, item.height]);
+  // Fields whose boxes sit on another page of the document: pointer -> page index (first page that has it).
+  const elsewhere = useMemo(() => {
+    const map = new Map<string, number>();
+    pageSynthetics.forEach((entry, index) => {
+      if (index === pageIndex) return;
+      for (const pointer of Object.keys(kieBoxes(entry?.kie_boxes) ?? {})) if (!(boxes && pointer in boxes) && !map.has(pointer)) map.set(pointer, index);
+    });
+    return map;
+  }, [pageSynthetics, pageIndex, boxes]);
+  function jump(pointer: string): void {
+    const index = elsewhere.get(pointer);
+    if (index === undefined) return;
+    pending.current = kieBoxKey(pointer, 0);
+    setPanel("kie");
+    setPageItem(pages[index]);
+  }
   // The canvas draws the panel's own boxes: parsing blocks, or the KIE field locations (none when the page has no locations).
   const canvasObjects = showKie ? kieObjects : parsing;
   const [selection, select] = useObjectSelection(canvasObjects, selected, setSelected);
@@ -93,8 +121,15 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;
+  useEffect(() => { if (pending.current === null) setSelected(null); setError(null); }, [datasetId, item.content_sha256, version]);
   useEffect(() => {
     const previous = previousObjects.current;
+    if (pending.current !== null) {
+      const key = pending.current;
+      if (canvasObjects.some((object) => object.key === key)) { pending.current = null; setSelected(key); }
+      previousObjects.current = canvasObjects;
+      return;
+    }
     setSelected((key) => {
       if (canvasObjects.some((object) => object.key === key)) return key;
       const identity = previous.find((object) => object.key === key)?.identity;
@@ -102,7 +137,6 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     });
     previousObjects.current = canvasObjects;
   }, [canvasObjects]);
-  useEffect(() => { setSelected(null); setError(null); }, [datasetId, item.content_sha256, version]);
   function refreshImage(): void {
     setError(null);
     setRefresh((value) => value + 1);
@@ -152,7 +186,18 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
     {removing && <UpdateDatasetDialog datasetId={datasetId} removeHash={item.content_sha256}
       onClose={() => setRemoving(false)} onUpdated={() => { onClose(); onUpdated(); }} />}
     {tab === "history" ? <ImageLabelHistory key={refresh} datasetId={datasetId} item={item} /> :
-      <div className="hub-inspector-workspace" style={{ "--infer-side": `${width}px` } as CSSProperties}>
+      <div className={`hub-inspector-workspace${pages.length > 1 ? " with-thumbs" : ""}`} style={{ "--infer-side": `${width}px` } as CSSProperties}>
+        {pages.length > 1 && <ol className="infer-thumbs hub-inspector-thumbs" data-testid="image-pages" aria-label="Các trang của tài liệu">
+          {pages.map((entry, index) => {
+            const count = Object.keys(kieBoxes(pageSynthetics[index]?.kie_boxes) ?? {}).length;
+            return <li key={entry.content_sha256}><button type="button" className={`infer-thumb${index === pageIndex ? " active" : ""}`}
+              aria-current={index === pageIndex ? "page" : undefined} data-testid={`image-page-${index + 1}`} title={entry.original_name}
+              onClick={() => { setSelected(null); setPageItem(entry); }}>
+              <img src={entry.url} alt="" loading="lazy" />
+              <span className="infer-thumb-label"><span>{index + 1}</span>{count > 0 && <small>{count} trường</small>}</span>
+            </button></li>;
+          })}
+        </ol>}
         <ImageCanvas item={item} objects={canvasObjects} selected={selected} onSelect={setSelected} />
         <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
         <aside className="infer-side" aria-label="Nhãn của ảnh">
@@ -171,8 +216,8 @@ export default function ImageInspector({ datasetId, item, version: initialVersio
           {workspaceQuery.isPending ? <Spin /> : <>
             {parsing.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ? "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
             {parsing.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
-            {showKie && <KieFields fields={kieFields} schema={synthetic?.schema} raw={side === "raw"}
-              objects={kieObjects} selection={selection} onSelect={select("list")} />}
+            {showKie && <KieFields fields={kieFields} schema={kieSchema} raw={side === "raw"}
+              objects={kieObjects} selection={selection} onSelect={select("list")} elsewhere={elsewhere} onJump={jump} />}
             <div className="hub-inspector-extra">
             {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
               {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {label.annotation_format}</strong>

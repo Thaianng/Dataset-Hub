@@ -36,7 +36,7 @@ function Value({ node }: { node: KieNode }) {
   return <span className="hub-kie-value">{typeof node.value === "string" ? node.value : JSON.stringify(node.value)}</span>;
 }
 
-type Link = { numbers: Map<string, number>; located: Set<string>; selected: string | null; flash: string | null; pick: (pointer: string) => void };
+type Link = { numbers: Map<string, number>; located: Set<string>; elsewhere: Map<string, number>; selected: string | null; flash: string | null; pick: (pointer: string) => void; jump: (pointer: string) => void };
 
 function Node({ node, depth, collapsed, toggle, link }: {
   node: KieNode; depth: number; collapsed: Set<string>; toggle: (path: string) => void; link: Link;
@@ -47,20 +47,24 @@ function Node({ node, depth, collapsed, toggle, link }: {
   const preview = row && !open ? node.children.find((child) => child.value !== undefined && !child.empty)?.value : undefined;
   const label = summary(node);
   // Mỗi lá một số và một màu như danh sách khối; lá có vị trí trên ảnh: bấm để chọn box cùng số, cùng màu.
+  // Lá nằm ở trang khác của tài liệu: bấm để nhảy sang trang đó và chọn box.
   const located = !branch && link.located.has(node.path);
+  const page = !branch && !located ? link.elsewhere.get(node.path) : undefined;
+  const remote = page !== undefined;
   const selected = located && link.selected === node.path;
   const style = { "--depth": depth, ...(branch ? {} : { "--box-color": categoryColor(node.key) }) } as CSSProperties;
   return <li role="treeitem" aria-expanded={branch ? open : undefined} aria-selected={located ? selected : undefined}
     data-testid={`kie-node${node.path.replace(/\//g, "-")}`} data-pointer={located ? node.path : undefined}>
-    <div className={`hub-kie-row${branch ? " branch" : ""}${node.empty ? " empty" : ""}${located ? " located" : ""}${selected ? " selected" : ""}${link.flash === node.path ? " flash" : ""}`}
-      style={style} onClick={branch ? () => toggle(node.path) : located ? () => link.pick(node.path) : undefined}>
+    <div className={`hub-kie-row${branch ? " branch" : ""}${node.empty ? " empty" : ""}${located ? " located" : ""}${remote ? " located remote" : ""}${selected ? " selected" : ""}${link.flash === node.path ? " flash" : ""}`}
+      style={style} onClick={branch ? () => toggle(node.path) : located ? () => link.pick(node.path) : remote ? () => link.jump(node.path) : undefined}>
       {branch ? <button type="button" className="hub-kie-caret" aria-label={open ? `Thu gọn ${node.key}` : `Mở rộng ${node.key}`}
         onClick={(event) => { event.stopPropagation(); toggle(node.path); }}><CaretRightOutlined rotate={open ? 90 : 0} /></button>
-        : <span className={`hub-kie-number${located ? " located" : ""}`} title={located ? "Có vị trí trên ảnh" : undefined}>{link.numbers.get(node.path)}</span>}
+        : <span className={`hub-kie-number${located || remote ? " located" : ""}`} title={located ? "Có vị trí trên ảnh" : remote ? `Có vị trí ở trang ${page + 1}` : undefined}>{link.numbers.get(node.path)}</span>}
       <span className={`hub-kie-key${row ? " row" : ""}`} title={node.key}>{node.key}</span>
       {label && <span className={`hub-kie-type ${node.type}`}>{label}</span>}
       {!branch && <Value node={node} />}
       {preview !== undefined && <span className="hub-kie-preview">{typeof preview === "string" ? preview : JSON.stringify(preview)}</span>}
+      {remote && <span className="hub-kie-page" data-testid="kie-page-link">trang {page + 1}</span>}
     </div>
     {branch && open && <ul role="group">{node.children.map((child) =>
       <Node key={child.path} node={child} depth={depth + 1} collapsed={collapsed} toggle={toggle} link={link} />)}</ul>}
@@ -93,9 +97,11 @@ function schemaRows(nodes: KieNode[], depth: number, collapsed: Set<string>, tog
  * Đáp án KIE của trang dưới dạng cây gập/mở; công tắc "Schema" đổi sang bảng Name / Type / Description.
  * objects là các box KIE đang vẽ trên canvas (kieBoxObjects): chọn trên ảnh thì cuộn tới trường, bấm trường thì chọn box.
  */
-export default function KieFields({ fields, schema: stored, raw = false, objects = [], selection = NO_SELECTION, onSelect }: {
+export default function KieFields({ fields, schema: stored, raw = false, objects = [], selection = NO_SELECTION, onSelect, elsewhere, onJump }: {
   /** raw: JSON thay cho cây đáp án, hoặc JSON schema (kie-result) thay cho bảng khi Schema bật. */
   fields: unknown; schema?: unknown; raw?: boolean; objects?: LabelObject[]; selection?: Selection; onSelect?: (index: number | null) => void;
+  /** Trường có box ở trang khác của tài liệu (con trỏ -> chỉ số trang) và cách nhảy tới trang đó. */
+  elsewhere?: Map<string, number>; onJump?: (pointer: string) => void;
 }) {
   const [schema, setSchema] = useState(remembered);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -112,6 +118,8 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
   const text = useMemo(() => JSON.stringify(schema ? { fields: fieldList } : fields, null, 2), [schema, fieldList, fields]);
   const numbers = useMemo(() => new Map(all.map((node, index) => [node.path, index + 1])), [all]);
   const located = useMemo(() => new Set(objects.map((object) => kiePointer(object.key))), [objects]);
+  const remote = elsewhere ?? new Map<string, number>();
+  const placed = located.size + [...remote.keys()].filter((pointer) => !located.has(pointer)).length;
   const selectedPointer = selection.index === null ? null : kiePointer(objects[selection.index]?.key ?? "");
   useEffect(() => {
     // Chọn box trên ảnh: mở các nhánh cha, cuộn trường vào tầm nhìn và nháy sáng (như danh sách khối).
@@ -140,11 +148,11 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
     const index = objects.findIndex((object) => kiePointer(object.key) === pointer);
     onSelect(selectedPointer === pointer || index < 0 ? null : index);
   }
-  const link: Link = { numbers, located, selected: selectedPointer, flash, pick };
+  const link: Link = { numbers, located, elsewhere: remote, selected: selectedPointer, flash, pick, jump: (pointer) => onJump?.(pointer) };
   return <section className="hub-kie" data-testid="image-kie" aria-label="Trường KIE">
     <div className="hub-kie-head">
       <div className="hub-kie-title"><strong>KIE</strong>
-        <small data-testid="image-kie-count">{all.length} trường · {empty} trống{located.size > 0 ? ` · ${located.size} có vị trí` : ""}</small>
+        <small data-testid="image-kie-count">{all.length} trường · {empty} trống{placed > 0 ? ` · ${placed} có vị trí` : ""}{remote.size > 0 && located.size > 0 ? ` (${located.size} ở trang này)` : ""}</small>
         <Typography.Text copyable={{ text, tooltips: [schema ? "Sao chép lược đồ" : "Sao chép JSON", "Đã sao chép"] }} data-testid="image-kie-copy" /></div>
       <div className="hub-kie-actions">
         <label className="hub-kie-switch"><Switch size="small" checked={schema} data-testid="image-kie-schema"
