@@ -20,18 +20,25 @@ export interface SideNavGroup {
   items: SideNavItem[];
 }
 
-export function SideNav({ groups, active, onSelect, className, ariaLabel }: {
+export function SideNav({
+  groups, active, onSelect, className, ariaLabel,
+}: {
   groups: SideNavGroup[];
   active: string;
   onSelect: (key: string) => void;
   className?: string;
   ariaLabel?: string;
-}) {
+}): React.JSX.Element {
   return <Menu mode="inline" aria-label={ariaLabel} className={className}
     selectedKeys={[active]} onClick={({ key }) => onSelect(key)}
     style={{ width: "var(--spacing-sidebar)", borderInlineEnd: 0 }}
-    items={groups.map((group) => ({ key: group.title, type: "group", label: group.title,
-      children: group.items.map((item) => ({ key: item.key, icon: item.icon,
+    items={groups.map((group) => ({
+      key: group.title,
+      type: "group",
+      label: group.title,
+      children: group.items.map((item) => ({
+        key: item.key,
+        icon: item.icon,
         label: (
           <span className="dataset-side-nav-label" data-testid={`dataset-tab-${item.key}`}>
             <span>{item.label}</span>

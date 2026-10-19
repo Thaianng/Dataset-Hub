@@ -12,7 +12,6 @@ import Input from 'antd/lib/input';
 import { TextAreaRef } from 'antd/lib/input/TextArea';
 import InputNumber from 'antd/lib/input-number';
 import GlobalHotKeys, { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
-import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
 import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
 import config from 'config';
 import { ShortcutScope } from 'utils/enums';
@@ -23,6 +22,7 @@ import { CombinedState } from 'reducers';
 import { useSelector } from 'react-redux';
 import { useResetShortcutsOnUnmount } from 'utils/hooks';
 import { shallowEqual } from 'utils/redux';
+import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
 
 interface InputElementParameters {
     clientID: number;
@@ -86,7 +86,8 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
             <Text strong>Checkbox: </Text>
             <div className='attribute-annotation-sidebar-attr-elem-wrapper'>
                 <Checkbox
-                    onChange={(event: CheckboxChangeEvent): void => setAttributeValue(event.target.checked ? 'true' : 'false')}
+                    onChange={(event: CheckboxChangeEvent): void => setAttributeValue(event.target.checked ?
+                        'true' : 'false')}
                     checked={localAttrValue === 'true'}
                 />
             </div>
@@ -192,7 +193,8 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
                         <AnnotationContent content={localAttrValue} />
                     </details>
                 )}
-                <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={false} onChange={setAttributeValue} />
+                <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={false} onChange={
+                    setAttributeValue} />
             </div>
         </>
     );

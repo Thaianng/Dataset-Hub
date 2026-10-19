@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { AppstoreOutlined, BarsOutlined } from "@ant-design/icons";
 import { Button } from "antd";
-import { useCurrentUser } from "../api/useCurrentUser";
 import { useEffect, useMemo, useState } from "react";
+import { useCurrentUser } from "../api/useCurrentUser";
 import "../components/hf/hf-list.css";
 import { Icon, type IconName } from "../components/hf/icons";
 import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
@@ -101,7 +101,7 @@ function toRequest(filters: Filters, query: string): DatasetSearchRequest {
   } as DatasetSearchRequest;
 }
 
-export default function DatasetListPage() {
+export default function DatasetListPage(): React.JSX.Element {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"cards" | "table">("cards");
@@ -120,8 +120,11 @@ export default function DatasetListPage() {
   });
   const request = toRequest(filters, debouncedQuery);
   const ownersQuery = useQuery({
-    queryKey: ["hub", user?.user_id, "catalog-owners"], queryFn: getDatasetOwners,
-    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    queryKey: ["hub", user?.user_id, "catalog-owners"],
+    queryFn: getDatasetOwners,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const datasetsQuery = useQuery({
     queryKey: ["hub", user?.user_id, "catalog", request],
@@ -171,7 +174,10 @@ export default function DatasetListPage() {
 
   const filterGroups: FilterGroup[] = [
     {
-      id: "owners", label: "User · Chủ sở hữu", mode: "multi", searchable: true,
+      id: "owners",
+      label: "User · Chủ sở hữu",
+      mode: "multi",
+      searchable: true,
       selected: filters.owners,
       onToggle: (key) => setFilters((current) => ({ ...current, owners: toggle(current.owners, key) })),
       options: (ownersQuery.data ?? []).map((owner) => ({ key: owner.user_id, label: owner.display_name })),
@@ -182,7 +188,9 @@ export default function DatasetListPage() {
       mode: "multi",
       selected: filters.modalities,
       onToggle: (k) => setFilters({ ...filters, modalities: toggle(filters.modalities, k) }),
-      options: MODALITIES.map((o) => ({ key: o.key, label: o.label, icon: o.icon, color: o.color })),
+      options: MODALITIES.map((o) => ({
+        key: o.key, label: o.label, icon: o.icon, color: o.color,
+      })),
       hint: "Suy ra từ dữ liệu thật, không phải khai báo.",
     },
     {
@@ -190,8 +198,7 @@ export default function DatasetListPage() {
       label: "Tình trạng",
       mode: "multi",
       selected: filters.readiness,
-      onToggle: (k) =>
-        setFilters({ ...filters, readiness: toggle(filters.readiness, k as Readiness) }),
+      onToggle: (k) => setFilters({ ...filters, readiness: toggle(filters.readiness, k as Readiness) }),
       options: READINESS.map((o) => ({
         key: o.key,
         label: o.label,
@@ -223,8 +230,7 @@ export default function DatasetListPage() {
       label: "Kích thước",
       mode: "multi",
       selected: filters.sizeBuckets,
-      onToggle: (k) =>
-        setFilters({ ...filters, sizeBuckets: toggle(filters.sizeBuckets, k as SizeBucket) }),
+      onToggle: (k) => setFilters({ ...filters, sizeBuckets: toggle(filters.sizeBuckets, k as SizeBucket) }),
       options: SIZE_BUCKETS.map((b) => ({ key: b, label: b })),
     },
     {
@@ -233,15 +239,16 @@ export default function DatasetListPage() {
       mode: "multi",
       selected: filters.formats,
       onToggle: (k) => setFilters({ ...filters, formats: toggle(filters.formats, k) }),
-      options: allFormats.map(([key, label]) => ({ key, label: key, icon: "json", hint: label })),
+      options: allFormats.map(([key, label]) => ({
+        key, label: key, icon: "json", hint: label,
+      })),
     },
     {
       id: "status",
       label: "Vòng đời",
       mode: "single",
       selected: filters.status ? [filters.status] : [],
-      onToggle: (k) =>
-        setFilters({ ...filters, status: filters.status === k ? null : (k as DatasetStatus) }),
+      onToggle: (k) => setFilters({ ...filters, status: filters.status === k ? null : (k as DatasetStatus) }),
       options: DATASET_STATUS.map((o) => ({ key: o.key, label: o.label })),
     },
     {
@@ -272,15 +279,16 @@ export default function DatasetListPage() {
       mode: "multi",
       selected: filters.languages,
       onToggle: (k) => setFilters({ ...filters, languages: toggle(filters.languages, k) }),
-      options: LANGUAGES.map((o) => ({ key: o.key, label: o.label, icon: "globe", color: "#60a5fa" })),
+      options: LANGUAGES.map((o) => ({
+        key: o.key, label: o.label, icon: "globe", color: "#60a5fa",
+      })),
     },
     {
       id: "license",
       label: "License",
       mode: "single",
       selected: filters.license ? [filters.license] : [],
-      onToggle: (k) =>
-        setFilters({ ...filters, license: filters.license === k ? null : k }),
+      onToggle: (k) => setFilters({ ...filters, license: filters.license === k ? null : k }),
       options: LICENSES.map((l) => ({ key: l, label: l })),
     },
   ];

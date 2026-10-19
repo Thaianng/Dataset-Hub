@@ -37,6 +37,7 @@ export default function AnnotationContent({ content }: { content: string }): JSX
         // Template contents stay inert. Only allowlisted React elements and numeric
         // table/list attributes enter the live DOM; source URLs, styles and events do not.
         const template = document.createElement('template');
+        // eslint-disable-next-line no-unsanitized/property -- Only allowlisted React nodes reach the live DOM.
         template.innerHTML = content;
         return Array.from(template.content.childNodes, (node, index) => renderContent(node, index));
     }, [content]);

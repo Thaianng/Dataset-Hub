@@ -407,7 +407,8 @@ export function changeAnnotationTask(task: AnnotationTask): ThunkAction<void> {
     return (dispatch: ThunkDispatch, getState): void => {
         const state = getState().annotation;
         if (state.taskContext === task) return;
-        const available = availableAnnotationTasks(state.job.labels, state.annotations.states, state.job.taskCategories);
+        const available = availableAnnotationTasks(state.job.labels, state.annotations.states, state.job
+            .taskCategories);
         if (!available.includes(task)) {
             throw new Error(`Tác vụ ${annotationTaskNames[task]} chưa được cấu hình cho dataset hoặc job này.`);
         }
@@ -492,7 +493,8 @@ export function removeAnnotationsAsync(
     };
 }
 
-export function collectStatisticsAsync(sessionInstance: NonNullable<CombinedState['annotation']['job']['instance']>): ThunkAction {
+export function collectStatisticsAsync(sessionInstance:
+NonNullable<CombinedState['annotation']['job']['instance']>): ThunkAction {
     return async (dispatch: ThunkDispatch): Promise<void> => {
         try {
             dispatch({
@@ -898,7 +900,8 @@ export function undoActionAsync(): ThunkAction {
             await jobInstance.actions.undo();
             await undoLog.close();
 
-            if (undoOnFrame !== null && (frame !== undoOnFrame || ['Removed frame', 'Restored frame'].includes(undo[0]))) {
+            if (undoOnFrame !== null && (frame !== undoOnFrame || ['Removed frame',
+                'Restored frame'].includes(undo[0]))) {
                 // the action below fetches annotations
                 dispatch(changeFrameAsync(undoOnFrame, undefined, undefined, true));
             } else {
@@ -937,7 +940,8 @@ export function redoActionAsync(): ThunkAction {
             await jobInstance.actions.redo();
             await redoLog.close();
 
-            if (redoOnFrame !== null && (frame !== redoOnFrame || ['Removed frame', 'Restored frame'].includes(redo[0]))) {
+            if (redoOnFrame !== null && (frame !== redoOnFrame || ['Removed frame',
+                'Restored frame'].includes(redo[0]))) {
                 // the action below fetches annotations
                 dispatch(changeFrameAsync(redoOnFrame, undefined, undefined, true));
             } else {
@@ -1411,17 +1415,26 @@ export function assignObjectBox(object: ObjectState): ThunkAction<void> {
         const attributes = { ...object.attributes };
         if (!job || !(canvas instanceof Canvas) || object.objectType !== ObjectType.TAG || object.lock ||
             state.annotation.annotations.saving.uploading || state.annotation.historyPreview) {
-            dispatch({ type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
-                payload: { error: new Error('Không thể gán vùng khi nhãn bị khóa hoặc job đang lưu.') } });
+            dispatch({
+                type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
+                payload: { error: new Error('Không thể gán vùng khi nhãn bị khóa hoặc job đang lưu.') },
+            });
             return;
         }
         canvas.cancel();
-        dispatch(rememberObject({ activeObjectType: ObjectType.SHAPE, activeShapeType: ShapeType.RECTANGLE,
-            activeLabelID: object.label.id }, false));
+        dispatch(rememberObject({
+            activeObjectType: ObjectType.SHAPE,
+            activeShapeType: ShapeType.RECTANGLE,
+            activeLabelID: object.label.id,
+        }, false));
         dispatch(updateActiveControl(ActiveControl.DRAW_RECTANGLE));
         let finished = false;
-        canvas.draw({ enabled: true, shapeType: ShapeType.RECTANGLE, rectDrawingMethod: RectDrawingMethod.CLASSIC,
-            crosshair: true, onDrawDone: (data: object): void => {
+        canvas.draw({
+            enabled: true,
+            shapeType: ShapeType.RECTANGLE,
+            rectDrawingMethod: RectDrawingMethod.CLASSIC,
+            crosshair: true,
+            onDrawDone: (data: object): void => {
                 if (!data || finished) return;
                 finished = true;
                 canvas.cancel();
@@ -1440,14 +1453,31 @@ export function assignObjectBox(object: ObjectState): ThunkAction<void> {
                         original.attributes.some((attribute) => attributes[attribute.spec_id] !== attribute.value)) {
                         throw new Error('Object đã thay đổi trong khi gán vùng. Chọn lại object.');
                     }
-                    await job.annotations.commit({ shapes: [{ type: ShapeType.RECTANGLE, points: data.points,
-                        label_id: original.label_id, attributes: original.attributes, frame, group: original.group,
-                        source: Source.MANUAL, rotation: 0, occluded: false, outside: false,
-                        z_order: current.annotation.annotations.zLayer.cur, elements: [] }] }, { tags: [original] }, frame);
+                    await job.annotations.commit({
+                        shapes: [{
+                            type: ShapeType.RECTANGLE,
+                            points: data.points,
+                            label_id: original.label_id,
+                            attributes: original.attributes,
+                            frame,
+                            group: original.group,
+                            source: Source.MANUAL,
+                            rotation: 0,
+                            occluded: false,
+                            outside: false,
+                            z_order: current.annotation.annotations.zLayer.cur,
+                            elements: [],
+                        }],
+                    }, { tags: [original] }, frame);
                     await dispatch(fetchAnnotationsAsync());
                 };
-                commit().catch((error) => dispatch({ type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED, payload: { error } }));
-            } });
+                commit().catch((error) => dispatch({
+                    type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
+                    payload:
+                     { error },
+                }));
+            },
+        });
     };
 }
 

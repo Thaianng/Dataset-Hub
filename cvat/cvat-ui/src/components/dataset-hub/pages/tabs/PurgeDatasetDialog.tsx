@@ -21,7 +21,7 @@ export default function PurgeDatasetDialog({
   dataset: DatasetResponse;
   onPurged: () => void;
   onCancel: () => void;
-}) {
+}): React.JSX.Element {
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export default function PurgeDatasetDialog({
   const overdue = dataset.delete_at !== null && new Date(dataset.delete_at) <= new Date();
   const canPurge = overdue && confirmText === CONFIRM_PHRASE;
 
-  async function handlePurge() {
+  async function handlePurge(): Promise<void> {
     setBusy(true);
     setError(null);
     try {

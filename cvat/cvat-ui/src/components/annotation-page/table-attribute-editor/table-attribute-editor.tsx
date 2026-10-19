@@ -2,11 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Dropdown, Input, Modal, Select, Tooltip } from 'antd';
-import { TableOutlined, PlusOutlined, DeleteOutlined, MergeCellsOutlined, SplitCellsOutlined, UndoOutlined } from '@ant-design/icons';
+import {
+    Alert, Button, Checkbox, Dropdown, Input, Modal, Select, Tooltip,
+} from 'antd';
+import {
+    TableOutlined, PlusOutlined, DeleteOutlined, MergeCellsOutlined, SplitCellsOutlined, UndoOutlined,
+} from '@ant-design/icons';
 import { readTables, updateTableCells, validateTableAttribute } from './table-model';
-import { tableGrid, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
-    deleteTableColumn, mergeTableCells, splitTableCell } from './table-grid';
+import {
+    tableGrid, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
+    deleteTableColumn, mergeTableCells, splitTableCell,
+} from './table-grid';
 import TableReferenceImage from './table-reference-image';
 import './styles.scss';
 
@@ -18,7 +24,9 @@ interface Props {
 }
 interface Draft { html: string; changes: Record<number, string> }
 
-export default function TableAttributeEditor({ clientID, value, disabled, onChange }: Props): JSX.Element | null {
+export default function TableAttributeEditor({
+    clientID, value, disabled, onChange,
+}: Props): JSX.Element | null {
     const [source, setSource] = useState<string | null>(null);
     const [draft, setDraft] = useState<Draft>({ html: '', changes: {} });
     const [past, setPast] = useState<Draft[]>([]);
@@ -28,8 +36,9 @@ export default function TableAttributeEditor({ clientID, value, disabled, onChan
     const [error, setError] = useState<string | null>(null);
     const parsed = useMemo(() => {
         if (!draft.html) return { tables: [], grid: null, problem: null };
-        try { return { tables: readTables(draft.html), grid: tableGrid(draft.html, tableIndex), problem: null }; }
-        catch (reason) {
+        try {
+            return { tables: readTables(draft.html), grid: tableGrid(draft.html, tableIndex), problem: null };
+        } catch (reason) {
             if (!(reason instanceof Error)) throw reason;
             return { tables: [], grid: null, problem: reason.message };
         }
@@ -40,10 +49,13 @@ export default function TableAttributeEditor({ clientID, value, disabled, onChan
     const active = parsed.grid?.cells.find((cell) => cell.index === selection[0]);
     const table = parsed.tables[tableIndex];
     const columnWidths = Array.from({ length: parsed.grid?.columns || 0 }, () => 6);
-    const textByIndex = new Map<number, string>(table?.rows.flat().map((cell): [number, string] => [cell.index, cell.text]) || []);
+    const textByIndex = new Map<number, string>(table?.rows.flat().map((cell): [number, string] => [cell.index,
+        cell.text]) || []);
     parsed.grid?.cells.forEach((cell) => {
-        if (cell.width === 1) columnWidths[cell.column] = Math.max(columnWidths[cell.column],
-            Math.min(48, Array.from(textByIndex.get(cell.index) || '').length));
+        if (cell.width === 1) {
+            columnWidths[cell.column] = Math.max(columnWidths[cell.column],
+                Math.min(48, Array.from(textByIndex.get(cell.index) || '').length));
+        }
     });
     const totalWidth = columnWidths.reduce((sum, width) => sum + width, 0);
 
@@ -53,8 +65,9 @@ export default function TableAttributeEditor({ clientID, value, disabled, onChan
     };
     const apply = (): void => {
         if (source === null || locked) return;
-        try { onChange(validateTableAttribute(updateTableCells(draft.html, draft.changes))); setSource(null); }
-        catch (reason) { if (!(reason instanceof Error)) throw reason; setError(reason.message); }
+        try {
+            onChange(validateTableAttribute(updateTableCells(draft.html, draft.changes))); setSource(null);
+        } catch (reason) { if (!(reason instanceof Error)) throw reason; setError(reason.message); }
     };
     const transform = (operation: (html: string) => string): void => {
         if (locked) return;
@@ -69,19 +82,50 @@ export default function TableAttributeEditor({ clientID, value, disabled, onChan
             event.preventDefault(); setSelection(rectangularSelection(parsed.grid, selection[0], index));
         } else if (selecting || event.ctrlKey || event.metaKey) {
             event.preventDefault();
-            setSelection(selection.includes(index) ? selection.filter((entry) => entry !== index) : [...selection, index]);
+            setSelection(selection.includes(index) ? selection.filter((entry) => entry !== index) : [...selection,
+                index]);
         } else setSelection([index]);
     };
     const insertItems = active ? [
-        { key: 'row-before', label: <span data-testid='table-row-before'>Hàng phía trên</span>, onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row)) },
-        { key: 'row-after', label: <span data-testid='table-row-after'>Hàng phía dưới</span>, onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row + active.height)) },
-        { key: 'column-before', label: <span data-testid='table-column-before'>Cột bên trái</span>, onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column)) },
-        { key: 'column-after', label: <span data-testid='table-column-after'>Cột bên phải</span>, onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column + active.width)) },
+        {
+            key: 'row-before',
+            label: <span data-testid='table-row-before'>Hàng phía trên</span>,
+            onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row)),
+        },
+        {
+            key: 'row-after',
+            label: <span data-testid='table-row-after'>Hàng phía dưới</span>,
+            onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row + active.height)),
+        },
+        {
+            key: 'column-before',
+            label: <span data-testid='table-column-before'>Cột bên trái</span>,
+            onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column)),
+        },
+        {
+            key: 'column-after',
+            label: <span data-testid='table-column-after'>Cột bên phải</span>,
+            onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column + active.width)),
+        },
     ] : [];
     const deleteItems = active ? [
-        { key: 'contents', label: <span data-testid='table-clear-cells'>Xóa nội dung ô đã chọn</span>, onClick: () => transform((html) => updateTableCells(html, Object.fromEntries(selection.map((index) => [index, ''])))) },
-        { key: 'row', label: <span data-testid='table-delete-row'>Xóa hàng hiện tại</span>, onClick: () => transform((html) => deleteTableRow(html, tableIndex, active.row)) },
-        { key: 'column', label: <span data-testid='table-delete-column'>Xóa cột hiện tại</span>, onClick: () => transform((html) => deleteTableColumn(html, tableIndex, active.column)) },
+        {
+            key: 'contents',
+            label: <span data-testid='table-clear-cells'>Xóa nội dung ô đã chọn</span>,
+            onClick:
+             () => transform((html) => updateTableCells(html, Object.fromEntries(selection.map((index) => [index,
+                 ''])))),
+        },
+        {
+            key: 'row',
+            label: <span data-testid='table-delete-row'>Xóa hàng hiện tại</span>,
+            onClick: () => transform((html) => deleteTableRow(html, tableIndex, active.row)),
+        },
+        {
+            key: 'column',
+            label: <span data-testid='table-delete-column'>Xóa cột hiện tại</span>,
+            onClick: () => transform((html) => deleteTableColumn(html, tableIndex, active.column)),
+        },
     ] : [];
 
     return <>
@@ -89,67 +133,104 @@ export default function TableAttributeEditor({ clientID, value, disabled, onChan
             data-testid='cvat-table-edit-open'>Sửa bảng</Button>
         <Modal open={source !== null} title='Chỉnh sửa bảng' width='96vw' style={{ top: 20 }}
             className='cvat-table-editor' onCancel={() => setSource(null)} maskClosable={false}
-            footer={<div className='cvat-table-editor-footer'><span>Áp dụng rồi nhấn Save của CVAT để lưu nhãn.</span><div>
+            footer={<div className='cvat-table-editor-footer'><span>Áp dụng rồi nhấn Save của CVAT để lưu nhãn.</
+                span><div>
                 <Button data-testid='cvat-table-edit-cancel' onClick={() => setSource(null)}>Hủy</Button>
                 <Button type='primary' data-testid='cvat-table-edit-apply' disabled={locked || !table}
                     onClick={apply}>Áp dụng</Button>
             </div></div>}>
             {error && <Alert type='error' showIcon message={error} />}
             {parsed.problem && <Alert type='error' showIcon message={parsed.problem} />}
-            {stale && <Alert type='error' showIcon message='Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.' />}
+            {stale && <Alert type='error' showIcon message=
+                'Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.' />}
             {source !== null && <div className='cvat-table-editor-layout'>
                 <TableReferenceImage clientID={clientID} />
                 <section className='cvat-table-editor-data' aria-label='Bảng chỉnh sửa'>
                     <div className='cvat-table-pane-heading'><strong>Bảng chỉnh sửa</strong>
                         {parsed.tables.length > 1 && <Select aria-label='Chọn bảng' value={tableIndex}
-                            options={parsed.tables.map((entry, index) => ({ value: index, label: entry.caption || `Bảng ${index + 1}` }))}
+                            options={parsed.tables.map((entry, index) => ({
+                                value: index,
+                                label: entry.caption ||
+                                 `Bảng ${index + 1}`,
+                            }))}
                             onChange={(index) => { setTableIndex(index); setSelection([]); }} />}
                         <span>{parsed.grid?.rows || 0} hàng · {parsed.grid?.columns || 0} cột</span>
                     </div>
                     <div className='cvat-table-editor-tools'>
                         <Dropdown trigger={['click']} menu={{ items: insertItems }} disabled={locked || !active}>
-                            <Button icon={<PlusOutlined />} disabled={locked || !active} data-testid='table-insert'>Chèn</Button>
+                            <Button icon={<PlusOutlined />} disabled={locked || !active} data-testid=
+                                'table-insert'>Chèn</Button>
                         </Dropdown>
                         <Button icon={<MergeCellsOutlined />} disabled={locked || selection.length < 2}
-                            data-testid='table-merge' onClick={() => transform((html) => mergeTableCells(html, tableIndex, selection))}>Gộp ô</Button>
-                        <Button icon={<SplitCellsOutlined />} disabled={locked || selection.length !== 1 || !active || active.width * active.height === 1}
-                            data-testid='table-split' onClick={() => transform((html) => splitTableCell(html, tableIndex, selection[0]))}>Tách ô</Button>
+                            data-testid='table-merge' onClick={() => transform((html) => mergeTableCells(html,
+                                tableIndex,
+                                selection))}>Gộp ô</Button>
+                        <Button icon={<SplitCellsOutlined />} disabled={locked || selection.length !== 1 ||
+                             !active || active.width * active.height === 1}
+                        data-testid='table-split' onClick={() => transform((html) => splitTableCell(html,
+                            tableIndex,
+                            selection[0]))}>Tách ô</Button>
                         <Dropdown trigger={['click']} menu={{ items: deleteItems }} disabled={locked || !active}>
-                            <Button icon={<DeleteOutlined />} disabled={locked || !active} data-testid='table-delete'>Xóa</Button>
+                            <Button icon={<DeleteOutlined />} disabled={locked || !active} data-testid=
+                                'table-delete'>Xóa</Button>
                         </Dropdown>
                         <Tooltip title='Hoàn tác thay đổi gần nhất'>
-                            <Button aria-label='Hoàn tác thay đổi' icon={<UndoOutlined />} disabled={locked || !past.length}
-                                data-testid='table-undo' onClick={() => {
-                                    setDraft(past[past.length - 1]); setPast(past.slice(0, -1)); setSelection([]); setError(null);
-                                }} />
+                            <Button aria-label='Hoàn tác thay đổi' icon={<UndoOutlined />} disabled={locked ||
+                                 !past.length}
+                            data-testid='table-undo' onClick={() => {
+                                setDraft(past[past.length - 1]); setPast(past.slice(0, -1)); setSelection([]);
+                                setError(null);
+                            }} />
                         </Tooltip>
                     </div>
                     <div className='cvat-table-selection-bar'>
-                        <Checkbox checked={selecting} onChange={(event) => setSelecting(event.target.checked)} data-testid='table-multi-select'>Chọn nhiều ô</Checkbox>
-                        <span>{selection.length ? `${selection.length} ô được chọn` : 'Chọn ô để sửa · Shift + bấm để chọn vùng'}</span>
+                        <Checkbox checked={selecting} onChange={(event) => setSelecting(event.target.checked)}
+                            data-testid='table-multi-select'>Chọn nhiều ô</Checkbox>
+                        <span>{selection.length ? `${selection.length} ô được chọn` :
+                            'Chọn ô để sửa · Shift + bấm để chọn vùng'}</span>
                     </div>
                     <div className='cvat-table-editor-scroll'>
-                        {table && <table data-testid={`cvat-table-editor-table-${tableIndex}`} style={{ minWidth: columnWidths.length * 72 }}>
+                        {table && <table data-testid={`cvat-table-editor-table-${tableIndex}`} style={{
+                            minWidth:
+                             columnWidths.length * 72,
+                        }}>
                             {table.caption && <caption>{table.caption}</caption>}
-                            <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width: `${width / totalWidth * 100}%` }} />)}</colgroup>
+                            <colgroup>{columnWidths.map((width, index) => <col key={index} style={{
+                                width:
+                                 `${(width / totalWidth) * 100}%`,
+                            }} />)}</colgroup>
                             <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell) => {
                                 const Cell = cell.header ? 'th' : 'td';
                                 return <Cell key={cell.index} rowSpan={cell.rowSpan} colSpan={cell.colSpan}
                                     className={selection.includes(cell.index) ? 'is-selected' : ''}>
                                     <Input.TextArea autoSize={{ minRows: 1, maxRows: 12 }}
                                         aria-label={`Bảng ${tableIndex + 1}, hàng ${rowIndex + 1}, ô ${cell.index + 1}`}
-                                        data-testid={`cvat-table-editor-cell-${cell.index}`} disabled={locked} readOnly={selecting}
+                                        data-testid={`cvat-table-editor-cell-${cell.index}`} disabled={locked}
+                                        readOnly={selecting}
                                         value={draft.changes[cell.index] ?? cell.text}
                                         onMouseDown={(event) => choose(cell.index, event)}
-                                        onFocus={() => { if (!selection.includes(cell.index)) setSelection([cell.index]); }}
+                                        onFocus={() => {
+                                            if (!selection.includes(cell.index)) setSelection([cell.index]);
+                                        }}
                                         onKeyDown={(event) => {
                                             event.stopPropagation();
                                             if (selecting && event.key === ' ') {
                                                 event.preventDefault();
-                                                setSelection(selection.includes(cell.index) ? selection.filter((index) => index !== cell.index) : [...selection, cell.index]);
+                                                setSelection(selection.includes(cell.index) ?
+                                                    selection.filter((index) => index !== cell.index) :
+                                                    [...selection, cell.index]);
                                             }
                                         }}
-                                        onChange={(event) => { setPast([...past.slice(-49), draft]); setDraft({ ...draft, changes: { ...draft.changes, [cell.index]: event.target.value } }); setError(null); }} />
+                                        onChange={(event) => {
+                                            setPast([...past.slice(-49), draft]); setDraft({
+                                                ...draft,
+                                                changes: {
+                                                    ...draft.changes,
+                                                    [cell.index]:
+                                             event.target.value,
+                                                },
+                                            }); setError(null);
+                                        }} />
                                 </Cell>;
                             })}</tr>)}</tbody>
                         </table>}

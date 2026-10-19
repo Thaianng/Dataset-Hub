@@ -20,7 +20,7 @@ export default function DeleteDatasetDialog({
   dataset: DatasetResponse;
   onDeleted: () => void;
   onCancel: () => void;
-}) {
+}): React.JSX.Element {
   const [confirmText, setConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export default function DeleteDatasetDialog({
 
   const canDelete = confirmText === CONFIRM_PHRASE;
 
-  async function handleDelete() {
+  async function handleDelete(): Promise<void> {
     setBusy(true);
     setError(null);
     try {

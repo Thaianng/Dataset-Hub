@@ -5,7 +5,7 @@
 
 import { createAction, ActionUnion, ThunkAction } from 'utils/redux';
 import {
-    getCore, Storage, Job, Task, Project, ProjectOrTaskOrJob,
+    getCore, Storage, Job, Task, Project, ProjectOrTaskOrJob, Request,
 } from 'cvat-core-wrapper';
 import { getProjectsAsync } from './projects-actions';
 import { AnnotationActionTypes, fetchAnnotationsAsync } from './annotation-actions';
@@ -85,7 +85,7 @@ export const importDatasetAsync = (
         const instanceType = getInstanceType(instance);
         const resource = instanceType === 'project' ? 'dataset' : 'annotation';
 
-        const listenForImport = (rqID: string) => core.requests.listen(rqID, {
+        const listenForImport = (rqID: string): Promise<Request> => core.requests.listen(rqID, {
             callback: (updatedRequest) => updateRequestProgress(updatedRequest, dispatch),
         });
 

@@ -61,7 +61,7 @@ test("image inspector renders HTML documents and tables safely in working and fr
     await expect(page.getByTestId("infer-block-0")).toContainText("100 & 200");
     await page.getByTestId("infer-box-0").focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("infer-block-0").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("infer-block-0").locator(":scope > button")).toHaveAttribute("aria-pressed", "true");
     const originalFill = await page.getByTestId("infer-box-0").evaluate(element => getComputedStyle(element).backgroundColor);
     await page.getByTestId("infer-label-opacity").focus();
     await page.keyboard.press("Home");
@@ -97,7 +97,7 @@ test("image inspector renders HTML documents and tables safely in working and fr
     const refreshed = page.waitForResponse(response => response.url().endsWith(`/workspace/images/${digest}`) && response.request().method() === "POST");
     await page.getByTestId("image-refresh").click();
     expect((await refreshed).ok()).toBe(true);
-    await expect(page.getByTestId("infer-block-2").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("infer-block-2").locator(":scope > button")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("image-tab-history").click();
     await expect(page.getByTestId("infer-blocks")).toHaveCount(0);
     await page.getByTestId("image-tab-labels").click();

@@ -1,8 +1,10 @@
-import { useDatasetSources } from "../api/useDatasetQueries";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Link, useParams, useHistory, useLocation,
+} from "react-router-dom";
 import { useCurrentUser } from "../api/useCurrentUser";
-import { Link, useParams, useHistory, useLocation } from "react-router-dom";
+import { useDatasetSources } from "../api/useDatasetQueries";
 import {
   getDataset,
   getDatasetVersionStats,
@@ -47,25 +49,41 @@ const TAB_GROUPS: { title: string; items: { key: TabKey; label: string; icon: Ic
   {
     title: "Dữ liệu",
     items: [
-      { key: "viewer", label: "Dữ liệu", icon: "doc", iconColor: "#0e7490" },
+      {
+        key: "viewer", label: "Dữ liệu", icon: "doc", iconColor: "#0e7490",
+      },
       // Chỉ hiện khi dataset có metadata.synthetic (nạp bằng push_synthetic).
-      { key: "synthetic", label: "Synthetic", icon: "spark", iconColor: "#6d28d9" },
-      { key: "studio", label: "Data Studio", icon: "table", iconColor: "#0e7490" },
-      { key: "sources", label: "Nguồn", icon: "download", iconColor: "#0e7490" },
+      {
+        key: "synthetic", label: "Synthetic", icon: "spark", iconColor: "#6d28d9",
+      },
+      {
+        key: "studio", label: "Data Studio", icon: "table", iconColor: "#0e7490",
+      },
+      {
+        key: "sources", label: "Nguồn", icon: "download", iconColor: "#0e7490",
+      },
     ],
   },
   {
     title: "Sử dụng dữ liệu",
     items: [
-      { key: "versions", label: "Phiên bản", icon: "stack", iconColor: "#6d28d9" },
+      {
+        key: "versions", label: "Phiên bản", icon: "stack", iconColor: "#6d28d9",
+      },
     ],
   },
   {
     title: "Quản trị",
     items: [
-      { key: "activity", label: "Hoạt động", icon: "clock", iconColor: "#b45309" },
-      { key: "members", label: "Nhân sự", icon: "users", iconColor: "#0e7490" },
-      { key: "info", label: "Thông tin", icon: "table", iconColor: "#566373" },
+      {
+        key: "activity", label: "Hoạt động", icon: "clock", iconColor: "#b45309",
+      },
+      {
+        key: "members", label: "Nhân sự", icon: "users", iconColor: "#0e7490",
+      },
+      {
+        key: "info", label: "Thông tin", icon: "table", iconColor: "#566373",
+      },
     ],
   },
 ];
@@ -78,7 +96,7 @@ function isTabKey(value: string | null): value is TabKey {
   return value === "labeling" || value === "annotations" || (value !== null && TABS.some((item) => item.key === value));
 }
 
-export default function DatasetDetailPage() {
+export default function DatasetDetailPage(): React.JSX.Element {
   // Route dùng dataset_id (UUID) chứ không phải slug: đó là khoá mà
   // /v1/assets/search và /v1/annotation-sets/search nhận.
   const { slug: datasetId } = useParams<{ slug: string }>();
@@ -93,14 +111,14 @@ export default function DatasetDetailPage() {
   const tabParam = searchParams.get("tab");
   const tab: TabKey = tabParam === "labeling" ? "members" : tabParam === "annotations" ? "viewer" : isTabKey(tabParam) ? tabParam : "viewer";
   const versionParam = searchParams.get("v");
-  const versionContext: VersionContext = versionParam
-    ? { kind: "frozen", dataset_version: versionParam }
-    : { kind: "live" };
-  const selectedVersionName = versionContext.kind === "frozen"
-    ? versionContext.dataset_version
-    : null;
+  const versionContext: VersionContext = versionParam ?
+    { kind: "frozen", dataset_version: versionParam } :
+    { kind: "live" };
+  const selectedVersionName = versionContext.kind === "frozen" ?
+    versionContext.dataset_version :
+    null;
 
-  function openDefaultTab(next: TabKey) {
+  function openDefaultTab(next: TabKey): void {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
       params.set("tab", next === "labeling" ? "members" : next);
@@ -114,7 +132,7 @@ export default function DatasetDetailPage() {
     });
   }
 
-  function openVersionInViewer(datasetVersion: string) {
+  function openVersionInViewer(datasetVersion: string): void {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
       params.set("tab", "viewer");
@@ -123,7 +141,7 @@ export default function DatasetDetailPage() {
     });
   }
 
-  function openFormInViewer(form: string) {
+  function openFormInViewer(form: string): void {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
       params.set("tab", "viewer");
@@ -133,7 +151,7 @@ export default function DatasetDetailPage() {
     });
   }
 
-  function setVersionContext(next: VersionContext) {
+  function setVersionContext(next: VersionContext): void {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
       if (next.kind === "live") {
@@ -213,21 +231,21 @@ export default function DatasetDetailPage() {
   const sensitivity = SENSITIVE_VISIBILITY_BY_KEY.get(dataset.visibility);
   const isSnapshot = versionContext.kind === "frozen";
   const matchingVersionStats = isSnapshot && !versionStatsQuery.isError ? versionStatsQuery.data : null;
-  const displayedAssets = isSnapshot
-    ? matchingVersionStats?.member_count ?? null
-    : dataset.n_assets;
-  const displayedLabeled = isSnapshot
-    ? matchingVersionStats?.labeled_member_count ?? null
-    : dataset.n_labeled_assets;
-  const displayedUnlabeled = isSnapshot
-    ? matchingVersionStats?.unlabeled_member_count ?? null
-    : dataset.n_unlabeled_assets;
-  const displayedAnnotationSets = isSnapshot
-    ? matchingVersionStats?.annotation_set_count ?? null
-    : dataset.n_annotation_sets;
-  const coverage = displayedAssets !== null && displayedLabeled !== null
-    ? labelCoverage(displayedLabeled, displayedAssets)
-    : null;
+  const displayedAssets = isSnapshot ?
+    matchingVersionStats?.member_count ?? null :
+    dataset.n_assets;
+  const displayedLabeled = isSnapshot ?
+    matchingVersionStats?.labeled_member_count ?? null :
+    dataset.n_labeled_assets;
+  const displayedUnlabeled = isSnapshot ?
+    matchingVersionStats?.unlabeled_member_count ?? null :
+    dataset.n_unlabeled_assets;
+  const displayedAnnotationSets = isSnapshot ?
+    matchingVersionStats?.annotation_set_count ?? null :
+    dataset.n_annotation_sets;
+  const coverage = displayedAssets !== null && displayedLabeled !== null ?
+    labelCoverage(displayedLabeled, displayedAssets) :
+    null;
   const slugParts = dataset.slug.split("/");
   const repositoryName = slugParts[slugParts.length - 1];
 
@@ -282,48 +300,48 @@ export default function DatasetDetailPage() {
           </div>
 
           <div className="detail-meta-line">
-          <p className="detail-summary">
-            <strong>{dataset.pretty_name}</strong>
-            <span>·</span>
-            {dataset.description || "Dataset chưa có mô tả."}
-          </p>
+            <p className="detail-summary">
+              <strong>{dataset.pretty_name}</strong>
+              <span>·</span>
+              {dataset.description || "Dataset chưa có mô tả."}
+            </p>
 
-          <div className="detail-facets" aria-label="Dataset metadata">
-            {dataset.task_categories.length > 0 && (
+            <div className="detail-facets" aria-label="Dataset metadata">
+              {dataset.task_categories.length > 0 && (
+                <div className="detail-facet-group">
+                  <span>Tasks:</span>
+                  {dataset.task_categories.map((task) => (
+                    <span className="detail-facet" key={task}><Icon name="bbox" />{task}</span>
+                  ))}
+                </div>
+              )}
+              {dataset.modalities.length > 0 && (
+                <div className="detail-facet-group">
+                  <span>Modalities:</span>
+                  {dataset.modalities.map((modality) => (
+                    <span className="detail-facet" key={modality}><Icon name="image" />{modality}</span>
+                  ))}
+                </div>
+              )}
+              {dataset.languages.length > 0 && (
+                <div className="detail-facet-group">
+                  <span>Languages:</span>
+                  {dataset.languages.map((language) => (
+                    <span className="detail-facet" key={language}><Icon name="globe" />{language}</span>
+                  ))}
+                </div>
+              )}
               <div className="detail-facet-group">
-                <span>Tasks:</span>
-                {dataset.task_categories.map((task) => (
-                  <span className="detail-facet" key={task}><Icon name="bbox" />{task}</span>
-                ))}
+                <span>Size:</span>
+                <span className="detail-facet">{dataset.size_bucket}</span>
               </div>
-            )}
-            {dataset.modalities.length > 0 && (
-              <div className="detail-facet-group">
-                <span>Modalities:</span>
-                {dataset.modalities.map((modality) => (
-                  <span className="detail-facet" key={modality}><Icon name="image" />{modality}</span>
-                ))}
-              </div>
-            )}
-            {dataset.languages.length > 0 && (
-              <div className="detail-facet-group">
-                <span>Languages:</span>
-                {dataset.languages.map((language) => (
-                  <span className="detail-facet" key={language}><Icon name="globe" />{language}</span>
-                ))}
-              </div>
-            )}
-            <div className="detail-facet-group">
-              <span>Size:</span>
-              <span className="detail-facet">{dataset.size_bucket}</span>
+              {dataset.license && (
+                <div className="detail-facet-group">
+                  <span>License:</span>
+                  <span className="detail-facet"><Icon name="doc" />{dataset.license}</span>
+                </div>
+              )}
             </div>
-            {dataset.license && (
-              <div className="detail-facet-group">
-                <span>License:</span>
-                <span className="detail-facet"><Icon name="doc" />{dataset.license}</span>
-              </div>
-            )}
-          </div>
           </div>
 
         </div>
@@ -339,16 +357,16 @@ export default function DatasetDetailPage() {
                 label: item.label,
                 icon: <Icon name={item.icon} color={item.iconColor} />,
                 badge:
-                  item.key === "sources"
-                    ? pendingSourcesError !== null
-                      ? "!"
-                      : pendingSources
-                    : null,
+                  item.key === "sources" ?
+                    pendingSourcesError !== null ?
+                      "!" :
+                      pendingSources :
+                    null,
                 badgeTitle:
-                  item.key === "sources"
-                    ? (pendingSourcesError ??
-                      `${pendingSources} nguồn đang chờ bạn duyệt file`)
-                    : undefined,
+                  item.key === "sources" ?
+                    (pendingSourcesError ??
+                      `${pendingSources} nguồn đang chờ bạn duyệt file`) :
+                    undefined,
               })),
             }))}
             active={tab}
@@ -369,9 +387,9 @@ export default function DatasetDetailPage() {
               initialForm={searchParams.get("form") ?? ""}
             />
           )}
-          {tab === "synthetic" && (synthetic
-            ? <SyntheticTab synthetic={synthetic} assetCount={dataset.n_assets} onOpenForm={openFormInViewer} />
-            : <div className="empty-state">Dataset này không có thông tin synthetic.</div>)}
+          {tab === "synthetic" && (synthetic ?
+            <SyntheticTab synthetic={synthetic} assetCount={dataset.n_assets} onOpenForm={openFormInViewer} /> :
+            <div className="empty-state">Dataset này không có thông tin synthetic.</div>)}
           {tab === "studio" && <DataStudioTab datasetId={dataset.dataset_id} versionContext={versionContext}
             onVersionContextChange={setVersionContext} onUpdated={refreshDataset} onAssignment={() => openDefaultTab("labeling")} />}
           {tab === "versions" && (

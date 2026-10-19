@@ -27,8 +27,8 @@ export function uuid4(): string {
   }
 
   // RFC 4122: version 4 ở nibble cao của byte 6, variant 10xx ở byte 8.
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  bytes[6] = (bytes[6] % 16) + 64;
+  bytes[8] = (bytes[8] % 64) + 128;
 
   const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
   return [

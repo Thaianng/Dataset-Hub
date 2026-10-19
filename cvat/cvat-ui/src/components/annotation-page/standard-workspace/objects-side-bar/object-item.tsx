@@ -96,10 +96,11 @@ function ObjectItemComponent(props: Props): JSX.Element {
         jobInstance,
     } = props;
 
-    const type = assignBox ? '' :
-        objectType === ObjectType.TAG ?
-            ObjectType.TAG.toUpperCase() :
+    let type = '';
+    if (!assignBox) {
+        type = objectType === ObjectType.TAG ? ObjectType.TAG.toUpperCase() :
             `${shapeType.toUpperCase()} ${objectType.toUpperCase()}`;
+    }
 
     const className = !activated ?
         `cvat-objects-sidebar-state-item${zLayerDragging ? ' cvat-objects-sidebar-state-item-dragging' : ''}` :
@@ -117,6 +118,15 @@ function ObjectItemComponent(props: Props): JSX.Element {
                 {...zLayerDragProps}
                 onMouseEnter={activateState}
                 onDoubleClick={focusAndExpand}
+                role={assignBox ? 'button' : 'group'}
+                tabIndex={assignBox ? 0 : undefined}
+                onKeyDown={(event) => {
+                    if (!assignBox || event.target !== event.currentTarget) return;
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        assignBox();
+                    }
+                }}
                 onClick={(event) => {
                     if (assignBox && event.target instanceof HTMLElement &&
                         !event.target.closest('button, input, textarea, a, .ant-select, .ant-dropdown-trigger')) assignBox();

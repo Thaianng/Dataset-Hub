@@ -1,8 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useEffect, useRef, useState, type FormEvent,
+} from "react";
+import { Link } from "react-router-dom";
+import {
+  Alert, Button, Input, Modal, Tabs, Tag, Typography,
+} from "antd";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
-import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import "../components/hf/hf-list.css";
 import {
   ApiError,
@@ -23,7 +28,6 @@ import type {
 import { Icon } from "../components/hf/icons";
 import { useCurrentUser } from "../api/useCurrentUser";
 import { ListSkeleton } from "../components/ui/skeleton";
-import { Alert, Button, Input, Modal, Tabs, Tag, Typography } from "antd";
 import SetupPasswordLoginModal from "./SetupPasswordLoginModal";
 import AnnotatorPerformancePanel from "./AnnotatorPerformancePanel";
 import AnnotatorCapacityPanel from "./AnnotatorCapacityPanel";
@@ -45,7 +49,7 @@ async function loadAllDatasets(): Promise<DatasetResponse[]> {
 
   const offsets = Array.from(
     { length: Math.ceil((firstPage.total - firstPage.items.length) / 500) },
-    (_, index) => firstPage.items.length + index * 500,
+    (_, index) => firstPage.items.length + (index * 500),
   );
   const pages = await Promise.all(
     offsets.map((offset) => searchDatasets({ limit: 500, offset }, undefined)),
@@ -83,15 +87,15 @@ async function grantDatasetAccess(
  * Creates a user and displays the returned API key exactly once. Authorization
  * remains enforced by POST /v1/admin/users; this page only presents the admin UI.
  */
-export default function AdminUsersPage() {
+export default function AdminUsersPage(): React.JSX.Element {
   const currentUser = useCurrentUser();
   const [accountSection, setAccountSection] = useState("annotators");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState('user_hub');
-  const isAdmin = role === 'admin_hub';
+  const [role, setRole] = useState("user_hub");
+  const isAdmin = role === "admin_hub";
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,9 +118,11 @@ export default function AdminUsersPage() {
   const usersLoading = usersQuery.isPending;
   const [usersActionError, setUsersError] = useState<string | null>(null);
   const usersError = usersActionError ?? usersQuery.error?.message;
+  const editNameInput = useRef<HTMLInputElement>(null);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  useEffect(() => { editNameInput.current?.focus(); }, [editingUserId]);
   const [editDisplayName, setEditDisplayName] = useState("");
-  const [editRole, setEditRole] = useState('user_hub');
+  const [editRole, setEditRole] = useState("user_hub");
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
@@ -137,7 +143,7 @@ export default function AdminUsersPage() {
   }
 
   useEffect(() => {
-    if (!created || created.is_admin || created.is_annotator) return;
+    if (!created || created.is_admin || created.is_annotator) return undefined;
     let active = true;
     setDatasetsLoading(true);
     setDatasetsError(null);
@@ -165,7 +171,9 @@ export default function AdminUsersPage() {
     setError(null);
     try {
       const user = await createUser({
-        username: username.trim(), password, email: email.trim(),
+        username: username.trim(),
+        password,
+        email: email.trim(),
         display_name: normalizedDisplayName,
         is_admin: isAdmin,
         is_annotator: role === "annotator",
@@ -213,8 +221,7 @@ export default function AdminUsersPage() {
       const result = await rotateUserApiKey(keyTarget.user_id);
       setNewKey(result.api_key);
       void refreshUsers();
-    } catch (reason) { setKeyError(errorMessage(reason)); }
-    finally { setKeyBusy(false); }
+    } catch (reason) { setKeyError(errorMessage(reason)); } finally { setKeyBusy(false); }
   }
 
   function dismissCreatedUser(): void {
@@ -228,10 +235,9 @@ export default function AdminUsersPage() {
   }
 
   function toggleDataset(datasetId: string): void {
-    setSelectedDatasetIds((current) =>
-      current.includes(datasetId)
-        ? current.filter((currentId) => currentId !== datasetId)
-        : [...current, datasetId],
+    setSelectedDatasetIds((current) => (current.includes(datasetId) ?
+      current.filter((currentId) => currentId !== datasetId) :
+      [...current, datasetId]),
     );
     setGrantError(null);
   }
@@ -319,39 +325,51 @@ export default function AdminUsersPage() {
   const datasetGrants = hubUsers.reduce((total, user) => total + user.datasets.length, 0);
   const normalizedDatasetQuery = datasetQuery.trim().toLocaleLowerCase("vi");
   const availableDatasets = datasets.filter(
-    (dataset) =>
-      !grantedDatasetIds.includes(dataset.dataset_id)
-      && (normalizedDatasetQuery === ""
-        || dataset.pretty_name.toLocaleLowerCase("vi").includes(normalizedDatasetQuery)
-        || dataset.slug.toLocaleLowerCase("vi").includes(normalizedDatasetQuery)),
+    (dataset) => !grantedDatasetIds.includes(dataset.dataset_id) &&
+      (normalizedDatasetQuery === "" ||
+        dataset.pretty_name.toLocaleLowerCase("vi").includes(normalizedDatasetQuery) ||
+        dataset.slug.toLocaleLowerCase("vi").includes(normalizedDatasetQuery)),
   );
 
   return (
     <div className="admin-users-page hub-management-page" data-testid="AdminUsersPage">
 
       <main className="admin-users-shell">
-        <DatasetTabHeader title="Tài khoản" description="Quản lý người dùng, API key và quyền truy cập chung cho Dataset Hub và CVAT."
-          actions={<><Link to="/profile" className="btn" data-testid="accounts-my-profile">Hồ sơ cá nhân</Link>
-            <button type="button" className="btn primary" data-testid="account-create-open" onClick={openCreateUser}>+ Tạo tài khoản</button></>} />
+        <DatasetTabHeader title="Tài khoản" description=
+          "Quản lý người dùng, API key và quyền truy cập chung cho Dataset Hub và CVAT."
+        actions={<><Link to="/profile" className="btn" data-testid="accounts-my-profile">Hồ sơ cá nhân</Link>
+          <button type="button" className="btn primary" data-testid="account-create-open" onClick={openCreateUser}
+          >+ Tạo tài khoản</button></>} />
 
         <Tabs className="account-type-tabs" activeKey={accountSection} onChange={setAccountSection}
           items={[
-            { key: "annotators", label: <span>Annotator <strong>{annotatorUsers.length}</strong></span>, children: null },
-            { key: "hub-users", label: <span>Người dùng Dataset Hub <strong>{hubUsers.length}</strong></span>, children: null },
+            {
+              key: "annotators",
+              label: <span>Annotator <strong>{annotatorUsers.length}</strong></span>,
+              children:
+               null,
+            },
+            {
+              key: "hub-users",
+              label: <span>Người dùng Dataset Hub <strong>{hubUsers.length}</strong></span>,
+              children: null,
+            },
           ]} />
 
         <section className="user-directory-card">
           <header className="user-directory-header">
             <div>
               <h2>{accountSection === "annotators" ? "Danh sách annotator" : "Người dùng Dataset Hub"}</h2>
-              <p>{accountSection === "annotators"
-                ? "Tài khoản chỉ vào CVAT và thực hiện những job được giao."
-                : "Tài khoản quản lý dataset, thành viên và API key dùng cho CLI."}</p>
+              <p>{accountSection === "annotators" ?
+                "Tài khoản chỉ vào CVAT và thực hiện những job được giao." :
+                "Tài khoản quản lý dataset, thành viên và API key dùng cho CLI."}</p>
             </div>
             <div className="user-directory-stats">
-              <div><strong>{sectionUsers.filter((user) => user.is_active).length}</strong><span>Đang hoạt động</span></div>
+              <div><strong>{sectionUsers.filter((user) => user.is_active).length}</strong><span>Đang hoạt động</
+                span></div>
               {accountSection === "annotators" ? (
-                <div><strong>{sectionUsers.filter((user) => user.has_password_login).length}</strong><span>Có Viettel SSO</span></div>
+                <div><strong>{sectionUsers.filter((user) => user.has_password_login).length}</
+                  strong><span>Có Viettel SSO</span></div>
               ) : <>
                 <div><strong>{adminUsers}</strong><span>Admin Hub</span></div>
                 <div><strong>{datasetGrants}</strong><span>Liên kết dataset</span></div>
@@ -364,7 +382,8 @@ export default function AdminUsersPage() {
           {usersLoading ? (
             <ListSkeleton rows={5} height={52} label="Đang tải danh sách người dùng" />
           ) : sectionUsers.length === 0 ? (
-            <div className="user-directory-empty">{accountSection === "annotators" ? "Chưa có annotator nào." : "Chưa có người dùng Dataset Hub nào."}</div>
+            <div className="user-directory-empty">{accountSection === "annotators" ? "Chưa có annotator nào." :
+              "Chưa có người dùng Dataset Hub nào."}</div>
           ) : (
             <div className="user-directory-list">
               {sectionUsers.map((user) => {
@@ -372,7 +391,8 @@ export default function AdminUsersPage() {
                 const deleting = deleteTargetId === user.user_id;
                 const isCurrentUser = currentUser?.user_id === user.user_id;
                 return (
-                  <article className={`user-directory-row${!user.is_active ? " disabled" : ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
+                  <article className={`user-directory-row${!user.is_active ? " disabled" :
+                    ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
                     <div className={`user-directory-main${editing ? " editing" : ""}`}>
                       <span className="user-avatar" aria-hidden="true">
                         {user.display_name.slice(0, 1).toUpperCase()}
@@ -382,33 +402,48 @@ export default function AdminUsersPage() {
                         <div>
                           <strong>{user.display_name}</strong>
                           {isCurrentUser && <span className="user-you-badge">Bạn</span>}
-                          <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ? "Admin Hub" : "User Hub"}</span>
+                          <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ?
+                            "Admin Hub" : "User Hub"}</span>
                           {!user.is_active && <span className="user-disabled-badge">Đã vô hiệu hoá</span>}
                         </div>
                         <code>{user.user_id}</code>
                         <small>Tạo {formatCreatedAt(user.created_at)}</small>
-                        <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ? "CVAT + Viettel SSO" : "Chỉ có API token"}</Tag>
+                        <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
+                          "CVAT + Viettel SSO" : "Chỉ có API token"}</Tag>
                       </div>
 
                       <div className="user-key-status">
                         <span>{user.is_annotator ? "Đăng nhập CVAT" : "API key"}</span>
-                        <strong className={user.is_active && (user.is_annotator ? user.has_password_login : user.has_api_key) ? "active" : "revoked"}>
-                          <i />{user.is_annotator
-                            ? user.has_password_login ? "Sẵn sàng" : "Chưa thiết lập"
-                            : user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
+                        <strong className={user.is_active && (user.is_annotator ? user.has_password_login :
+                          user.has_api_key) ? "active" : "revoked"}>
+                          <i />{user.is_annotator ?
+                            user.has_password_login ? "Sẵn sàng" : "Chưa thiết lập" :
+                            user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
                         </strong>
                       </div>
 
                       <div className="user-dataset-count">
                         <span>{user.is_annotator ? "Phạm vi" : "Dataset có quyền"}</span>
-                        <strong>{user.is_annotator ? "Chỉ CVAT" : user.is_admin ? "Tất cả" : user.datasets.length}</strong>
+                        <strong>{user.is_annotator ? "Chỉ CVAT" : user.is_admin ? "Tất cả" : user.datasets.length}</
+                          strong>
                       </div>
 
                       {!editing && <div className="user-row-actions">
-                            <button type="button" className="user-text-button" data-testid={`account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={!user.is_active}>Sửa</button>
-                            {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={!user.is_active} onClick={() => { setKeyTarget(user); setNewKey(null); setKeyError(null); }}>Cấp lại API key</Button>}
-                            {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={`setup-login-${user.user_id}`}>{user.has_password_login ? "Đặt lại mật khẩu" : "Thiết lập đăng nhập"}</Button>}
-                            <button type="button" className="user-text-button danger" onClick={() => { setDeleteTargetId(user.user_id); setEditingUserId(null); }} disabled={(!user.is_active && !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ? "Khoá nốt CVAT" : "Xoá"}</button>
+                        <button type="button" className="user-text-button" data-testid={
+                          `account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={
+                          !user.is_active}>Sửa</button>
+                        {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={
+                          !user.is_active} onClick={() => {
+                          setKeyTarget(user); setNewKey(null); setKeyError(null);
+                        }}>Cấp lại API key</Button>}
+                        {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={
+                          `setup-login-${user.user_id}`}>{user.has_password_login ? "Đặt lại mật khẩu" :
+                            "Thiết lập đăng nhập"}</Button>}
+                        <button type="button" className="user-text-button danger" onClick={() => {
+                          setDeleteTargetId(user.user_id); setEditingUserId(null);
+                        }} disabled={(!user.is_active &&
+                           !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ?
+                            "Khoá nốt CVAT" : "Xoá"}</button>
                       </div>}
                     </div>
 
@@ -416,18 +451,24 @@ export default function AdminUsersPage() {
                       <div className="user-inline-editor">
                         <label>
                           <span>Tên hiển thị</span>
-                          <input data-testid="account-edit-display-name" value={editDisplayName} onChange={(event) => setEditDisplayName(event.target.value)} autoFocus />
+                          <input data-testid="account-edit-display-name" value={editDisplayName} onChange={
+                            (event) => setEditDisplayName(event.target.value)} ref={editNameInput} />
                         </label>
                         <label>
                           <span>Quyền hệ thống</span>
-                          <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(event.target.value)}>
-                            <option value="annotator">Annotator</option><option value="user_hub">User Hub</option><option value="admin_hub">Admin Hub</option>
+                          <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(
+                            event.target.value)}>
+                            <option value="annotator">Annotator</option><option value="user_hub">User Hub</
+                              option><option value="admin_hub">Admin Hub</option>
                           </select>
                         </label>
                       </div>
                       <div className="user-edit-actions">
-                        <button type="button" className="user-text-button" data-testid="account-edit-cancel" onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
-                        <button type="button" className="user-text-button primary" data-testid="account-edit-save" onClick={() => void saveUser(user.user_id)} disabled={savingUserId === user.user_id || editDisplayName.trim() === ""}>
+                        <button type="button" className="user-text-button" data-testid="account-edit-cancel"
+                          onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
+                        <button type="button" className="user-text-button primary" data-testid="account-edit-save"
+                          onClick={() => { void saveUser(user.user_id); }} disabled={
+                            savingUserId === user.user_id || editDisplayName.trim() === ""}>
                           {savingUserId === user.user_id ? "Đang lưu…" : "Lưu thay đổi"}
                         </button>
                       </div>
@@ -437,17 +478,22 @@ export default function AdminUsersPage() {
                       <details className="user-dataset-access">
                         <summary>
                           <span><Icon name="stack" /> Dataset có thể truy cập</span>
-                          <small>{user.is_admin ? "Quyền admin áp dụng toàn hệ thống" : `${user.datasets.length} dataset`}</small>
+                          <small>{user.is_admin ? "Quyền admin áp dụng toàn hệ thống" :
+                            `${user.datasets.length} dataset`}</small>
                         </summary>
                         <div className="user-dataset-access-list">
-                          {user.is_admin && <div className="user-global-access"><Icon name="globe" /><span><strong>Toàn bộ Dataset Hub</strong><small>Có quyền đọc, sửa và quản trị mọi dataset.</small></span></div>}
+                          {user.is_admin && <div className="user-global-access"><Icon name="globe" /
+                          ><span><strong>Toàn bộ Dataset Hub</
+                            strong><small>Có quyền đọc, sửa và quản trị mọi dataset.</small></span></div>}
                           {user.datasets.map((dataset) => (
                             <Link to={`/datasets/${encodeURIComponent(dataset.dataset_id)}`} key={dataset.dataset_id}>
                               <span><strong>{dataset.pretty_name}</strong><small>{dataset.slug}</small></span>
-                              <em>{dataset.access_role === "owner" ? "Chủ sở hữu" : dataset.access_role === "editor" ? "Có thể sửa" : "Chỉ xem"}</em>
+                              <em>{dataset.access_role === "owner" ? "Chủ sở hữu" :
+                                dataset.access_role === "editor" ? "Có thể sửa" : "Chỉ xem"}</em>
                             </Link>
                           ))}
-                          {!user.is_admin && user.datasets.length === 0 && <p>Chưa sở hữu hoặc được chia sẻ dataset nào.</p>}
+                          {!user.is_admin && user.datasets.length === 0 &&
+                             <p>Chưa sở hữu hoặc được chia sẻ dataset nào.</p>}
                         </div>
                       </details>
                     )}
@@ -461,13 +507,21 @@ export default function AdminUsersPage() {
                     {deleting && (
                       <div className="user-delete-confirm" role="alert">
                         <div>{user.cvat_lockout_pending ? (
-                          <><strong>Khoá nốt {user.display_name} bên CVAT?</strong><span>Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và chuyển công việc đang phụ trách.</span></>
+                          <><strong>Khoá nốt {user.display_name} bên CVAT?</
+                            strong><span>Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và
+                              chuyển công việc đang phụ trách.</span></>
                         ) : (
-                          <><strong>Vô hiệu hoá {user.display_name}?</strong><span>API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về tài khoản admin của bạn.</span></>
+                          <><strong>Vô hiệu hoá {user.display_name}?</
+                            strong><span>API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về
+                              tài khoản admin của bạn.</span></>
                         )}</div>
-                        <button type="button" onClick={() => setDeleteTargetId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
-                        <button type="button" className="danger" onClick={() => void confirmDelete(user.user_id)} disabled={savingUserId === user.user_id}>
-                          {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ? "Khoá nốt CVAT" : "Xác nhận xoá"}
+                        <button type="button" onClick={() => setDeleteTargetId(null)} disabled={
+                          savingUserId === user.user_id}>Huỷ</button>
+                        <button type="button" className="danger" onClick={() => {
+                          void confirmDelete(user.user_id);
+                        }} disabled={savingUserId === user.user_id}>
+                          {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ?
+                            "Khoá nốt CVAT" : "Xác nhận xoá"}
                         </button>
                       </div>
                     )}
@@ -482,200 +536,245 @@ export default function AdminUsersPage() {
 
         <details className="hub-account-advanced" data-testid="accounts-advanced">
           <summary data-testid="accounts-advanced-toggle">Quản trị kỹ thuật</summary>
-          <p>Công cụ quản trị nâng cao cho project, task và cấu hình CVAT. Quản lý tài khoản và quyền dataset tại trang này.</p>
-          <Button href="/admin/" target="_blank" rel="noopener noreferrer" data-testid="accounts-technical-admin">Mở quản trị kỹ thuật CVAT</Button>
+          <p>Công cụ quản trị nâng cao cho project, task và cấu hình CVAT. Quản lý tài khoản và quyền dataset tại
+            trang này.</p>
+          <Button href="/admin/" target="_blank" rel="noopener noreferrer" data-testid=
+            "accounts-technical-admin">Mở quản trị kỹ thuật CVAT</Button>
         </details>
 
         <Modal title={created ? "Tài khoản đã tạo" : "Tạo tài khoản"} open={creating || created !== null}
-          onCancel={() => setCreating(false)} closable={!busy && !created} maskClosable={!busy && !created} keyboard={!busy && !created}
+          onCancel={() => setCreating(false)} closable={!busy && !created} maskClosable={!busy && !created}
+          keyboard={!busy && !created}
           footer={null} width={800} getContainer={false}>
-        {!created && <div className="admin-users-grid">
-          <form className="user-create-card" onSubmit={handleCreate}>
-            <div className="user-card-heading">
-              <span className="user-card-step">01</span>
-              <div>
-                <h2>Thông tin người dùng</h2>
-                <p>Chọn vai trò và thiết lập thông tin đăng nhập.</p>
-              </div>
-            </div>
-
-            <label className="user-name-field">
-              <span>Tên hiển thị</span>
-              <input
-                data-testid="account-display-name" value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="Ví dụ: nguyen-van-a"
-                autoComplete="off"
-                disabled={busy}
-                required
-              />
-              <small>Tên này phải duy nhất, kể cả so với tài khoản đã vô hiệu hoá.</small>
-            </label>
-
-            <label className="user-name-field"><span>Tên đăng nhập</span><input data-testid="account-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required disabled={busy} /></label>
-            <label className="user-name-field"><span>Email</span><input data-testid="account-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" disabled={busy} /></label>
-            <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required disabled={busy} /><small>Dùng ngay cho Viettel SSO; không yêu cầu đổi ở lần đăng nhập đầu.</small></label>
-            <fieldset className="user-role-fieldset" disabled={busy}>
-              <legend>Quyền hệ thống</legend>
-              {[
-                { value: 'annotator', name: 'Annotator', detail: 'Chỉ vào CVAT, xem và gán nhãn các job được giao.' },
-                { value: 'user_hub', name: 'User Hub', detail: 'Quản lý dataset sở hữu hoặc được chia sẻ; có API key dùng CLI.' },
-                { value: 'admin_hub', name: 'Admin Hub', detail: 'Quản trị toàn hệ thống, tạo tài khoản và phân công công việc.' },
-              ].map((option) => <label key={option.value} className={`user-role-option${role === option.value ? ' active' : ''}`}>
-                <input type="radio" name="system-role" data-testid={`account-role-${option.value}`} checked={role === option.value} onChange={() => setRole(option.value)} />
-                <span className="user-role-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
-                <span className="user-role-check" aria-hidden="true"><Icon name="check" /></span>
-              </label>)}
-            </fieldset>
-
-            {error && <div className="user-form-error" role="alert">{error}</div>}
-
-            <div className="user-create-actions">
-              <span>{role === "annotator" ? "Giao job trong tab Nhân sự sau khi tạo tài khoản." : "API token chỉ hiển thị một lần sau khi tạo."}</span>
-              <button
-                type="submit"
-                className="btn primary user-create-submit" data-testid="account-create-submit"
-                disabled={busy || displayName.trim() === ""}
-              >
-                {busy ? "Đang tạo…" : "Tạo tài khoản"}
-                {!busy && <Icon name="arrow" />}
-              </button>
-            </div>
-          </form>
-
-        </div>}
-
-        {created && (
-          <section className="user-credential-card" aria-live="polite">
-            <header className="user-credential-heading">
-              <span className="user-success-icon"><Icon name="check" /></span>
-              <div>
-                <h2>Tài khoản đã sẵn sàng</h2>
-                <p><strong>{created.display_name}</strong> dùng chung một tài khoản đăng nhập.</p>
-              </div>
-              <span className={`user-role-badge${created.is_admin ? " admin" : ""}`}>
-                {created.is_annotator ? "Annotator" : created.is_admin ? "Admin Hub" : "User Hub"}
-              </span>
-            </header>
-
-            <div className="user-identity-grid">
-              <div><span>Tên hiển thị</span><strong>{created.display_name}</strong></div>
-              <div><span>User ID</span><code>{created.user_id}</code></div>
-            </div>
-
-            {created.api_key && <div className="user-api-key-block">
-              <div>
-                <span>API key · chỉ hiển thị lần này</span>
-                <Input.TextArea data-testid="account-created-api-key" aria-label="API key tài khoản mới" readOnly value={created.api_key} autoSize />
-              </div>
-              <button type="button" className={`user-copy-button${copied ? " copied" : ""}`} onClick={handleCopy}>
-                <Icon name={copied ? "check" : "copy"} />
-                {copied ? "Đã sao chép" : "Sao chép key"}
-              </button>
-            </div>
-
-            }
-            {copyError && <div className="user-form-error" role="alert">{copyError}</div>}
-
-            {!created.is_annotator && <section className="user-access-grant">
-              <header className="user-access-grant-heading">
-                <span className="user-card-step">02</span>
+          {!created && <div className="admin-users-grid">
+            <form className="user-create-card" onSubmit={handleCreate}>
+              <div className="user-card-heading">
+                <span className="user-card-step">01</span>
                 <div>
-                  <h3>Cấp quyền dataset</h3>
-                  <p>Chọn những dataset mà <strong>{created.display_name}</strong> được phép truy cập.</p>
+                  <h2>Thông tin người dùng</h2>
+                  <p>Chọn vai trò và thiết lập thông tin đăng nhập.</p>
                 </div>
-                {grantedDatasetIds.length > 0 && (
-                  <span className="user-granted-count"><Icon name="check" /> Đã cấp {grantedDatasetIds.length}</span>
-                )}
+              </div>
+
+              <label className="user-name-field">
+                <span>Tên hiển thị</span>
+                <input
+                  data-testid="account-display-name" value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  placeholder="Ví dụ: nguyen-van-a"
+                  autoComplete="off"
+                  disabled={busy}
+                  required
+                />
+                <small>Tên này phải duy nhất, kể cả so với tài khoản đã vô hiệu hoá.</small>
+              </label>
+
+              <label className="user-name-field"><span>Tên đăng nhập</span><input data-testid="account-username"
+                value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required
+                disabled={busy} /></label>
+              <label className="user-name-field"><span>Email</span><input data-testid="account-email" type="email"
+                value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" disabled={busy}
+              /></label>
+              <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password"
+                type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete=
+                  "new-password" minLength={8} required disabled={busy} /
+              ><small>Dùng ngay cho Viettel SSO; không yêu cầu đổi ở lần đăng nhập đầu.</small></label>
+              <fieldset className="user-role-fieldset" disabled={busy}>
+                <legend>Quyền hệ thống</legend>
+                {[
+                  { value: "annotator", name: "Annotator", detail: "Chỉ vào CVAT, xem và gán nhãn các job được giao." },
+                  {
+                    value: "user_hub",
+                    name: "User Hub",
+                    detail:
+                     "Quản lý dataset sở hữu hoặc được chia sẻ; có API key dùng CLI.",
+                  },
+                  {
+                    value: "admin_hub",
+                    name: "Admin Hub",
+                    detail:
+                     "Quản trị toàn hệ thống, tạo tài khoản và phân công công việc.",
+                  },
+                ].map((option) => <label key={option.value} className={`user-role-option${role === option.value ?
+                  " active" : ""}`}>
+                  <input type="radio" name="system-role" data-testid={`account-role-${option.value}`} checked={
+                    role === option.value} onChange={() => setRole(option.value)} />
+                  <span className="user-role-copy"><strong>{option.name}</strong><small>{option.detail}</small></span>
+                  <span className="user-role-check" aria-hidden="true"><Icon name="check" /></span>
+                </label>)}
+              </fieldset>
+
+              {error && <div className="user-form-error" role="alert">{error}</div>}
+
+              <div className="user-create-actions">
+                <span>{role === "annotator" ? "Giao job trong tab Nhân sự sau khi tạo tài khoản." :
+                  "API token chỉ hiển thị một lần sau khi tạo."}</span>
+                <button
+                  type="submit"
+                  className="btn primary user-create-submit" data-testid="account-create-submit"
+                  disabled={busy || displayName.trim() === ""}
+                >
+                  {busy ? "Đang tạo…" : "Tạo tài khoản"}
+                  {!busy && <Icon name="arrow" />}
+                </button>
+              </div>
+            </form>
+
+          </div>}
+
+          {created && (
+            <section className="user-credential-card" aria-live="polite">
+              <header className="user-credential-heading">
+                <span className="user-success-icon"><Icon name="check" /></span>
+                <div>
+                  <h2>Tài khoản đã sẵn sàng</h2>
+                  <p><strong>{created.display_name}</strong> dùng chung một tài khoản đăng nhập.</p>
+                </div>
+                <span className={`user-role-badge${created.is_admin ? " admin" : ""}`}>
+                  {created.is_annotator ? "Annotator" : created.is_admin ? "Admin Hub" : "User Hub"}
+                </span>
               </header>
 
-              {created.is_admin ? (
-                <div className="user-admin-global-access">
-                  <Icon name="globe" />
-                  <div><strong>Admin đã có quyền trên toàn bộ dataset</strong><span>Không cần cấp quyền riêng cho từng dataset.</span></div>
+              <div className="user-identity-grid">
+                <div><span>Tên hiển thị</span><strong>{created.display_name}</strong></div>
+                <div><span>User ID</span><code>{created.user_id}</code></div>
+              </div>
+
+              {created.api_key && <div className="user-api-key-block">
+                <div>
+                  <span>API key · chỉ hiển thị lần này</span>
+                  <Input.TextArea data-testid="account-created-api-key" aria-label="API key tài khoản mới" readOnly
+                    value={created.api_key} autoSize />
                 </div>
-              ) : (
-                <>
-                  <div className="user-access-toolbar">
-                    <label className="user-dataset-search">
-                      <Icon name="search" />
-                      <input value={datasetQuery} onChange={(event) => setDatasetQuery(event.target.value)} placeholder="Tìm theo tên hoặc slug dataset…" />
-                    </label>
-                    <div className="user-grant-role" aria-label="Quyền được cấp">
-                      <button type="button" className={grantRole === "viewer" ? "active" : ""} onClick={() => setGrantRole("viewer")}>Chỉ xem</button>
-                      <button type="button" className={grantRole === "editor" ? "active" : ""} onClick={() => setGrantRole("editor")}>Có thể sửa</button>
-                    </div>
-                  </div>
+                <button type="button" className={`user-copy-button${copied ? " copied" : ""}`} onClick={handleCopy}>
+                  <Icon name={copied ? "check" : "copy"} />
+                  {copied ? "Đã sao chép" : "Sao chép key"}
+                </button>
+              </div>
 
-                  {datasetsError && <div className="user-form-error" role="alert">{datasetsError}</div>}
-                  {datasetsLoading ? (
-                    <ListSkeleton rows={3} height={38} label="Đang tải danh sách dataset" />
-                  ) : availableDatasets.length === 0 ? (
-                    <div className="user-dataset-picker-empty">
-                      {grantedDatasetIds.length === datasets.length && datasets.length > 0
-                        ? "User đã được cấp tất cả dataset hiện có."
-                        : "Không tìm thấy dataset phù hợp."}
-                    </div>
-                  ) : (
-                    <div className="user-dataset-picker">
-                      {availableDatasets.map((dataset) => {
-                        const selected = selectedDatasetIds.includes(dataset.dataset_id);
-                        return (
-                          <label className={`user-dataset-option${selected ? " selected" : ""}`} key={dataset.dataset_id}>
-                            <input type="checkbox" checked={selected} onChange={() => toggleDataset(dataset.dataset_id)} disabled={grantBusy} />
-                            <span className="user-dataset-option-check"><Icon name="check" /></span>
-                            <span className="user-dataset-option-copy">
-                              <strong>{dataset.pretty_name}</strong>
-                              <small>{dataset.slug} · {dataset.owner}</small>
-                            </span>
-                            <span className="user-dataset-assets">{dataset.n_assets.toLocaleString("vi-VN")} ảnh</span>
-                          </label>
-                        );
-                      })}
-                    </div>
+              }
+              {copyError && <div className="user-form-error" role="alert">{copyError}</div>}
+
+              {!created.is_annotator && <section className="user-access-grant">
+                <header className="user-access-grant-heading">
+                  <span className="user-card-step">02</span>
+                  <div>
+                    <h3>Cấp quyền dataset</h3>
+                    <p>Chọn những dataset mà <strong>{created.display_name}</strong> được phép truy cập.</p>
+                  </div>
+                  {grantedDatasetIds.length > 0 && (
+                    <span className="user-granted-count"><Icon name="check" /> Đã cấp {grantedDatasetIds.length}</span>
                   )}
+                </header>
 
-                  {grantError && <div className="user-form-error" role="alert">{grantError}</div>}
-
-                  <div className="user-access-actions">
-                    <span>{selectedDatasetIds.length > 0 ? `Đã chọn ${selectedDatasetIds.length} dataset` : "Chưa chọn dataset"}</span>
-                    <button type="button" className="btn primary" onClick={() => void handleGrantDatasets()} disabled={grantBusy || selectedDatasetIds.length === 0}>
-                      {grantBusy ? "Đang cấp quyền…" : `Cấp quyền ${grantRole === "viewer" ? "xem" : "sửa"}`}
-                      {!grantBusy && <Icon name="arrow" />}
-                    </button>
+                {created.is_admin ? (
+                  <div className="user-admin-global-access">
+                    <Icon name="globe" />
+                    <div><strong>Admin đã có quyền trên toàn bộ dataset</
+                      strong><span>Không cần cấp quyền riêng cho từng dataset.</span></div>
                   </div>
-                </>
-              )}
-            </section>
+                ) : (
+                  <>
+                    <div className="user-access-toolbar">
+                      <label className="user-dataset-search">
+                        <Icon name="search" />
+                        <input value={datasetQuery} onChange={(event) => setDatasetQuery(event.target.value)}
+                          placeholder="Tìm theo tên hoặc slug dataset…" />
+                      </label>
+                      <div className="user-grant-role" aria-label="Quyền được cấp">
+                        <button type="button" className={grantRole === "viewer" ? "active" : ""} onClick={() => setGrantRole("viewer")}>Chỉ xem</button>
+                        <button type="button" className={grantRole === "editor" ? "active" : ""} onClick={() => setGrantRole("editor")}>Có thể sửa</button>
+                      </div>
+                    </div>
 
-            }
-            {created.is_annotator && <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu tại Viettel SSO, sau đó vào CVAT · Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
-            <footer className="user-credential-footer">
-              {created.api_key && <p><Icon name="lock" /> Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>}
-              <button type="button" className="btn primary" data-testid="account-created-done" onClick={dismissCreatedUser}>
-                Hoàn tất <Icon name="check" />
-              </button>
-            </footer>
-          </section>
-        )}
+                    {datasetsError && <div className="user-form-error" role="alert">{datasetsError}</div>}
+                    {datasetsLoading ? (
+                      <ListSkeleton rows={3} height={38} label="Đang tải danh sách dataset" />
+                    ) : availableDatasets.length === 0 ? (
+                      <div className="user-dataset-picker-empty">
+                        {grantedDatasetIds.length === datasets.length && datasets.length > 0 ?
+                          "User đã được cấp tất cả dataset hiện có." :
+                          "Không tìm thấy dataset phù hợp."}
+                      </div>
+                    ) : (
+                      <div className="user-dataset-picker">
+                        {availableDatasets.map((dataset) => {
+                          const selected = selectedDatasetIds.includes(dataset.dataset_id);
+                          return (
+                            <label className={`user-dataset-option${selected ? " selected" : ""}`} key={
+                              dataset.dataset_id}>
+                              <input type="checkbox" checked={selected} onChange={() => toggleDataset(
+                                dataset.dataset_id)} disabled={grantBusy} />
+                              <span className="user-dataset-option-check"><Icon name="check" /></span>
+                              <span className="user-dataset-option-copy">
+                                <strong>{dataset.pretty_name}</strong>
+                                <small>{dataset.slug} · {dataset.owner}</small>
+                              </span>
+                              <span className="user-dataset-assets">{dataset.n_assets.toLocaleString("vi-VN")} ảnh</
+                                span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {grantError && <div className="user-form-error" role="alert">{grantError}</div>}
+
+                    <div className="user-access-actions">
+                      <span>{selectedDatasetIds.length > 0 ? `Đã chọn ${selectedDatasetIds.length} dataset` :
+                        "Chưa chọn dataset"}</span>
+                      <button type="button" className="btn primary" onClick={() => { void handleGrantDatasets(); }}
+                        disabled={grantBusy || selectedDatasetIds.length === 0}>
+                        {grantBusy ? "Đang cấp quyền…" : `Cấp quyền ${grantRole === "viewer" ? "xem" : "sửa"}`}
+                        {!grantBusy && <Icon name="arrow" />}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              }
+              {created.is_annotator &&
+                 <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu tại Viettel SSO, sau đó vào CVAT ·
+                   Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
+              <footer className="user-credential-footer">
+                {created.api_key && <p><Icon name="lock" /
+                > Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>}
+                <button type="button" className="btn primary" data-testid="account-created-done" onClick={
+                  dismissCreatedUser}>
+                  Hoàn tất <Icon name="check" />
+                </button>
+              </footer>
+            </section>
+          )}
         </Modal>
         <Modal open={keyTarget !== null} title={`API key · ${keyTarget?.display_name ?? ""}`} getContainer={false}
           closable={!keyBusy && !newKey} maskClosable={!keyBusy && !newKey} keyboard={!keyBusy && !newKey}
           onCancel={() => setKeyTarget(null)} footer={newKey ?
-            <Button data-testid="account-api-key-done" type="primary" onClick={() => { setKeyTarget(null); setNewKey(null); }}>Tôi đã lưu key</Button> : <>
+            <Button data-testid="account-api-key-done" type="primary" onClick={() => {
+              setKeyTarget(null);
+              setNewKey(null);
+            }}>Tôi đã lưu key</Button> : <>
               <Button disabled={keyBusy} onClick={() => setKeyTarget(null)}>Huỷ</Button>
-              <Button data-testid="account-api-key-confirm" type="primary" loading={keyBusy} onClick={() => void regenerateKey()}>Cấp key mới</Button>
+              <Button data-testid="account-api-key-confirm" type="primary" loading={keyBusy} onClick={() => {
+                void regenerateKey();
+              }}>Cấp key mới</Button>
             </>}>
           {newKey ? <>
-            <Typography.Paragraph>Sao chép key vào biến DATASET_HUB_API_KEY để chạy CLI. Key chỉ hiển thị lần này.</Typography.Paragraph>
-            <Input.TextArea data-testid="account-api-key-value" aria-label="API key mới" readOnly value={newKey} autoSize />
-            <Typography.Paragraph copyable={{ text: newKey }} style={{ marginTop: 12 }}>Sao chép API key</Typography.Paragraph>
+            <Typography.Paragraph>Sao chép key vào biến DATASET_HUB_API_KEY để chạy CLI. Key chỉ hiển thị lần này.</
+              Typography.Paragraph>
+            <Input.TextArea data-testid="account-api-key-value" aria-label="API key mới" readOnly value={newKey}
+              autoSize />
+            <Typography.Paragraph copyable={{ text: newKey }} style={{ marginTop: 12 }}>Sao chép API key</
+              Typography.Paragraph>
           </> : <Alert showIcon type="warning" message="Key cũ sẽ hết hiệu lực ngay khi cấp key mới."
-            description="Cập nhật key trong các CLI hoặc script đang dùng tài khoản này. Mật khẩu đăng nhập và quyền dataset được giữ nguyên." />}
+            description=
+              "Cập nhật key trong các CLI hoặc script đang dùng tài khoản này. Mật khẩu đăng nhập và quyền dataset được giữ nguyên." />}
           {keyError && <Alert type="error" showIcon message={keyError} />}
         </Modal>
       </main>
-      {loginTarget && <SetupPasswordLoginModal user={loginTarget} onClose={() => setLoginTarget(null)} onSaved={() => { setLoginTarget(null); void refreshUsers(); }} />}
+      {loginTarget && <SetupPasswordLoginModal user={loginTarget} onClose={() => setLoginTarget(null)} onSaved={
+        () => { setLoginTarget(null); void refreshUsers(); }} />}
     </div>
   );
 }

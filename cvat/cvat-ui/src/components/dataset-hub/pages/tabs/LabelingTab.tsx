@@ -1,17 +1,23 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCurrentUser } from "../../api/useCurrentUser";
 import { useHistory } from "react-router-dom";
-import { Alert, Button, Empty, Form, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
-import { DeleteOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined } from "@ant-design/icons";
-import { listTasks, deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT } from "../../api/client";
+import {
+  Alert, Button, Empty, Form, Modal, Select, Space, Table, Tag, Tooltip,
+} from "antd";
+import {
+  DeleteOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, QuestionCircleOutlined,
+} from "@ant-design/icons";
+import { useCurrentUser } from "../../api/useCurrentUser";
+import {
+  listTasks, deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT,
+} from "../../api/client";
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
 import "./labeling-tab.css";
 
 /** CVAT is the labeling subsystem; Dataset Hub owns datasets and versions. */
-export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
+export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): React.JSX.Element {
   const history = useHistory();
   const user = useCurrentUser();
   const client = useQueryClient();
@@ -26,15 +32,18 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
   const tasksQuery = useQuery({
     queryKey: tasksKey,
     queryFn: ({ signal }) => listCVATTasks(dataset.dataset_id, signal),
-    refetchInterval: (query) => creating || query.state.data?.some((task) => !task.ready) ? 2000 : 30_000,
+    refetchInterval: (query) => (creating || query.state.data?.some((task) => !task.ready) ? 2000 : 30_000),
   });
   const tasks = tasksQuery.data ?? [];
   const definitions = useQuery({ queryKey: ["hub", user?.user_id, "tasks"], queryFn: listTasks, staleTime: Infinity });
   const editableTasks = (definitions.data ?? []).filter((entry) => entry.annotation_contract.cvat_formats.length > 0);
   const preferredTask = dataset.task_categories.find((task) => editableTasks.some((entry) => entry.task === task)) ?? "object-detection";
   const [configure, setConfigure] = useState(false);
-  const planningQuery = useQuery({ queryKey: ["workforce-planning", user?.user_id, dataset.dataset_id],
-    queryFn: () => getWorkforcePlanning(dataset.dataset_id), enabled: configure });
+  const planningQuery = useQuery({
+    queryKey: ["workforce-planning", user?.user_id, dataset.dataset_id],
+    queryFn: () => getWorkforcePlanning(dataset.dataset_id),
+    enabled: configure,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -110,7 +119,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
           </div>
         </div>
         <Space wrap>
-          <Tooltip title="Làm mới"><Button icon={<ReloadOutlined />} aria-label="Làm mới task" onClick={() => void refresh()} data-testid="cvat-refresh" /></Tooltip>
+          <Tooltip title="Làm mới"><Button icon={<ReloadOutlined />} aria-label="Làm mới task" onClick={() => { void refresh(); }} data-testid="cvat-refresh" /></Tooltip>
           <Button danger icon={<DeleteOutlined />} onClick={confirmDeleteAssignment} disabled={busy} data-testid="cvat-delete-assignment">Xóa phân công</Button>
           <Button icon={<PlusOutlined />} onClick={() => setConfigure(true)} disabled={busy || creating} data-testid="cvat-provision-open">{provisionQuery.data?.state === "failed" ? "Thử lại tạo job" : "Tạo job"}</Button>
           {projectId && <Button type="primary" href={`/projects/${projectId}`} onClick={(event) => { event.preventDefault(); history.push(`/projects/${projectId}`); }} icon={<ExportOutlined />} data-testid="cvat-open-project">Mở CVAT</Button>}
@@ -124,9 +133,13 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }) {
       {tasksQuery.error && <Alert type="error" message={tasksQuery.error.message} showIcon />}
       {error && !configure && <Alert type="error" message={error} showIcon />}
       <Table<CVATTask> loading={tasksQuery.isPending} size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Tạo job để bắt đầu gán nhãn." /> }} columns={[
-        { title: "Task", dataIndex: "title", key: "title", render: (title: string, row) => <div className="hub-labeling-task"><strong>Task #{row.task_id}</strong><span title={title}>{title}</span></div> },
+        {
+          title: "Task", dataIndex: "title", key: "title", render: (title: string, row) => <div className="hub-labeling-task"><strong>Task #{row.task_id}</strong><span title={title}>{title}</span></div>,
+        },
         { title: "Trạng thái", key: "ready", render: (_, row) => <div className="hub-labeling-status"><Tag color={row.ready ? "green" : "orange"}>{row.ready ? "Sẵn sàng" : "Đang tải ảnh"}</Tag>{row.ready && <CVATSyncBadge taskId={row.task_id} saving={false} />}</div> },
-        { title: "", key: "open", width: 90, render: (_, row) => <Button href={`/tasks/${row.task_id}`} onClick={(event) => { event.preventDefault(); history.push(`/tasks/${row.task_id}`); }} icon={<ExportOutlined />} disabled={!row.ready} data-testid={`cvat-open-${row.task_id}`}>Mở</Button> },
+        {
+          title: "", key: "open", width: 90, render: (_, row) => <Button href={`/tasks/${row.task_id}`} onClick={(event) => { event.preventDefault(); history.push(`/tasks/${row.task_id}`); }} icon={<ExportOutlined />} disabled={!row.ready} data-testid={`cvat-open-${row.task_id}`}>Mở</Button>,
+        },
       ]} />
     </section>
     <PrelabelPanel dataset={dataset} />

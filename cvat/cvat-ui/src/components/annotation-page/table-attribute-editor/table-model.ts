@@ -17,6 +17,8 @@ export interface EditableTable {
 function parseHtml(html: string): HTMLTemplateElement {
     // Parse in an inert template; never insert source HTML into the live document.
     const template = document.createElement('template');
+    // Detached template contents stay inert and are never mounted in the live document.
+    // eslint-disable-next-line no-unsanitized/property
     template.innerHTML = html;
     return template;
 }
@@ -40,8 +42,11 @@ export function readTables(html: string): EditableTable[] {
     return tables.map((table) => ({
         caption: table.caption?.textContent || '',
         rows: Array.from(table.rows, (row) => Array.from(row.cells, (cell) => ({
-            index: indexes.get(cell) as number, text: cellText(cell), header: cell.localName === 'th',
-            rowSpan: cell.rowSpan, colSpan: cell.colSpan,
+            index: indexes.get(cell) as number,
+            text: cellText(cell),
+            header: cell.localName === 'th',
+            rowSpan: cell.rowSpan,
+            colSpan: cell.colSpan,
         }))),
     }));
 }

@@ -14,7 +14,17 @@ export function useDocumentPages(datasetId: string, item: AliasItem): AliasItem[
   const query = useQuery({
     queryKey: ["dataset", datasetId, "document-pages", synthetic?.form, synthetic?.sample],
     queryFn: async ({ signal }) => {
-      const response = await searchAssets({ dataset_id: datasetId, attrs_contains: { synthetic: { form: synthetic!.form, sample: synthetic!.sample } }, limit: 200 }, signal);
+      const response = await searchAssets({
+        dataset_id: datasetId,
+        attrs_contains: {
+          synthetic: {
+            form:
+         synthetic!.form,
+            sample: synthetic!.sample,
+          },
+        },
+        limit: 200,
+      }, signal);
       return response.items;
     },
     enabled: multi,

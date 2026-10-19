@@ -18,7 +18,7 @@ export function Field({
   htmlFor: string;
   children: React.ReactNode;
   className?: string;
-}) {
+}): React.JSX.Element {
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <label

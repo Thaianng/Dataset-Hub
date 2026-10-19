@@ -13,20 +13,27 @@ export default function AnnotationGuide({ task }: { task: TaskInfo }): JSX.Eleme
       const blob = await getLabelTemplate(task.task);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const extensions: Record<string, string> = { coco: "json", jsonl: "jsonl", parquet: "parquet", "mask-png": "png" };
+      const extensions: Record<string, string> = {
+        coco: "json", jsonl: "jsonl", parquet: "parquet", "mask-png": "png",
+      };
       const extension = extensions[contract.example_format];
       if (!extension) throw new Error(`Chưa có tên file mẫu cho ${contract.example_format}`);
-      link.href = url; link.download = contract.example_format === "mask-png" ? "image.png" : `${task.task}.${extension}`;
+      link.href = url; link.download = contract.example_format === "mask-png" ? "image.png" :
+        `${task.task}.${extension}`;
       link.click(); URL.revokeObjectURL(url);
-    } catch (reason) { setError(String(reason)); }
-    finally { setBusy(false); }
+    } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
   return <section className="annotation-guide" data-testid="annotation-guide" aria-label={`Chuẩn nhãn ${task.label}`}>
     <header><div><strong>Chuẩn nhãn · {task.label}</strong><p>{contract.description}</p></div>
-      <button type="button" className="btn" data-testid="label-template-download" disabled={busy} onClick={() => void download()}>{busy ? "Đang tải…" : `Tải mẫu ${contract.example_format.toUpperCase()}`}</button></header>
+      <button type="button" className="btn" data-testid="label-template-download" disabled={busy} onClick={() => {
+        void download();
+      }}>{busy ? "Đang tải…" : `Tải mẫu ${contract.example_format.toUpperCase()}`}</button></header>
     <p className="annotation-support">{contract.limitations}</p>
-    <details open><summary>Ví dụ và quy tắc upload</summary><pre data-testid="label-template-example">{JSON.stringify(contract.example, null, 2)}</pre><ul>{contract.rules.map((rule) => <li key={rule}>{rule}</li>)}</ul></details>
-    <details><summary>Schema để kiểm tra tự động</summary><pre>{JSON.stringify(contract.schema, null, 2)}</pre></details>
+    <details open><summary>Ví dụ và quy tắc upload</summary><pre data-testid="label-template-example">{
+      JSON.stringify(contract.example, null, 2)}</pre><ul>{contract.rules.map((rule) => <li key={rule}>{rule}</li>)}
+    </ul></details>
+    <details><summary>Schema để kiểm tra tự động</summary><pre>{JSON.stringify(contract.schema, null, 2)}</pre></
+      details>
     {error && <p role="alert" className="note error">{error}</p>}
   </section>;
 }

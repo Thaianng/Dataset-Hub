@@ -17,7 +17,9 @@ export const DialogContent = React.forwardRef<
     /** Bỏ nút X khi hộp thoại buộc phải chọn một hành động. */
     hideClose?: boolean;
   }
->(({ className, children, hideClose = false, ...props }, ref) => (
+>(({
+  className, children, hideClose = false, ...props
+}, ref) => (
   <DialogPrimitive.Portal container={document.querySelector<HTMLElement>(".dataset-hub-page")}>
     <DialogPrimitive.Overlay
       className="fixed inset-0 z-(--z-dialog) bg-slate-900/40 backdrop-blur-[2px] dh-animate-fade"
@@ -51,7 +53,7 @@ export const DialogContent = React.forwardRef<
 ));
 DialogContent.displayName = "DialogContent";
 
-export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   return <div className={cn("mb-4 flex flex-col gap-1.5 pr-8", className)} {...props} />;
 }
 
@@ -79,7 +81,7 @@ export const DialogDescription = React.forwardRef<
 ));
 DialogDescription.displayName = "DialogDescription";
 
-export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   return (
     <div
       className={cn("mt-6 flex items-center justify-end gap-2", className)}

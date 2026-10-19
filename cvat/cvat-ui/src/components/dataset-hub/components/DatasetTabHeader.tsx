@@ -5,7 +5,7 @@ export default function DatasetTabHeader({ title, description, actions }: {
   title: string;
   description: string;
   actions: ReactNode;
-}) {
+}): React.JSX.Element {
   return <header className="hub-tab-header">
     <div><h2>{title}</h2><p>{description}</p></div>
     {actions && <div className="hub-tab-actions">{actions}</div>}

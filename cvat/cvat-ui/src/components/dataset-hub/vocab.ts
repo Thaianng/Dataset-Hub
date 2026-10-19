@@ -1,7 +1,9 @@
 // Nhãn hiển thị cho các enum của backend. Giữ ở một chỗ để list page, form đăng
 // ký và trang chi tiết không mô tả cùng một trạng thái bằng ba cách khác nhau.
 import type { IconName } from "./components/hf/icons";
-import type { DatasetStatus, Gated, Readiness, SizeBucket, Visibility } from "./api/types";
+import type {
+  DatasetStatus, Gated, Readiness, SizeBucket, Visibility,
+} from "./api/types";
 
 /** Bậc thang readiness — backend suy ra từ dữ liệu thật, người dùng không đặt được. */
 export const READINESS: {
@@ -77,7 +79,7 @@ export const SENSITIVE_VISIBILITY: {
 ];
 
 export const SENSITIVE_VISIBILITY_BY_KEY = new Map(
-  SENSITIVE_VISIBILITY.map((item) => [item.key, item])
+  SENSITIVE_VISIBILITY.map((item) => [item.key, item]),
 );
 
 /** SYN-01: dataset toàn bộ/một phần do model sinh ra phải tự khai báo — badge
@@ -113,11 +115,21 @@ export const GATED_BY_KEY = new Map(GATED.map((item) => [item.key, item]));
 export const SIZE_BUCKETS: SizeBucket[] = ["<1K", "1K-100K", "100K-1M", ">1M"];
 
 export const MODALITIES: { key: string; label: string; icon: IconName; color: string }[] = [
-  { key: "image", label: "Image", icon: "image", color: "var(--green)" },
-  { key: "text", label: "Text", icon: "text", color: "var(--red)" },
-  { key: "audio", label: "Audio", icon: "audio", color: "var(--pink)" },
-  { key: "video", label: "Video", icon: "video", color: "var(--violet)" },
-  { key: "tabular", label: "Tabular", icon: "table", color: "var(--white)" },
+  {
+    key: "image", label: "Image", icon: "image", color: "var(--green)",
+  },
+  {
+    key: "text", label: "Text", icon: "text", color: "var(--red)",
+  },
+  {
+    key: "audio", label: "Audio", icon: "audio", color: "var(--pink)",
+  },
+  {
+    key: "video", label: "Video", icon: "video", color: "var(--violet)",
+  },
+  {
+    key: "tabular", label: "Tabular", icon: "table", color: "var(--white)",
+  },
 ];
 
 export const LICENSES = ["apache-2.0", "mit", "cc-by-4.0", "cc0-1.0", "internal", "other"];

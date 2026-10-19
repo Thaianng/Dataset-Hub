@@ -114,14 +114,14 @@ function ProjectActionsComponent(props: Readonly<Props>): JSX.Element {
         stopEditField();
 
         const projectsToUpdate = onUpdateProject ? [projectInstance] : collectObjectsForBulkUpdate();
-        const updateCurrent = () => {
+        const updateCurrent = (): void => {
             projectInstance.organizationId = newOrganization?.id ?? null;
             onUpdateProject!(projectInstance).then(() => {
                 history.push('/projects');
             });
         };
 
-        const updateBulk = () => {
+        const updateBulk = (): void => {
             dispatch(makeBulkOperationAsync(
                 projectsToUpdate,
                 async (project) => {

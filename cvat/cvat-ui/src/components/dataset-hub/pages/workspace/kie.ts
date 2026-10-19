@@ -73,7 +73,13 @@ function inferField(key: string, samples: unknown[]): KieField {
   const present = samples.filter((sample) => sample !== null && sample !== undefined && sample !== "");
   const type = inferType(present[0]);
   if (type === "object") return { key, type, fields: mergeFields(present.filter(isObject)) };
-  if (type === "table") return { key, type, fields: mergeFields(present.flatMap((rows) => (rows as unknown[]).filter(isObject))) };
+  if (type === "table") {
+    return {
+      key,
+      type,
+      fields: mergeFields(present.flatMap((rows) => (rows as unknown[]).filter(isObject))),
+    };
+  }
   return { key, type };
 }
 
@@ -93,46 +99,78 @@ function emptyValue(value: unknown): boolean {
 /** Cây giá trị: mỗi khoá của đáp án một nút, bảng mở thành các hàng, kiểu và mô tả tra theo lược đồ. */
 export function valueTree(value: unknown, schema: KieField[]): KieNode[] {
   if (!isObject(value)) return [];
-  return Object.entries(value).map(([key, child]) => valueNode(key, child, fieldAt(schema, key), `/${escapeToken(key)}`));
+  return Object.entries(value).map(([key, child]) => valueNode(key, child, fieldAt(schema, key), `/${escapeToken(
+    key)}`));
 }
 
 function valueNode(key: string, value: unknown, field: KieField | undefined, path: string): KieNode {
   const type = field?.type ?? inferType(value);
-  const base = { path, key, type, description: field?.description };
+  const base = {
+    path, key, type, description: field?.description,
+  };
   if (type === "object" && isObject(value)) {
-    return { ...base, empty: false, children: Object.entries(value).map(([childKey, child]) =>
-      valueNode(childKey, child, fieldAt(field?.fields, childKey), `${path}/${escapeToken(childKey)}`)) };
+    return {
+      ...base,
+      empty: false,
+      children: Object.entries(value).map(([childKey, child]) => valueNode(childKey, child, fieldAt(field?.fields,
+        childKey), `${path}/${escapeToken(childKey)}`)),
+    };
   }
   if (type === "table" && Array.isArray(value)) {
     const rows = value.map((row, index) => ({
-      path: `${path}/${index}`, key: `Hàng ${index + 1}`, type: "object" as const, empty: false,
-      children: isObject(row) ? Object.entries(row).map(([childKey, child]) =>
-        valueNode(childKey, child, fieldAt(field?.fields, childKey), `${path}/${index}/${escapeToken(childKey)}`)) : [],
+      path: `${path}/${index}`,
+      key: `Hàng ${index + 1}`,
+      type: "object" as const,
+      empty: false,
+      children: isObject(row) ? Object.entries(row).map(([childKey, child]) => valueNode(childKey, child, fieldAt(
+        field?.fields, childKey), `${path}/${index}/${escapeToken(childKey)}`)) : [],
     }));
-    return { ...base, empty: rows.length === 0, rows: rows.length, children: rows };
+    return {
+      ...base, empty: rows.length === 0, rows: rows.length, children: rows,
+    };
   }
   if (type === "list" && Array.isArray(value)) {
-    return { ...base, empty: value.length === 0, rows: value.length, children: value.map((item, index) => ({
-      path: `${path}/${index}`, key: String(index + 1), type: "string", value: item, empty: emptyValue(item), children: [] })) };
+    return {
+      ...base,
+      empty: value.length === 0,
+      rows: value.length,
+      children: value.map((item, index) => ({
+        path: `${path}/${index}`,
+        key: String(index + 1),
+        type: "string",
+        value: item,
+        empty: emptyValue(item),
+        children: [],
+      })),
+    };
   }
-  return { ...base, value, empty: emptyValue(value), children: [] };
+  return {
+    ...base, value, empty: emptyValue(value), children: [],
+  };
 }
 
 /** Cây lược đồ: khoá, kiểu và mô tả; bảng chỉ hiện các cột, không có giá trị. */
 export function schemaTree(schema: KieField[], parent = ""): KieNode[] {
   return schema.map((field) => {
     const path = `${parent}/${escapeToken(field.key)}`;
-    return { path, key: field.key, type: field.type, description: field.description, empty: false,
-      children: field.fields ? schemaTree(field.fields, path) : [] };
+    return {
+      path,
+      key: field.key,
+      type: field.type,
+      description: field.description,
+      empty: false,
+      children: field.fields ? schemaTree(field.fields, path) : [],
+    };
   });
 }
 
 export function leaves(nodes: KieNode[]): KieNode[] {
-  return nodes.flatMap((node) => node.children.length > 0 || node.type === "object" || node.type === "table" ? leaves(node.children) : [node]);
+  return nodes.flatMap((node) => (node.children.length > 0 || node.type === "object" || node.type === "table" ?
+    leaves(node.children) : [node]));
 }
 
 export function branches(nodes: KieNode[]): string[] {
-  return nodes.flatMap((node) => node.children.length > 0 ? [node.path, ...branches(node.children)] : []);
+  return nodes.flatMap((node) => (node.children.length > 0 ? [node.path, ...branches(node.children)] : []));
 }
 
 /** Số trường lá của một đáp án, cho nhãn tab khi chưa dựng cây. */
@@ -169,9 +207,14 @@ export function leafNumbers(fields: unknown, schema?: unknown): Map<string, numb
   return new Map(list.map((node, index) => [node.path, index + 1]));
 }
 
-/** Các box KIE của trang như nhãn trên canvas: bbox pixel [x, y, w, h], tên trường làm nhãn, giá trị làm nội dung, số trùng với cây. */
-export function kieBoxObjects(boxes: KieBoxes, fields: unknown, width: number, height: number, schema?: unknown): LabelObject[] {
-  const values = new Map(leaves(valueTree(fields, storedSchema(schema) ?? inferSchema(fields))).map((node) => [node.path, node]));
+/**
+ * Các box KIE của trang như nhãn trên canvas: bbox pixel [x, y, w, h], tên trường làm nhãn, giá trị làm nội
+ * dung, số trùng với cây.
+ */
+export function kieBoxObjects(boxes: KieBoxes, fields: unknown, width: number, height: number, schema?: unknown):
+LabelObject[] {
+  const values = new Map(leaves(valueTree(fields, storedSchema(schema) ?? inferSchema(fields))).map((node) => [
+    node.path, node]));
   const numbers = leafNumbers(fields, schema);
   const sx = width / 1000;
   const sy = height / 1000;
@@ -179,16 +222,24 @@ export function kieBoxObjects(boxes: KieBoxes, fields: unknown, width: number, h
     const node = values.get(pointer);
     const text = node?.value === undefined || node.value === null ? "" : String(node.value);
     return {
-      key: kieBoxKey(pointer, index), identity: null, task: "kie", geometry: "KIE", number: numbers.get(pointer),
+      key: kieBoxKey(pointer, index),
+      identity: null,
+      task: "kie",
+      geometry: "KIE",
+      number: numbers.get(pointer),
       category: node?.key ?? pointer.split("/").pop()?.replace(/~1/g, "/").replace(/~0/g, "~") ?? pointer,
-      bbox: [box[0] * sx, box[1] * sy, (box[2] - box[0]) * sx, (box[3] - box[1]) * sy], polygons: [],
+      bbox: [box[0] * sx, box[1] * sy, (box[2] - box[0]) * sx, (box[3] - box[1]) * sy],
+      polygons: [],
       data: { text, kie_pointer: pointer },
     };
   }));
   return objects.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }
 
-/** Nhãn KIE dạng COCO (document_annotation kind "kie", mỗi nhãn một khoá toàn trang) gộp thành đáp án {khoá: giá trị}; khoá lặp thành danh sách. */
+/**
+ * Nhãn KIE dạng COCO (document_annotation kind "kie", mỗi nhãn một khoá toàn trang) gộp thành đáp án {khoá: giá
+ * trị}; khoá lặp thành danh sách.
+ */
 export function isKieLabel(object: LabelObject): boolean {
   return object.geometry.startsWith("KIE");
 }
@@ -198,12 +249,16 @@ export function fieldsFromLabels(objects: LabelObject[]): Record<string, unknown
   for (const object of objects) {
     const text = typeof object.data.text === "string" ? object.data.text : "";
     const current = fields[object.category];
-    fields[object.category] = current === undefined ? text : Array.isArray(current) ? [...current, text] : [current, text];
+    fields[object.category] = current === undefined ? text : Array.isArray(current) ? [...current, text] : [current,
+      text];
   }
   return fields;
 }
 
-/** Nhãn KIE dạng COCO có vị trí: đổi khoá sang kie:<i>:<con trỏ> (như kieBoxObjects) để cây trường nối được với box trên canvas. */
+/**
+ * Nhãn KIE dạng COCO có vị trí: đổi khoá sang kie:<i>:<con trỏ> (như kieBoxObjects) để cây trường nối được với
+ * box trên canvas.
+ */
 export function kieLabelObjects(objects: LabelObject[], fields: unknown): LabelObject[] {
   const numbers = leafNumbers(fields);
   const counts = new Map<string, number>();
@@ -215,6 +270,15 @@ export function kieLabelObjects(objects: LabelObject[], fields: unknown): LabelO
     if (object.bbox === null && object.polygons.length === 0) return [];
     const base = `/${escapeToken(object.category)}`;
     const pointer = (counts.get(object.category) ?? 0) > 1 ? `${base}/${index}` : base;
-    return [{ ...object, key: kieBoxKey(pointer, 0), number: numbers.get(pointer), data: { ...object.data, kie_pointer: pointer } }];
+    return [{
+      ...object,
+      key: kieBoxKey(pointer, 0),
+      number: numbers.get(pointer),
+      data: {
+        ...object.data,
+        kie_pointer:
+         pointer,
+      },
+    }];
   }).sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }

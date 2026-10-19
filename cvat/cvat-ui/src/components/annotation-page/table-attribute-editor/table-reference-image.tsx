@@ -3,7 +3,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Alert, Button, Slider, Spin } from 'antd';
+import {
+    Alert, Button, Slider, Spin,
+} from 'antd';
 import { FrameData, ObjectState } from 'cvat-core-wrapper';
 import { CombinedState } from 'reducers';
 
@@ -30,13 +32,13 @@ export default function TableReferenceImage({ clientID }: { clientID: number }):
                 let left = Math.min(...xs); let top = Math.min(...ys);
                 let right = Math.max(...xs); let bottom = Math.max(...ys);
                 if (rotation) {
-                    const angle = rotation * Math.PI / 180;
+                    const angle = (rotation * Math.PI) / 180;
                     const width = right - left; const height = bottom - top;
                     const rotatedWidth = Math.abs(width * Math.cos(angle)) + Math.abs(height * Math.sin(angle));
                     const rotatedHeight = Math.abs(width * Math.sin(angle)) + Math.abs(height * Math.cos(angle));
                     const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;
-                    left = centerX - rotatedWidth / 2; right = centerX + rotatedWidth / 2;
-                    top = centerY - rotatedHeight / 2; bottom = centerY + rotatedHeight / 2;
+                    left = centerX - (rotatedWidth / 2); right = centerX + (rotatedWidth / 2);
+                    top = centerY - (rotatedHeight / 2); bottom = centerY + (rotatedHeight / 2);
                 }
                 left = wholePage ? 0 : Math.max(0, left - 8);
                 top = wholePage ? 0 : Math.max(0, top - 8);
@@ -44,7 +46,8 @@ export default function TableReferenceImage({ clientID }: { clientID: number }):
                 bottom = wholePage ? frame.height : Math.min(frame.height, bottom + 8);
                 if (right <= left || bottom <= top) throw new Error('Vùng nhãn bảng nằm ngoài ảnh.');
                 const data = await frame.data(() => {});
-                const bitmap = data.imageData instanceof Blob ? await createImageBitmap(data.imageData) : data.imageData;
+                const bitmap = data.imageData instanceof Blob ? await createImageBitmap(data.imageData) :
+                    data.imageData;
                 try {
                     const canvas = document.createElement('canvas');
                     const scaleX = data.renderWidth / frame.width; const scaleY = data.renderHeight / frame.height;
@@ -52,8 +55,8 @@ export default function TableReferenceImage({ clientID }: { clientID: number }):
                     canvas.height = Math.max(1, Math.ceil((bottom - top) * scaleY));
                     const context = canvas.getContext('2d');
                     if (!context) throw new Error('Trình duyệt không hỗ trợ xem ảnh bảng.');
-                    context.drawImage(bitmap, left * scaleX, top * scaleY, (right - left) * scaleX,
-                        (bottom - top) * scaleY, 0, 0, canvas.width, canvas.height);
+                    context.drawImage(bitmap, left * scaleX, top * scaleY, (right - left) * scaleX, (bottom - top) *
+                         scaleY, 0, 0, canvas.width, canvas.height);
                     if (active) setUrl(canvas.toDataURL('image/png'));
                 } finally { if (data.imageData instanceof Blob) bitmap.close(); }
             } catch (reason) {
@@ -71,7 +74,9 @@ export default function TableReferenceImage({ clientID }: { clientID: number }):
             </Button>
         </div>
         <div className='cvat-table-reference-viewport'>
-            {error ? <Alert type='error' message={error} /> : !url ? <Spin /> :
+            {error && <Alert type='error' message={error} />}
+            {!error && !url && <Spin />}
+            {!error && url &&
                 <img src={url} alt={wholePage ? 'Ảnh trang chứa bảng đang gán nhãn' : 'Vùng ảnh của bảng đang gán nhãn'}
                     data-testid='table-reference-image' style={{ width: `${zoom}%`, maxWidth: 'none' }} />}
         </div>

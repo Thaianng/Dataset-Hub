@@ -1,244 +1,6 @@
-import type { DatasetExportStatus, DatasetMergePreview, DatasetMergeRequest } from "./types";
-import type { AliasItem, DatasetLinks } from "./types";
-
-export type ScriptTrainingRequest = { filename: string; content: string; working_directory: string; data_root: string;
-  gpu_devices: number[]; environment: Record<string, string> };
-export type SyncedTrainingDataset = { directory: string; dataset_id: string; version: string; fingerprint: string;
-  generation: number; images: number; uploaded_files: number; reused: boolean };
-export type TrainingSyncReport = { state: "running" | "succeeded" | "failed"; datasets: SyncedTrainingDataset[]; error: string | null };
-export type ScriptTrainingRun = { id: string; filename: string; created_at: string; working_directory: string; data_root: string;
-  gpu_devices: number[]; phase: "starting" | "training" | "finished" | "failed" | "stopped";
-  sync_running: boolean; sync: TrainingSyncReport | null; sync_log: string; launch_error: string | null };
-export function startScriptTraining(body: ScriptTrainingRequest): Promise<{ run: string; state: string }> {
-  return request("/v1/training/scripts", { method: "POST", body: JSON.stringify(body) });
-}
-export function getScriptTrainingRuns(): Promise<ScriptTrainingRun[]> { return request("/v1/training/scripts"); }
-export function retryTrainingSync(id: string): Promise<{ state: string }> {
-  return request(`/v1/training/scripts/${encodeURIComponent(id)}/sync`, { method: "POST" });
-}
-export type InspectedScriptPath = { kind: "working_directory" | "data_root" | "model" | "output" | "environment_file" | "virtual_environment" | "train_dataset" | "val_dataset";
-  name: string; expression: string; path: string | null; status: "declared" | "unresolved" | "directory" | "file" | "missing"; line: number | null };
-export type ScriptInspection = { working_directory: string; data_root: string | null; data_root_valid: boolean; paths: InspectedScriptPath[]; notes: string[] };
-export function inspectTrainingScript(body: { filename: string; content: string; working_directory: string | null;
-  data_root: string | null; environment: Record<string, string> }): Promise<ScriptInspection> {
-  return request("/v1/training/scripts/inspect", { method: "POST", body: JSON.stringify(body) });
-}
-
-export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val: number; test: number };
-export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count: number; yaml_config: string;
-  layout_prompt: string; kie_prompt: string; task?: string | null; base_model?: string; model_repository?: string; publish_to_ivp?: boolean; evaluation_max_new_tokens?: number };
-export type TrainingDefaults = { layout_prompt: string; kie_prompt: string; detection_prompt: string; text_detection_prompt: string };
-export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
-export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?: string }; draft: TrainingDraft; prepare_started_at?: string | null;
-  sources: Array<TrainingSource & { content_digest: string; members_snapshot_id: string; member_count: number }> };
-export type TrainingConnection = { id: string; name: string; owner_name: string; template_name: string; latest_build: { status: string } };
-export function getTrainingConnection(): Promise<TrainingConnection> { return request("/v1/training/connection"); }
-export type GpuProcess = { pid: number; name: string; memory_mib: number; uptime_seconds: number | null; folder: string | null };
-export type GpuCard = { index: number; uuid: string; name: string; memory_used_mib: number; memory_total_mib: number;
-  utilization_percent: number | null; memory_utilization_percent: number | null; temperature_c: number | null;
-  power_w: number | null; power_limit_w: number | null; processes: GpuProcess[]; free: boolean; reserved: boolean };
-export type GpuStatus = { workspace: string; collected_at: string; gpus: GpuCard[]; free_count: number };
-export function getTrainingGpus(): Promise<GpuStatus> { return request("/v1/training/gpus"); }
-export type PrepareStatus = { state: "none" | "queued" | "running" | "succeeded" | "failed"; step: string | null;
-  updated_at: string | null; data_bytes: number | null; log_tail: string; started_by: string | null; started_at: string | null };
-export function getPrepareStatus(planId: string): Promise<PrepareStatus> { return request(`/v1/training/plans/${planId}/prepare`); }
-export function startPrepare(planId: string): Promise<PrepareStatus> {
-  return request(`/v1/training/plans/${planId}/prepare`, { method: "POST" });
-}
-export type RunPhase = "waiting_data" | "starting" | "training" | "evaluating" | "finished" | "failed" | "stopped";
-export type TrainLaunch = { run: string; outcome: "started" | "waiting_data" };
-export function startTraining(planId: string): Promise<TrainLaunch> {
-  return request(`/v1/training/plans/${planId}/train`, { method: "POST" });
-}
-export type TrainingRun = { name: string; plan_name: string | null; updated_at: string; phase: RunPhase; running: boolean;
-  step: number | null; max_steps: number | null };
-export type MetricPoint = { step: number; epoch: number | null; loss: number | null; eval_loss: number | null;
-  token_acc: number | null; eval_token_acc: number | null; learning_rate: number | null; grad_norm: number | null;
-  memory_gib: number | null };
-export type RunMetrics = { name: string; phase: RunPhase; running: boolean; exit_code: number | null; step: number | null; max_steps: number | null;
-  elapsed: string | null; remaining: string | null; devices: string | null; config: Record<string, unknown>;
-  sources: TrainingSource[]; artifact_directory: string; points: MetricPoint[]; best_checkpoint: string | null; last_checkpoint: string | null; log_tail: string };
-export function stopTrainingRun(name: string): Promise<{ outcome: "stopped" | "cancelled" }> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/stop`, { method: "POST" });
-}
-export function getTrainingRuns(): Promise<TrainingRun[]> { return request("/v1/training/runs"); }
-export function deleteTrainingRun(name: string): Promise<{ run: string; state: "deleted" }> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}`, { method: "DELETE" });
-}
-export function getTrainingRunMetrics(name: string): Promise<RunMetrics> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/metrics`);
-}
-export function getTrainingPlans(): Promise<TrainingPlan[]> { return request("/v1/training/plans"); }
-export function createTrainingPlan(body: TrainingDraft): Promise<TrainingPlan> {
-  return request("/v1/training/plans", { method: "POST", body: JSON.stringify(body) });
-}
-
-export type ModelPublication = {
-  id: string; run_name: string; repository: string;
-  state: "waiting_training" | "exporting" | "uploading" | "uploaded" | "ready" | "released" | "failed" | "removed";
-  checkpoint: string | null; revision_id: string | null; deployment_id: string | null;
-  verified_at: string | null; released_at: string | null; error: string | null;
-};
-export type IvpRevision = { id: string; repository: string; revision_id: string; status: string;
-  manifest: { file_count: number; total_size: number } };
-export type IvpRepository = { repository: string; revisions: IvpRevision[] };
-export type IvpDeployment = { id: string; deployment_name: string; model_version_id: string; model_repository: string | null;
-  model_revision: string | null; status: string; openai_compatible: boolean };
-export type DeploymentResources = { cpu_request: number; cpu_limit: number; memory_request: number; memory_limit: number;
-  gpu_type: string | null; gpu_profile: string; gpu_limit: number | null };
-export type IvpTemplate = DeploymentResources & { id: string; name: string; openai_compatible: boolean; replicas: number };
-export type IvpClusterResources = { cpu: number; memory: number; gpuDetail: Record<string, Record<string, number>> };
-export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean;
-  total_resources: IvpClusterResources | null; used_resources: IvpClusterResources | null };
-export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string; template_id: string; name: string };
-export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
-export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
-export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean };
-export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number; cer: number | null;
-  detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
-export type EvaluationReport = { run_name: string; state: "running" | "succeeded" | "failed"; checkpoint: string | null;
-  started_at: string; completed_at: string | null; test_sha256: string; samples: number; train_samples: number; val_samples: number; suites: EvaluationSuite[]; error: string | null };
-export function getTrainingEvaluations(): Promise<EvaluationReport[]> { return request("/v1/training/evaluations"); }
-export function evaluateTrainingRun(name: string): Promise<{ run: string; state: string }> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/evaluate`, { method: "POST" });
-}
-export function getIvpConnection(): Promise<{ username: string; permissions: string[] }> { return request("/v1/mlops/connection"); }
-export function getModelPublications(): Promise<ModelPublication[]> { return request("/v1/mlops/publications"); }
-export function getIvpModels(): Promise<IvpRepository[]> { return request("/v1/mlops/models"); }
-export function getIvpDeployments(): Promise<IvpDeployment[]> { return request("/v1/mlops/deployments"); }
-export async function deleteIvpDeployment(id: string): Promise<void> {
-  return deleteIvpResource(`/v1/mlops/deployments/${encodeURIComponent(id)}`);
-}
-export function deleteIvpRepository(repository: string): Promise<void> {
-  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join("/")}`);
-}
-export function deleteIvpRevision(repository: string, revision: string): Promise<void> {
-  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join("/")}/revisions/${encodeURIComponent(revision)}`);
-}
-async function deleteIvpResource(path: string): Promise<void> {
-  const apiKey = getStoredApiKey();
-  const response = await hubFetch(path, {
-    method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {},
-  });
-  if (!response.ok) {
-    throw new ApiError(response.status, await responseErrorMessage(response));
-  }
-}
-export function getIvpTemplates(): Promise<IvpTemplate[]> { return request("/v1/mlops/templates"); }
-export function getIvpClusters(): Promise<IvpCluster[]> { return request("/v1/mlops/clusters"); }
-export function publishTrainingRun(name: string, repository: string, checkpoint: string): Promise<ModelPublication> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, { method: "POST", body: JSON.stringify({ repository, checkpoint }) });
-}
-export function releaseTrainingCheckpoint(name: string): Promise<ModelPublication> {
-  return request(`/v1/training/runs/${encodeURIComponent(name)}/release`, { method: "POST" });
-}
-export function deployIvpModel(body: DeployRequest): Promise<IvpDeployment> {
-  return request("/v1/mlops/deployments", { method: "POST", body: JSON.stringify(body) });
-}
-export function startIvpDeployment(id: string): Promise<IvpDeployment> {
-  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/start`, { method: "PATCH" });
-}
-export function stopIvpDeployment(id: string): Promise<IvpDeployment> {
-  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/stop`, { method: "PATCH" });
-}
-export type InferBody = { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number };
-export function inferIvpModel(id: string, body: InferBody): Promise<InferResult> {
-  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });
-}
-export type InferEndpoint = { name: string; url: string; model: string; task: InferTask | null; prompt: string | null; max_tokens: number | null };
-export function getInferEndpoints(): Promise<InferEndpoint[]> { return request("/v1/mlops/endpoints"); }
-export function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null; api_key: string | null }): Promise<InferResult> {
-  return request("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
-}
-export type InferRunTask = Exclude<InferTask, "question-answering">;
-export type InferRun = {
-  run_id: string; dataset_id: string; status: "running" | "merging" | "done" | "failed" | "cancelled"; preset: string | null;
-  endpoint_url: string; model: string; task: InferRunTask; max_tokens: number; n_total: number; n_done: number; n_failed: number;
-  n_truncated: number; n_verified: number; n_saved: number; annotation_set_id: string | null; verified_set_id: string | null;
-  sync_error: string | null; error_msg: string | null; created_by: string; created_at: string; updated_at: string;
-};
-export type InferReviewStatus = "new" | "edited" | "verified" | "removed";
-export type InferRunItem = {
-  content_sha256: string; original_name: string; width: number; height: number; status: "pending" | "claimed" | "done" | "failed";
-  truncated: boolean; elapsed_ms: number | null; error_msg: string | null; n_regions: number | null;
-  review_status: InferReviewStatus; edited: boolean; saved: boolean;
-};
-export type InferRunItemResult = InferRunItem & { raw_text: string | null; regions: PredictedRegion[] | null; edited_regions: PredictedRegion[] | null };
-export function createInferRun(body: { dataset_id: string; preset: string | null; url: string | null; model: string | null;
-  task: InferRunTask; prompt: string; max_tokens: number; content_sha256s?: string[] }): Promise<InferRun> {
-  return request("/v1/mlops/infer-runs", { method: "POST", body: JSON.stringify(body) });
-}
-export function listInferRuns(datasetId: string, signal: AbortSignal): Promise<InferRun[]> {
-  return request(`/v1/mlops/infer-runs?dataset_id=${encodeURIComponent(datasetId)}`, { signal });
-}
-export function getInferRun(runId: string, signal: AbortSignal): Promise<InferRun & { items: InferRunItem[] }> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}`, { signal });
-}
-export function getInferRunItem(runId: string, hash: string, signal: AbortSignal): Promise<InferRunItemResult> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, { signal });
-}
-export function prioritizeInferRunItem(runId: string, hash: string): Promise<void> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/prioritize`, { method: "POST" });
-}
-// Edited blocks, a return to the model's blocks, and/or a review decision; verified images are saved into the dataset.
-export function reviewInferRunItem(runId: string, hash: string,
-  body: { regions?: PredictedRegion[]; revert?: boolean; review_status?: InferReviewStatus }): Promise<InferRunItemResult> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, { method: "PATCH", body: JSON.stringify(body) });
-}
-export function retryInferRunItem(runId: string, hash: string): Promise<void> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/retry`, { method: "POST" });
-}
-export function cancelInferRun(runId: string): Promise<void> {
-  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
-}
-// One PDF page rendered at 200 dpi for the single test on the Infer page; the server keeps nothing.
-// The playground keeps a PDF on the server for a few hours and reads its pages one by one; nothing reaches a dataset.
-export type PlaygroundPdf = { id: string; name: string; n_pages: number };
-export async function keepPlaygroundPdf(file: File): Promise<PlaygroundPdf> {
-  const form = new FormData();
-  form.append("file", file, file.name);
-  const apiKey = getStoredApiKey();
-  const response = await hubFetch("/v1/mlops/playground/pdf", { method: "POST", body: form, headers: apiKey ? { "X-API-Key": apiKey } : {} });
-  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
-  return response.json();
-}
-/** A page as PNG at `dpi` (what the model gets), or a JPEG thumbnail of `width` pixels. */
-export async function getPlaygroundPage(id: string, page: number, width?: number, dpi?: number): Promise<Blob> {
-  const apiKey = getStoredApiKey();
-  const query = width ? `?width=${width}` : dpi ? `?dpi=${dpi}` : "";
-  const response = await hubFetch(`/v1/mlops/playground/pdf/${id}/pages/${page}${query}`, { method: "GET", headers: apiKey ? { "X-API-Key": apiKey } : {} });
-  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
-  return response.blob();
-}
-// A PDF already landed through uploadDirect: the server renders each page at `dpi` (default 200) and commits it as an image.
-export function splitPdf(body: { dataset_id: string; source_system: string; landing_key: string; original_name: string; created_by: string; dpi?: number }):
-  Promise<{ n_pages: number; n_images_committed: number; n_images_quarantined: number; content_sha256s: string[] }> {
-  return request("/v1/ingest/pdf-split", { method: "POST", body: JSON.stringify(body) });
-}
-export function getImageUrl(hash: string, signal: AbortSignal): Promise<{ url: string }> {
-  return request(`/v1/images/${encodeURIComponent(hash)}`, { signal });
-}
-
-export type StudioResult = {
-  state: "building" | "failed" | "ready";
-  error: string | null;
-  columns: string[];
-  rows: Array<Array<string | number | boolean | null>>;
-  images: AliasItem[];
-  truncated: boolean;
-  elapsed_ms: number;
-  index_key: string;
-};
-
-export function queryDataStudio(datasetId: string, version: string | null, sql: string, signal: AbortSignal): Promise<StudioResult> {
-  return request(`/v1/datasets/${datasetId}/studio/query`, {
-    method: "POST", signal, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ version, sql }),
-  });
-}
-import type { ComparisonTicket, ComparisonProgress } from "./types";
-import type { WorkingState, VersionImageChanges } from "./types";
 import type {
+  DatasetExportStatus, DatasetMergePreview, DatasetMergeRequest, AliasItem, DatasetLinks, ComparisonTicket,
+  ComparisonProgress, WorkingState, VersionImageChanges,
   ActivitySearchResponse,
   AdminUserResponse,
   AnnotationMatchReport,
@@ -294,6 +56,303 @@ class ApiError extends Error {
   }
 }
 
+export type ScriptTrainingRequest = { filename: string; content: string; working_directory: string; data_root: string;
+  gpu_devices: number[]; environment: Record<string, string> };
+export type SyncedTrainingDataset = { directory: string; dataset_id: string; version: string; fingerprint: string;
+  generation: number; images: number; uploaded_files: number; reused: boolean };
+export type TrainingSyncReport = { state: "running" | "succeeded" | "failed"; datasets: SyncedTrainingDataset[];
+  error: string | null };
+export type ScriptTrainingRun = { id: string; filename: string; created_at: string; working_directory: string;
+  data_root: string;
+  gpu_devices: number[]; phase: "starting" | "training" | "finished" | "failed" | "stopped";
+  sync_running: boolean; sync: TrainingSyncReport | null; sync_log: string; launch_error: string | null };
+export function startScriptTraining(body: ScriptTrainingRequest): Promise<{ run: string; state: string }> {
+  return request("/v1/training/scripts", { method: "POST", body: JSON.stringify(body) });
+}
+export function getScriptTrainingRuns(): Promise<ScriptTrainingRun[]> { return request("/v1/training/scripts"); }
+export function retryTrainingSync(id: string): Promise<{ state: string }> {
+  return request(`/v1/training/scripts/${encodeURIComponent(id)}/sync`, { method: "POST" });
+}
+export type InspectedScriptPath = { kind: "working_directory" | "data_root" | "model" | "output" |
+   "environment_file" | "virtual_environment" | "train_dataset" | "val_dataset";
+name: string; expression: string; path: string | null; status: "declared" | "unresolved" | "directory" | "file" |
+     "missing"; line: number | null };
+export type ScriptInspection = { working_directory: string; data_root: string | null; data_root_valid: boolean;
+  paths: InspectedScriptPath[]; notes: string[] };
+export function inspectTrainingScript(body: { filename: string; content: string; working_directory: string | null;
+  data_root: string | null; environment: Record<string, string> }): Promise<ScriptInspection> {
+  return request("/v1/training/scripts/inspect", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type TrainingSource = { dataset_id: string; version: string; take_percent: number; train: number; val:
+number; test: number };
+export type TrainingDraft = { name: string; sources: TrainingSource[]; recipe: string; seed: number; gpu_count:
+number; yaml_config: string;
+layout_prompt: string; kie_prompt: string; task?: string | null; base_model?: string; model_repository?: string;
+publish_to_ivp?: boolean; evaluation_max_new_tokens?: number };
+export type TrainingDefaults = { layout_prompt: string; kie_prompt: string; detection_prompt: string;
+  text_detection_prompt: string };
+export function getTrainingDefaults(): Promise<TrainingDefaults> { return request("/v1/training/defaults"); }
+export type TrainingPlan = { id: string; created_at: string; workspace: string; status: "draft"; config: { model?:
+string }; draft: TrainingDraft; prepare_started_at?: string | null;
+sources: Array<TrainingSource & { content_digest: string; members_snapshot_id: string; member_count: number }> };
+export type TrainingConnection = { id: string; name: string; owner_name: string; template_name: string;
+  latest_build: { status: string } };
+export function getTrainingConnection(): Promise<TrainingConnection> { return request("/v1/training/connection"); }
+export type GpuProcess = { pid: number; name: string; memory_mib: number; uptime_seconds: number | null; folder:
+   string | null };
+export type GpuCard = { index: number; uuid: string; name: string; memory_used_mib: number; memory_total_mib: number;
+  utilization_percent: number | null; memory_utilization_percent: number | null; temperature_c: number | null;
+  power_w: number | null; power_limit_w: number | null; processes: GpuProcess[]; free: boolean; reserved: boolean };
+export type GpuStatus = { workspace: string; collected_at: string; gpus: GpuCard[]; free_count: number };
+export function getTrainingGpus(): Promise<GpuStatus> { return request("/v1/training/gpus"); }
+export type PrepareStatus = { state: "none" | "queued" | "running" | "succeeded" | "failed"; step: string | null;
+  updated_at: string | null; data_bytes: number | null; log_tail: string; started_by: string | null; started_at:
+     string | null };
+export function getPrepareStatus(planId: string): Promise<PrepareStatus> {
+  return request(`/v1/training/plans/${planId}/prepare`);
+}
+export function startPrepare(planId: string): Promise<PrepareStatus> {
+  return request(`/v1/training/plans/${planId}/prepare`, { method: "POST" });
+}
+export type RunPhase = "waiting_data" | "starting" | "training" | "evaluating" | "finished" | "failed" | "stopped";
+export type TrainLaunch = { run: string; outcome: "started" | "waiting_data" };
+export function startTraining(planId: string): Promise<TrainLaunch> {
+  return request(`/v1/training/plans/${planId}/train`, { method: "POST" });
+}
+export type TrainingRun = { name: string; plan_name: string | null; updated_at: string; phase: RunPhase; running:
+boolean;
+step: number | null; max_steps: number | null };
+export type MetricPoint = { step: number; epoch: number | null; loss: number | null; eval_loss: number | null;
+  token_acc: number | null; eval_token_acc: number | null; learning_rate: number | null; grad_norm: number | null;
+  memory_gib: number | null };
+export type RunMetrics = { name: string; phase: RunPhase; running: boolean; exit_code: number | null; step: number |
+   null; max_steps: number | null;
+elapsed: string | null; remaining: string | null; devices: string | null; config: Record<string, unknown>;
+sources: TrainingSource[]; artifact_directory: string; points: MetricPoint[]; best_checkpoint: string | null;
+last_checkpoint: string | null; log_tail: string };
+export function stopTrainingRun(name: string): Promise<{ outcome: "stopped" | "cancelled" }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/stop`, { method: "POST" });
+}
+export function getTrainingRuns(): Promise<TrainingRun[]> { return request("/v1/training/runs"); }
+export function deleteTrainingRun(name: string): Promise<{ run: string; state: "deleted" }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}`, { method: "DELETE" });
+}
+export function getTrainingRunMetrics(name: string): Promise<RunMetrics> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/metrics`);
+}
+export function getTrainingPlans(): Promise<TrainingPlan[]> { return request("/v1/training/plans"); }
+export function createTrainingPlan(body: TrainingDraft): Promise<TrainingPlan> {
+  return request("/v1/training/plans", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type ModelPublication = {
+  id: string; run_name: string; repository: string;
+  state: "waiting_training" | "exporting" | "uploading" | "uploaded" | "ready" | "released" | "failed" | "removed";
+  checkpoint: string | null; revision_id: string | null; deployment_id: string | null;
+  verified_at: string | null; released_at: string | null; error: string | null;
+};
+export type IvpRevision = { id: string; repository: string; revision_id: string; status: string;
+  manifest: { file_count: number; total_size: number } };
+export type IvpRepository = { repository: string; revisions: IvpRevision[] };
+export type IvpDeployment = { id: string; deployment_name: string; model_version_id: string; model_repository:
+   string | null;
+model_revision: string | null; status: string; openai_compatible: boolean };
+export type DeploymentResources = { cpu_request: number; cpu_limit: number; memory_request: number; memory_limit:
+number;
+gpu_type: string | null; gpu_profile: string; gpu_limit: number | null };
+export type IvpTemplate = DeploymentResources & { id: string; name: string; openai_compatible: boolean; replicas:
+number };
+export type IvpClusterResources = { cpu: number; memory: number; gpuDetail: Record<string, Record<string, number>> };
+export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean;
+  total_resources: IvpClusterResources | null; used_resources: IvpClusterResources | null };
+export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string;
+  template_id: string; name: string };
+export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
+export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
+export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean };
+export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number;
+  cer: number | null;
+  detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
+export type EvaluationReport = { run_name: string; state: "running" | "succeeded" | "failed"; checkpoint: string | null;
+  started_at: string; completed_at: string | null; test_sha256: string; samples: number; train_samples: number;
+  val_samples: number; suites: EvaluationSuite[]; error: string | null };
+export function getTrainingEvaluations(): Promise<EvaluationReport[]> { return request("/v1/training/evaluations"); }
+export function evaluateTrainingRun(name: string): Promise<{ run: string; state: string }> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/evaluate`, { method: "POST" });
+}
+export function getIvpConnection(): Promise<{ username: string; permissions: string[] }> {
+  return request("/v1/mlops/connection");
+}
+export function getModelPublications(): Promise<ModelPublication[]> { return request("/v1/mlops/publications"); }
+export function getIvpModels(): Promise<IvpRepository[]> { return request("/v1/mlops/models"); }
+export function getIvpDeployments(): Promise<IvpDeployment[]> { return request("/v1/mlops/deployments"); }
+export async function deleteIvpDeployment(id: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/deployments/${encodeURIComponent(id)}`);
+}
+export function deleteIvpRepository(repository: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join("/")}`);
+}
+export function deleteIvpRevision(repository: string, revision: string): Promise<void> {
+  return deleteIvpResource(`/v1/mlops/models/${repository.split("/").map(encodeURIComponent).join(
+    "/")}/revisions/${encodeURIComponent(revision)}`);
+}
+async function deleteIvpResource(path: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch(path, {
+    method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, await responseErrorMessage(response));
+  }
+}
+export function getIvpTemplates(): Promise<IvpTemplate[]> { return request("/v1/mlops/templates"); }
+export function getIvpClusters(): Promise<IvpCluster[]> { return request("/v1/mlops/clusters"); }
+export function publishTrainingRun(name: string, repository: string, checkpoint: string): Promise<ModelPublication> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/publish`, {
+    method: "POST",
+    body: JSON.stringify({ repository, checkpoint }),
+  });
+}
+export function releaseTrainingCheckpoint(name: string): Promise<ModelPublication> {
+  return request(`/v1/training/runs/${encodeURIComponent(name)}/release`, { method: "POST" });
+}
+export function deployIvpModel(body: DeployRequest): Promise<IvpDeployment> {
+  return request("/v1/mlops/deployments", { method: "POST", body: JSON.stringify(body) });
+}
+export function startIvpDeployment(id: string): Promise<IvpDeployment> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/start`, { method: "PATCH" });
+}
+export function stopIvpDeployment(id: string): Promise<IvpDeployment> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/stop`, { method: "PATCH" });
+}
+export type InferBody = { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature:
+number };
+export function inferIvpModel(id: string, body: InferBody): Promise<InferResult> {
+  return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, {
+    method: "POST",
+    body:
+     JSON.stringify(body),
+  });
+}
+export type InferEndpoint = { name: string; url: string; model: string; task: InferTask | null; prompt: string |
+   null; max_tokens: number | null };
+export function getInferEndpoints(): Promise<InferEndpoint[]> { return request("/v1/mlops/endpoints"); }
+export function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null;
+  api_key: string | null }): Promise<InferResult> {
+  return request("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
+}
+export type InferRunTask = Exclude<InferTask, "question-answering">;
+export type InferRun = {
+  run_id: string; dataset_id: string; status: "running" | "merging" | "done" | "failed" | "cancelled"; preset:
+     string | null;
+  endpoint_url: string; model: string; task: InferRunTask; max_tokens: number; n_total: number; n_done: number;
+  n_failed: number;
+  n_truncated: number; n_verified: number; n_saved: number; annotation_set_id: string | null; verified_set_id:
+     string | null;
+  sync_error: string | null; error_msg: string | null; created_by: string; created_at: string; updated_at: string;
+};
+export type InferReviewStatus = "new" | "edited" | "verified" | "removed";
+export type InferRunItem = {
+  content_sha256: string; original_name: string; width: number; height: number; status: "pending" | "claimed" |
+     "done" | "failed";
+  truncated: boolean; elapsed_ms: number | null; error_msg: string | null; n_regions: number | null;
+  review_status: InferReviewStatus; edited: boolean; saved: boolean;
+};
+export type InferRunItemResult = InferRunItem & { raw_text: string | null; regions: PredictedRegion[] | null;
+  edited_regions: PredictedRegion[] | null };
+export function createInferRun(body: { dataset_id: string; preset: string | null; url: string | null; model:
+   string | null;
+task: InferRunTask; prompt: string; max_tokens: number; content_sha256s?: string[] }): Promise<InferRun> {
+  return request("/v1/mlops/infer-runs", { method: "POST", body: JSON.stringify(body) });
+}
+export function listInferRuns(datasetId: string, signal: AbortSignal): Promise<InferRun[]> {
+  return request(`/v1/mlops/infer-runs?dataset_id=${encodeURIComponent(datasetId)}`, { signal });
+}
+export function getInferRun(runId: string, signal: AbortSignal): Promise<InferRun & { items: InferRunItem[] }> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}`, { signal });
+}
+export function getInferRunItem(runId: string, hash: string, signal: AbortSignal): Promise<InferRunItemResult> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, { signal });
+}
+export function prioritizeInferRunItem(runId: string, hash: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/prioritize`, { method: "POST" });
+}
+// Edited blocks, a return to the model's blocks, and/or a review decision; verified images are saved into the dataset.
+export function reviewInferRunItem(runId: string, hash: string,
+  body: { regions?: PredictedRegion[]; revert?: boolean; review_status?: InferReviewStatus }):
+Promise<InferRunItemResult> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}`, {
+    method:
+     "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+export function retryInferRunItem(runId: string, hash: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/items/${encodeURIComponent(hash)}/retry`, { method: "POST" });
+}
+export function cancelInferRun(runId: string): Promise<void> {
+  return request(`/v1/mlops/infer-runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
+}
+// One PDF page rendered at 200 dpi for the single test on the Infer page; the server keeps nothing.
+// The playground keeps a PDF on the server for a few hours and reads its pages one by one; nothing reaches a dataset.
+export type PlaygroundPdf = { id: string; name: string; n_pages: number };
+export async function keepPlaygroundPdf(file: File): Promise<PlaygroundPdf> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch("/v1/mlops/playground/pdf", {
+    method: "POST",
+    body: form,
+    headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
+  return response.json();
+}
+/** A page as PNG at `dpi` (what the model gets), or a JPEG thumbnail of `width` pixels. */
+export async function getPlaygroundPage(id: string, page: number, width?: number, dpi?: number): Promise<Blob> {
+  const apiKey = getStoredApiKey();
+  const query = width ? `?width=${width}` : dpi ? `?dpi=${dpi}` : "";
+  const response = await hubFetch(`/v1/mlops/playground/pdf/${id}/pages/${page}${query}`, {
+    method: "GET",
+    headers:
+     apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
+  return response.blob();
+}
+// A PDF already landed through uploadDirect: the server renders each page at `dpi` (default 200) and commits it
+// as an image.
+export function splitPdf(body: { dataset_id: string; source_system: string; landing_key: string; original_name:
+string; created_by: string; dpi?: number }):
+Promise<{ n_pages: number; n_images_committed: number; n_images_quarantined: number; content_sha256s: string[] }> {
+  return request("/v1/ingest/pdf-split", { method: "POST", body: JSON.stringify(body) });
+}
+export function getImageUrl(hash: string, signal: AbortSignal): Promise<{ url: string }> {
+  return request(`/v1/images/${encodeURIComponent(hash)}`, { signal });
+}
+
+export type StudioResult = {
+  state: "building" | "failed" | "ready";
+  error: string | null;
+  columns: string[];
+  rows: Array<Array<string | number | boolean | null>>;
+  images: AliasItem[];
+  truncated: boolean;
+  elapsed_ms: number;
+  index_key: string;
+};
+
+export function queryDataStudio(datasetId: string, version: string | null, sql: string, signal: AbortSignal):
+Promise<StudioResult> {
+  return request(`/v1/datasets/${datasetId}/studio/query`, {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ version, sql }),
+  });
+}
+
 // Key sống trong localStorage, không phải cookie/session — không có khái
 // niệm "login" thật (không backend session), chỉ là API key dán 1 lần rồi
 // gắn vào mọi request qua header X-API-Key. Đọc lại mỗi request (không cache
@@ -318,7 +377,7 @@ async function responseErrorMessage(response: Response): Promise<string> {
   try {
     const parsed: unknown = JSON.parse(body);
     if (typeof parsed === "object" && parsed !== null && "detail" in parsed) {
-      const detail = (parsed as { detail: unknown }).detail;
+      const { detail } = (parsed as { detail: unknown });
       if (typeof detail === "string") return detail;
     }
   } catch (error) {
@@ -346,7 +405,7 @@ export function clearStoredApiKey(): void {
 }
 
 function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+  return new Promise((resolve) => { window.setTimeout(resolve, milliseconds); });
 }
 
 async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Response> {
@@ -373,11 +432,21 @@ async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Respo
   throw lastError;
 }
 
-export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null; assignee_name: string | null; images: number; stage: string; state: string; can_review: boolean; two_level_review: boolean };
-export type WorkforcePage = { manager: boolean; can_annotate: boolean; current_user_id: number | null; candidates: { id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items: WorkforceJob[] };
-export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen: string | null; assigned: number; in_progress: number; pending: number; approved: number; rejected: number; submitted_jobs: number; accepted_jobs: number; rejected_jobs: number; submissions: number; acceptances: number; rejections: number; accepted_images: number };
-export function getWorkforce(dataset: string, page: number, mine: boolean, person: number | null, status: string): Promise<WorkforcePage> {
-  return request(`/v1/datasets/${dataset}/workforce/jobs?${new URLSearchParams({page: String(page), mine: String(mine), person: String(person ?? 0), status})}`);
+export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null;
+  assignee_name: string | null; images: number; stage: string; state: string; can_review: boolean;
+  two_level_review: boolean };
+export type WorkforcePage = { manager: boolean; can_annotate: boolean; current_user_id: number | null; candidates: {
+  id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items:
+WorkforceJob[] };
+export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen:
+   string | null; assigned: number; in_progress: number; pending: number; approved: number; rejected: number;
+submitted_jobs: number; accepted_jobs: number; rejected_jobs: number; submissions: number; acceptances: number;
+rejections: number; accepted_images: number };
+export function getWorkforce(dataset: string, page: number, mine: boolean, person: number | null, status: string):
+Promise<WorkforcePage> {
+  return request(`/v1/datasets/${dataset}/workforce/jobs?${new URLSearchParams({
+    page: String(page), mine: String(mine), person: String(person ?? 0), status,
+  })}`);
 }
 export function getWorkforceActivity(dataset: string, days: number): Promise<{items: WorkforceActivity[]}> {
   return request(`/v1/datasets/${dataset}/workforce/activity?days=${days}`);
@@ -386,7 +455,8 @@ export function getAnnotatorPerformance(days: number): Promise<{items: Workforce
   return request(`/v1/admin/annotators/performance?days=${days}`);
 }
 
-export type WorkforceTeamDraft = { revision: number; manager_id: string; reviewer_ids: string[]; annotator_ids: string[] };
+export type WorkforceTeamDraft = { revision: number; manager_id: string; reviewer_ids: string[]; annotator_ids:
+string[] };
 export type WorkforceQuotaDraft = { revision: number; max_active_jobs: number; max_rejections_per_unit: number };
 export type AnnotatorCapacity = {
   user_id: string; cvat_id: number; name: string; annotator_only: boolean;
@@ -399,16 +469,28 @@ export type WorkforceCapacity = {
   active_max_jobs: number | null; active_rejection_limit: number | null; items: AnnotatorCapacity[];
 };
 export function getWorkforceCapacity(): Promise<WorkforceCapacity> {
-  return request('/v1/admin/workforce/capacity');
+  return request("/v1/admin/workforce/capacity");
 }
 export function saveGlobalWorkforceQuota(body: WorkforceQuotaDraft): Promise<WorkforceQuotaDraft> {
-  return request('/v1/admin/workforce/quota', { method: 'PUT', body: JSON.stringify(body) });
+  return request("/v1/admin/workforce/quota", { method: "PUT", body: JSON.stringify(body) });
 }
-export function activateGlobalWorkforceCapacity(quotaRevision: number, capacityRevision: number): Promise<WorkforceCapacity> {
-  return request('/v1/admin/workforce/capacity', { method: 'POST', body: JSON.stringify({ quota_revision: quotaRevision, capacity_revision: capacityRevision }) });
+export function activateGlobalWorkforceCapacity(quotaRevision: number, capacityRevision: number):
+Promise<WorkforceCapacity> {
+  return request("/v1/admin/workforce/capacity", {
+    method: "POST",
+    body: JSON.stringify({
+      quota_revision:
+     quotaRevision,
+      capacity_revision: capacityRevision,
+    }),
+  });
 }
-export function saveAnnotatorCapacity(person: string, revision: number, maxActiveImages: number | null): Promise<{ revision: number; max_active_images: number | null }> {
-  return request(`/v1/admin/workforce/annotators/${person}/capacity`, { method: 'PUT', body: JSON.stringify({ revision, max_active_images: maxActiveImages }) });
+export function saveAnnotatorCapacity(person: string, revision: number, maxActiveImages: number | null): Promise<{
+  revision: number; max_active_images: number | null }> {
+  return request(`/v1/admin/workforce/annotators/${person}/capacity`, {
+    method: "PUT",
+    body: JSON.stringify({ revision, max_active_images: maxActiveImages }),
+  });
 }
 export type WorkforcePlanning = {
   team: WorkforceTeamDraft | null; quota: WorkforceQuotaDraft | null;
@@ -431,19 +513,30 @@ export function saveWorkforceTeam(dataset: string, body: WorkforceTeamDraft): Pr
 export function previewWorkforceAllocation(dataset: string): Promise<WorkforcePreview> {
   return request(`/v1/datasets/${dataset}/workforce/planning/preview`);
 }
-export function applyWorkforceAllocation(dataset: string, teamRevision: number, quotaRevision: number): Promise<{ assigned: number; waiting: number }> {
-  return request(`/v1/datasets/${dataset}/workforce/planning/assign`, { method: "POST", body: JSON.stringify({ team_revision: teamRevision, quota_revision: quotaRevision }) });
+export function applyWorkforceAllocation(dataset: string, teamRevision: number, quotaRevision: number): Promise<{
+  assigned: number; waiting: number }> {
+  return request(`/v1/datasets/${dataset}/workforce/planning/assign`, {
+    method: "POST",
+    body: JSON.stringify({ team_revision: teamRevision, quota_revision: quotaRevision }),
+  });
 }
-export type AnnotatorAssignedJob = { id: number; task_id: number; task_name: string; dataset_id: string; dataset_name: string; images: number; stage: string; state: string };
-export function getAnnotatorAssignedJobs(person: number, page: number): Promise<{total: number; items: AnnotatorAssignedJob[]}> {
+export type AnnotatorAssignedJob = { id: number; task_id: number; task_name: string; dataset_id: string;
+  dataset_name: string; images: number; stage: string; state: string };
+export function getAnnotatorAssignedJobs(person: number, page: number): Promise<{total: number; items:
+AnnotatorAssignedJob[]}> {
   return request(`/v1/admin/annotators/${person}/jobs?page=${page}`);
 }
-export type WorkforceEvent = {timestamp: string; scope: string; task_id: number | null; job_id: number | null; count: number | null};
-export function getWorkforceEvents(dataset: string, person: number, days: number, page: number): Promise<{items: WorkforceEvent[]; more: boolean}> {
+export type WorkforceEvent = {timestamp: string; scope: string; task_id: number | null; job_id: number | null;
+  count: number | null};
+export function getWorkforceEvents(dataset: string, person: number, days: number, page: number): Promise<{items:
+WorkforceEvent[]; more: boolean}> {
   return request(`/v1/datasets/${dataset}/workforce/activity/${person}/events?days=${days}&page=${page}`);
 }
 export function assignWorkforceJob(dataset: string, job: number, assignee: number | null): Promise<{ok: boolean}> {
-  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/assignee`, {method: "PUT", body: JSON.stringify({assignee_id: assignee})});
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/assignee`, {
+    method: "PUT",
+    body: JSON.stringify({ assignee_id: assignee }),
+  });
 }
 export type UntouchedTransferPreview = {
   revision: number; total_images: number; movable_images: number; movable_units: number;
@@ -452,13 +545,14 @@ export type UntouchedTransferPreview = {
 export function previewUntouchedTransfer(dataset: string, job: number): Promise<UntouchedTransferPreview> {
   return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/transfer`);
 }
-export function transferUntouchedImages(dataset: string, job: number, revision: number, assignee: number): Promise<{job_id: number; images: number; remaining_images: number}> {
+export function transferUntouchedImages(dataset: string, job: number, revision: number, assignee: number): Promise<{
+  job_id: number; images: number; remaining_images: number}> {
   return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/transfer`, {
-    method: "POST", body: JSON.stringify({revision, assignee_id: assignee}),
+    method: "POST", body: JSON.stringify({ revision, assignee_id: assignee }),
   });
 }
 export function submitWorkforceJob(dataset: string, job: number): Promise<{ok: boolean}> {
-  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/submit`, {method: "POST"});
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/submit`, { method: "POST" });
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -472,9 +566,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   };
   const method = (init?.method ?? "GET").toUpperCase();
-  const response = method === "GET"
-    ? await fetchGetWithRetry(path, requestInit)
-    : await hubFetch(path, requestInit);
+  const response = method === "GET" ?
+    await fetchGetWithRetry(path, requestInit) :
+    await hubFetch(path, requestInit);
   if (!response.ok) {
     throw new ApiError(response.status, await responseErrorMessage(response));
   }
@@ -518,7 +612,9 @@ export function listTasks(): Promise<TaskInfo[]> {
 
 export async function getLabelTemplate(task: string): Promise<Blob> {
   const apiKey = getStoredApiKey();
-  const response = await fetchGetWithRetry(`/v1/tasks/${encodeURIComponent(task)}/template`, { headers: apiKey ? { "X-API-Key": apiKey } : {} });
+  const response = await fetchGetWithRetry(`/v1/tasks/${encodeURIComponent(task)}/template`, {
+    headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
   if (!response.ok) throw new ApiError(response.status, await response.text());
   return response.blob();
 }
@@ -546,7 +642,8 @@ export function rotateUserApiKey(userId: string): Promise<UserCreateResponse> {
   return request<UserCreateResponse>(`/v1/admin/users/${encodeURIComponent(userId)}/api-key`, { method: "POST" });
 }
 
-export async function setupPasswordLogin(userId: string, body: { username: string; password: string; email: string }): Promise<void> {
+export async function setupPasswordLogin(userId: string, body: { username: string; password: string; email: string },
+): Promise<void> {
   const response = await hubFetch(`/v1/admin/users/${encodeURIComponent(userId)}/password-login`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
@@ -652,7 +749,8 @@ export function reviewPublishRequest(
 }
 
 // ── Registry bộ dữ liệu ──────────────────────────────────────────────────────
-export function searchDatasets(body: DatasetSearchRequest, signal: AbortSignal | undefined): Promise<DatasetSearchResponse> {
+export function searchDatasets(body: DatasetSearchRequest, signal: AbortSignal | undefined):
+Promise<DatasetSearchResponse> {
   return request<DatasetSearchResponse>("/v1/datasets/search", {
     signal,
     method: "POST",
@@ -661,7 +759,10 @@ export function searchDatasets(body: DatasetSearchRequest, signal: AbortSignal |
 }
 
 export function createDatasetExport(datasetId: string, version: string | null): Promise<DatasetExportStatus> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports`, { method: "POST", body: JSON.stringify({ dataset_version: version }) });
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports`, {
+    method: "POST",
+    body: JSON.stringify({ dataset_version: version }),
+  });
 }
 
 export function getDatasetExport(datasetId: string, exportId: string): Promise<DatasetExportStatus> {
@@ -669,7 +770,10 @@ export function getDatasetExport(datasetId: string, exportId: string): Promise<D
 }
 
 export function cancelDatasetExport(datasetId: string, exportId: string): Promise<void> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports/${encodeURIComponent(exportId)}`, { method: "DELETE" });
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports/${encodeURIComponent(exportId)}`, {
+    method:
+     "DELETE",
+  });
 }
 
 export function createDataset(body: DatasetCreateRequest): Promise<DatasetResponse> {
@@ -698,7 +802,10 @@ export function addDatasetLink(datasetId: string, sourceId: string): Promise<Dat
 }
 
 export function removeDatasetLink(datasetId: string, sourceId: string): Promise<DatasetLinks> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/links/${encodeURIComponent(sourceId)}`, { method: "DELETE" });
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/links/${encodeURIComponent(sourceId)}`, {
+    method:
+     "DELETE",
+  });
 }
 
 // Xoá các project Label Studio đã ánh xạ rồi xoá registry của dataset
@@ -1063,7 +1170,8 @@ export function searchVersionAnnotationRows(
   },
 ): Promise<AnnotationRowsResponse> {
   return request<AnnotationRowsResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(datasetVersion)}/annotation-rows/search`,
+    `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(
+      datasetVersion)}/annotation-rows/search`,
     { method: "POST", body: JSON.stringify(body) },
   );
 }
@@ -1134,12 +1242,14 @@ export function reviewDatasetVersion(
   datasetId: string, version: string,
   body: { status: "approved" | "rejected"; expected_status: VersionResponse["release_status"]; note: string },
 ): Promise<VersionResponse> {
-  return request<VersionResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(version)}/review`, {
+  return request<VersionResponse>(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(
+    version)}/review`, {
     method: "POST", body: JSON.stringify(body),
   });
 }
 
-export function getDatasetVersionRelease(datasetId: string, version: string): Promise<{ version: VersionResponse; manifest: VersionManifest }> {
+export function getDatasetVersionRelease(datasetId: string, version: string): Promise<{ version: VersionResponse;
+  manifest: VersionManifest }> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(version)}/release`);
 }
 
@@ -1147,15 +1257,20 @@ export function getWorkingState(datasetId: string): Promise<WorkingState> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/working-state`);
 }
 
-export function revertVersion(datasetId: string, version: string, body: { expected_generation: number; confirm_version: string }): Promise<WorkingState> {
+export function revertVersion(datasetId: string, version: string, body: { expected_generation: number;
+  confirm_version: string }): Promise<WorkingState> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(version)}/revert`, {
     method: "POST", body: JSON.stringify(body),
   });
 }
 
-export function compareVersionImages(datasetId: string, before: string | null, after: string | null, offset: number): Promise<VersionImageChanges> {
+export function compareVersionImages(datasetId: string, before: string | null, after: string | null, offset:
+number): Promise<VersionImageChanges> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/diff`, {
-    method: "POST", body: JSON.stringify({ before, after, offset, limit: 30 }),
+    method: "POST",
+    body: JSON.stringify({
+      before, after, offset, limit: 30,
+    }),
   });
 }
 
@@ -1174,8 +1289,8 @@ export function getVersionMembers(
   if (params.split != null) query.set("split", params.split);
   const qs = query.toString();
   return request<VersionMembersResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(datasetVersion)}/members` +
-      (qs ? `?${qs}` : ""),
+    `/v1/datasets/${encodeURIComponent(datasetId)}/versions/${encodeURIComponent(datasetVersion)}/members${
+      qs ? `?${qs}` : ""}`,
     { signal },
   );
 }
@@ -1210,7 +1325,7 @@ export function getDatasetActivity(
   if (params.offset != null) query.set("offset", String(params.offset));
   const qs = query.toString();
   return request<ActivitySearchResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/activity` + (qs ? `?${qs}` : ""),
+    `/v1/datasets/${encodeURIComponent(datasetId)}/activity${qs ? `?${qs}` : ""}`,
   );
 }
 
@@ -1255,7 +1370,8 @@ export function deleteCVATAssignment(datasetId: string): Promise<{ deleted_tasks
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/assignment`, { method: "DELETE" });
 }
 
-export function getCVATSyncStatus(taskId: number, signal: AbortSignal): Promise<import("./types").CVATSyncStatus | null> {
+export function getCVATSyncStatus(taskId: number, signal: AbortSignal): Promise<import("./types").CVATSyncStatus |
+   null> {
   return request(`/v1/cvat/tasks/${taskId}/sync`, { signal });
 }
 
@@ -1274,7 +1390,8 @@ export function confirmFrameProgress(job: number, frame: number, progress: Frame
   });
 }
 
-export function getCVATHistoryImage(taskId: number, name: string, signal: AbortSignal): Promise<import("./types").AliasItem | null> {
+export function getCVATHistoryImage(taskId: number, name: string, signal: AbortSignal):
+Promise<import("./types").AliasItem | null> {
   return request(`/v1/cvat/tasks/${taskId}/history-image?name=${encodeURIComponent(name)}`, { signal });
 }
 
@@ -1284,16 +1401,24 @@ export type HistoryShape = {
   attributes: { spec_id: number; value: string }[];
 };
 
-export function getCVATHistoryShapes(taskId: number, name: string, revision: string, signal: AbortSignal): Promise<{ frame: number; shapes: HistoryShape[]; tags: { frame: number; label_id: number; group: number; attributes: { spec_id: number; value: string }[] }[] }> {
-  return request(`/v1/cvat/tasks/${taskId}/history-shapes?name=${encodeURIComponent(name)}&revision=${encodeURIComponent(revision)}`, { signal });
+export function getCVATHistoryShapes(taskId: number, name: string, revision: string, signal: AbortSignal): Promise<{
+  frame: number; shapes: HistoryShape[]; tags: { frame: number; label_id: number; group: number; attributes: {
+    spec_id: number; value: string }[] }[] }> {
+  return request(`/v1/cvat/tasks/${taskId}/history-shapes?name=${encodeURIComponent(
+    name)}&revision=${encodeURIComponent(revision)}`, { signal });
 }
 
 export function getCVATReviewSummary(datasetId: string): Promise<import("./types").CVATReviewSummary> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/review-summary`);
 }
 
-export function provisionCVAT(datasetId: string, body: { task: string; labels: string[]; capacity: number }): Promise<import("./types").CVATTask[]> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision`, { method: "POST", body: JSON.stringify(body) });
+export function provisionCVAT(datasetId: string, body: { task: string; labels: string[]; capacity: number }):
+Promise<import("./types").CVATTask[]> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision`, {
+    method: "POST",
+    body:
+     JSON.stringify(body),
+  });
 }
 
 export interface CVATProvisionStatus {
@@ -1305,8 +1430,13 @@ export function getCVATProvisionStatus(datasetId: string, signal: AbortSignal): 
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { signal });
 }
 
-export function provisionAllCVAT(datasetId: string, body: { task: string; labels: string[] }): Promise<CVATProvisionStatus> {
-  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, { method: "POST", body: JSON.stringify(body) });
+export function provisionAllCVAT(datasetId: string, body: { task: string; labels: string[] }):
+Promise<CVATProvisionStatus> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/provision-all`, {
+    method: "POST",
+    body:
+     JSON.stringify(body),
+  });
 }
 
 export interface PendingVersionReview {
@@ -1318,10 +1448,13 @@ export interface PendingVersionReview {
   member_count: number;
 }
 
-export async function getPendingVersionReviews(offset: number): Promise<{ total: number; items: PendingVersionReview[] }> {
-  const response = await request<{ total: number; items: PendingVersionReview[] }>(`/v1/admin/version-reviews?offset=${offset}&limit=20`);
-  if (!Number.isInteger(response.total) || response.total < 0 || !Array.isArray(response.items) || response.items.some((item) =>
-    !item || typeof item.dataset_id !== "string" || typeof item.dataset_name !== "string" ||
+export async function getPendingVersionReviews(offset: number): Promise<{ total: number; items:
+PendingVersionReview[] }> {
+  const response = await request<{ total: number; items: PendingVersionReview[] }
+  >(`/v1/admin/version-reviews?offset=${offset}&limit=20`);
+  if (!Number.isInteger(response.total) || response.total < 0 || !Array.isArray(response.items) ||
+     response.items.some((item) => !item || typeof item.dataset_id !== "string" ||
+     typeof item.dataset_name !== "string" ||
     typeof item.dataset_version !== "string" || typeof item.created_by !== "string" ||
     typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
     !Number.isInteger(item.member_count) || item.member_count < 0)) {
@@ -1330,8 +1463,16 @@ export async function getPendingVersionReviews(offset: number): Promise<{ total:
   return response;
 }
 
-export function getWorkspaceSummary(datasetId: string, hashes: string[], version: string | null, signal: AbortSignal): Promise<import("./types").ImageSummary[]> {
-  return request(`/v1/datasets/${datasetId}/workspace/summary`, { method: "POST", body: JSON.stringify({ hashes, version }), signal });
+export function getWorkspaceSummary(datasetId: string, hashes: string[], version: string | null, signal:
+AbortSignal): Promise<import("./types").ImageSummary[]> {
+  return request(`/v1/datasets/${datasetId}/workspace/summary`, {
+    method: "POST",
+    body: JSON.stringify({
+      hashes,
+      version,
+    }),
+    signal,
+  });
 }
 
 export function getImageWorkspace(datasetId: string, hash: string, version: string | null, revision: string | null,
@@ -1340,7 +1481,6 @@ export function getImageWorkspace(datasetId: string, hash: string, version: stri
     method: "POST", body: JSON.stringify({ version, revision, history_cursor: historyCursor }), signal,
   });
 }
-
 
 export function applyWorkspaceUpdate(datasetId: string, body: {
   update_id: string; expected_generation: number; remove_hashes: string[]; annotation_set_ids: string[];
@@ -1351,15 +1491,18 @@ export function applyWorkspaceUpdate(datasetId: string, body: {
 }
 
 export function resumeWorkspaceUpdate(datasetId: string, updateId: string): Promise<WorkingState> {
-  return request<WorkingState>(`/v1/datasets/${encodeURIComponent(datasetId)}/workspace/updates/${encodeURIComponent(updateId)}/resume`, { method: "POST" });
+  return request<WorkingState>(`/v1/datasets/${encodeURIComponent(
+    datasetId)}/workspace/updates/${encodeURIComponent(updateId)}/resume`, { method: "POST" });
 }
 
-export function startVersionComparison(datasetId: string, before: string | null, after: string | null, signal: AbortSignal): Promise<ComparisonTicket> {
+export function startVersionComparison(datasetId: string, before: string | null, after: string | null, signal:
+AbortSignal): Promise<ComparisonTicket> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/comparisons`, {
     method: "POST", body: JSON.stringify({ before, after }), signal,
   });
 }
-export function getVersionComparison(datasetId: string, ticket: ComparisonTicket, offset: number, signal: AbortSignal): Promise<ComparisonProgress> {
+export function getVersionComparison(datasetId: string, ticket: ComparisonTicket, offset: number, signal:
+AbortSignal): Promise<ComparisonProgress> {
   const query = new URLSearchParams({ ...ticket, offset: String(offset), limit: "30" });
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/versions/comparisons?${query}`, { signal });
 }
@@ -1379,15 +1522,23 @@ export function listUploadSessions(datasetId: string, signal: AbortSignal): Prom
 }
 
 export interface DocumentItem { document_id: string; sample_path: string; page_count: number }
-export function listDocuments(datasetId: string, query: string, cursor: string, signal: AbortSignal): Promise<{ items: DocumentItem[]; next_cursor: string | null }> {
-  return request(`/v1/datasets/${datasetId}/documents?query=${encodeURIComponent(query)}&cursor=${encodeURIComponent(cursor)}`, { signal });
+export function listDocuments(datasetId: string, query: string, cursor: string, signal: AbortSignal): Promise<{
+  items: DocumentItem[]; next_cursor: string | null }> {
+  return request(`/v1/datasets/${datasetId}/documents?query=${encodeURIComponent(
+    query)}&cursor=${encodeURIComponent(cursor)}`, { signal });
 }
-export function getDocumentPages(datasetId: string, documentId: string, offset: number, signal: AbortSignal): Promise<{ items: AliasItem[]; next_offset: number | null }> {
-  return request(`/v1/datasets/${datasetId}/document-pages?document_id=${encodeURIComponent(documentId)}&offset=${offset}`, { signal });
+export function getDocumentPages(datasetId: string, documentId: string, offset: number, signal: AbortSignal):
+Promise<{ items: AliasItem[]; next_offset: number | null }> {
+  return request(`/v1/datasets/${datasetId}/document-pages?document_id=${encodeURIComponent(
+    documentId)}&offset=${offset}`, { signal });
 }
 
-export function reviewWorkforceJob(dataset: string, job: number, action: "review" | "accept" | "reject"): Promise<{ok: boolean}> {
-  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/review`, { method: "POST", body: JSON.stringify({action, frames: null}) });
+export function reviewWorkforceJob(dataset: string, job: number, action: "review" | "accept" | "reject"): Promise<{
+  ok: boolean}> {
+  return request(`/v1/datasets/${dataset}/workforce/jobs/${job}/review`, {
+    method: "POST",
+    body: JSON.stringify({ action, frames: null }),
+  });
 }
 
 export function enableDocumentLabels(taskId: number): Promise<{ enabled: boolean }> {
@@ -1398,12 +1549,15 @@ interface CVATObjectPreparation { migrated: number; task_categories: string[] }
 
 export interface CVATProjectLabelSettings { dataset_id: string; task_categories: string[]; can_edit: boolean }
 
-export async function getCVATProjectLabelSettings(projectId: number, signal: AbortSignal): Promise<CVATProjectLabelSettings | null> {
-  const result = await request<Partial<CVATProjectLabelSettings> | null>(`/v1/cvat/projects/${projectId}/label-settings`, { signal });
+export async function getCVATProjectLabelSettings(projectId: number, signal: AbortSignal):
+Promise<CVATProjectLabelSettings | null> {
+  const result = await request<Partial<CVATProjectLabelSettings> |
+     null>(`/v1/cvat/projects/${projectId}/label-settings`, { signal });
   if (result === null) return null;
   if (!result || typeof result.dataset_id !== "string" || typeof result.can_edit !== "boolean" ||
     !Array.isArray(result.task_categories) || !result.task_categories.every((task) => typeof task === "string")) {
-    throw new Error(`Invalid project label settings: project_id=${projectId}; expected dataset_id, task_categories and can_edit`);
+    throw new Error(
+      `Invalid project label settings: project_id=${projectId}; expected dataset_id, task_categories and can_edit`);
   }
   return { dataset_id: result.dataset_id, task_categories: result.task_categories, can_edit: result.can_edit };
 }

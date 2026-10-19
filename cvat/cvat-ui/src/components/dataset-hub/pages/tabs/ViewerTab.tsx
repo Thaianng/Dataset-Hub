@@ -1,9 +1,14 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  FormEvent, useEffect, useMemo, useRef, useState,
+} from "react";
+import { Button, Checkbox } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
+import { LayoutGrid, Rows3, FileStack } from "lucide-react";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
 import DocumentsView from "./DocumentsView";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { getVersionMembers, searchAssets, getWorkspaceSummary } from "../../api/client";
 import type { AliasItem, ImageSummary } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
@@ -11,17 +16,17 @@ import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
 import UpdateDatasetDialog from "../workspace/UpdateDatasetDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
-import { Button, Checkbox } from "antd";
-import { DeleteOutlined } from "@ant-design/icons";
 import "../workspace/data-workspace.css";
-import { LayoutGrid, Rows3, FileStack } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { ListSkeleton, Skeleton } from "../../components/ui/skeleton";
-import { NO_SYNTHETIC_FILTERS, pageSynthetic, syntheticAttrs, type SyntheticFilters, type SyntheticSummary } from "../workspace/synthetic";
+import {
+  NO_SYNTHETIC_FILTERS, pageSynthetic, syntheticAttrs, type SyntheticFilters, type SyntheticSummary,
+} from "../workspace/synthetic";
 
 const IMAGE_STATUS = { unlabeled: "Chưa có nhãn", labeled: "Có nhãn" };
-function ImageStatus({ summary }: { summary: ImageSummary | undefined }) {
-  return <span className={`hub-image-status ${summary?.status ?? "loading"}`}>{summary ? IMAGE_STATUS[summary.status] : "Đang tải…"}</span>;
+function ImageStatus({ summary }: { summary: ImageSummary | undefined }): React.JSX.Element {
+  return <span className={`hub-image-status ${summary?.status ?? "loading"}`}>{summary ?
+    IMAGE_STATUS[summary.status] : "Đang tải…"}</span>;
 }
 
 function formatBytes(value: number): string {
@@ -47,14 +52,14 @@ function uniqueAssets(items: AliasItem[]): AliasItem[] {
   });
 }
 
-function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }) {
+function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }): React.JSX.Element {
   const container = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const thumbnail = useAuthenticatedThumbnail(visible ? item.content_sha256 : null);
 
   useEffect(() => {
     const element = container.current;
-    if (!element) return;
+    if (!element) return undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
@@ -89,29 +94,35 @@ function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }
 
 /* Ô trong chế độ lưới: ảnh lớn hơn nhiều so với thumbnail 40px của bảng,
    nên soát nội dung bằng mắt nhanh hơn hẳn. Tên file nằm dưới, cắt bớt. */
-function GridCell({ item, summary, onOpen, selection, checked }: {
+function GridCell({
+  item, summary, onOpen, selection, checked,
+}: {
   item: AliasItem; summary: ImageSummary | undefined; onOpen: () => void; selection: React.ReactNode; checked: boolean;
-}) {
+}): React.JSX.Element {
   return (
-    <figure className={`dh-grid-cell${checked ? " hub-image-selected" : ""}`} data-image-hash={item.content_sha256} data-testid={`image-card-${item.content_sha256}`}>
+    <figure className={`dh-grid-cell${checked ? " hub-image-selected" : ""}`} data-image-hash={item.content_sha256}
+      data-testid={`image-card-${item.content_sha256}`}>
       {selection && <div className="hub-grid-selection">{selection}</div>}
       <LazyThumbnail item={item} onOpen={onOpen} />
       <figcaption title={item.original_name}>{item.original_name}</figcaption>
       <SyntheticCaption item={item} />
-      <div className="hub-grid-label-state"><ImageStatus summary={summary} /><span>{summary?.label_count ?? "—"} nhãn</span></div>
+      <div className="hub-grid-label-state"><ImageStatus summary={summary} /><span>{summary?.label_count ??
+         "—"} nhãn</span></div>
     </figure>
   );
 }
 
-function SyntheticCaption({ item }: { item: AliasItem }) {
+function SyntheticCaption({ item }: { item: AliasItem }): React.JSX.Element {
   const synthetic = pageSynthetic(item);
   if (!synthetic) return null;
   return <small className="hub-synthetic-caption" title={synthetic.degradations.join(", ")}>
-    {synthetic.form} · tr.{synthetic.page}{synthetic.degradations.length > 0 ? ` · ${synthetic.degradations.join(", ")}` : ""}
+    {synthetic.form} · tr.{synthetic.page}{synthetic.degradations.length > 0 ?
+      ` · ${synthetic.degradations.join(", ")}` : ""}
   </small>;
 }
 
-const SYNTHETIC_SELECTS: { key: keyof SyntheticFilters; options: keyof SyntheticSummary["filters"]; label: string }[] = [
+const SYNTHETIC_SELECTS: { key: keyof SyntheticFilters; options: keyof SyntheticSummary["filters"]; label:
+string }[] = [
   { key: "form", options: "forms", label: "form" },
   { key: "degradation", options: "degradations", label: "degradation" },
   { key: "profile", options: "profiles", label: "profile" },
@@ -136,7 +147,7 @@ export default function ViewerTab({
   onUpdated: () => void;
   synthetic: SyntheticSummary | null;
   initialForm: string;
-}) {
+}): React.JSX.Element {
   const [updating, setUpdating] = useState(false);
   const [workingDiff, setWorkingDiff] = useState(false);
   const workingQuery = useDatasetWorkingState(datasetId);
@@ -144,7 +155,11 @@ export default function ViewerTab({
   const [query, setQuery] = useState("");
   const [mime, setMime] = useState("");
   const [sourceSystem, setSourceSystem] = useState("");
-  const [syntheticFilters, setSyntheticFilters] = useState<SyntheticFilters>({ ...NO_SYNTHETIC_FILTERS, form: initialForm });
+  const [syntheticFilters, setSyntheticFilters] = useState<SyntheticFilters>({
+    ...NO_SYNTHETIC_FILTERS,
+    form:
+     initialForm,
+  });
   // Bảng để soát metadata, lưới để soát nội dung ảnh — hai việc khác nhau
   // nên để người dùng chọn, ghi nhớ trong phiên qua localStorage.
   const [view, setView] = useState<"table" | "grid" | "documents">(() => {
@@ -158,7 +173,8 @@ export default function ViewerTab({
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const [checkedHashes, setCheckedHashes] = useState<Set<string>>(new Set());
   const selectionAnchor = useRef<string | null>(null);
-  const selectionDrag = useRef<{ pointerId: number; startX: number; startY: number; base: ReadonlySet<string>; moved: boolean } | null>(null);
+  const selectionDrag = useRef<{ pointerId: number; startX: number; startY: number; base: ReadonlySet<string>;
+    moved: boolean } | null>(null);
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const [removing, setRemoving] = useState(false);
 
@@ -174,14 +190,21 @@ export default function ViewerTab({
   const versionsError = versionsQuery.error?.message ?? null;
   const user = useCurrentUser();
   const client = useQueryClient();
-  const [search, setSearch] = useState({ query: "", mime: "", sourceSystem: "", attrs: syntheticAttrs(syntheticFilters) });
+  const [search, setSearch] = useState({
+    query: "", mime: "", sourceSystem: "", attrs: syntheticAttrs(syntheticFilters),
+  });
   const isLive = versionContext.kind === "live";
   const versionName = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
   const liveQuery = useInfiniteQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "assets", search],
     queryFn: ({ pageParam, signal }) => searchAssets({
-      dataset_id: datasetId, query: search.query, mime: search.mime || null,
-      source_system: search.sourceSystem || null, attrs_contains: search.attrs, limit: 60, cursor: pageParam,
+      dataset_id: datasetId,
+      query: search.query,
+      mime: search.mime || null,
+      source_system: search.sourceSystem || null,
+      attrs_contains: search.attrs,
+      limit: 60,
+      cursor: pageParam,
     }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
@@ -193,15 +216,17 @@ export default function ViewerTab({
   });
   const frozenQuery = useInfiniteQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "members", versionName],
-    queryFn: ({ pageParam, signal }) => getVersionMembers(datasetId, versionName!, { cursor: pageParam, limit: 60 }, signal),
+    queryFn: ({ pageParam, signal }) => getVersionMembers(
+      datasetId, versionName!, { cursor: pageParam, limit: 60 }, signal,
+    ),
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     maxPages: 3,
     enabled: !isLive && view !== "documents",
   });
-  const items = useMemo(() => isLive
-    ? uniqueAssets(liveQuery.data?.pages.flatMap((page) => page.items) ?? [])
-    : frozenQuery.data?.pages.flatMap((page) => page.items) ?? [],
+  const items = useMemo(() => (isLive ?
+    uniqueAssets(liveQuery.data?.pages.flatMap((page) => page.items) ?? []) :
+    frozenQuery.data?.pages.flatMap((page) => page.items) ?? []),
   [isLive, liveQuery.data, frozenQuery.data]);
   const activeQuery = isLive ? liveQuery : frozenQuery;
   const loading = activeQuery.isFetching;
@@ -217,8 +242,11 @@ export default function ViewerTab({
   const summariesQuery = useQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "image-summaries", versionName, hashes],
     queryFn: async ({ signal }): Promise<Record<string, ImageSummary>> => {
-      const chunks = Array.from({ length: Math.ceil(hashes.length / 60) }, (_, index) => hashes.slice(index * 60, (index + 1) * 60));
-      const rows = (await Promise.all(chunks.map((chunk) => getWorkspaceSummary(datasetId, chunk, versionName, signal)))).flat();
+      const chunks = Array.from({ length: Math.ceil(hashes.length / 60) }, (_, index) => hashes.slice(index * 60,
+        (index + 1) * 60));
+      const rows = (await Promise.all(chunks.map((chunk) => getWorkspaceSummary(
+        datasetId, chunk, versionName, signal,
+      )))).flat();
       return Object.fromEntries(rows.map((row) => [row.content_sha256, row]));
     },
     enabled: hashes.length > 0 && view !== "documents",
@@ -228,14 +256,16 @@ export default function ViewerTab({
   });
   const summaries = summariesQuery.data ?? {};
   const summaryError = summariesQuery.error?.message;
-  const filteredItems = statusFilter ? items.filter((item) => summaries[item.content_sha256]?.status === statusFilter) : items;
+  const filteredItems = statusFilter ? items.filter((item) => summaries[
+    item.content_sha256]?.status === statusFilter) : items;
   const canSelect = isLive && working?.can_edit && !working.reverting_to && view !== "documents";
   const visibleChecked = filteredItems.filter((item) => checkedHashes.has(item.content_sha256)).length;
   function selectImage(hash: string, checked: boolean, shift: boolean): void {
     const anchor = filteredItems.findIndex((item) => item.content_sha256 === selectionAnchor.current);
     const target = filteredItems.findIndex((item) => item.content_sha256 === hash);
-    const range = shift && anchor >= 0 && target >= 0
-      ? filteredItems.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((item) => item.content_sha256) : [hash];
+    const range = shift && anchor >= 0 && target >= 0 ?
+      filteredItems.slice(Math.min(anchor, target), Math.max(anchor, target) + 1).map((item) => item
+        .content_sha256) : [hash];
     if (!shift || anchor < 0) selectionAnchor.current = hash;
     setCheckedHashes((previous) => {
       const next = new Set(previous);
@@ -247,8 +277,11 @@ export default function ViewerTab({
     setCheckedHashes(new Set()); selectionAnchor.current = null; selectionDrag.current = null; setMarquee(null);
   }
   function imageSelection(item: AliasItem): React.ReactNode {
-    return canSelect ? <Checkbox data-testid={`image-select-${item.content_sha256}`} aria-label={`Chọn ${item.original_name}`}
-      checked={checkedHashes.has(item.content_sha256)} onChange={(event) => selectImage(item.content_sha256, event.target.checked, event.nativeEvent.shiftKey)} /> : null;
+    return canSelect ? <Checkbox data-testid={`image-select-${item.content_sha256}`} aria-label={
+      `Chọn ${item.original_name}`}
+    checked={checkedHashes.has(item.content_sha256)} onChange={(event) => selectImage(item.content_sha256,
+      event.target.checked,
+      event.nativeEvent.shiftKey)} /> : null;
   }
   function selectModifiedClick(event: React.MouseEvent<HTMLElement>): void {
     if (!canSelect || (!event.shiftKey && !event.ctrlKey && !event.metaKey) || !(event.target instanceof Element) ||
@@ -263,8 +296,13 @@ export default function ViewerTab({
     if (!canSelect || event.pointerType !== "mouse" || event.button !== 0 || !(event.target instanceof Element) ||
       event.target.closest(".ant-checkbox-wrapper")) return;
     const bounds = event.currentTarget.getBoundingClientRect();
-    selectionDrag.current = { pointerId: event.pointerId, startX: event.clientX - bounds.left,
-      startY: event.clientY - bounds.top, base: event.ctrlKey || event.metaKey || event.shiftKey ? new Set(checkedHashes) : new Set(), moved: false };
+    selectionDrag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX - bounds.left,
+      startY: event.clientY - bounds.top,
+      base: event.ctrlKey || event.metaKey || event.shiftKey ? new Set(checkedHashes) : new Set(),
+      moved: false,
+    };
   }
   function moveSelectionDrag(event: React.PointerEvent<HTMLDivElement>): void {
     const drag = selectionDrag.current;
@@ -277,12 +315,17 @@ export default function ViewerTab({
     if (!drag.moved) grid.setPointerCapture(event.pointerId);
     selectionDrag.current = { ...drag, moved: true };
     event.preventDefault();
-    const rectangle = { left: Math.min(drag.startX, x), top: Math.min(drag.startY, y),
-      width: Math.abs(x - drag.startX), height: Math.abs(y - drag.startY) };
+    const rectangle = {
+      left: Math.min(drag.startX, x),
+      top: Math.min(drag.startY, y),
+      width: Math.abs(x - drag.startX),
+      height: Math.abs(y - drag.startY),
+    };
     const hits = Array.from(grid.querySelectorAll<HTMLElement>("[data-image-hash]")).filter((card) => {
       const item = card.getBoundingClientRect();
-      return item.left < bounds.left + rectangle.left + rectangle.width && item.right > bounds.left + rectangle.left &&
-        item.top < bounds.top + rectangle.top + rectangle.height && item.bottom > bounds.top + rectangle.top;
+      return item.left < (bounds.left + rectangle.left) + rectangle.width && item.right > bounds.left +
+         rectangle.left &&
+        item.top < (bounds.top + rectangle.top) + rectangle.height && item.bottom > bounds.top + rectangle.top;
     }).map((card) => card.dataset.imageHash!);
     setMarquee(rectangle);
     setCheckedHashes(new Set([...drag.base, ...hits]));
@@ -290,21 +333,31 @@ export default function ViewerTab({
   }
   function finishSelectionDrag(event: React.PointerEvent<HTMLDivElement>): void {
     if (selectionDrag.current?.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(
+        event.pointerId);
+    }
     if (event.type === "pointercancel") selectionDrag.current = null;
     setMarquee(null);
   }
   const selectedIndex = filteredItems.findIndex((item) => item.content_sha256 === selectedHash);
   const lightboxIndex = selectedIndex < 0 ? null : selectedIndex;
-  function setLightboxIndex(index: number | null): void { setSelectedHash(index === null ? null : filteredItems[index].content_sha256); }
+  function setLightboxIndex(index: number | null): void {
+    setSelectedHash(index === null ? null :
+      filteredItems[index].content_sha256);
+  }
   useEffect(() => { setSelectedHash(null); }, [datasetId, versionName]);
   useEffect(() => { clearImageSelection(); }, [datasetId, versionName, search, statusFilter]);
 
-
-
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
-    setSearch({ query: query.trim(), mime: mime.trim(), sourceSystem: sourceSystem.trim(), attrs: syntheticAttrs(syntheticFilters) });
+    setSearch({
+      query: query.trim(),
+      mime: mime.trim(),
+      sourceSystem: sourceSystem.trim(),
+      attrs:
+         syntheticAttrs(syntheticFilters),
+    });
   }
 
   const selectedVersion = versions.find(
@@ -314,7 +367,8 @@ export default function ViewerTab({
 
   // Bộ lọc chuyên sâu mặc định gập; tự mở nếu đang có giá trị, để người
   // dùng không mất dấu bộ lọc mình đã đặt.
-  const advancedCount = (sourceSystem ? 1 : 0) + (mime ? 1 : 0) + Object.values(syntheticFilters).filter(Boolean).length;
+  const advancedCount = ((sourceSystem ? 1 : 0) + (mime ? 1 : 0)) +
+     Object.values(syntheticFilters).filter(Boolean).length;
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(initialForm));
 
   return (
@@ -322,196 +376,218 @@ export default function ViewerTab({
       <DatasetTabHeader title="Dữ liệu" description=""
         actions={<span className="hub-tab-count">{displayTotal.toLocaleString()} ảnh</span>} />
       {isLive && <div className="hub-workspace-actions">
-        {working?.can_edit && <Button data-testid="workspace-update-open" onClick={() => setUpdating(true)}>{working?.reverting_to?.startsWith("@update/") ? "Tiếp tục cập nhật" : "Cập nhật ảnh và nhãn"}</Button>}
-        <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh phiên bản</Button>
+        {working?.can_edit && <Button data-testid="workspace-update-open" onClick={() => setUpdating(true)}>{
+          working?.reverting_to?.startsWith("@update/") ? "Tiếp tục cập nhật" : "Cập nhật ảnh và nhãn"}</Button>}
+        <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh
+          phiên bản</Button>
       </div>}
       {updating && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[]} onClose={() => setUpdating(false)}
         onUpdated={() => { setUpdating(false); refreshAssets(); onUpdated(); }} />}
-      {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={Array.from(checkedHashes)} onClose={() => setRemoving(false)}
-        onUpdated={() => { setRemoving(false); clearImageSelection(); setSelectedHash(null); refreshAssets(); onUpdated(); }} />}
-      {workingDiff && working && <CompareVersionsDialog datasetId={datasetId} versionA={working.base_version} versionB={null} onClose={() => setWorkingDiff(false)} />}
+      {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={Array.from(checkedHashes)} onClose={
+        () => setRemoving(false)}
+      onUpdated={() => {
+        setRemoving(false); clearImageSelection(); setSelectedHash(null); refreshAssets();
+        onUpdated();
+      }} />}
+      {workingDiff && working && <CompareVersionsDialog datasetId={datasetId} versionA={working.base_version}
+        versionB={null} onClose={() => setWorkingDiff(false)} />}
       <div className="viewer-bar">
-      <div className="dataset-viewer-config">
-        <div>
-          <span>Phiên bản</span>
-          <select
-            className="version-select" aria-label="Phiên bản dữ liệu" data-testid="viewer-version"
-            value={isLive ? "live" : versionContext.dataset_version}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value !== "live" && view === "documents") setView("table");
-              onVersionContextChange(
-                value === "live" ? { kind: "live" } : { kind: "frozen", dataset_version: value },
-              );
-            }}
-          >
-            <option value="live">Bản đang làm</option>
-            {versions.map((version) => (
-              <option key={version.dataset_version} value={version.dataset_version}>
-                {version.dataset_version} ({version.member_count.toLocaleString()} ảnh)
-              </option>
-            ))}
-          </select>
-          <small>{displayTotal.toLocaleString()} ảnh</small>
-        </div>
-      </div>
-
-      <div className="viewer-controls">
-        <div className="dh-view-switch" role="group" aria-label="Kiểu hiển thị">
-          {([
-            { key: "table" as const, label: "Bảng", Icon: Rows3 },
-            { key: "grid" as const, label: "Lưới", Icon: LayoutGrid },
-            ...(isLive ? [{ key: "documents" as const, label: "Tài liệu", Icon: FileStack }] : []),
-          ]).map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              type="button"
-              data-testid={`viewer-mode-${key}`}
-              onClick={() => { setView(key); if (key === "documents") clearImageSelection(); }}
-              aria-pressed={view === key}
-              className={cn("dh-view-btn", view === key && "on")}
+        <div className="dataset-viewer-config">
+          <div>
+            <span>Phiên bản</span>
+            <select
+              className="version-select" aria-label="Phiên bản dữ liệu" data-testid="viewer-version"
+              value={isLive ? "live" : versionContext.dataset_version}
+              onChange={(event) => {
+                const { value } = event.target;
+                if (value !== "live" && view === "documents") setView("table");
+                onVersionContextChange(
+                  value === "live" ? { kind: "live" } : { kind: "frozen", dataset_version: value },
+                );
+              }}
             >
-              <Icon />
-              {label}
-            </button>
-          ))}
+              <option value="live">Bản đang làm</option>
+              {versions.map((version) => (
+                <option key={version.dataset_version} value={version.dataset_version}>
+                  {version.dataset_version} ({version.member_count.toLocaleString()} ảnh)
+                </option>
+              ))}
+            </select>
+            <small>{displayTotal.toLocaleString()} ảnh</small>
+          </div>
         </div>
 
-        {/* Ô tên file ở ngoài (dùng thường xuyên); source_system và mime gập
+        <div className="viewer-controls">
+          <div className="dh-view-switch" role="group" aria-label="Kiểu hiển thị">
+            {([
+              { key: "table" as const, label: "Bảng", Icon: Rows3 },
+              { key: "grid" as const, label: "Lưới", Icon: LayoutGrid },
+              ...(isLive ? [{ key: "documents" as const, label: "Tài liệu", Icon: FileStack }] : []),
+            ]).map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                data-testid={`viewer-mode-${key}`}
+                onClick={() => { setView(key); if (key === "documents") clearImageSelection(); }}
+                aria-pressed={view === key}
+                className={cn("dh-view-btn", view === key && "on")}
+              >
+                <Icon />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Ô tên file ở ngoài (dùng thường xuyên); source_system và mime gập
             lại sau nút "Lọc" — chúng chiếm nguyên một dòng vĩnh viễn trong
             khi hiếm khi dùng. Số trên nút cho biết còn bộ lọc đang bật, nên
             không có bộ lọc nào chạy ngầm mà nhìn không thấy. */}
-        {isLive && view !== "documents" && <form className="viewer-toolbar" onSubmit={onSubmit}>
-          <input
-            placeholder="Tên file..."
-            aria-label="Tìm theo tên file" data-testid="viewer-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <button
-            type="button"
-            className={`viewer-more${advancedOpen || advancedCount > 0 ? " on" : ""}`}
-            onClick={() => setAdvancedOpen((open) => !open)}
-            data-testid="viewer-filter-toggle" aria-expanded={advancedOpen}
-            aria-controls="viewer-advanced"
-          >
-            Lọc
-            {advancedCount > 0 && <span className="viewer-more-count">{advancedCount}</span>}
-          </button>
-          <button className="btn btn-primary" data-testid="viewer-search-submit" type="submit" disabled={loading}>
-            {loading ? "Đang tìm..." : "Tìm"}
-          </button>
-          <div className="viewer-advanced" id="viewer-advanced" hidden={!advancedOpen}>
+          {isLive && view !== "documents" && <form className="viewer-toolbar" onSubmit={onSubmit}>
             <input
-              placeholder="source_system"
-              aria-label="Lọc theo source system"
-              value={sourceSystem}
-              onChange={(event) => setSourceSystem(event.target.value)}
+              placeholder="Tên file..."
+              aria-label="Tìm theo tên file" data-testid="viewer-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
             />
-            <input
-              placeholder="mime (image/jpeg)"
-              aria-label="Lọc theo MIME type"
-              value={mime}
-              onChange={(event) => setMime(event.target.value)}
-            />
-            {synthetic && SYNTHETIC_SELECTS.filter(({ options }) => synthetic.filters[options].length > 0).map(({ key, options, label }) => (
-              <select key={key} aria-label={`Lọc theo ${label}`} data-testid={`viewer-synthetic-${key}`}
-                value={syntheticFilters[key]}
-                onChange={(event) => setSyntheticFilters((previous) => ({ ...previous, [key]: event.target.value }))}>
-                <option value="">Mọi {label}</option>
-                {synthetic.filters[options].map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            ))}
-          </div>
-        </form>}
+            <button
+              type="button"
+              className={`viewer-more${advancedOpen || advancedCount > 0 ? " on" : ""}`}
+              onClick={() => setAdvancedOpen((open) => !open)}
+              data-testid="viewer-filter-toggle" aria-expanded={advancedOpen}
+              aria-controls="viewer-advanced"
+            >
+              Lọc
+              {advancedCount > 0 && <span className="viewer-more-count">{advancedCount}</span>}
+            </button>
+            <button className="btn btn-primary" data-testid="viewer-search-submit" type="submit" disabled={loading}>
+              {loading ? "Đang tìm..." : "Tìm"}
+            </button>
+            <div className="viewer-advanced" id="viewer-advanced" hidden={!advancedOpen}>
+              <input
+                placeholder="source_system"
+                aria-label="Lọc theo source system"
+                value={sourceSystem}
+                onChange={(event) => setSourceSystem(event.target.value)}
+              />
+              <input
+                placeholder="mime (image/jpeg)"
+                aria-label="Lọc theo MIME type"
+                value={mime}
+                onChange={(event) => setMime(event.target.value)}
+              />
+              {synthetic && SYNTHETIC_SELECTS
+                .filter(({ options }) => synthetic.filters[options].length > 0)
+                .map(({ key, options, label }) => (
+                  <select key={key} aria-label={`Lọc theo ${label}`} data-testid={`viewer-synthetic-${key}`}
+                    value={syntheticFilters[key]}
+                    onChange={(event) => setSyntheticFilters((previous) => ({
+                      ...previous, [key]: event.target.value,
+                    }))}>
+                    <option value="">Mọi {label}</option>
+                    {synthetic.filters[options].map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                ))}
+            </div>
+          </form>}
         </div>
       </div>
 
-      {view === "documents" ? <DocumentsView key={datasetId} datasetId={datasetId} versions={versions} onAssignment={onAssignment} onUpdated={onUpdated} /> : <>
-      <div className="hub-data-status-filter"><label htmlFor="viewer-label-status">Trạng thái nhãn</label>
-        <select id="viewer-label-status" data-testid="viewer-label-status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
-          <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select><span>{versionName ? "Phiên bản chỉ xem" : "Lưu trong CVAT → đồng bộ bản đang làm"}</span></div>
-      {canSelect && items.length > 0 && <div className="hub-image-selection-bar" data-testid="viewer-selection-bar">
-        <Checkbox data-testid="image-select-visible" disabled={filteredItems.length === 0}
-          checked={filteredItems.length > 0 && visibleChecked === filteredItems.length}
-          indeterminate={visibleChecked > 0 && visibleChecked < filteredItems.length}
-          onChange={(event) => {
-            const checked = event.target.checked;
-            selectionAnchor.current = null;
-            setCheckedHashes((previous) => {
-              const next = new Set(previous);
-              for (const item of filteredItems) {
-                if (checked) next.add(item.content_sha256); else next.delete(item.content_sha256);
-              }
-              return next;
-            });
-          }}>Chọn {filteredItems.length} ảnh đang hiển thị</Checkbox>
-        <span role="status" data-testid="image-selection-count">Đã chọn {checkedHashes.size} ảnh</span>
-        {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={clearImageSelection}>Bỏ chọn</Button>}
-        <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
-          onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` : "ảnh đã chọn"}</Button>
-      </div>}
-      {canSelect && items.length > 0 && <p className="hub-image-selection-hint">Shift + click để chọn một dải ảnh{view === "grid" ? " · Kéo chuột để quét chọn" : ""} · Ctrl/Cmd + click để chọn thêm</p>}
-      {summaryError && <div className="error-banner" role="alert">Không tải được trạng thái nhãn: {summaryError}</div>}
-      {statusFilter && filteredItems.length === 0 && <div className="empty-state">Không có ảnh khớp trạng thái trong các ảnh đã tải.</div>}
-      {versionsError !== null && (
-        <div className="error-banner">Không tải được danh sách version: {versionsError}</div>
-      )}
+      {view === "documents" ? <DocumentsView key={datasetId} datasetId={datasetId} versions={versions} onAssignment=
+        {onAssignment} onUpdated={onUpdated} /> : <>
+        <div className="hub-data-status-filter"><label htmlFor="viewer-label-status">Trạng thái nhãn</label>
+          <select id="viewer-label-status" data-testid="viewer-label-status" value={statusFilter} onChange={
+            (event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
+            <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value,
+              label]) => <option key={value} value={value}>{label}</option>)}
+          </select><span>{versionName ? "Phiên bản chỉ xem" : "Lưu trong CVAT → đồng bộ bản đang làm"}</span></div>
+        {canSelect && items.length > 0 && <div className="hub-image-selection-bar" data-testid="viewer-selection-bar">
+          <Checkbox data-testid="image-select-visible" disabled={filteredItems.length === 0}
+            checked={filteredItems.length > 0 && visibleChecked === filteredItems.length}
+            indeterminate={visibleChecked > 0 && visibleChecked < filteredItems.length}
+            onChange={(event) => {
+              const { checked } = event.target;
+              selectionAnchor.current = null;
+              setCheckedHashes((previous) => {
+                const next = new Set(previous);
+                for (const item of filteredItems) {
+                  if (checked) next.add(item.content_sha256); else next.delete(item.content_sha256);
+                }
+                return next;
+              });
+            }}>Chọn {filteredItems.length} ảnh đang hiển thị</Checkbox>
+          <span role="status" data-testid="image-selection-count">Đã chọn {checkedHashes.size} ảnh</span>
+          {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={
+            clearImageSelection}>Bỏ chọn</Button>}
+          <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
+            onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` :
+              "ảnh đã chọn"}</Button>
+        </div>}
+        {canSelect && items.length > 0 && <p className="hub-image-selection-hint">Shift + click để chọn một dải ảnh{
+          view === "grid" ? " · Kéo chuột để quét chọn" : ""} · Ctrl/Cmd + click để chọn thêm</p>}
+        {summaryError && <div className="error-banner" role="alert">Không tải được trạng thái nhãn: {
+          summaryError}</div>}
+        {statusFilter && filteredItems.length === 0 && <div className=
+          "empty-state">Không có ảnh khớp trạng thái trong các ảnh đã tải.</div>}
+        {versionsError !== null && (
+          <div className="error-banner">Không tải được danh sách version: {versionsError}</div>
+        )}
 
-      {error && (
-        <div className="error-banner">
-          Lỗi gọi {isLive ? "/v1/assets/search" : "/v1/versions/.../members"}: {error}
-        </div>
-      )}
-
-      {searched && items.length === 0 && !error && (
-        <div className="empty-state">
-          {isLive ? "Không tìm thấy ảnh nào cho dataset này." : "Phiên bản này không có ảnh."}
-        </div>
-      )}
-
-      {!searched && loading && !error && (
-        view === "grid" ? (
-          <div className="dh-grid" role="status" aria-busy="true" aria-label="Đang tải ảnh">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="dh-grid-cell">
-                <Skeleton style={{ height: 160, borderRadius: "var(--radius-md)" }} />
-                <Skeleton className="h-2.5" style={{ width: `${60 + ((i * 11) % 30)}%` }} />
-              </div>
-            ))}
+        {error && (
+          <div className="error-banner">
+            Lỗi gọi {isLive ? "/v1/assets/search" : "/v1/versions/.../members"}: {error}
           </div>
-        ) : (
-          <ListSkeleton rows={6} height={52} label="Đang tải dữ liệu" />
-        )
-      )}
+        )}
 
-      {items.length > 0 && view === "grid" && (
-        <div className={`dh-grid${canSelect ? " hub-selectable-grid" : ""}`} data-testid="viewer-image-grid"
-          onPointerDown={startSelectionDrag} onPointerMove={moveSelectionDrag}
-          onPointerUp={finishSelectionDrag} onPointerCancel={finishSelectionDrag}
-          onDragStartCapture={(event) => { if (canSelect) event.preventDefault(); }}
-          onClickCapture={(event) => {
-            if (selectionDrag.current?.moved) { selectionDrag.current = null; event.preventDefault(); event.stopPropagation(); }
-            else selectModifiedClick(event);
-          }}>
-          {filteredItems.map((item, index) => (
-            <GridCell
-              key={`${item.content_sha256}-${index}`}
-              item={item}
-              summary={summaries[item.content_sha256]}
-              selection={imageSelection(item)}
-              checked={canSelect === true && checkedHashes.has(item.content_sha256)}
-              onOpen={() => setLightboxIndex(index)}
-            />
-          ))}
-          {marquee && <div className="hub-image-selection-marquee" data-testid="image-selection-marquee" aria-hidden style={marquee} />}
-        </div>
-      )}
+        {searched && items.length === 0 && !error && (
+          <div className="empty-state">
+            {isLive ? "Không tìm thấy ảnh nào cho dataset này." : "Phiên bản này không có ảnh."}
+          </div>
+        )}
 
-      {items.length > 0 && view === "table" && (
-        <div className="dataset-viewer-scroll">
-          <table className="dataset-viewer-table">
+        {!searched && loading && !error && (
+          view === "grid" ? (
+            <div className="dh-grid" role="status" aria-busy="true" aria-label="Đang tải ảnh">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <div key={i} className="dh-grid-cell">
+                  <Skeleton style={{ height: 160, borderRadius: "var(--radius-md)" }} />
+                  <Skeleton className="h-2.5" style={{ width: `${60 + ((i * 11) % 30)}%` }} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ListSkeleton rows={6} height={52} label="Đang tải dữ liệu" />
+          )
+        )}
+
+        {items.length > 0 && view === "grid" && (
+          <div className={`dh-grid${canSelect ? " hub-selectable-grid" : ""}`} data-testid="viewer-image-grid"
+            onPointerDown={startSelectionDrag} onPointerMove={moveSelectionDrag}
+            onPointerUp={finishSelectionDrag} onPointerCancel={finishSelectionDrag}
+            onDragStartCapture={(event) => { if (canSelect) event.preventDefault(); }}
+            onClickCapture={(event) => {
+              if (selectionDrag.current?.moved) {
+                selectionDrag.current = null; event.preventDefault();
+                event.stopPropagation();
+              } else selectModifiedClick(event);
+            }}>
+            {filteredItems.map((item, index) => (
+              <GridCell
+                key={`${item.content_sha256}-${index}`}
+                item={item}
+                summary={summaries[item.content_sha256]}
+                selection={imageSelection(item)}
+                checked={canSelect === true && checkedHashes.has(item.content_sha256)}
+                onOpen={() => setLightboxIndex(index)}
+              />
+            ))}
+            {marquee && <div className="hub-image-selection-marquee" data-testid="image-selection-marquee"
+              aria-hidden style={marquee} />}
+          </div>
+        )}
+
+        {items.length > 0 && view === "table" && (
+          <div className="dataset-viewer-scroll">
+            <table className="dataset-viewer-table">
               <thead>
                 <tr>
                   {canSelect && <th className="hub-image-selection-column" aria-label="Chọn ảnh" />}
@@ -530,15 +606,18 @@ export default function ViewerTab({
               </thead>
               <tbody>
                 {filteredItems.map((item, index) => (
-                  <tr key={item.content_sha256} data-image-hash={item.content_sha256} onClickCapture={selectModifiedClick}
-                    className={canSelect && checkedHashes.has(item.content_sha256) ? "hub-image-selected" : undefined}>
+                  <tr key={item.content_sha256} data-image-hash={item.content_sha256} onClickCapture={
+                    selectModifiedClick}
+                  className={canSelect && checkedHashes.has(item.content_sha256) ? "hub-image-selected" : undefined}>
                     {canSelect && <td className="hub-image-selection-column">{imageSelection(item)}</td>}
                     <td className="row-number">{index}</td>
                     <td>
                       <LazyThumbnail item={item} onOpen={() => setLightboxIndex(index)} />
                     </td>
                     <td className="dataset-file-name" title={displayPath(item)}>
-                      <button type="button" className="hub-image-file-link" data-testid={`image-open-${item.content_sha256}`} onClick={() => setLightboxIndex(index)}>{item.original_name}</button>
+                      <button type="button" className="hub-image-file-link" data-testid={
+                        `image-open-${item.content_sha256}`} onClick={() => setLightboxIndex(index)}>{
+                          item.original_name}</button>
                     </td>
                     <td>{summaries[item.content_sha256]?.label_count ?? "—"}</td>
                     <td><ImageStatus summary={summaries[item.content_sha256]} /></td>
@@ -555,39 +634,47 @@ export default function ViewerTab({
                   </tr>
                 ))}
               </tbody>
-          </table>
-        </div>
-      )}
+            </table>
+          </div>
+        )}
 
-      {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
-        <div className="viewer-load-more">
-          <span>Hiển thị tối đa 180 ảnh mỗi lượt.</span>
-          <button className="btn" data-testid="viewer-return-first" disabled={loading} onClick={() => {
-            void client.resetQueries({ queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" : "members"] });
-          }}>Về đầu danh sách</button>
-        </div>
-      )}
-      {isLive && nextCursor && (
-        <div className="load-more-row">
-          <button className="btn" data-testid="viewer-live-next" onClick={() => void liveQuery.fetchNextPage()} disabled={loading}>
-            {loading ? "Đang tải..." : "Xem thêm"}
-          </button>
-        </div>
-      )}
-      {!isLive && frozenNextCursor != null && (
-        <div className="load-more-row">
-          <button className="btn" data-testid="viewer-frozen-next" onClick={() => void frozenQuery.fetchNextPage()} disabled={loading}>
-            {loading ? "Đang tải..." : "Xem thêm"}
-          </button>
-        </div>
-      )}
+        {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
+          <div className="viewer-load-more">
+            <span>Hiển thị tối đa 180 ảnh mỗi lượt.</span>
+            <button className="btn" data-testid="viewer-return-first" disabled={loading} onClick={() => {
+              void client.resetQueries({
+                queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" :
+                  "members"],
+              });
+            }}>Về đầu danh sách</button>
+          </div>
+        )}
+        {isLive && nextCursor && (
+          <div className="load-more-row">
+            <button className="btn" data-testid="viewer-live-next" onClick={() => {
+              void liveQuery.fetchNextPage();
+            }} disabled={loading}>
+              {loading ? "Đang tải..." : "Xem thêm"}
+            </button>
+          </div>
+        )}
+        {!isLive && frozenNextCursor != null && (
+          <div className="load-more-row">
+            <button className="btn" data-testid="viewer-frozen-next" onClick={() => {
+              void frozenQuery.fetchNextPage();
+            }} disabled={loading}>
+              {loading ? "Đang tải..." : "Xem thêm"}
+            </button>
+          </div>
+        )}
 
-      {lightboxIndex !== null && filteredItems[lightboxIndex] && <ImageInspector
-        key={`${filteredItems[lightboxIndex].content_sha256}:${versionName}`}
-        datasetId={datasetId} item={filteredItems[lightboxIndex]} version={versionName} versions={versions}
-        onClose={() => setLightboxIndex(null)} onPrevious={lightboxIndex > 0 ? () => setLightboxIndex(lightboxIndex - 1) : null}
-        onNext={lightboxIndex < filteredItems.length - 1 ? () => setLightboxIndex(lightboxIndex + 1) : null}
-        onAssignment={onAssignment} onUpdated={() => { refreshAssets(); onUpdated(); }} />}
+        {lightboxIndex !== null && filteredItems[lightboxIndex] && <ImageInspector
+          key={`${filteredItems[lightboxIndex].content_sha256}:${versionName}`}
+          datasetId={datasetId} item={filteredItems[lightboxIndex]} version={versionName} versions={versions}
+          onClose={() => setLightboxIndex(null)} onPrevious={lightboxIndex > 0 ? () => setLightboxIndex(
+            lightboxIndex - 1) : null}
+          onNext={lightboxIndex < filteredItems.length - 1 ? () => setLightboxIndex(lightboxIndex + 1) : null}
+          onAssignment={onAssignment} onUpdated={() => { refreshAssets(); onUpdated(); }} />}
 
       </>}
     </section>

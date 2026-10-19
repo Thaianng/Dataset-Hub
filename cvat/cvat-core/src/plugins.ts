@@ -54,7 +54,7 @@ export default class PluginRegistry {
     }
 
     // Called with cvat context
-    static async register(plug) {
+    static async register(plug): Promise<void> {
         const functions = [];
 
         if (typeof plug !== 'object') {
@@ -73,7 +73,7 @@ export default class PluginRegistry {
             throw new ArgumentError('Plugin must not contain a "functions" field');
         }
 
-        function traverse(plugin, api) {
+        function traverse(plugin, api): void {
             const decorator = {};
             for (const key in plugin) {
                 if (Object.prototype.hasOwnProperty.call(plugin, key)) {

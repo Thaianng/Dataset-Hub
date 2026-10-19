@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
    nền thay vì nhấc bóng. Bọc trong khung cuộn ngang riêng để bảng
    rộng không đẩy cả trang trượt ngang trên màn hình nhỏ. */
 
-export function TableWrap({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+export function TableWrap({ className, ...props }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
   return (
     <div
       className={cn(
@@ -19,7 +19,7 @@ export function TableWrap({ className, ...props }: React.HTMLAttributes<HTMLDivE
   );
 }
 
-export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
+export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>): React.JSX.Element {
   return (
     <table
       className={cn("w-full border-collapse text-left text-[13.5px]", className)}
@@ -28,7 +28,7 @@ export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTab
   );
 }
 
-export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
+export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>): React.JSX.Element {
   return (
     <thead
       className={cn(
@@ -43,7 +43,7 @@ export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSec
   );
 }
 
-export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
+export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>): React.JSX.Element {
   return (
     <tbody
       className={cn(
@@ -68,7 +68,7 @@ export function SortableTh({
 }: React.ThHTMLAttributes<HTMLTableCellElement> & {
   active?: boolean;
   direction?: "asc" | "desc";
-}) {
+}): React.JSX.Element {
   return (
     <th
       scope="col"

@@ -15,7 +15,7 @@ export function EmptyState({
   description?: string;
   action?: React.ReactNode;
   className?: string;
-}) {
+}): React.JSX.Element {
   return (
     <div
       className={cn(

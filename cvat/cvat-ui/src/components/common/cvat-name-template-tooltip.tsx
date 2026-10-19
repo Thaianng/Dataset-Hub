@@ -8,7 +8,7 @@ interface NameTemplateTooltipProps {
     example: string;
 }
 
-function NameTemplateTooltip({ example }: NameTemplateTooltipProps) {
+function NameTemplateTooltip({ example }: NameTemplateTooltipProps): React.JSX.Element {
     return (
         <>
             You can use the template:

@@ -16,11 +16,11 @@ import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { saveAnnotationsAsync } from 'actions/annotation-actions';
 import { SaveIcon } from 'icons';
-import JobReviewButtons from './job-review-buttons';
 import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
 import CVATFrameProgress from 'components/dataset-hub/components/CVATFrameProgress';
 import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
+import JobReviewButtons from './job-review-buttons';
 
 const componentShortcuts = {
     SAVE_JOB: {
@@ -33,11 +33,13 @@ const componentShortcuts = {
 
 registerComponentShortcuts(componentShortcuts);
 
-function SaveAnnotationsButton() {
+function SaveAnnotationsButton(): React.JSX.Element {
     const dispatch = useDispatch();
     const cacheSession = useSelector((state: CombinedState) => `${state.auth.user?.id}:${state.annotation.job.instance?.id}`);
     const annotator = useSelector((state: CombinedState) => state.auth.user?.accountType === 'annotator');
-    const { isSaving, keyMap, normKeyMap, taskId, filename } = useSelector((state: CombinedState) => ({
+    const {
+        isSaving, keyMap, normKeyMap, taskId, filename,
+    } = useSelector((state: CombinedState) => ({
         filename: state.annotation.player.frame.filename,
         taskId: state.annotation.job.instance?.taskId,
         isSaving: state.annotation.annotations.saving.uploading,

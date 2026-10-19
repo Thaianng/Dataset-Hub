@@ -17,12 +17,12 @@ export default function TrashDatasetDialog({
   dataset: DatasetResponse;
   onTrashed: () => void;
   onCancel: () => void;
-}) {
+}): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
 
-  async function handleTrash() {
+  async function handleTrash(): Promise<void> {
     setBusy(true);
     setError(null);
     try {

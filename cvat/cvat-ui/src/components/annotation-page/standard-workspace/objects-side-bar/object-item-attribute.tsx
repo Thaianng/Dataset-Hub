@@ -12,11 +12,11 @@ import Checkbox, { CheckboxChangeEvent } from 'antd/lib/checkbox';
 import InputNumber from 'antd/lib/input-number';
 import Text from 'antd/lib/typography/Text';
 
-import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
 import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
 import config from 'config';
 import { clamp } from 'utils/math';
 import TextArea, { TextAreaRef } from 'antd/lib/input/TextArea';
+import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
 
 interface Props {
     clientID: number;
@@ -190,12 +190,21 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                 <span className='cvat-object-item-text-attribute-label' id={`attribute-label-${clientID}-${attrID}`}>
                     {attrName === 'content' ? 'Nội dung' : attrName}
                 </span>
-                <Segmented className='cvat-annotation-view-switch' size='small' value={view} aria-label='Cách hiển thị nội dung'
-                    options={[
-                        { value: 'rendered', label: <span data-testid={`attribute-view-rendered-${clientID}-${attrID}`}>Hiển thị</span> },
-                        { value: 'raw', label: <span data-testid={`attribute-view-raw-${clientID}-${attrID}`}>Raw</span> },
-                    ]}
-                    onChange={(value) => setView(value as 'rendered' | 'raw')} />
+                <Segmented className='cvat-annotation-view-switch' size='small' value={view} aria-label=
+                    'Cách hiển thị nội dung'
+                options={[
+                    {
+                        value: 'rendered',
+                        label: <span data-testid={
+                            `attribute-view-rendered-${clientID}-${attrID}`}>Hiển thị</span>,
+                    },
+                    {
+                        value: 'raw',
+                        label: <span data-testid={`attribute-view-raw-${clientID}-${attrID}`}>Raw</
+                            span>,
+                    },
+                ]}
+                onChange={(value) => setView(value as 'rendered' | 'raw')} />
             </div>
             {view === 'raw' ? <TextArea
                 id={`object-attribute-${clientID}-${attrID}`}
@@ -212,11 +221,15 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                 }}
                 value={localAttrValue}
                 className='cvat-object-item-text-attribute'
-            /> : <div className='cvat-object-item-value-preview' role='region' aria-labelledby={`attribute-label-${clientID}-${attrID}`}
-                data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' : `attribute-value-preview-${clientID}-${attrID}`}>
-                {localAttrValue ? <AnnotationContent content={localAttrValue} /> : <span className='cvat-object-item-value-empty'>Chưa có nội dung</span>}
+            /> : <div className='cvat-object-item-value-preview' role='region' aria-labelledby={
+                `attribute-label-${clientID}-${attrID}`}
+            data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' :
+                `attribute-value-preview-${clientID}-${attrID}`}>
+                {localAttrValue ? <AnnotationContent content={localAttrValue} /> : <span className=
+                    'cvat-object-item-value-empty'>Chưa có nội dung</span>}
             </div>}
-            <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={setAttributeValue} />
+            <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={
+                setAttributeValue} />
         </Col>
     );
 }

@@ -1,5 +1,7 @@
 import * as React from "react";
-import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import {
+  AlertTriangle, CheckCircle2, Info, X,
+} from "lucide-react";
 import { cn } from "../../lib/utils";
 
 /* Các thao tác nặng (đóng băng phiên bản, gửi duyệt, xoá) trước đây chỉ
@@ -50,7 +52,7 @@ const TONE_STYLE: Record<ToastTone, { icon: React.ReactNode; cls: string }> = {
   },
 };
 
-export function ToastProvider({ children }: { children: React.ReactNode }) {
+export function ToastProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
   const nextId = React.useRef(1);
 

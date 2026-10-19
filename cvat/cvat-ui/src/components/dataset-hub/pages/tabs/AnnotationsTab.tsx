@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect, useMemo, useRef, useState,
+} from "react";
 import {
   ApiError,
   getVersionManifest,
@@ -105,9 +107,9 @@ function groupSnapshot(snapshot: Record<string, AnnotationSetSnapshotEntry>): Sn
     const key = `${entry.task}:${entry.annotation_format}`;
     const previous = latestPrelabel.get(key);
     const currentSortKey = `${entry.created_at ?? ""}:${annotationSetId}`;
-    const previousSortKey = previous === undefined
-      ? null
-      : `${previous[1].created_at ?? ""}:${previous[0]}`;
+    const previousSortKey = previous === undefined ?
+      null :
+      `${previous[1].created_at ?? ""}:${previous[0]}`;
     if (previousSortKey === null || currentSortKey > previousSortKey) {
       latestPrelabel.set(key, [annotationSetId, entry]);
     }
@@ -132,14 +134,14 @@ function groupSnapshot(snapshot: Record<string, AnnotationSetSnapshotEntry>): Sn
   return Array.from(grouped.values()).sort((left, right) => left.key.localeCompare(right.key));
 }
 
-function AnnotationThumbnail({ hash, name }: { hash: string | null; name: string }) {
+function AnnotationThumbnail({ hash, name }: { hash: string | null; name: string }): React.JSX.Element {
   const container = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const thumbnail = useAuthenticatedThumbnail(visible ? hash : null);
 
   useEffect(() => {
     const element = container.current;
-    if (!element) return;
+    if (!element) return undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
@@ -161,11 +163,11 @@ function AnnotationThumbnail({ hash, name }: { hash: string | null; name: string
       className="annotation-thumbnail"
       title={thumbnail.error ?? name}
     >
-      {thumbnail.src !== null
-        ? <img src={thumbnail.src} alt={name} decoding="async" />
-        : thumbnail.error === null
-          ? <Icon name="image" />
-          : <span className="annotation-thumbnail-error">ERR</span>}
+      {thumbnail.src !== null ?
+        <img src={thumbnail.src} alt={name} decoding="async" /> :
+        thumbnail.error === null ?
+          <Icon name="image" /> :
+          <span className="annotation-thumbnail-error">ERR</span>}
     </span>
   );
 }
@@ -176,11 +178,11 @@ function isJsonObject(value: JsonValue): value is { [key: string]: JsonValue } {
 
 function summarizeLabel(label: JsonValue): { count: number | null; categories: string[] } {
   if (!isJsonObject(label)) return { count: null, categories: [] };
-  const records = Array.isArray(label.annotations)
-    ? label.annotations
-    : Array.isArray(label.objects)
-      ? label.objects
-      : null;
+  const records = Array.isArray(label.annotations) ?
+    label.annotations :
+    Array.isArray(label.objects) ?
+      label.objects :
+      null;
   if (records === null) return { count: null, categories: [] };
   const categories = Array.from(new Set(records.flatMap((record) => {
     if (!isJsonObject(record)) return [];
@@ -198,7 +200,7 @@ function AnnotationRowsTable({
   preview: AnnotationRowsResponse | null;
   loading: boolean;
   error: string | null;
-}) {
+}): React.JSX.Element {
   if (loading && preview === null) return <div className="annotation-loading">Đang đọc nội dung nhãn...</div>;
   if (error) return <div className="error-banner">Không thể tạo preview: {error}</div>;
   if (!preview || preview.rows.length === 0) {
@@ -251,7 +253,7 @@ export default function AnnotationsTab({
   versionContext: VersionContext;
   onVersionContextChange: (next: VersionContext) => void;
   onPendingChange?: (count: number) => void;
-}) {
+}): React.JSX.Element {
   const [viewData, setViewData] = useState<AnnotationViewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -275,18 +277,18 @@ export default function AnnotationsTab({
   const snapshotGroups = useMemo(() => groupSnapshot(snapshot), [snapshot]);
   const selectedGroup = typeGroups.find((group) => group.key === selectedType) ?? null;
   const selectedSnapshotGroup = snapshotGroups.find((group) => group.key === selectedType) ?? null;
-  const selectedPreviewTask = displayedIsLive
-    ? selectedGroup?.task ?? null
-    : selectedSnapshotGroup?.task ?? null;
-  const selectedPreviewFormat = displayedIsLive
-    ? selectedGroup?.annotationFormat ?? null
-    : selectedSnapshotGroup?.annotationFormat ?? null;
-  const selectedPreviewRevision = displayedIsLive
-    ? selectedGroup?.sets.map((item) => item.annotation_set_id).sort().join(":") ?? ""
-    : selectedSnapshotGroup?.entries.map(([annotationSetId]) => annotationSetId).sort().join(":") ?? "";
-  const displayedDatasetVersion = displayedContext.kind === "frozen"
-    ? displayedContext.dataset_version
-    : null;
+  const selectedPreviewTask = displayedIsLive ?
+    selectedGroup?.task ?? null :
+    selectedSnapshotGroup?.task ?? null;
+  const selectedPreviewFormat = displayedIsLive ?
+    selectedGroup?.annotationFormat ?? null :
+    selectedSnapshotGroup?.annotationFormat ?? null;
+  const selectedPreviewRevision = displayedIsLive ?
+    selectedGroup?.sets.map((item) => item.annotation_set_id).sort().join(":") ?? "" :
+    selectedSnapshotGroup?.entries.map(([annotationSetId]) => annotationSetId).sort().join(":") ?? "";
+  const displayedDatasetVersion = displayedContext.kind === "frozen" ?
+    displayedContext.dataset_version :
+    null;
   const selectedVersion = versions?.find(
     (version) => displayedContext.kind === "frozen" && version.dataset_version === displayedContext.dataset_version,
   );
@@ -312,7 +314,7 @@ export default function AnnotationsTab({
     };
   }, [datasetId]);
 
-  function load() {
+  function load(): void {
     const requestId = loadRequestId.current + 1;
     loadRequestId.current = requestId;
     const requestedContext = versionContext;
@@ -367,15 +369,14 @@ export default function AnnotationsTab({
   async function reviewSet(
     annotationSetId: string,
     decision: "accepted" | "rejected",
-  ) {
+  ): Promise<void> {
     setReviewingId(annotationSetId);
     setError(null);
     try {
       const updated = await reviewAnnotationSet(annotationSetId, decision);
       setViewData((current) => {
         if (current === null || current.context.kind !== "live") return current;
-        const nextItems = current.items.map((item) =>
-          item.annotation_set_id === annotationSetId ? updated : item,
+        const nextItems = current.items.map((item) => (item.annotation_set_id === annotationSetId ? updated : item),
         );
         onPendingChange?.(
           nextItems.filter((item) => item.review_status === "pending").length,
@@ -393,18 +394,17 @@ export default function AnnotationsTab({
   }
 
   useEffect(() => {
-    if (versions === null || versionsError) return;
+    if (versions === null || versionsError) return undefined;
     load();
     return () => {
       loadRequestId.current += 1;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datasetId, versions, versionsError, versionContext.kind, versionContext.kind === "frozen" ? versionContext.dataset_version : null]);
 
   useEffect(() => {
-    if (!isLive || versions === null) return;
+    if (!isLive || versions === null) return undefined;
     let cancelled = false;
-    const refresh = () => {
+    const refresh = (): void => {
       if (document.visibilityState !== "visible") return;
       searchAnnotationSets({ dataset_id: datasetId, limit: 500, active_only: true })
         .then((annotationResponse) => {
@@ -443,19 +443,21 @@ export default function AnnotationsTab({
   }, [displayedIsLive, selectedType, snapshotGroups, typeGroups]);
 
   useEffect(() => {
-    if (selectedPreviewTask === null || selectedPreviewFormat === null) return;
-    if (!displayedIsLive && displayedDatasetVersion === null) return;
+    if (selectedPreviewTask === null || selectedPreviewFormat === null) return undefined;
+    if (!displayedIsLive && displayedDatasetVersion === null) return undefined;
     let cancelled = false;
     setPreviewLoading(true);
     setPreviewError(null);
-    const request = displayedDatasetVersion === null
-      ? searchAnnotationRows({ dataset_id: datasetId, task: selectedPreviewTask, annotation_format: selectedPreviewFormat, limit: 100 })
-      : searchVersionAnnotationRows(datasetId, displayedDatasetVersion, {
-          task: selectedPreviewTask,
-          annotation_format: selectedPreviewFormat,
-          split: frozenSplit,
-          limit: 100,
-        });
+    const request = displayedDatasetVersion === null ?
+      searchAnnotationRows({
+        dataset_id: datasetId, task: selectedPreviewTask, annotation_format: selectedPreviewFormat, limit: 100,
+      }) :
+      searchVersionAnnotationRows(datasetId, displayedDatasetVersion, {
+        task: selectedPreviewTask,
+        annotation_format: selectedPreviewFormat,
+        split: frozenSplit,
+        limit: 100,
+      });
     request
       .then((response) => {
         if (!cancelled) setPreview(response);
@@ -479,8 +481,7 @@ export default function AnnotationsTab({
     selectedPreviewTask,
   ]);
 
-  if (versions === null || (loading && viewData === null))
-    return <ListSkeleton rows={4} height={64} label="Đang tải dữ liệu nhãn" />;
+  if (versions === null || (loading && viewData === null)) return <ListSkeleton rows={4} height={64} label="Đang tải dữ liệu nhãn" />;
   if (versionsError) return <div className="error-banner">Không thể tải danh sách version: {versionsError}</div>;
   if (error) return <div className="error-banner">Không thể tải {isLive ? "annotation" : "snapshot annotation"}: {error}</div>;
 
@@ -538,27 +539,27 @@ export default function AnnotationsTab({
           </div>
         ) : (
           <div className="annotation-explorer">
-          <aside className="annotation-type-sidebar" aria-label="Các loại annotation trong version">
-            <div className="annotation-sidebar-title"><span>Loại nhãn</span><span>{snapshotGroups.length}</span></div>
-            <div className="annotation-type-list">
-              {snapshotGroups.map((group) => (
-                <button type="button" className={`annotation-type-button${selectedType === group.key ? " active" : ""}`} key={group.key} onClick={() => setSelectedType(group.key)} aria-pressed={selectedType === group.key}>
-                  <span className="annotation-type-icon"><Icon name="bbox" /></span>
-                  <span className="annotation-type-copy"><strong>{group.task}</strong><span>{group.annotationFormat} · {group.entries.length} set</span></span>
-                  <Icon name="arrow" />
-                </button>
-              ))}
-            </div>
-          </aside>
-          <div className="annotation-preview-panel">
-            {selectedSnapshotGroup && <>
-              <div className="annotation-preview-header">
-                <div><div className="annotation-preview-title"><span>{selectedSnapshotGroup.task}</span><span className="annotation-format-pill">{selectedSnapshotGroup.annotationFormat}</span></div><p>Nội dung nhãn thuộc split {frozenSplit ?? "all"} của version {displayedContext.kind === "frozen" ? displayedContext.dataset_version : "Live"}.</p></div>
-                <div className="annotation-preview-stats"><strong>{preview?.total_rows.toLocaleString() ?? "—"}</strong><span>rows</span></div>
+            <aside className="annotation-type-sidebar" aria-label="Các loại annotation trong version">
+              <div className="annotation-sidebar-title"><span>Loại nhãn</span><span>{snapshotGroups.length}</span></div>
+              <div className="annotation-type-list">
+                {snapshotGroups.map((group) => (
+                  <button type="button" className={`annotation-type-button${selectedType === group.key ? " active" : ""}`} key={group.key} onClick={() => setSelectedType(group.key)} aria-pressed={selectedType === group.key}>
+                    <span className="annotation-type-icon"><Icon name="bbox" /></span>
+                    <span className="annotation-type-copy"><strong>{group.task}</strong><span>{group.annotationFormat} · {group.entries.length} set</span></span>
+                    <Icon name="arrow" />
+                  </button>
+                ))}
               </div>
-              <AnnotationRowsTable preview={preview} loading={previewLoading} error={previewError} />
-            </>}
-          </div>
+            </aside>
+            <div className="annotation-preview-panel">
+              {selectedSnapshotGroup && <>
+                <div className="annotation-preview-header">
+                  <div><div className="annotation-preview-title"><span>{selectedSnapshotGroup.task}</span><span className="annotation-format-pill">{selectedSnapshotGroup.annotationFormat}</span></div><p>Nội dung nhãn thuộc split {frozenSplit ?? "all"} của version {displayedContext.kind === "frozen" ? displayedContext.dataset_version : "Live"}.</p></div>
+                  <div className="annotation-preview-stats"><strong>{preview?.total_rows.toLocaleString() ?? "—"}</strong><span>rows</span></div>
+                </div>
+                <AnnotationRowsTable preview={preview} loading={previewLoading} error={previewError} />
+              </>}
+            </div>
           </div>
         )}
       </section>
@@ -576,7 +577,7 @@ export default function AnnotationsTab({
               className="version-select"
               value={versionContext.kind === "frozen" ? versionContext.dataset_version : "live"}
               onChange={(event) => {
-                const value = event.target.value;
+                const { value } = event.target;
                 if (value === "live") return;
                 onVersionContextChange({ kind: "frozen", dataset_version: value });
               }}
@@ -635,43 +636,41 @@ export default function AnnotationsTab({
               <div className="annotation-set-section">
                 <div className="annotation-set-section-title"><div><span>Bộ nhãn</span><strong>{selectedGroup.sets.length} file nguồn</strong></div><span>{selectedGroup.assetCount.toLocaleString()} tham chiếu ảnh</span></div>
                 <div className="annotation-set-list">
-                  {selectedGroup.sets.map((item) => {
-                    return (
-                      <div className="annotation-set-row" key={item.annotation_set_id}>
-                        <span className="annotation-set-file-icon"><Icon name="json" /></span>
-                        <div className="annotation-set-file"><strong title={item.original_name}>{item.original_name}</strong><span>{item.created_by} · {new Date(item.created_at).toLocaleString()}</span></div>
-                        {isSuperseded(item, items) && <span className="annotation-superseded">superseded</span>}
-                        {!isSuperseded(item, items) && (
-                          <div className="annotation-review-actions" data-testid={`annotation-review-${item.annotation_set_id}`}>
-                            <span className={`annotation-review-status ${item.review_status}`}>
-                              {item.review_status === "pending"
-                                ? "Chờ duyệt"
-                                : item.review_status === "accepted"
-                                  ? "Đang sử dụng"
-                                  : "Đã bỏ qua"}
-                            </span>
-                            {item.source_system === "cvat" ? <span>Duyệt trong job CVAT</span> : <><button
-                              type="button"
-                              className="btn"
-                              disabled={reviewingId === item.annotation_set_id || item.review_status === "accepted"}
-                              onClick={() => void reviewSet(item.annotation_set_id, "accepted")}
-                            >
-                              Sử dụng
-                            </button>
-                            <button
-                              type="button"
-                              className="btn"
-                              disabled={reviewingId === item.annotation_set_id || item.review_status === "rejected"}
-                              onClick={() => void reviewSet(item.annotation_set_id, "rejected")}
-                            >
-                              Bỏ qua
-                            </button>
-                            </>}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  {selectedGroup.sets.map((item) => (
+                    <div className="annotation-set-row" key={item.annotation_set_id}>
+                      <span className="annotation-set-file-icon"><Icon name="json" /></span>
+                      <div className="annotation-set-file"><strong title={item.original_name}>{item.original_name}</strong><span>{item.created_by} · {new Date(item.created_at).toLocaleString()}</span></div>
+                      {isSuperseded(item, items) && <span className="annotation-superseded">superseded</span>}
+                      {!isSuperseded(item, items) && (
+                        <div className="annotation-review-actions" data-testid={`annotation-review-${item.annotation_set_id}`}>
+                          <span className={`annotation-review-status ${item.review_status}`}>
+                            {item.review_status === "pending" ?
+                              "Chờ duyệt" :
+                              item.review_status === "accepted" ?
+                                "Đang sử dụng" :
+                                "Đã bỏ qua"}
+                          </span>
+                          {item.source_system === "cvat" ? <span>Duyệt trong job CVAT</span> : <><button
+                            type="button"
+                            className="btn"
+                            disabled={reviewingId === item.annotation_set_id || item.review_status === "accepted"}
+                            onClick={() => { void reviewSet(item.annotation_set_id, "accepted"); }}
+                          >
+                            Sử dụng
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={reviewingId === item.annotation_set_id || item.review_status === "rejected"}
+                            onClick={() => { void reviewSet(item.annotation_set_id, "rejected"); }}
+                          >
+                            Bỏ qua
+                          </button>
+                          </>}
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
             </>}

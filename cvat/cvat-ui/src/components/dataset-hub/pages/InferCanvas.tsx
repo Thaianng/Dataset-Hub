@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Button, Tooltip } from "antd";
-import { BorderOutlined, ExpandOutlined, EyeInvisibleOutlined, EyeOutlined, MinusOutlined, NumberOutlined, PlusOutlined, BgColorsOutlined } from "@ant-design/icons";
+import {
+  BorderOutlined, ExpandOutlined, EyeInvisibleOutlined, EyeOutlined, MinusOutlined, NumberOutlined, PlusOutlined,
+  BgColorsOutlined,
+} from "@ant-design/icons";
 import type { PredictedRegion } from "../api/client";
 import { categoryColor } from "./workspace/labelColors";
 
 export type Bbox = PredictedRegion["bbox_2d"];
-/** What the canvas and block list need from a region. PredictedRegion satisfies it; dataset labels map onto it with pixels scaled to 0-1000. */
-export type Region = { label: string; bbox_2d: Bbox | null; text: string | null; polygons?: number[][]; geometry?: string; number?: number };
+/**
+ * What the canvas and block list need from a region. PredictedRegion satisfies it; dataset labels map onto it
+ * with pixels scaled to 0-1000.
+ */
+export type Region = { label: string; bbox_2d: Bbox | null; text: string | null; polygons?: number[][]; geometry?:
+string; number?: number };
 // Who moved the selection decides what scrolls: a box click scrolls the list, a list click scrolls the image.
 export type Selection = { index: number | null; from: "canvas" | "list" | "key"; seq: number };
 export const NO_SELECTION: Selection = { index: null, from: "key", seq: 0 };
 
-type Drag = { mode: "move" | "resize" | "draw"; index: number; handle: string; start: [number, number]; origin: Bbox; moved: boolean };
+type Drag = { mode: "move" | "resize" | "draw"; index: number; handle: string; start: [number, number]; origin:
+Bbox; moved: boolean };
 
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"] as const;
 const MIN_SIZE = 4;
@@ -24,7 +32,8 @@ function dragged(drag: Drag, point: [number, number]): Bbox {
   const [x0, y0, x1, y1] = drag.origin;
   if (drag.mode === "draw") {
     const [sx, sy] = drag.start;
-    return [Math.min(sx, point[0]), Math.min(sy, point[1]), Math.max(sx, point[0]), Math.max(sy, point[1])].map(round) as Bbox;
+    return [Math.min(sx, point[0]), Math.min(sy, point[1]), Math.max(sx, point[0]), Math.max(sy,
+      point[1])].map(round) as Bbox;
   }
   const dx = point[0] - drag.start[0];
   const dy = point[1] - drag.start[1];
@@ -52,18 +61,21 @@ export function reveal(element: Element, container: HTMLElement, { topInset = 0,
   const height = view.height - topInset;
   const hidden = box.top < top || box.bottom > view.bottom || box.left < view.left || box.right > view.right;
   if (onlyIfHidden && !hidden) return;
-  const offset = (start: number, size: number, from: number, room: number): number =>
-    size > room - 16 ? start - from - 8 : start - from - (room - size) / 2;
+  const offset = (start: number, size: number, from: number, room: number): number => (size > room - 16 ? start -
+     from - 8 : start - from - (room - size) / 2);
   const left = box.left < view.left || box.right > view.right ? offset(box.left, box.width, view.left, view.width) : 0;
   container.scrollBy({ top: offset(box.top, box.height, top, height), left, behavior: "smooth" });
 }
 
 /** Image with its 0-1000 boxes as percent-positioned overlays, so zoom needs no recalculation. */
-export default function InferCanvas<R extends Region>({ url, alt, regions, selection, onSelect, editable = false, onChange, newLabel = "Paragraph",
-  toolbar, children, onError }: {
+export default function InferCanvas<R extends Region>({
+  url, alt, regions, selection, onSelect, editable = false, onChange, newLabel = "Paragraph",
+  toolbar, children, onError,
+}: {
   url: string; alt: string; regions: R[]; selection: Selection; onSelect: (index: number | null) => void;
-  editable?: boolean; onChange?: (regions: R[]) => void; newLabel?: string; toolbar?: ReactNode; children?: ReactNode; onError?: () => void;
-}) {
+  editable?: boolean; onChange?: (regions: R[]) => void; newLabel?: string; toolbar?: ReactNode; children?:
+  ReactNode; onError?: () => void;
+}): React.JSX.Element {
   const viewport = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [aspect, setAspect] = useState(0);
@@ -113,7 +125,8 @@ export default function InferCanvas<R extends Region>({ url, alt, regions, selec
 
   function point(event: ReactPointerEvent): [number, number] {
     const rect = page.current!.getBoundingClientRect();
-    return [clamp(((event.clientX - rect.left) / rect.width) * 1000, 0, 1000), clamp(((event.clientY - rect.top) / rect.height) * 1000, 0, 1000)];
+    return [clamp(((event.clientX - rect.left) / rect.width) * 1000, 0, 1000), clamp(((event.clientY -
+       rect.top) / rect.height) * 1000, 0, 1000)];
   }
   function down(event: ReactPointerEvent<HTMLDivElement>): void {
     if (event.button !== 0) return;
@@ -122,16 +135,28 @@ export default function InferCanvas<R extends Region>({ url, alt, regions, selec
     const box = target.closest<HTMLElement>("[data-index]");
     const start = point(event);
     let next: Drag | null = null;
-    if (editable && drawing) next = { mode: "draw", index: -1, handle: "", start, origin: [...start, ...start] as Bbox, moved: false };
-    else if (editable && handle && box) {
+    if (editable && drawing) {
+      next = {
+        mode: "draw", index: -1, handle: "", start, origin: [...start, ...start] as Bbox, moved: false,
+      };
+    } else if (editable && handle && box) {
       const index = Number(box.dataset.index);
-      next = { mode: "resize", index, handle: handle.dataset.handle!, start, origin: regions[index].bbox_2d!, moved: false };
+      next = {
+        mode: "resize", index, handle: handle.dataset.handle!, start, origin: regions[index].bbox_2d!, moved: false,
+      };
     } else if (box) {
       const index = Number(box.dataset.index);
       onSelect(index);
-      if (editable && index === selection.index) next = { mode: "move", index, handle: "", start, origin: regions[index].bbox_2d!, moved: false };
+      if (editable && index === selection.index) {
+        next = {
+          mode: "move", index, handle: "", start, origin: regions[index].bbox_2d!, moved: false,
+        };
+      }
     } else onSelect(null);
-    if (next) { event.currentTarget.setPointerCapture(event.pointerId); setDrag(next); setDraft(null); event.preventDefault(); }
+    if (next) {
+      event.currentTarget.setPointerCapture(event.pointerId); setDrag(next); setDraft(null);
+      event.preventDefault();
+    }
   }
   function move(event: ReactPointerEvent<HTMLDivElement>): void {
     if (!drag) return;
@@ -151,63 +176,100 @@ export default function InferCanvas<R extends Region>({ url, alt, regions, selec
       onSelect(regions.length);
       return;
     }
-    onChange(regions.map((region, index) => index === drag.index ? { ...region, bbox_2d: box } : region));
+    onChange(regions.map((region, index) => (index === drag.index ? { ...region, bbox_2d: box } : region)));
   }
 
   const width = fit * zoom;
-  const shown = regions.map((region, index) => drag && draft && drag.mode !== "draw" && index === drag.index ? draft : region.bbox_2d);
-  return <div className="infer-canvas" data-testid="infer-canvas" style={{ "--box-opacity": `${opacity}%` } as CSSProperties}>
+  const shown = regions.map((region, index) => (drag && draft && drag.mode !== "draw" && index === drag.index ?
+    draft : region.bbox_2d));
+  return <div className="infer-canvas" data-testid="infer-canvas" style={{
+    "--box-opacity":
+     `${opacity}%`,
+  } as CSSProperties}>
     <div className="infer-canvas-toolbar">
       {toolbar}
       <span className="infer-canvas-spacer" />
       <div className="infer-zoom" role="group" aria-label="Thu phóng">
-        <Button size="small" icon={<MinusOutlined />} aria-label="Thu nhỏ" data-testid="infer-zoom-out" disabled={zoom <= ZOOMS.min}
-          onClick={() => setZoom((value) => clamp(value / ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
+        <Button size="small" icon={<MinusOutlined />} aria-label="Thu nhỏ" data-testid="infer-zoom-out" disabled={
+          zoom <= ZOOMS.min}
+        onClick={() => setZoom((value) => clamp(value / ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
         <span className="infer-zoom-value">{Math.round(zoom * 100)}%</span>
-        <Button size="small" icon={<PlusOutlined />} aria-label="Phóng to" data-testid="infer-zoom-in" disabled={zoom >= ZOOMS.max}
-          onClick={() => setZoom((value) => clamp(value * ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
-        <Tooltip title="Vừa khung"><Button size="small" icon={<ExpandOutlined />} aria-label="Vừa khung" data-testid="infer-zoom-fit" onClick={() => setZoom(1)} /></Tooltip>
+        <Button size="small" icon={<PlusOutlined />} aria-label="Phóng to" data-testid="infer-zoom-in" disabled={
+          zoom >= ZOOMS.max}
+        onClick={() => setZoom((value) => clamp(value * ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
+        <Tooltip title="Vừa khung"><Button size="small" icon={<ExpandOutlined />} aria-label="Vừa khung"
+          data-testid="infer-zoom-fit" onClick={() => setZoom(1)} /></Tooltip>
       </div>
-      <Tooltip title={boxes ? "Ẩn box" : "Hiện box"}><Button size="small" type={boxes ? "primary" : "default"} icon={boxes ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-        data-testid="infer-boxes-toggle" aria-pressed={boxes} aria-label="Hiện box" onClick={() => setBoxes(!boxes)} /></Tooltip>
-      <Tooltip title="Hiện số thứ tự"><Button size="small" type={numbers ? "primary" : "default"} icon={<NumberOutlined />} disabled={!boxes}
-        aria-pressed={numbers} aria-label="Hiện số thứ tự" onClick={() => setNumbers(!numbers)} /></Tooltip>
-      <Tooltip title="Làm mờ các box khác khi chọn"><Button size="small" type={dim ? "primary" : "default"} icon={<BgColorsOutlined />} disabled={!boxes}
-        aria-pressed={dim} aria-label="Làm mờ các box khác" onClick={() => setDim(!dim)} /></Tooltip>
-      {editable && <Tooltip title="Kéo trên ảnh để vẽ box mới (Esc để huỷ)"><Button size="small" type={drawing ? "primary" : "default"}
-        icon={<BorderOutlined />} data-testid="infer-draw" aria-pressed={drawing} onClick={() => { setDrawing(!drawing); setBoxes(true); }}>Vẽ box</Button></Tooltip>}
+      <Tooltip title={boxes ? "Ẩn box" : "Hiện box"}><Button size="small" type={boxes ? "primary" : "default"} icon=
+        {boxes ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+      data-testid="infer-boxes-toggle" aria-pressed={boxes} aria-label="Hiện box" onClick={() => setBoxes(!boxes)}
+      /></Tooltip>
+      <Tooltip title="Hiện số thứ tự"><Button size="small" type={numbers ? "primary" : "default"} icon={
+        <NumberOutlined />} disabled={!boxes}
+      aria-pressed={numbers} aria-label="Hiện số thứ tự" onClick={() => setNumbers(!numbers)} /></Tooltip>
+      <Tooltip title="Làm mờ các box khác khi chọn"><Button size="small" type={dim ? "primary" : "default"} icon={
+        <BgColorsOutlined />} disabled={!boxes}
+      aria-pressed={dim} aria-label="Làm mờ các box khác" onClick={() => setDim(!dim)} /></Tooltip>
+      {editable && <Tooltip title="Kéo trên ảnh để vẽ box mới (Esc để huỷ)"><Button size="small" type={drawing ?
+        "primary" : "default"}
+      icon={<BorderOutlined />} data-testid="infer-draw" aria-pressed={drawing} onClick={() => {
+        setDrawing(!drawing); setBoxes(true);
+      }}>Vẽ box</Button></Tooltip>}
     </div>
     <div className="infer-canvas-viewport" ref={viewport}>
-      <div className="infer-canvas-page" ref={page} style={{ width: width || undefined, aspectRatio: aspect || undefined }}>
+      <div className="infer-canvas-page" ref={page} style={{
+        width: width || undefined,
+        aspectRatio: aspect ||
+         undefined,
+      }}>
         <img src={url} alt={alt} draggable={false} onError={onError} onLoad={(event) => {
           const image = event.currentTarget; setAspect(image.naturalWidth / image.naturalHeight);
         }} />
-        {!!aspect && <div className={`infer-overlay${drawing ? " drawing" : ""}${drag ? " dragging" : ""}`} data-testid="infer-overlay"
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { setDrag(null); setDraft(null); }}>
-          {boxes && regions.some((region) => region.polygons?.length) && <svg className="infer-polygons" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
-            {regions.flatMap((region, index) => (region.polygons ?? []).map((polygon, part) => <polygon key={`${index}-${part}`} points={polygon.join(" ")}
-              className={index === selection.index ? "selected" : dim && selection.index !== null ? "dimmed" : ""}
-              style={{ "--box-color": categoryColor(region.label) } as CSSProperties} />))}
+        {!!aspect && <div className={`infer-overlay${drawing ? " drawing" : ""}${drag ? " dragging" : ""}`}
+          data-testid="infer-overlay"
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => {
+            setDrag(null);
+            setDraft(null);
+          }}>
+          {boxes && regions.some((region) => region.polygons?.length) && <svg className="infer-polygons" viewBox=
+            "0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+            {regions.flatMap((region, index) => (region.polygons ?? []).map((polygon, part) => <polygon key={
+              `${index}-${part}`} points={polygon.join(" ")}
+            className={index === selection.index ? "selected" : dim && selection.index !== null ? "dimmed" : ""}
+            style={{ "--box-color": categoryColor(region.label) } as CSSProperties} />))}
           </svg>}
           {boxes && regions.map((region, index) => {
             const box = shown[index];
             if (!box) return null;
             const [x0, y0, x1, y1] = box;
             const selected = index === selection.index;
-            const style = { left: `${x0 / 10}%`, top: `${y0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%`,
-              "--box-color": categoryColor(region.label) } as CSSProperties;
-            return <div key={index} data-index={index} data-testid={`infer-box-${index}`} title={`${region.number ?? index + 1}. ${region.label}`} role="button" aria-pressed={selected}
-              tabIndex={0} aria-label={`Chọn nhãn ${region.label} ${region.number ?? index + 1}`} onKeyDown={(event) => {
+            const style = {
+              left: `${x0 / 10}%`,
+              top: `${y0 / 10}%`,
+              width: `${(x1 - x0) / 10}%`,
+              height: `${(y1 - y0) / 10}%`,
+              "--box-color": categoryColor(region.label),
+            } as CSSProperties;
+            return <div key={index} data-index={index} data-testid={`infer-box-${index}`} title={`${region.number ??
+               index + 1}. ${region.label}`} role="button" aria-pressed={selected}
+            tabIndex={0} aria-label={`Chọn nhãn ${region.label} ${region.number ?? index + 1}`} onKeyDown={
+              (event) => {
                 if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(index); }
               }}
-              className={`infer-box${selected ? " selected" : ""}${dim && selection.index !== null && !selected ? " dimmed" : ""}${editable && selected ? " editable" : ""}`}
-              style={style}>
+            className={`infer-box${selected ? " selected" : ""}${dim && selection.index !== null && !selected ?
+              " dimmed" : ""}${editable && selected ? " editable" : ""}`}
+            style={style}>
               {numbers && <span className="infer-box-number">{region.number ?? index + 1}</span>}
-              {editable && selected && HANDLES.map((handle) => <i key={handle} data-handle={handle} className={`infer-handle ${handle}`} />)}
+              {editable && selected && HANDLES.map((handle) => <i key={handle} data-handle={handle} className={
+                `infer-handle ${handle}`} />)}
             </div>;
           })}
-          {drag?.mode === "draw" && draft && <div className="infer-box drawing-box" style={{ left: `${draft[0] / 10}%`, top: `${draft[1] / 10}%`,
-            width: `${(draft[2] - draft[0]) / 10}%`, height: `${(draft[3] - draft[1]) / 10}%` }} />}
+          {drag?.mode === "draw" && draft && <div className="infer-box drawing-box" style={{
+            left: `${draft[0] / 10}%`,
+            top: `${draft[1] / 10}%`,
+            width: `${(draft[2] - draft[0]) / 10}%`,
+            height: `${(draft[3] - draft[1]) / 10}%`,
+          }} />}
         </div>}
       </div>
       {children}
@@ -223,7 +285,9 @@ export default function InferCanvas<R extends Region>({ url, alt, regions, selec
 /** Drag handle between the image and a right-hand panel; the width is remembered per browser. */
 export function useSideWidth(key: string, initial: number): [number, (event: ReactPointerEvent<HTMLElement>) => void] {
   const [width, setWidth] = useState(() => {
-    try { const saved = Number(localStorage.getItem(key)); return saved >= 280 ? saved : initial; } catch { return initial; }
+    try { const saved = Number(localStorage.getItem(key)); return saved >= 280 ? saved : initial; } catch {
+      return initial;
+    }
   });
   function start(event: ReactPointerEvent<HTMLElement>): void {
     event.preventDefault();

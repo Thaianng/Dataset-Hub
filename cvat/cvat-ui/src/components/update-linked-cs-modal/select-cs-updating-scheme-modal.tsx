@@ -28,7 +28,7 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
     const [instanceType, setInstanceType] = useState('');
     const dispatch = useDispatch();
 
-    const closeModal = () => {
+    const closeModal = (): void => {
         dispatch(cloudStoragesActions.closeLinkedCloudStorageUpdatingModal());
     };
 

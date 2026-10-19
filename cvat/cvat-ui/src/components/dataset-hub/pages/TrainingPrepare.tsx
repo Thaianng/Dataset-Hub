@@ -25,23 +25,29 @@ function size(bytes: number | null): string | null {
 // `run` is this plan's run directory in the workspace, if it was ever trained; `onMonitor` opens it on the monitor.
 export default function TrainingPrepare({ plan, run, onMonitor }: {
   plan: TrainingPlan; run?: TrainingRun; onMonitor: (name: string) => void;
-}) {
+}): React.JSX.Element {
   const cache = useQueryClient();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [launching, setLaunching] = useState(false);
   const key = ["training", "prepare", plan.id];
-  const status = useQuery({ queryKey: key, queryFn: () => getPrepareStatus(plan.id), enabled: !!plan.prepare_started_at,
-    retry: false, refetchInterval: (query) => (["queued", "running"].includes(query.state.data?.state ?? "") ? 5000 : false) });
-  const data = status.data;
+  const status = useQuery({
+    queryKey: key,
+    queryFn: () => getPrepareStatus(plan.id),
+    enabled: !!plan.prepare_started_at,
+    retry: false,
+    refetchInterval: (query) => (["queued", "running"].includes(query.state.data?.state ?? "") ? 5000 : false),
+  });
+  const { data } = status;
   const active = data?.state === "queued" || data?.state === "running";
   async function start(): Promise<void> {
     setBusy(true); setError("");
     try {
       cache.setQueryData(key, await startPrepare(plan.id));
       await cache.invalidateQueries({ queryKey: ["training", "plans"] });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setBusy(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally {
+      setBusy(false);
+    }
   }
   async function train(): Promise<void> {
     setLaunching(true); setError("");
@@ -51,8 +57,9 @@ export default function TrainingPrepare({ plan, run, onMonitor }: {
         cache.invalidateQueries({ queryKey: ["training", "run", launch.run] }),
         cache.invalidateQueries({ queryKey: key }), cache.invalidateQueries({ queryKey: ["training", "plans"] })]);
       onMonitor(launch.run);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setLaunching(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally {
+      setLaunching(false);
+    }
   }
   const [label, color] = LABELS[data?.state ?? "none"];
   const bytes = size(data?.data_bytes ?? null);
@@ -65,14 +72,15 @@ export default function TrainingPrepare({ plan, run, onMonitor }: {
         bởi {data.started_by} · {new Date(data.started_at).toLocaleString("vi-VN")}</span>}
       {status.isFetching && !data && <span className="training-hint" role="status">Đang đọc trạng thái…</span>}
       <Button size="small" icon={<CloudDownloadOutlined />} loading={busy} disabled={active || !!run?.running}
-        data-testid={`training-prepare-start-${plan.id}`} onClick={() => void start()}>
+        data-testid={`training-prepare-start-${plan.id}`} onClick={() => { void start(); }}>
         {data && data.state !== "none" ? "Chuẩn bị lại" : "Chuẩn bị dữ liệu"}</Button>
-      {run?.running
-        ? <Button size="small" type="primary" icon={<LineChartOutlined />} data-testid={`training-watch-${plan.id}`}
-          onClick={() => onMonitor(plan.id)}>Đang train · Theo dõi</Button>
-        : <Button size="small" type="primary" icon={<PlayCircleOutlined />} loading={launching}
-          data-testid={`training-train-${plan.id}`} onClick={() => void train()}>Train</Button>}
-      {run && !run.running && <Button size="small" type="link" onClick={() => onMonitor(plan.id)}>Xem lượt trước</Button>}
+      {run?.running ?
+        <Button size="small" type="primary" icon={<LineChartOutlined />} data-testid={`training-watch-${plan.id}`}
+          onClick={() => onMonitor(plan.id)}>Đang train · Theo dõi</Button> :
+        <Button size="small" type="primary" icon={<PlayCircleOutlined />} loading={launching}
+          data-testid={`training-train-${plan.id}`} onClick={() => { void train(); }}>Train</Button>}
+      {run && !run.running && <Button size="small" type="link" onClick={() => onMonitor(plan.id)}
+      >Xem lượt trước</Button>}
     </div>
     {(error || status.error) && <Alert type="error" showIcon message={error || status.error?.message} />}
     {data?.log_tail && <details open={data.state === "failed"}>

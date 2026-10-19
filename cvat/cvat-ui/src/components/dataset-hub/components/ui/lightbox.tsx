@@ -1,6 +1,8 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
+import {
+  ChevronLeft, ChevronRight, ExternalLink, X,
+} from "lucide-react";
 import { cn } from "../../lib/utils";
 
 /* Xem ảnh phóng to, điều hướng bằng phím mũi tên.
@@ -35,7 +37,7 @@ export function Lightbox({
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const open = index !== null;
   const current = open ? items[index] : null;
 
@@ -43,14 +45,14 @@ export function Lightbox({
     (delta: number) => {
       if (index === null || items.length === 0) return;
       // Xoay vòng: tới ảnh cuối bấm tiếp thì về đầu, không kẹt ở mép.
-      onIndexChange((index + delta + items.length) % items.length);
+      onIndexChange(((index + delta) + items.length) % items.length);
     },
     [index, items.length, onIndexChange],
   );
 
   React.useEffect(() => {
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
+    if (!open) return undefined;
+    function onKey(event: KeyboardEvent): void {
       if (event.key === "ArrowRight") {
         event.preventDefault();
         go(1);
@@ -135,7 +137,7 @@ function LightboxImage({
   src: string | null;
   placeholder: string | null;
   alt: string;
-}) {
+}): React.JSX.Element {
   const [loaded, setLoaded] = React.useState(false);
 
   if (!src && !placeholder) {
@@ -167,7 +169,7 @@ function LightboxImage({
   );
 }
 
-function NavButton({ side, onClick }: { side: "left" | "right"; onClick: () => void }) {
+function NavButton({ side, onClick }: { side: "left" | "right"; onClick: () => void }): React.JSX.Element {
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
   return (
     <button

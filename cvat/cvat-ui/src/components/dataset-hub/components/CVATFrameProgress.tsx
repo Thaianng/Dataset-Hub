@@ -22,9 +22,9 @@ export default function CVATFrameProgress(): JSX.Element | null {
   if (!job || query.data === null) return null;
   const progress = query.data;
   const completed = progress?.status === "edited" || progress?.status === "confirmed";
-  const hint = query.error ? String(query.error) : progress?.status === "unknown"
-    ? "Job cũ chưa có đầy đủ tracking. Xác nhận sau khi kiểm tra ảnh; thao tác này không gửi duyệt job."
-    : "Xác nhận đã kiểm tra ảnh và giữ nguyên nhãn. Lưu chỉnh sửa trước khi xác nhận; thao tác này không gửi duyệt job.";
+  const hint = query.error ? String(query.error) : progress?.status === "unknown" ?
+    "Job cũ chưa có đầy đủ tracking. Xác nhận sau khi kiểm tra ảnh; thao tác này không gửi duyệt job." :
+    "Xác nhận đã kiểm tra ảnh và giữ nguyên nhãn. Lưu chỉnh sửa trước khi xác nhận; thao tác này không gửi duyệt job.";
 
   async function confirm(): Promise<void> {
     if (!job || !progress) return;
@@ -47,7 +47,7 @@ export default function CVATFrameProgress(): JSX.Element | null {
   return <Tooltip title={hint}><Button data-testid="cvat-frame-confirm" size="small"
     icon={query.error ? <ExclamationCircleOutlined /> : <CheckCircleOutlined />}
     loading={busy || query.isFetching} disabled={saving || !!preview || completed || !progress?.can_confirm}
-    onClick={() => void confirm()}>
+    onClick={() => { void confirm(); }}>
     {query.error ? "Lỗi tiến độ" : progress?.status === "edited" ? "Đã sửa ảnh" : completed ? "Đã kiểm tra" : "Xác nhận ảnh"}
   </Button></Tooltip>;
 }

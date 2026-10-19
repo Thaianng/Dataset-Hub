@@ -1,15 +1,20 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCurrentUser } from "../../api/useCurrentUser";
-import { imageHistoryOptions, imageRevisionOptions } from "../../api/imageQueries";
 import { useEffect, useState } from "react";
-import { Alert, Button, Empty, Spin, Tag } from "antd";
+import {
+  Alert, Button, Empty, Spin, Tag,
+} from "antd";
 import { SwapOutlined } from "@ant-design/icons";
+import { imageHistoryOptions, imageRevisionOptions } from "../../api/imageQueries";
+import { useCurrentUser } from "../../api/useCurrentUser";
 import type { AliasItem, ImageLabels, ImageRevision } from "../../api/types";
 import ImageCanvas from "./ImageCanvas";
-import { compareLabels, isRecord, labelObjects, type LabelObject } from "./labelObjects";
+import {
+  compareLabels, isRecord, labelObjects, type LabelObject,
+} from "./labelObjects";
 
 function revisionTitle(entry: ImageRevision): string {
-  return `${new Date(entry.created_at).toLocaleString("vi-VN")} · ${entry.task} · ${entry.annotation_set_id.slice(0, 8)}`;
+  return `${new Date(entry.created_at).toLocaleString("vi-VN")} · ${entry.task} · ${entry.annotation_set_id.slice(0,
+    8)}`;
 }
 
 function previousRevision(history: ImageRevision[], id: string): string {
@@ -24,7 +29,8 @@ function revisionObjects(labels: ImageLabels[]): LabelObject[] {
   return labelObjects(labels);
 }
 
-export default function ImageLabelHistory({ datasetId, item }: { datasetId: string; item: AliasItem }) {
+export default function ImageLabelHistory({ datasetId, item }: { datasetId: string; item: AliasItem }): React.JSX
+  .Element {
   const [before, setBefore] = useState("");
   const [after, setAfter] = useState("");
   const [selectedBefore, setSelectedBefore] = useState<string | null>(null);
@@ -49,8 +55,8 @@ export default function ImageLabelHistory({ datasetId, item }: { datasetId: stri
   });
   const comparing = beforeQuery.isFetching || afterQuery.isFetching;
   const compareError = beforeQuery.error?.message ?? afterQuery.error?.message;
-  const pair = afterQuery.isSuccess && (!before || beforeQuery.isSuccess)
-    ? { before: beforeQuery.data ?? [], after: afterQuery.data } : null;
+  const pair = afterQuery.isSuccess && (!before || beforeQuery.isSuccess) ?
+    { before: beforeQuery.data ?? [], after: afterQuery.data } : null;
 
   useEffect(() => {
     const entries = historyQuery.data?.pages.flatMap((page) => page.history) ?? [];
@@ -75,34 +81,47 @@ export default function ImageLabelHistory({ datasetId, item }: { datasetId: stri
         <ImageCanvas item={item} objects={pair.after} selected={selectedAfter} onSelect={setSelectedAfter} /></div>
     </div> : <ImageCanvas item={item} objects={pair.after} selected={selectedAfter} onSelect={setSelectedAfter} /> :
       <div className="hub-history-placeholder">{loading || comparing ? <Spin /> :
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={compareError || error ? "Không tải được lịch sử nhãn" : "Chưa có lần lưu nhãn"} />}</div>}
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={compareError || error ?
+          "Không tải được lịch sử nhãn" : "Chưa có lần lưu nhãn"} />}</div>}
     <div className="hub-inspector-sidebar hub-image-diff">
       <p className="hub-history-hint">Đối chiếu hai lần lưu của ảnh · Chỉ xem</p>
       {error && <Alert type="error" message="Không tải được lịch sử nhãn" description={error} />}
       <label htmlFor="image-history-after">Lần lưu sau</label>
       <select id="image-history-after" data-testid="image-history-after" value={after} disabled={history.length === 0}
-        onChange={(event) => { setAfter(event.target.value); setBefore(previousRevision(history, event.target.value)); }}>
+        onChange={(event) => {
+          setAfter(event.target.value); setBefore(previousRevision(history,
+            event.target.value));
+        }}>
         {!after && <option value="">Chưa có lần lưu</option>}
-        {history.map((entry) => <option key={entry.annotation_set_id} value={entry.annotation_set_id}>{revisionTitle(entry)}</option>)}
+        {history.map((entry) => <option key={entry.annotation_set_id} value={entry.annotation_set_id}>{
+          revisionTitle(entry)}</option>)}
       </select>
-      {afterEntry && <p className="hub-history-actor">Ghi nhận bởi {afterEntry.created_by} · {afterEntry.source_system}</p>}
+      {afterEntry && <p className="hub-history-actor">Ghi nhận bởi {afterEntry.created_by} · {
+        afterEntry.source_system}</p>}
       <label htmlFor="image-history-before">So với lần lưu</label>
       <select id="image-history-before" data-testid="image-history-before" value={before} disabled={!after}
         onChange={(event) => setBefore(event.target.value)}>
         <option value="">Chọn lần lưu để so sánh…</option>
-        {history.filter((entry) => entry.task === afterEntry?.task && entry.annotation_set_id !== after).map((entry) =>
-          <option key={entry.annotation_set_id} value={entry.annotation_set_id}>{revisionTitle(entry)}</option>)}
+        {history.filter((entry) => entry.task === afterEntry?.task &&
+           entry.annotation_set_id !== after).map((entry) => <option key={entry.annotation_set_id} value={
+          entry.annotation_set_id}>{revisionTitle(entry)}</option>)}
       </select>
-      {beforeEntry && <p className="hub-history-actor">Ghi nhận bởi {beforeEntry.created_by} · {beforeEntry.source_system}</p>}
+      {beforeEntry && <p className="hub-history-actor">Ghi nhận bởi {beforeEntry.created_by} · {
+        beforeEntry.source_system}</p>}
       <div className="hub-history-actions">
-        {historyQuery.data?.pageParams[0] && <Button size="small" data-testid="image-history-first" disabled={loading} onClick={() => {
+        {historyQuery.data?.pageParams[0] && <Button size="small" data-testid="image-history-first" disabled={
+          loading} onClick={() => {
           void client.resetQueries({ queryKey: [...scope, "image-history", item.content_sha256] });
         }}>Về lần lưu mới nhất</Button>}
-        <Button size="small" icon={<SwapOutlined />} data-testid="image-history-swap" disabled={!before || !after || comparing}
-          onClick={() => { setBefore(after); setAfter(before); }}>Đảo chiều</Button>
-        {cursor && <Button size="small" data-testid="image-history-more" loading={loading} onClick={() => void historyQuery.fetchNextPage()}>Tải lần lưu cũ hơn</Button>}
+        <Button size="small" icon={<SwapOutlined />} data-testid="image-history-swap" disabled={!before || !after ||
+           comparing}
+        onClick={() => { setBefore(after); setAfter(before); }}>Đảo chiều</Button>
+        {cursor && <Button size="small" data-testid="image-history-more" loading={loading} onClick={() => {
+          void historyQuery.fetchNextPage();
+        }}>Tải lần lưu cũ hơn</Button>}
       </div>
-      {!before && after && <p className="hub-history-hint">Đang xem một lần lưu. Chọn thêm một mốc cùng tác vụ để xem thay đổi.</p>}
+      {!before && after && <p className=
+        "hub-history-hint">Đang xem một lần lưu. Chọn thêm một mốc cùng tác vụ để xem thay đổi.</p>}
       {compareError && <Alert type="error" message="Không đọc được lần lưu nhãn" description={compareError} />}
       {comparing && <Spin />}
       {pair && before && <><div className="hub-diff-counts" data-testid="image-history-counts">
@@ -110,19 +129,26 @@ export default function ImageLabelHistory({ datasetId, item }: { datasetId: stri
         <Tag color="red">−{changes.filter((change) => change.kind === "removed").length} xóa</Tag>
         <Tag color="gold">{changes.filter((change) => change.kind === "modified").length} sửa</Tag>
       </div>
-        {changes.length === 0 && <p data-testid="image-diff-empty">Nhãn không thay đổi giữa hai lần lưu.</p>}
-        {changes.map((change, index) => <div className={`hub-label-change ${change.kind}`} key={index} data-testid={`image-change-${index}`}>
-          <button type="button" className="hub-history-change" data-testid={`image-history-change-${index}`}
-            onClick={() => { setSelectedBefore(change.before?.key ?? null); setSelectedAfter(change.after?.key ?? null); }}>
-            {change.kind === "added" ? "Thêm" : change.kind === "removed" ? "Xóa" : "Sửa"} · {change.after?.category ?? change.before?.category}
-          </button>
-          {change.before && <div className="hub-diff-before">Trước · {change.before.bbox?.join(", ") ?? change.before.geometry}</div>}
-          {change.after && <div className="hub-diff-after">Sau · {change.after.bbox?.join(", ") ?? change.after.geometry}</div>}
-          <details><summary>Nội dung thay đổi</summary>
-            {change.before && <pre className="hub-diff-before">{JSON.stringify(change.before.data, null, 2)}</pre>}
-            {change.after && <pre className="hub-diff-after">{JSON.stringify(change.after.data, null, 2)}</pre>}
-          </details>
-        </div>)}
+      {changes.length === 0 && <p data-testid="image-diff-empty">Nhãn không thay đổi giữa hai lần lưu.</p>}
+      {changes.map((change, index) => <div className={`hub-label-change ${change.kind}`} key={index} data-testid={
+        `image-change-${index}`}>
+        <button type="button" className="hub-history-change" data-testid={`image-history-change-${index}`}
+          onClick={() => {
+            setSelectedBefore(change.before?.key ?? null); setSelectedAfter(change.after?.key ??
+             null);
+          }}>
+          {change.kind === "added" ? "Thêm" : change.kind === "removed" ? "Xóa" : "Sửa"} · {
+            change.after?.category ?? change.before?.category}
+        </button>
+        {change.before && <div className="hub-diff-before">Trước · {change.before.bbox?.join(", ") ??
+           change.before.geometry}</div>}
+        {change.after && <div className="hub-diff-after">Sau · {change.after.bbox?.join(", ") ??
+           change.after.geometry}</div>}
+        <details><summary>Nội dung thay đổi</summary>
+          {change.before && <pre className="hub-diff-before">{JSON.stringify(change.before.data, null, 2)}</pre>}
+          {change.after && <pre className="hub-diff-after">{JSON.stringify(change.after.data, null, 2)}</pre>}
+        </details>
+      </div>)}
       </>}
     </div>
   </div>;

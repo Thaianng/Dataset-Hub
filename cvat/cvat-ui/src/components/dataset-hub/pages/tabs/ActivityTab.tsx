@@ -1,6 +1,6 @@
-import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { getDatasetActivity } from "../../api/client";
 import type { ActivityItem } from "../../api/types";
@@ -9,12 +9,12 @@ import { Icon, type IconName } from "../../components/hf/icons";
 const PAGE_SIZE = 50;
 
 function describe(item: ActivityItem): string {
-  const detail = item.detail;
+  const { detail } = item;
   switch (item.kind) {
     case "image_batch":
-      return `${detail.source_system ?? "?"} đã thêm ${detail.n_new ?? 0} ảnh mới` +
-        (Number(detail.n_dup_in_lake ?? 0) > 0 ? ` (${detail.n_dup_in_lake} trùng)` : "") +
-        (Number(detail.n_corrupt ?? 0) > 0 ? `, ${detail.n_corrupt} lỗi` : "");
+      return `${detail.source_system ?? "?"} đã thêm ${detail.n_new ?? 0} ảnh mới${
+        Number(detail.n_dup_in_lake ?? 0) > 0 ? ` (${detail.n_dup_in_lake} trùng)` : ""
+      }${Number(detail.n_corrupt ?? 0) > 0 ? `, ${detail.n_corrupt} lỗi` : ""}`;
     case "annotation_submitted":
       return `${item.actor ?? "?"} đã nộp bộ nhãn ${detail.task}/${detail.annotation_format}`;
     case "version_frozen":
@@ -30,7 +30,7 @@ const KIND_CONFIG: Record<ActivityItem["kind"], { icon: IconName; label: string;
   version_frozen: { icon: "stack", label: "Phiên bản", tone: "green" },
 };
 
-export default function ActivityTab({ datasetId }: { datasetId: string }) {
+export default function ActivityTab({ datasetId }: { datasetId: string }): React.JSX.Element {
   const user = useCurrentUser();
   const [offset, setOffset] = useState(0);
   const activityQuery = useQuery({

@@ -5,8 +5,6 @@
 
 /// <reference types="cypress" />
 
-/* eslint-disable cypress/no-unnecessary-waiting */
-
 import { taskName, labelName } from '../../support/const_canvas3d';
 
 context('Canvas 3D functionality. Cuboid propagate.', () => {

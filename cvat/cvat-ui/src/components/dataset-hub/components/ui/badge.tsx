@@ -35,12 +35,14 @@ export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>;
 
 export interface BadgeProps
   extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {
+  VariantProps<typeof badgeVariants> {
   /** Chấm tròn dẫn màu — giúp phân biệt khi người dùng mù màu. */
   dot?: boolean;
 }
 
-export function Badge({ className, tone, dot = false, children, ...props }: BadgeProps) {
+export function Badge({
+  className, tone, dot = false, children, ...props
+}: BadgeProps): React.JSX.Element {
   return (
     <span className={cn(badgeVariants({ tone }), className)} {...props}>
       {dot && <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />}

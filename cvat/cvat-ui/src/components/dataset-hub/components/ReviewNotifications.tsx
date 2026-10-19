@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Empty, Pagination, Popover, Spin } from "antd";
-import { BellOutlined, FileProtectOutlined, ReloadOutlined, RightOutlined } from "@ant-design/icons";
+import {
+  Alert, Badge, Button, Empty, Pagination, Popover, Spin,
+} from "antd";
+import {
+  BellOutlined, FileProtectOutlined, ReloadOutlined, RightOutlined,
+} from "@ant-design/icons";
 import { useHistory } from "react-router";
 import { getPendingVersionReviews, PendingVersionReview } from "../api/client";
 import "../../header/review-notifications.scss";
 
-export default function ReviewNotifications() {
+export default function ReviewNotifications(): React.JSX.Element {
   const history = useHistory();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -30,7 +34,7 @@ export default function ReviewNotifications() {
       } finally { running = false; }
     }
     void load();
-    const timer = window.setInterval(() => void load(), 15000);
+    const timer = window.setInterval(() => { void load(); }, 15000);
     const reload = (): void => { void load(); };
     window.addEventListener("focus", reload);
     window.addEventListener("hub-version-reviewed", reload);
@@ -42,20 +46,24 @@ export default function ReviewNotifications() {
   }, [page, refresh, open]);
 
   return <Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
-    overlayClassName="hub-review-popover" content={<div className="hub-review-notifications" data-testid="hub-notifications-panel">
+    overlayClassName="hub-review-popover" content={<div className="hub-review-notifications" data-testid=
+      "hub-notifications-panel">
       <div className="hub-review-notifications-heading"><div><strong>Chờ duyệt phiên bản</strong>
         <p>Danh sách chung của quản trị viên</p></div>
-        <Button type="text" icon={<ReloadOutlined />} aria-label="Làm mới thông báo" data-testid="hub-notifications-refresh"
-          onClick={() => setRefresh((value) => value + 1)} /></div>
+      <Button type="text" icon={<ReloadOutlined />} aria-label="Làm mới thông báo" data-testid=
+        "hub-notifications-refresh"
+      onClick={() => setRefresh((value) => value + 1)} /></div>
       {error ? <Alert type="error" showIcon message="Không tải được thông báo" description={error} /> :
         data === null ? <Spin /> : <>
-          {data.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có phiên bản chờ duyệt" />}
+          {data.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description=
+            "Không có phiên bản chờ duyệt" />}
           <div className="hub-review-notifications-list">{data.items.map((item) => <button type="button"
             className="hub-review-notification" key={`${item.dataset_id}/${item.dataset_version}`}
             data-testid={`hub-notification-${item.dataset_id}-${item.dataset_version}`}
             onClick={() => {
               setOpen(false);
-              history.push(`/datasets/${item.dataset_id}?tab=versions&review=${encodeURIComponent(item.dataset_version)}`);
+              history.push(`/datasets/${item.dataset_id}?tab=versions&review=${encodeURIComponent(
+                item.dataset_version)}`);
             }}>
             <span className="hub-review-notification-icon"><FileProtectOutlined /></span>
             <span className="hub-review-notification-copy"><strong>{item.dataset_name}</strong>
@@ -67,7 +75,8 @@ export default function ReviewNotifications() {
         </>}
     </div>}>
     <Button type="text" className="hub-notifications-bell" data-testid="hub-notifications-bell"
-      aria-label={error ? "Thông báo: lỗi tải danh sách" : `Thông báo: ${data?.total ?? 0} phiên bản chờ duyệt`} aria-expanded={open}>
+      aria-label={error ? "Thông báo: lỗi tải danh sách" : `Thông báo: ${data?.total ?? 0} phiên bản chờ duyệt`}
+      aria-expanded={open}>
       <Badge count={error ? "!" : data?.total} size="small" overflowCount={99}><BellOutlined /></Badge>
     </Button>
   </Popover>;

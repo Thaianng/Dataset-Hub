@@ -22,6 +22,8 @@ interface ParsedGrid {
 
 function parseGrid(html: string, tableIndex: number): ParsedGrid {
     const template = document.createElement('template');
+    // Detached template contents stay inert and are never mounted in the live document.
+    // eslint-disable-next-line no-unsanitized/property
     template.innerHTML = html;
     const tables = Array.from(template.content.querySelectorAll('table'));
     const table = tables[tableIndex];
@@ -54,7 +56,9 @@ function parseGrid(html: string, tableIndex: number): ParsedGrid {
             }
             const index = indexes.get(cell);
             if (index === undefined) throw new Error('Không xác định được ô bảng.');
-            cells.push({ index, row: r, column, height, width });
+            cells.push({
+                index, row: r, column, height, width,
+            });
             elements.set(index, cell);
             column += width;
         });
@@ -63,7 +67,9 @@ function parseGrid(html: string, tableIndex: number): ParsedGrid {
     if (!columns || occupied.some((row) => Array.from({ length: columns }, (_, x) => row[x]).some((value) => !value))) {
         throw new Error('Bảng có vị trí thiếu ô. Hoàn thiện cấu trúc trong HTML gốc trước khi sửa.');
     }
-    return { template, table, elements, grid: { cells, rows: rows.length, columns } };
+    return {
+        template, table, elements, grid: { cells, rows: rows.length, columns },
+    };
 }
 
 export function tableGrid(html: string, tableIndex: number): TableGrid {
@@ -132,7 +138,8 @@ export function insertTableColumn(html: string, tableIndex: number, at: number):
     for (let row = 0; row < parsed.grid.rows; row++) {
         if (!crossing.some((cell) => cell.row <= row && cell.row + cell.height > row)) {
             const reference = parsed.grid.cells.find((cell) => cell.row === row);
-            const newCell = document.createElement(reference && element(parsed, reference).localName === 'th' ? 'th' : 'td');
+            const newCell = document.createElement(reference && element(parsed, reference).localName === 'th' ?
+                'th' : 'td');
             // Insertion occurs before the existing cell at the boundary.
             const following = parsed.grid.cells.find((cell) => cell.row === row && cell.column >= at);
             parsed.table.rows[row].insertBefore(newCell, following ? element(parsed, following) : null);
@@ -158,8 +165,8 @@ export function splitTableCell(html: string, tableIndex: number, index: number):
     if (!cell) throw new Error('Chọn một ô để tách.');
     const node = element(parsed, cell);
     node.removeAttribute('rowspan'); node.removeAttribute('colspan');
-    for (let row = cell.row; row < cell.row + cell.height; row++) {
-        for (let column = cell.column; column < cell.column + cell.width; column++) {
+    for (let { row } = cell; row < cell.row + cell.height; row++) {
+        for (let { column } = cell; column < cell.column + cell.width; column++) {
             if (row !== cell.row || column !== cell.column) {
                 insertCell(parsed, row, column, document.createElement(node.localName === 'th' ? 'th' : 'td'));
             }
@@ -182,7 +189,8 @@ export function mergeTableCells(html: string, tableIndex: number, selection: num
     const first = cells.find((cell) => cell.row === top && cell.column === left);
     if (!first) throw new Error('Không xác định được ô đầu vùng gộp.');
     const node = element(parsed, first);
-    if (cells.some((cell) => element(parsed, cell).parentElement?.parentElement !== node.parentElement?.parentElement)) {
+    if (cells.some((cell) => element(parsed,
+        cell).parentElement?.parentElement !== node.parentElement?.parentElement)) {
         throw new Error('Không thể gộp ô giữa phần tiêu đề và thân bảng.');
     }
     cells.filter((cell) => cell !== first).forEach((cell) => {

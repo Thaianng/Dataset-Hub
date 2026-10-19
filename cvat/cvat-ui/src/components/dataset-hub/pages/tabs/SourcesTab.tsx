@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import ArchiveReviews from "./ArchiveReviews";
 import UploadSessions from "./UploadSessions";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   discardSource,
@@ -35,7 +35,8 @@ function expiryWarning(items: IngestSourceItem[]): string | null {
   if (hours <= 0) {
     return `Link đã HẾT HẠN lúc ${new Date(soonest).toLocaleString()} — kéo về sẽ lỗi 403. Dán lại link mới.`;
   }
-  return `Link hết hạn lúc ${new Date(soonest).toLocaleString()} (còn ~${hours.toFixed(1)} giờ) — bấm bắt đầu trước lúc đó.`;
+  return `Link hết hạn lúc ${new Date(soonest).toLocaleString()} (còn ~${hours.toFixed(
+    1)} giờ) — bấm bắt đầu trước lúc đó.`;
 }
 
 type ItemFilter = "all" | "selected" | "excluded" | "quarantined";
@@ -114,8 +115,8 @@ function formatBytes(value: number | null): string {
   if (value === null) return "—";
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (value < (1024 * 1024) * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / ((1024 * 1024) * 1024)).toFixed(2)} GB`;
 }
 
 // Locator của nguồn http/huggingface là URL đầy đủ — hiển thị nguyên thì mỗi
@@ -127,7 +128,7 @@ function displayLocator(locator: string): string {
 }
 
 /** Track remote downloads and select archive contents after extraction. */
-export default function SourcesTab({ datasetId }: { datasetId: string }) {
+export default function SourcesTab({ datasetId }: { datasetId: string }): React.JSX.Element {
   const client = useQueryClient();
   const user = useCurrentUser();
   const sourcesKey = ["dataset", user?.user_id, datasetId, "sources"];
@@ -165,28 +166,25 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
     (item) => item.status === "ready" || item.status === "listing",
   );
   const openSourceIsPolling = sources.some(
-    (item) =>
-      item.source_id === openId && (item.status === "ready" || item.status === "listing"),
+    (item) => item.source_id === openId && (item.status === "ready" || item.status === "listing"),
   );
   useEffect(() => {
-    if (!isPolling) return;
+    if (!isPolling) return undefined;
     const timer = window.setInterval(() => {
       if (openId !== null && openSourceIsPolling && !busy) {
         void refreshItems(openId, offset, filter);
       }
     }, 5000);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPolling, openSourceIsPolling, busy, datasetId, openId, offset, filter]);
 
-  function applyItemsResponse(sourceId: string, result: IngestSourceItemsResponse) {
+  function applyItemsResponse(sourceId: string, result: IngestSourceItemsResponse): void {
     setPage(result);
-    setSources((previous) =>
-      previous.map((item) => (item.source_id === sourceId ? result.source : item)),
+    setSources((previous) => previous.map((item) => (item.source_id === sourceId ? result.source : item)),
     );
   }
 
-  async function refreshItems(sourceId: string, nextOffset: number, only: ItemFilter) {
+  async function refreshItems(sourceId: string, nextOffset: number, only: ItemFilter): Promise<void> {
     const requestId = ++itemsRequestId.current;
     try {
       const result = await listSourceItems(datasetId, sourceId, {
@@ -203,7 +201,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
     }
   }
 
-  async function loadItems(sourceId: string, nextOffset: number, only: ItemFilter) {
+  async function loadItems(sourceId: string, nextOffset: number, only: ItemFilter): Promise<void> {
     const requestId = ++itemsRequestId.current;
     setBusy(true);
     try {
@@ -226,10 +224,9 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
   useEffect(() => {
     if (openId === null) return;
     void loadItems(openId, offset, filter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, offset, filter]);
 
-  function open(sourceId: string) {
+  function open(sourceId: string): void {
     if (openId === sourceId) {
       itemsRequestId.current += 1;
       setOpenId(null);
@@ -248,7 +245,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
     setFilter(worthLookingAt ? "quarantined" : "all");
   }
 
-  async function discard(sourceId: string) {
+  async function discard(sourceId: string): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -267,7 +264,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
     }
   }
 
-  async function start(sourceId: string) {
+  async function start(sourceId: string): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -338,7 +335,8 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
                     {source.n_quarantined > 0 && ` · ${source.n_quarantined} bị loại`}
                   </small>
                 </div>
-                <button className="btn" type="button" onClick={() => open(source.source_id)} aria-expanded={isOpen} data-testid={`source-open-${source.source_id}`}>
+                <button className="btn" type="button" onClick={() => open(source.source_id)} aria-expanded={isOpen}
+                  data-testid={`source-open-${source.source_id}`}>
                   {isOpen ? "Đóng" : "Xem tiến độ"}
                 </button>
               </header>
@@ -469,7 +467,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
                       <button
                         className="btn danger"
                         disabled={busy}
-                        onClick={() => void discard(source.source_id)}
+                        onClick={() => { void discard(source.source_id); }}
                       >
                         Bỏ nguồn này
                       </button>
@@ -481,7 +479,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }) {
                           ((page?.n_selected_archives ?? 0) > 0 &&
                             ((page?.n_selected_archives ?? 0) !== 1 || page?.n_selected !== 1))
                         }
-                        onClick={() => void start(source.source_id)}
+                        onClick={() => { void start(source.source_id); }}
                       >
                         <Icon name="download" /> Bắt đầu tải {page?.n_selected ?? 0} file
                       </button>

@@ -20,7 +20,9 @@ import { filterAnnotations } from 'utils/filter-annotations';
 function FrameTags(): JSX.Element {
     const dispatch = useDispatch();
 
-    const { highlightedConflict, states, workspace, taskContext } = useSelector((state: CombinedState) => ({
+    const {
+        highlightedConflict, states, workspace, taskContext,
+    } = useSelector((state: CombinedState) => ({
         highlightedConflict: state.annotation.annotations.highlightedConflict,
         states: state.annotation.annotations.states,
         workspace: state.annotation.workspace,
@@ -28,7 +30,6 @@ function FrameTags(): JSX.Element {
     }), shallowEqual);
 
     const [frameTags, setFrameTags] = useState<ObjectState[]>([]);
-
 
     const onRemoveState = (objectState: ObjectState): void => {
         dispatch(removeObjectAction(objectState, false));
@@ -52,7 +53,8 @@ function FrameTags(): JSX.Element {
         <>
             <div className='cvat-canvas-annotation-frame-tags'>
                 {frameTags
-                    .filter((tag: ObjectState) => !tag.isGroundTruth && !([Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
+                    .filter((tag: ObjectState) => !tag.isGroundTruth && !([Workspace.STANDARD,
+                        Workspace.REVIEW].includes(workspace) &&
                         (['KIE', 'QA'].includes(tag.label.name) || tag.label.attributes.some((attribute) => attribute.name === 'kie_key'))))
                     .map((tag: ObjectState) => (
                         <Tag

@@ -41,40 +41,46 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                 <Row justify='center'>
                     <Col {...formSizes.form}>
                         <div className='hub-login-panel' data-testid='login-panel'>
-                        <Radio.Group value={workspace} buttonStyle='solid' size='large'
-                            aria-label='Không gian đăng nhập' data-testid='login-workspace-switch'
-                            className='hub-login-workspace'
-                            onChange={(event) => history.replace({
-                                pathname: '/auth/login',
-                                search: new URLSearchParams({ next: event.target.value === 'cvat' ? '/jobs' : '/datasets' }).toString(),
-                            })}>
-                            <Radio.Button value='hub' data-testid='login-hub'>Dataset Hub</Radio.Button>
-                            <Radio.Button value='cvat' data-testid='login-cvat'>CVAT · Gán nhãn</Radio.Button>
-                        </Radio.Group>
-                        <Typography.Paragraph type='secondary'>
-                            {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' : 'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
-                        </Typography.Paragraph>
-                        <Button
-                            block
-                            size='large'
-                            data-testid='login-keycloak'
-                            className='hub-keycloak-login'
-                            onClick={() => {
-                                const next = workspace === 'cvat' ? '/jobs' : '/datasets';
-                                window.location.assign(`/api/auth/oidc/keycloak/login/?process=login&next=${encodeURIComponent(next)}`);
-                            }}
-                        >
-                            Đăng nhập bằng Viettel SSO
-                        </Button>
-                        <LoginForm
-                            fetching={fetching}
-                            renderResetPassword={renderResetPassword}
-                            renderRegistrationComponent={renderRegistrationComponent}
-                            renderBasicLoginComponent={renderBasicLoginComponent}
-                            onSubmit={(loginData: LoginData): void => {
-                                onLogin(loginData.credential, loginData.password);
-                            }}
-                        />
+                            <Radio.Group value={workspace} buttonStyle='solid' size='large'
+                                aria-label='Không gian đăng nhập' data-testid='login-workspace-switch'
+                                className='hub-login-workspace'
+                                onChange={(event) => history.replace({
+                                    pathname: '/auth/login',
+                                    search: new URLSearchParams({
+                                        next: event.target.value === 'cvat' ? '/jobs' :
+                                            '/datasets',
+                                    }).toString(),
+                                })}>
+                                <Radio.Button value='hub' data-testid='login-hub'>Dataset Hub</Radio.Button>
+                                <Radio.Button value='cvat' data-testid='login-cvat'>CVAT · Gán nhãn</Radio.Button>
+                            </Radio.Group>
+                            <Typography.Paragraph type='secondary'>
+                                {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' :
+                                    'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
+                            </Typography.Paragraph>
+                            <Button
+                                block
+                                size='large'
+                                data-testid='login-keycloak'
+                                className='hub-keycloak-login'
+                                onClick={() => {
+                                    const next = workspace === 'cvat' ? '/jobs' : '/datasets';
+                                    window.location.assign(
+                                        `/api/auth/oidc/keycloak/login/?process=login&next=${encodeURIComponent(
+                                            next)}`);
+                                }}
+                            >
+                                Đăng nhập bằng Viettel SSO
+                            </Button>
+                            <LoginForm
+                                fetching={fetching}
+                                renderResetPassword={renderResetPassword}
+                                renderRegistrationComponent={renderRegistrationComponent}
+                                renderBasicLoginComponent={renderBasicLoginComponent}
+                                onSubmit={(loginData: LoginData): void => {
+                                    onLogin(loginData.credential, loginData.password);
+                                }}
+                            />
                         </div>
                     </Col>
                 </Row>

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useCurrentUser } from "../api/useCurrentUser";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
-import { useState } from "react";
 import "../components/hf/hf-list.css";
 import { ApiError, restoreDataset, searchDatasets } from "../api/client";
 import type { DatasetResponse } from "../api/types";
@@ -19,7 +19,7 @@ function formatDate(value: string): string {
   );
 }
 
-export default function TrashPage() {
+export default function TrashPage(): React.JSX.Element {
   const user = useCurrentUser();
   const client = useQueryClient();
   const trashQuery = useQuery({
@@ -84,9 +84,9 @@ export default function TrashPage() {
                       </div>
                       <code>{dataset.slug}</code>
                       <small>
-                        {overdue
-                          ? "Đủ điều kiện xoá vĩnh viễn"
-                          : `Xoá vĩnh viễn sau ${formatDate(dataset.delete_at ?? dataset.updated_at)}`}
+                        {overdue ?
+                          "Đủ điều kiện xoá vĩnh viễn" :
+                          `Xoá vĩnh viễn sau ${formatDate(dataset.delete_at ?? dataset.updated_at)}`}
                       </small>
                     </div>
 
@@ -94,7 +94,7 @@ export default function TrashPage() {
                       <button
                         type="button"
                         className="btn primary" data-testid={`trash-restore-${dataset.dataset_id}`}
-                        onClick={() => void handleRestore(dataset.dataset_id)}
+                        onClick={() => { void handleRestore(dataset.dataset_id); }}
                         disabled={restoringId === dataset.dataset_id}
                       >
                         {restoringId === dataset.dataset_id ? "Đang khôi phục…" : "Khôi phục"}

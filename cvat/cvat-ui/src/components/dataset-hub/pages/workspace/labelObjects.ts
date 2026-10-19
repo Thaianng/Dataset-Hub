@@ -28,9 +28,11 @@ function conversationText(value: JsonValue, annotationId: string): string {
   }
   const roles: Readonly<Record<string, string>> = { system: "Hệ thống", user: "Người dùng", assistant: "Trợ lý" };
   return value.map((message, index) => {
-    if (!isRecord(message) || typeof message.role !== "string" || !["system", "user", "assistant"].includes(message.role)
-      || typeof message.content !== "string" || !message.content.length) {
-      throw new Error(`Lượt hội thoại ${index + 1} cần role (system/user/assistant) và content dạng chuỗi không rỗng: annotation_set_id=${annotationId}.`);
+    if (!isRecord(message) || typeof message.role !== "string" || !["system", "user",
+      "assistant"].includes(message.role) ||
+      typeof message.content !== "string" || !message.content.length) {
+      throw new Error(`Lượt hội thoại ${index +
+         1} cần role (system/user/assistant) và content dạng chuỗi không rỗng: annotation_set_id=${annotationId}.`);
     }
     return `${roles[message.role]}:\n${message.content}`;
   }).join("\n\n");
@@ -39,37 +41,75 @@ function conversationText(value: JsonValue, annotationId: string): string {
 export function labelObjects(labels: ImageLabels[]): LabelObject[] {
   return labels.flatMap((entry): LabelObject[] => {
     if (!isRecord(entry.label)) return [];
-    if (["visual-question-answering", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl"
-      && ("messages" in entry.label || "conversations" in entry.label)) {
+    if (["visual-question-answering", "image-text-to-text"].includes(entry.task) &&
+       entry.annotation_format === "jsonl" &&
+      ("messages" in entry.label || "conversations" in entry.label)) {
       // Imported datasets store the same role/content turns under conversations.
       const turns = "messages" in entry.label ? entry.label.messages : entry.label.conversations;
-      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: "Hội thoại", task: entry.task,
-        bbox: null, polygons: [], geometry: "Hội thoại · Toàn ảnh",
-        data: { ...entry.label, text: conversationText(turns, entry.annotation_set_id) } }];
+      return [{
+        key: `${entry.annotation_set_id}-0`,
+        identity: null,
+        category: "Hội thoại",
+        task: entry.task,
+        bbox: null,
+        polygons: [],
+        geometry: "Hội thoại · Toàn ảnh",
+        data: { ...entry.label, text: conversationText(turns, entry.annotation_set_id) },
+      }];
     }
     if (entry.task === "image-classification" && ["jsonl", "csv"].includes(entry.annotation_format)) {
-      const values: JsonValue = entry.annotation_format === "csv" && typeof entry.label.labels === "string" ? JSON.parse(entry.label.labels) : entry.label.labels;
-      if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) throw new Error("Nhãn phân loại phải có mảng labels.");
-      return values.map((category, index) => ({ key: `${entry.annotation_set_id}-${index}`, identity: null,
-        category: String(category), task: entry.task, bbox: null, polygons: [], geometry: "Lớp · Toàn ảnh", data: { labels: values } }));
+      const values: JsonValue = entry.annotation_format === "csv" && typeof entry.label.labels === "string" ?
+        JSON.parse(entry.label.labels) : entry.label.labels;
+      if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) {
+        throw new Error(
+          "Nhãn phân loại phải có mảng labels.");
+      }
+      return values.map((category, index) => ({
+        key: `${entry.annotation_set_id}-${index}`,
+        identity: null,
+        category: String(category),
+        task: entry.task,
+        bbox: null,
+        polygons: [],
+        geometry: "Lớp · Toàn ảnh",
+        data: { labels: values },
+      }));
     }
     if (entry.task === "visual-question-answering" && entry.annotation_format === "jsonl") {
       if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") {
-        throw new Error(`Nhãn VQA cần question/answer hoặc hội thoại messages/conversations: annotation_set_id=${entry.annotation_set_id}.`);
+        throw new Error(
+          `Nhãn VQA cần question/answer hoặc hội thoại messages/conversations: annotation_set_id=${entry.annotation_set_id}.`);
       }
-      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.label.question, task: entry.task,
-        bbox: null, polygons: [], geometry: "QA · Toàn ảnh", data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } } }];
+      return [{
+        key: `${entry.annotation_set_id}-0`,
+        identity: null,
+        category: entry.label.question,
+        task: entry.task,
+        bbox: null,
+        polygons: [],
+        geometry: "QA · Toàn ảnh",
+        data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } },
+      }];
     }
     if (["text-recognition", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl") {
       if (typeof entry.label.text !== "string") throw new Error(`Nhãn ${entry.task} phải có nội dung text.`);
-      return [{ key: `${entry.annotation_set_id}-0`, identity: null, category: entry.task === "text-recognition" ? "OCR" : "Image-to-Text", task: entry.task,
-        bbox: null, polygons: [], geometry: "Text · Toàn ảnh", data: entry.label }];
+      return [{
+        key: `${entry.annotation_set_id}-0`,
+        identity: null,
+        category: entry.task === "text-recognition" ? "OCR" : "Image-to-Text",
+        task: entry.task,
+        bbox: null,
+        polygons: [],
+        geometry: "Text · Toàn ảnh",
+        data: entry.label,
+      }];
     }
     if (!Array.isArray(entry.label.annotations)) return [];
     return entry.label.annotations.map((value, index) => {
       if (!isRecord(value)) throw new Error("Nhãn lưu trữ không hợp lệ: object phải là JSON object.");
-      const bbox = value.bbox;
-      if (bbox !== undefined && (!numbers(bbox) || bbox.length !== 4)) throw new Error("Nhãn lưu trữ có bbox không hợp lệ.");
+      const { bbox } = value;
+      if (bbox !== undefined && (!numbers(bbox) ||
+         bbox.length !== 4)) throw new Error("Nhãn lưu trữ có bbox không hợp lệ.");
       const polygons = Array.isArray(value.segmentation) ? value.segmentation : [];
       if (!polygons.every((polygon) => numbers(polygon) && polygon.length >= 6 && polygon.length % 2 === 0)) {
         throw new Error("Nhãn lưu trữ có polygon không hợp lệ.");
@@ -80,10 +120,19 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       const nativeType = native && isRecord(native) && typeof native.type === "string" ? native.type : null;
       return {
         key: `${entry.annotation_set_id}-${index}`,
-        identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${value.cvat_tag_ids ? "tag:" : ""}${[...ids].sort((a, b) => a - b).join(",")}` : null,
-        category: field && isRecord(field) && typeof field.key === "string" ? field.key : typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
-        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · ${bbox ? "Box" : "Toàn trang"}` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ? "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" : entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ? "Lớp · Toàn ảnh" : "Nhãn",
-        task: entry.task, bbox: bbox === undefined ? null : bbox as number[], polygons: polygons as number[][], data: value,
+        identity: numbers(ids) && ids.length > 0 ? `${entry.task}:${value.cvat_tag_ids ? "tag:" :
+          ""}${[...ids].sort((a, b) => a - b).join(",")}` : null,
+        category: field && isRecord(field) && typeof field.key === "string" ? field.key :
+          typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
+        geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · ${bbox ? "Box" :
+          "Toàn trang"}` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ?
+          "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" :
+            entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ?
+              "Lớp · Toàn ảnh" : "Nhãn",
+        task: entry.task,
+        bbox: bbox === undefined ? null : bbox as number[],
+        polygons: polygons as number[][],
+        data: value,
       };
     });
   });
@@ -98,8 +147,10 @@ function polygonBounds(polygons: number[][]): number[] | null {
   return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
 }
 
-
-/** A stored label as the Infer canvas/list draw it: pixel geometry scaled to 0-1000, text or content as the card body. */
+/**
+ * A stored label as the Infer canvas/list draw it: pixel geometry scaled to 0-1000, text or content as the card
+ * body.
+ */
 export function labelRegion(object: LabelObject, width: number, height: number): Region {
   const sx = 1000 / Math.max(1, width);
   const sy = 1000 / Math.max(1, height);
@@ -108,30 +159,39 @@ export function labelRegion(object: LabelObject, width: number, height: number):
   return {
     label: object.category,
     number: object.number,
-    bbox_2d: bbox ? [clamp(bbox[0] * sx), clamp(bbox[1] * sy), clamp((bbox[0] + bbox[2]) * sx), clamp((bbox[1] + bbox[3]) * sy)] : null,
+    bbox_2d: bbox ? [clamp(bbox[0] * sx), clamp(bbox[1] * sy), clamp((bbox[0] + bbox[2]) * sx), clamp((bbox[1] +
+       bbox[3]) * sy)] : null,
     polygons: object.polygons.map((polygon) => polygon.map((value, index) => value * (index % 2 ? sy : sx))),
     // A box shows its 0-1000 corners like the Infer page; only whole-image labels keep their wording.
     geometry: bbox ? undefined : object.geometry,
-    text: typeof object.data.text === "string" ? object.data.text : typeof object.data.content === "string" ? object.data.content : null,
+    text: typeof object.data.text === "string" ? object.data.text : typeof object.data.content === "string" ?
+      object.data.content : null,
   };
 }
 
 function canonical(value: JsonValue): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (isRecord(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  }
   return JSON.stringify(typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value);
 }
 
 export function objectContent(object: LabelObject): string {
-  const data = object.data;
-  return canonical({ task: object.task, category: object.category, bbox: object.bbox,
-    segmentation: data.segmentation || [], iscrowd: data.iscrowd ?? 0,
+  const { data } = object;
+  return canonical({
+    task: object.task,
+    category: object.category,
+    bbox: object.bbox,
+    segmentation: data.segmentation || [],
+    iscrowd: data.iscrowd ?? 0,
     ...Object.fromEntries(["keypoints", "num_keypoints", "text", "attributes", "cvat_geometry", "document_annotation"]
       .filter((key) => key in data).map((key) => [key, data[key]])),
   });
 }
 
-export interface LabelChange { kind: "added" | "removed" | "modified"; before: LabelObject | null; after: LabelObject | null }
+export interface LabelChange { kind: "added" | "removed" | "modified"; before: LabelObject | null; after:
+   LabelObject | null }
 
 function overlap(before: LabelObject, after: LabelObject): number {
   if (before.task !== after.task || before.category !== after.category || !before.bbox || !after.bbox) return 0;
@@ -148,31 +208,44 @@ export function compareLabels(before: LabelObject[], after: LabelObject[]): Labe
   const matched = new Set<number>();
   // Reserve every exact match before pairing edits, so an edit cannot steal an unchanged object.
   before.forEach((old, index) => {
-    const exact = after.findIndex((item, candidate) => !matched.has(candidate) && objectContent(item) === objectContent(old));
+    const exact = after.findIndex((item, candidate) => !matched.has(candidate) &&
+       objectContent(item) === objectContent(old));
     if (exact !== -1) { pairs.set(index, exact); matched.add(exact); }
   });
   before.forEach((old, index) => {
     if (pairs.has(index)) return;
-    const candidates = after.map((item, candidate) => ({ item, candidate })).filter(({ candidate }) => !matched.has(candidate));
+    const candidates = after.map((item, candidate) => ({ item, candidate })).filter(({ candidate }) => !matched.has(
+      candidate));
     const identities = old.identity === null ? [] : candidates.filter(({ item }) => item.identity === old.identity);
     const geometry = candidates.filter(({ item }) => item.task === old.task &&
-      canonical(item.bbox) === canonical(old.bbox) && canonical(item.polygons) === canonical(old.polygons) && old.bbox !== null);
+      canonical(item.bbox) === canonical(old.bbox) && canonical(item.polygons) === canonical(old.polygons) &&
+         old.bbox !== null);
     const fields = candidates.filter(({ item }) => item.task === old.task &&
       old.data.document_annotation && item.data.document_annotation &&
       canonical(old.data.document_annotation) === canonical(item.data.document_annotation));
-    const recognition = candidates.filter(({ item }) => old.task === "text-recognition" && item.task === old.task && item.category === old.category);
-    const same = recognition.length === 1 ? recognition[0] : fields.length === 1 ? fields[0] : identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
+    const recognition = candidates.filter(({ item }) => old.task === "text-recognition" && item.task === old.task &&
+       item.category === old.category);
+    const same = recognition.length === 1 ? recognition[0] : fields.length === 1 ? fields[0] :
+      identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
     if (same) { pairs.set(index, same.candidate); matched.add(same.candidate); }
   });
   // Imported COCO has no native shape IDs. Pair only a unique mutual best overlap.
   before.forEach((old, index) => {
     if (pairs.has(index)) return;
-    const scores = after.map((item, candidate) => ({ candidate, score: matched.has(candidate) ? 0 : overlap(old, item) }));
+    const scores = after.map((item, candidate) => ({
+      candidate,
+      score: matched.has(candidate) ? 0 : overlap(old,
+        item),
+    }));
     const best = Math.max(0, ...scores.map(({ score }) => score));
     const candidates = scores.filter(({ score }) => score === best && score >= 0.5);
     if (candidates.length !== 1) return;
-    const candidate = candidates[0].candidate;
-    const reverse = before.map((item, other) => ({ other, score: pairs.has(other) ? 0 : overlap(item, after[candidate]) }));
+    const { candidate } = candidates[0];
+    const reverse = before.map((item, other) => ({
+      other,
+      score: pairs.has(other) ? 0 : overlap(item,
+        after[candidate]),
+    }));
     const reverseBest = Math.max(...reverse.map(({ score }) => score));
     const reverseMatches = reverse.filter(({ score }) => score === reverseBest);
     if (reverseMatches.length === 1 && reverseMatches[0].other === index) {
@@ -183,8 +256,23 @@ export function compareLabels(before: LabelObject[], after: LabelObject[]): Labe
   before.forEach((old, index) => {
     const candidate = pairs.get(index);
     if (candidate === undefined) changes.push({ kind: "removed", before: old, after: null });
-    else if (objectContent(old) !== objectContent(after[candidate])) changes.push({ kind: "modified", before: old, after: after[candidate] });
+    else if (objectContent(old) !== objectContent(after[candidate])) {
+      changes.push({
+        kind: "modified",
+        before: old,
+        after: after[candidate],
+      });
+    }
   });
-  after.forEach((item, index) => { if (!matched.has(index)) changes.push({ kind: "added", before: null, after: item }); });
+  after.forEach((item, index) => {
+    if (!matched.has(index)) {
+      changes.push({
+        kind: "added",
+        before: null,
+        after:
+     item,
+      });
+    }
+  });
   return changes;
 }

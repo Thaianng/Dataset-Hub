@@ -93,7 +93,7 @@ function fetchAll<T extends { id: number | string }>(url, filter = {}): Promise<
     }
 
     return new Promise((resolve, reject) => {
-        const fetchPage = (page: number) => {
+        const fetchPage = (page: number): void => {
             Axios.get(url, {
                 params: {
                     ...filter,
@@ -274,7 +274,7 @@ function generateError(errorData: AxiosError): ServerError {
     return new ServerError(message, 0, errorData.code);
 }
 
-function prepareData(details) {
+function prepareData(details): FormData {
     const data = new FormData();
     for (const [key, value] of Object.entries(details)) {
         if (Array.isArray(value)) {
@@ -963,7 +963,7 @@ async function mergeConsensusJobs(id: number, instanceType: string): Promise<str
     const requestBody = (instanceType === 'task') ? { task_id: id } : { job_id: id };
 
     return new Promise<string>((resolve, reject) => {
-        async function request() {
+        async function request(): Promise<void> {
             try {
                 const response = await Axios.post(url, requestBody);
                 const rqID = response.data.rq_id;
@@ -1037,7 +1037,7 @@ function exportDataset(instanceType: 'projects' | 'jobs' | 'tasks') {
             save_images: saveImages,
         };
         return new Promise<string | void>((resolve, reject) => {
-            async function request() {
+            async function request(): Promise<void> {
                 Axios.post(baseURL, {}, {
                     params,
                 })
@@ -1134,7 +1134,7 @@ async function backupTask(
     const url = `${backendAPI}/tasks/${id}/backup/export`;
 
     return new Promise<string | void>((resolve, reject) => {
-        async function request() {
+        async function request(): Promise<void> {
             try {
                 const response = await Axios.post(url, {}, {
                     params,
@@ -1218,7 +1218,7 @@ async function backupProject(
     const url = `${backendAPI}/projects/${id}/backup/export`;
 
     return new Promise<string | void>((resolve, reject) => {
-        async function request() {
+        async function request(): Promise<void> {
             try {
                 const response = await Axios.post(url, {}, {
                     params,
@@ -1342,7 +1342,7 @@ async function createTask(
         message: 'CVAT is uploading task data to the server',
     });
 
-    async function bulkUpload(taskId, files) {
+    async function bulkUpload(taskId, files): Promise<void> {
         const fileBulks = files.reduce((fileGroups, file) => {
             const lastBulk = fileGroups[fileGroups.length - 1];
             if (chunkSize - lastBulk.size >= file.size) {
@@ -1874,7 +1874,9 @@ async function updateAnnotations(
             ...(generation === undefined ? {} : { 'X-Hub-Generation': generation }),
             ...(assignment === undefined ? {} : { 'X-Hub-Assignment': assignment }),
         };
-        response = await Axios(url, { method, data: { ...data, version: 0 }, params, headers });
+        response = await Axios(url, {
+            method, data: { ...data, version: 0 }, params, headers,
+        });
     } catch (errorData) {
         throw generateError(errorData);
     }
@@ -1979,7 +1981,7 @@ function exportEvents(params: APIAnalyticsEventsFilter): Promise<string> {
                 query_id: response.data.query_id,
             };
 
-            const checkCallback = () => {
+            const checkCallback = (): void => {
                 Axios.get(`${backendAPI}/events`, { params: paramsWithQuery }).then((checkResponse) => {
                     if (checkResponse.status === 202) {
                         setTimeout(checkCallback, 10000);
@@ -2077,7 +2079,7 @@ async function getLambdaRequestStatus(requestID) {
     }
 }
 
-async function cancelLambdaRequest(requestId) {
+async function cancelLambdaRequest(requestId): Promise<void> {
     const { backendAPI } = config;
 
     try {
@@ -2120,7 +2122,7 @@ async function createCloudStorage(storageDetail) {
     }
 }
 
-async function updateCloudStorage(id, storageDetail) {
+async function updateCloudStorage(id, storageDetail): Promise<void> {
     const { backendAPI } = config;
 
     const storageDetailData = prepareData(storageDetail);
@@ -2187,7 +2189,7 @@ async function getCloudStorageStatus(id) {
     return response.data;
 }
 
-async function deleteCloudStorage(id) {
+async function deleteCloudStorage(id): Promise<void> {
     const { backendAPI } = config;
 
     try {
@@ -2270,7 +2272,7 @@ async function getOrganizationMembers(params = {}) {
     return response.data;
 }
 
-async function inviteOrganizationMembers(orgId, data) {
+async function inviteOrganizationMembers(orgId, data): Promise<void> {
     const { backendAPI } = config;
     try {
         await Axios.post(
@@ -2285,7 +2287,7 @@ async function inviteOrganizationMembers(orgId, data) {
     }
 }
 
-async function resendOrganizationInvitation(key) {
+async function resendOrganizationInvitation(key): Promise<void> {
     const { backendAPI } = config;
     try {
         await Axios.post(`${backendAPI}/invitations/${key}/resend`);

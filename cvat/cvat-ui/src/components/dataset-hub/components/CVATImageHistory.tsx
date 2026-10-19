@@ -1,19 +1,26 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { imageHistoryOptions } from "../api/imageQueries";
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Alert, Button, Popover, Spin } from "antd";
+import {
+  Alert, Button, Popover, Spin,
+} from "antd";
 import { HistoryOutlined, DownOutlined, LoadingOutlined } from "@ant-design/icons";
 import { Job, ShapeType, Source } from "cvat-core-wrapper";
 import { getCVATStore } from "cvat-store";
 import type { CombinedState } from "reducers";
 import { AnnotationActionTypes, fetchAnnotationsAsync } from "actions/annotation-actions";
+import { imageHistoryOptions } from "../api/imageQueries";
 import { getCVATHistoryImage, getCVATHistoryShapes } from "../api/client";
 
-type Collection = Awaited<ReturnType<Job['annotations']['export']>>;
+type Collection = Awaited<ReturnType<Job["annotations"]["export"]>>;
 
 function frameCollection(data: Collection, frame: number): Collection {
-  return { shapes: data.shapes.filter((shape) => shape.frame === frame), tags: data.tags.filter((tag) => tag.frame === frame), tracks: [], intervals: [] };
+  return {
+    shapes: data.shapes.filter((shape) => shape.frame === frame),
+    tags: data.tags.filter((tag) => tag.frame === frame),
+    tracks: [],
+    intervals: [],
+  };
 }
 
 export default function CVATImageHistory({ taskId, filename, saving }: {
@@ -51,7 +58,10 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     const job = state.annotation.job.instance;
     if (!job || saving || preview?.loading) return;
     setError(null);
-    dispatch({ type: AnnotationActionTypes.SET_HISTORY_PREVIEW, payload: { preview: { loading: true, revision: "" } } });
+    dispatch({
+      type: AnnotationActionTypes.SET_HISTORY_PREVIEW,
+      payload: { preview: { loading: true, revision: "" } },
+    });
     try {
       await job.annotations.clear({ reload: true });
       if (!mounted.current) return;
@@ -83,19 +93,35 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     let replaced = false;
     try {
       original = await job.annotations.export();
-      if (original.tracks.length || original.intervals.length) throw new Error("Lịch sử ảnh chưa hỗ trợ job có track hoặc dữ liệu âm thanh.");
+      if (original.tracks.length ||
+         original.intervals.length) throw new Error("Lịch sử ảnh chưa hỗ trợ job có track hoặc dữ liệu âm thanh.");
       const result = await client.fetchQuery({
         queryKey: [...scope, "history-shapes", filename, revision],
         queryFn: ({ signal }) => getCVATHistoryShapes(taskId, filename, revision, signal),
       });
       if (result.frame !== frame) throw new Error("Ảnh hiện tại không khớp lần lưu đã chọn. Mở lại lịch sử.");
-      const replacement: Collection = { tags: result.tags.map((tag) => ({ ...tag, source: Source.MANUAL })), tracks: [], intervals: [], shapes: result.shapes.map((shape) => {
-        const type = Object.values(ShapeType).find((value) => value === shape.type);
-        if (!type || shape.frame !== frame || !shape.points.every(Number.isFinite)) throw new Error("Hình học của lần lưu không hợp lệ.");
-        return { ...shape, points: [...shape.points], attributes: shape.attributes.map((attribute) => ({ ...attribute })), type, source: Source.MANUAL, elements: [] };
-      }) };
+      const replacement: Collection = {
+        tags: result.tags.map((tag) => ({ ...tag, source: Source.MANUAL })),
+        tracks: [],
+        intervals: [],
+        shapes: result.shapes.map((shape) => {
+          const type = Object.values(ShapeType).find((value) => value === shape.type);
+          if (!type || shape.frame !== frame ||
+             !shape.points.every(Number.isFinite)) throw new Error("Hình học của lần lưu không hợp lệ.");
+          return {
+            ...shape,
+            points: [...shape.points],
+            attributes: shape.attributes.map((attribute) => ({ ...attribute }
+            )),
+            type,
+            source: Source.MANUAL,
+            elements: [],
+          };
+        }),
+      };
       const current = getCVATStore().getState() as CombinedState;
-      if (current.annotation.job.instance !== job || current.annotation.player.frame.number !== frame) throw new Error("Job hoặc ảnh đã thay đổi trong khi tải lịch sử.");
+      if (current.annotation.job.instance !== job ||
+         current.annotation.player.frame.number !== frame) throw new Error("Job hoặc ảnh đã thay đổi trong khi tải lịch sử.");
       if (JSON.stringify(await job.annotations.export()) !== JSON.stringify(original)) throw new Error("Nhãn đã thay đổi trong khi tải. Chọn lại lần lưu.");
       replaced = true;
       await job.annotations.commit(replacement, frameCollection(original, frame), frame);
@@ -107,7 +133,9 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
       // Disposing a job cancels its cached requests; do not update the next job's UI.
       if (!mounted.current) return;
       if (replaced && original) {
-        await job.annotations.clear({ reload: false, from: frame, to: frame, delTrackKeyframesOnly: false });
+        await job.annotations.clear({
+          reload: false, from: frame, to: frame, delTrackKeyframesOnly: false,
+        });
         await job.annotations.import(frameCollection(original, frame));
         dispatch(fetchAnnotationsAsync());
       }
@@ -120,22 +148,35 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
     <strong>Lịch sử của ảnh</strong>
     <p style={{ color: "#6b7280", fontSize: 12 }}>Chọn lần lưu để nạp nhãn lên ảnh. Save để dùng làm bản hiện tại.</p>
     {error && <Alert type="error" showIcon message={error} />}
-    <Button block type={!preview?.revision ? "primary" : "default"} disabled={!preview?.revision || preview.loading || saving}
-      data-testid="cvat-history-current" onClick={() => void restoreCurrent()}>Bản hiện tại</Button>
+    <Button block type={!preview?.revision ? "primary" : "default"} disabled={!preview?.revision ||
+       preview.loading || saving}
+    data-testid="cvat-history-current" onClick={() => { void restoreCurrent(); }}>Bản hiện tại</Button>
     <div style={{ maxHeight: 300, overflowY: "auto", marginTop: 8 }}>
-      {history.map((entry) => <Button key={entry.annotation_set_id} block type="text" disabled={saving || preview?.loading}
-        data-testid={`cvat-history-revision-${entry.annotation_set_id}`} onClick={() => void selectRevision(entry.annotation_set_id)}
-        style={{ height: "auto", padding: "8px 10px", textAlign: "left", background: preview?.revision === entry.annotation_set_id ? "#fff1f4" : undefined }}>
+      {history.map((entry) => <Button key={entry.annotation_set_id} block type="text" disabled={saving ||
+         preview?.loading}
+      data-testid={`cvat-history-revision-${entry.annotation_set_id}`} onClick={() => {
+        void selectRevision(entry.annotation_set_id);
+      }}
+      style={{
+        height: "auto",
+        padding: "8px 10px",
+        textAlign: "left",
+        background:
+             preview?.revision === entry.annotation_set_id ? "#fff1f4" : undefined,
+      }}>
         <div>{new Date(entry.created_at).toLocaleString("vi-VN")}</div>
         <small style={{ color: "#6b7280" }}>{entry.created_by} · {entry.task}</small>
       </Button>)}
     </div>
     {listing && <Spin size="small" />}
-    {!listing && !history.length && !error && <p>{item ? "Ảnh chưa có lần lưu nhãn." : "Task chưa liên kết với Dataset Hub."}</p>}
-    {historyQuery.data?.pageParams[0] && <Button type="link" data-testid="cvat-history-first" disabled={listing} onClick={() => {
-      void client.resetQueries({ queryKey: [...scope, "image-history", item?.content_sha256] });
-    }}>Về lần lưu mới nhất</Button>}
-    {cursor && <Button type="link" disabled={listing} onClick={() => void historyQuery.fetchNextPage()}>Lần lưu cũ hơn</Button>}
+    {!listing && !history.length && !error && <p>{item ? "Ảnh chưa có lần lưu nhãn." :
+      "Task chưa liên kết với Dataset Hub."}</p>}
+    {historyQuery.data?.pageParams[0] && <Button type="link" data-testid="cvat-history-first" disabled={listing}
+      onClick={() => {
+        void client.resetQueries({ queryKey: [...scope, "image-history", item?.content_sha256] });
+      }}>Về lần lưu mới nhất</Button>}
+    {cursor && <Button type="link" disabled={listing} onClick={() => { void historyQuery.fetchNextPage(); }}
+    >Lần lưu cũ hơn</Button>}
     {preview && <p style={{ fontSize: 12 }}>Save để lưu job và tiếp tục chuyển ảnh. Auto-save đang tạm dừng.</p>}
   </div>;
   return <>
@@ -143,14 +184,33 @@ export default function CVATImageHistory({ taskId, filename, saving }: {
       setOpen(value);
     }}>
       <button type="button" data-testid="cvat-image-history-open" disabled={!filename || saving || preview?.loading}
-        aria-expanded={open} style={{ display: "inline-flex", alignItems: "center", alignSelf: "center", gap: 6,
-          height: 24, padding: "0 6px", border: 0, background: "transparent", cursor: "pointer", whiteSpace: "nowrap",
-          fontSize: 12, color: "var(--color-muted-foreground)" }}>
-        {preview?.loading ? <LoadingOutlined spin /> : <HistoryOutlined />} {preview ? (preview.revision ? "Bản lịch sử · chưa Save" : "Bản hiện tại · chưa Save") : "Lịch sử nhãn"} <DownOutlined />
+        aria-expanded={open} style={{
+          display: "inline-flex",
+          alignItems: "center",
+          alignSelf: "center",
+          gap: 6,
+          height: 24,
+          padding: "0 6px",
+          border: 0,
+          background: "transparent",
+          cursor: "pointer",
+          whiteSpace: "nowrap",
+          fontSize: 12,
+          color: "var(--color-muted-foreground)",
+        }}>
+        {preview?.loading ? <LoadingOutlined spin /> : <HistoryOutlined />} {preview ? (preview.revision ?
+          "Bản lịch sử · chưa Save" : "Bản hiện tại · chưa Save") : "Lịch sử nhãn"} <DownOutlined />
       </button>
     </Popover>
     {preview?.loading && <div role="status" aria-live="polite" data-testid="cvat-history-loading"
-      style={{ position: "fixed", inset: "110px 0 0", zIndex: 1000, background: "rgba(255,255,255,.75)", display: "grid", placeContent: "center" }}>
+      style={{
+        position: "fixed",
+        inset: "110px 0 0",
+        zIndex: 1000,
+        background: "rgba(255,255,255,.75)",
+        display: "grid",
+        placeContent: "center",
+      }}>
       <Spin tip="Đang tải nhãn của lần lưu…"><div style={{ width: 220, height: 70 }} /></Spin>
     </div>}
   </>;

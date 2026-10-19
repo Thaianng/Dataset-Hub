@@ -1,7 +1,7 @@
-import MergeDatasetDialog from "./MergeDatasetDialog";
-import DatasetTabHeader from "../../components/DatasetTabHeader";
 import { useState, type ReactNode } from "react";
 import { useHistory } from "react-router-dom";
+import MergeDatasetDialog from "./MergeDatasetDialog";
+import DatasetTabHeader from "../../components/DatasetTabHeader";
 import type { DatasetResponse } from "../../api/types";
 import { DATASET_STATUS_BY_KEY, GATED_BY_KEY, READINESS_BY_KEY } from "../../vocab";
 import { Icon, type IconName } from "../../components/hf/icons";
@@ -29,7 +29,7 @@ function formatMetadataValue(value: unknown): string {
   return serialized;
 }
 
-function ValueList({ values }: { values: string[] }) {
+function ValueList({ values }: { values: string[] }): React.JSX.Element {
   if (values.length === 0) return <span className="metadata-empty-value">Chưa thiết lập</span>;
   return (
     <div className="metadata-value-list">
@@ -48,7 +48,7 @@ function MetadataItem({
   value: ReactNode;
   icon: IconName;
   mono: boolean;
-}) {
+}): React.JSX.Element {
   return (
     <div className="metadata-item">
       <span className="metadata-item-icon"><Icon name={icon} /></span>
@@ -66,7 +66,7 @@ export default function InfoTab({
 }: {
   dataset: DatasetResponse;
   onUpdated: (next: DatasetResponse) => void;
-}) {
+}): React.JSX.Element {
   const [merging, setMerging] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -92,8 +92,11 @@ export default function InfoTab({
   return (
     <div className="info-panel metadata-panel">
       <DatasetTabHeader title="Thông tin" description={dataset.description || "Thông tin và cài đặt của dataset."}
-        actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>Gộp dataset</button><button type="button" className="btn primary" data-testid="dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button></>} />
-      {merging && <MergeDatasetDialog dataset={dataset} onClose={() => setMerging(false)} onMerged={(next) => { setMerging(false); history.push(`/datasets/${next.dataset_id}?tab=info`); }} />}
+        actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>Gộp dataset</button><button type="button" className="btn primary" data-testid=
+          "dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button></>} />
+      {merging && <MergeDatasetDialog dataset={dataset} onClose={() => setMerging(false)} onMerged={(next) => {
+        setMerging(false); history.push(`/datasets/${next.dataset_id}?tab=info`);
+      }} />}
 
       <div className="metadata-content">
         <DatasetLinksPanel key={dataset.dataset_id} dataset={dataset} />
@@ -116,7 +119,8 @@ export default function InfoTab({
             <h3>Quản trị và truy cập</h3>
           </div>
           <div className="metadata-state-grid">
-            <div><small>Trạng thái</small><strong>{DATASET_STATUS_BY_KEY.get(dataset.status)?.label ?? dataset.status}</strong></div>
+            <div><small>Trạng thái</small><strong>{DATASET_STATUS_BY_KEY.get(dataset.status)?.label ??
+               dataset.status}</strong></div>
             <div><small>Hiển thị</small><strong>{dataset.visibility}</strong></div>
             <div>
               <small>Kiểm soát truy cập</small>
@@ -144,8 +148,10 @@ export default function InfoTab({
             <h3>Suy ra từ dữ liệu</h3>
           </div>
           <div className="metadata-derived-grid">
-            <div><small>Mức sẵn sàng</small><strong>{READINESS_BY_KEY.get(dataset.readiness)?.label ?? dataset.readiness}</strong></div>
-            <div><small>Quy mô</small><strong>{dataset.size_bucket}</strong><span>{dataset.n_assets.toLocaleString()} ảnh</span></div>
+            <div><small>Mức sẵn sàng</small><strong>{READINESS_BY_KEY.get(dataset.readiness)?.label ??
+               dataset.readiness}</strong></div>
+            <div><small>Quy mô</small><strong>{dataset.size_bucket}</strong><span>{
+              dataset.n_assets.toLocaleString()} ảnh</span></div>
             <div><small>Modalities</small><ValueList values={dataset.modalities} /></div>
             <div><small>Định dạng nhãn</small><ValueList values={dataset.formats} /></div>
           </div>

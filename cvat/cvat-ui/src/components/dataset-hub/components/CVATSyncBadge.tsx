@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Tooltip } from "antd";
 import { CheckCircleOutlined, ExclamationCircleOutlined, SyncOutlined } from "@ant-design/icons";
-import { getCVATSyncStatus } from "../api/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
 import type { CombinedState } from "reducers";
+import { getCVATSyncStatus } from "../api/client";
 
-export default function CVATSyncBadge({ taskId, saving }: { taskId: number; saving: boolean }) {
+export default function CVATSyncBadge({ taskId, saving }: { taskId: number; saving: boolean }): React.JSX.Element {
   const userId = useSelector((state: CombinedState) => state.auth.user?.id);
   const client = useQueryClient();
   const previousSaving = useRef(saving);
@@ -15,8 +15,8 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
     queryFn: ({ signal }) => getCVATSyncStatus(taskId, signal),
     enabled: userId !== undefined,
     staleTime: 3000,
-    refetchInterval: (query) => saving || query.state.status === "error" ||
-      (query.state.data && query.state.data.state !== "synced") ? 3000 : 30_000,
+    refetchInterval: (query) => (saving || query.state.status === "error" ||
+      (query.state.data && query.state.data.state !== "synced") ? 3000 : 30_000),
   });
   const status = statusQuery.data;
   const error = statusQuery.error?.message;
@@ -33,10 +33,21 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
     `Nhãn được tự đồng bộ về Dataset Hub sau khi Save. ${status?.approved_jobs}/${status?.total_jobs} job đã nghiệm thu. Có thể tạo phiên bản khi chưa duyệt xong; phiên bản giữ nhãn đã Save và trạng thái duyệt tại thời điểm tạo.`;
   return <Tooltip title={detail} trigger={["hover", "focus"]}>
     <span role="status" aria-live="polite" tabIndex={0} data-testid={`cvat-sync-${taskId}`}
-      style={{ display: "inline-flex", alignItems: "center", alignSelf: "center", gap: 6,
-        height: 24, lineHeight: "24px", padding: "0 6px", flexShrink: 0, whiteSpace: "nowrap",
-        fontSize: 12, color: failure ? "var(--color-destructive)" : "var(--color-muted-foreground)" }}>
-      {failure ? <ExclamationCircleOutlined aria-hidden /> : synced ? <CheckCircleOutlined aria-hidden /> : <SyncOutlined aria-hidden />}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        alignSelf: "center",
+        gap: 6,
+        height: 24,
+        lineHeight: "24px",
+        padding: "0 6px",
+        flexShrink: 0,
+        whiteSpace: "nowrap",
+        fontSize: 12,
+        color: failure ? "var(--color-destructive)" : "var(--color-muted-foreground)",
+      }}>
+      {failure ? <ExclamationCircleOutlined aria-hidden /> : synced ? <CheckCircleOutlined aria-hidden /> :
+        <SyncOutlined aria-hidden />}
       {failure ? "Lỗi đồng bộ" : synced ? "Đã đồng bộ" : "Đang đồng bộ…"}
     </span>
   </Tooltip>;

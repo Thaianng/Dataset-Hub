@@ -1,10 +1,12 @@
 import { useLocation } from "react-router";
 import { Alert, Tag } from "antd";
-import { ArrowRightOutlined, PlusOutlined, RollbackOutlined, WarningOutlined } from "@ant-design/icons";
+import {
+  ArrowRightOutlined, PlusOutlined, RollbackOutlined, WarningOutlined,
+} from "@ant-design/icons";
+import { useEffect, useState } from "react";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import VersionReleaseActions from "./VersionReleaseActions";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { useEffect, useState } from "react";
 import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
 import type { DatasetResponse } from "../../api/types";
 import { Icon } from "../../components/hf/icons";
@@ -27,7 +29,7 @@ export default function VersionsTab({
   onVersionFrozen: () => void;
   onOpenInViewer: (datasetVersion: string) => void;
   onOpenWorking: () => void;
-}) {
+}): React.JSX.Element {
   const user = useCurrentUser();
   const location = useLocation();
   const reviewTarget = new URLSearchParams(location.search).get("review");
@@ -43,7 +45,7 @@ export default function VersionsTab({
   const canRevert = user?.is_admin === true || user?.display_name === dataset.owner;
   const [restoring, setRestoring] = useState<string | null>(null);
 
-  function load() {
+  function load(): void {
     void versionsQuery.refetch();
     void workingQuery.refetch();
   }
@@ -54,7 +56,7 @@ export default function VersionsTab({
     }
   }, [loading, reviewTarget]);
 
-  function toggleSelected(dataset_version: string) {
+  function toggleSelected(dataset_version: string): void {
     setSelected((previous) => {
       if (previous.includes(dataset_version)) {
         return previous.filter((value) => value !== dataset_version);
@@ -65,11 +67,10 @@ export default function VersionsTab({
   }
 
   const latest =
-    items.length === 0
-      ? null
-      : items.reduce((current, item) =>
-          item.created_at > current.created_at ? item : current,
-        );
+    items.length === 0 ?
+      null :
+      items.reduce((current, item) => (item.created_at > current.created_at ? item : current),
+      );
 
   // Chênh lệch giữa Live và snapshot mới nhất. 0 = snapshot còn khớp.
   const drift = latest ? dataset.n_assets - latest.member_count : 0;
@@ -77,9 +78,11 @@ export default function VersionsTab({
   return (
     <section className="versions-panel version-workspace" data-testid="dataset-versions">
       <DatasetTabHeader title="Phiên bản" description="Tạo phiên bản cố định, sau đó admin duyệt để dùng cho train."
-        actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid="dataset-freeze-open"><PlusOutlined aria-hidden /> Tạo phiên bản</button>} />
+        actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid=
+          "dataset-freeze-open"><PlusOutlined aria-hidden /> Tạo phiên bản</button>} />
 
-      {working?.reverting_to && !working.reverting_to.startsWith("@update/") && <Alert type="warning" showIcon message={`Khôi phục về ${working.reverting_to} chưa hoàn tất`}
+      {working?.reverting_to && !working.reverting_to.startsWith("@update/") && <Alert type="warning" showIcon
+        message={`Khôi phục về ${working.reverting_to} chưa hoàn tất`}
         description="Dữ liệu đang được khóa để tránh lệch nhãn. Tiếp tục khôi phục để hoàn tất."
         action={canRevert && <button className="btn" type="button" onClick={() => setRestoring(working.reverting_to)}>Tiếp tục khôi phục</button>} />}
       {!loading && !error && items.length > 0 && (
@@ -165,7 +168,8 @@ export default function VersionsTab({
               return (
                 <article
                   id={`version-review-${item.dataset_version}`}
-                  className={`version-entry ${isSelected || reviewTarget === item.dataset_version ? "is-selected" : ""}`}
+                  className={`version-entry ${isSelected || reviewTarget === item.dataset_version ? "is-selected" :
+                    ""}`}
                   key={item.dataset_version}
                   data-testid={`version-card-${item.dataset_version}`}
                 >
@@ -188,31 +192,44 @@ export default function VersionsTab({
                       )}
                     </div>
                     <div className="version-entry-status">
-                      <Tag color={item.release_status === "approved" ? "green" : item.release_status === "rejected" ? "red" : "gold"}>
-                        {item.release_status === "approved" ? "Được dùng cho train" : item.release_status === "rejected" ? "Không phát hành" : "Chờ duyệt"}
+                      <Tag color={item.release_status === "approved" ? "green" :
+                        item.release_status === "rejected" ? "red" : "gold"}>
+                        {item.release_status === "approved" ? "Được dùng cho train" :
+                          item.release_status === "rejected" ? "Không phát hành" : "Chờ duyệt"}
                       </Tag>
                       <span className="version-entry-frozen">{item.frozen ? "Đã chốt" : "Nháp"}</span>
                       {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 &&
-                        <span className="version-entry-warning"><WarningOutlined aria-hidden /> Có nhãn chưa duyệt lúc chốt</span>}
+                        <span className="version-entry-warning"><WarningOutlined
+                          aria-hidden /> Có nhãn chưa duyệt lúc chốt</span>}
                     </div>
                     <dl className="version-entry-meta">
                       <div><dt>Ảnh</dt><dd>{item.member_count.toLocaleString("vi-VN")}</dd></div>
                       <div><dt>Tạo bởi</dt><dd>{item.created_by}</dd></div>
-                      <div><dt>Ngày tạo</dt><dd><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></dd></div>
+                      <div><dt>Ngày tạo</dt><dd><time dateTime={item.created_at}>{
+                        new Date(item.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" },
+                        )}</time></dd></div>
                     </dl>
                     {item.reviewed_at && <div className="version-entry-review">
-                      <p>{item.reviewed_by} · <time dateTime={item.reviewed_at}>{new Date(item.reviewed_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time></p>
+                      <p>{item.reviewed_by} · <time dateTime={item.reviewed_at}>{
+                        new Date(item.reviewed_at).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle:
+                         "short",
+                        })}</time></p>
                       {item.review_note && <p className="version-entry-review-note">{item.review_note}</p>}
                     </div>}
                   </div>
 
                   <footer className="version-entry-actions">
-                    <button type="button" className="btn" data-testid={`version-view-${item.dataset_version}`} onClick={() => onOpenInViewer(item.dataset_version)}>
+                    <button type="button" className="btn" data-testid={`version-view-${item.dataset_version}`}
+                      onClick={() => onOpenInViewer(item.dataset_version)}>
                       Xem dữ liệu <ArrowRightOutlined aria-hidden />
                     </button>
                     <VersionReleaseActions item={item} isAdmin={user?.is_admin === true} onReviewed={load} />
-                    {canRevert && <button type="button" className="btn" data-testid={`version-revert-${item.dataset_version}`}
-                      disabled={working?.reverting_to != null && working.reverting_to !== item.dataset_version} onClick={() => setRestoring(item.dataset_version)}>
+                    {canRevert && <button type="button" className="btn" data-testid={
+                      `version-revert-${item.dataset_version}`}
+                    disabled={working?.reverting_to != null && working.reverting_to !== item.dataset_version}
+                    onClick={() => setRestoring(item.dataset_version)}>
                       <RollbackOutlined /> Khôi phục về đây
                     </button>}
                     <details className="hub-tab-technical version-entry-technical">

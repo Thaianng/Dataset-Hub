@@ -36,7 +36,9 @@ export default function JobReviewButtons(): JSX.Element | null {
                 setBusy(true);
                 try {
                     if (job.stage !== JobStage.ACCEPTANCE) await dispatch(saveAnnotationsAsync());
-                    await dispatch(updateJobAsync(job, { stage, state,
+                    await dispatch(updateJobAsync(job, {
+                        stage,
+                        state,
                         ...(state === JobState.REJECTED && job.twoLevelReview ? { hub_rejected_frames: [frame] } : {}),
                     }));
                     message.success(title);

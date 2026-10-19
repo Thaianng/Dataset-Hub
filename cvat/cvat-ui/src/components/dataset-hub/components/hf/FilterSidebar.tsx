@@ -35,7 +35,7 @@ export interface FilterGroup {
    gì mà không đẩy các nhóm dưới ra khỏi màn. */
 const PREVIEW = 6;
 
-function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolean }) {
+function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolean }): React.JSX.Element {
   // Mở sẵn tất cả 9 nhóm làm sidebar cao 1620px trong khi danh sách chỉ
   // 585px — phải cuộn mới hết bộ lọc, đúng lỗi của sidebar cũ. HF chỉ mở
   // nhóm đầu; nhóm nào đang lọc thì tự mở để bộ lọc không chạy ngầm.
@@ -137,7 +137,7 @@ export default function FilterSidebar({
   groups: FilterGroup[];
   activeCount: number;
   onClear: () => void;
-}) {
+}): React.JSX.Element {
   // Trên màn hẹp sidebar nằm TRÊN danh sách, nên hai nhóm mở sẵn đẩy
   // dataset đầu tiên xuống dưới nếp gấp — người dùng mở trang để xem
   // dataset trước, lọc sau. Gập hết ở mobile.
@@ -147,7 +147,7 @@ export default function FilterSidebar({
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 900px)");
-    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    const onChange = (e: MediaQueryListEvent): void => setNarrow(e.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);

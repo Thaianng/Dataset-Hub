@@ -1,9 +1,13 @@
-import SyntheticToggle from "../../components/SyntheticToggle";
 import { useEffect, useState } from "react";
+import SyntheticToggle from "../../components/SyntheticToggle";
 import { ApiError, listPiiScanRuns, updateDataset } from "../../api/client";
 import { useToast } from "../../components/ui/toast";
-import type { DatasetResponse, DatasetStatus, DatasetUpdateRequest, Gated, PiiScanRunResponse, Visibility } from "../../api/types";
-import { DATASET_STATUS, GATED, GATED_BY_KEY, LANGUAGES, LICENSES, toggle } from "../../vocab";
+import type {
+  DatasetResponse, DatasetStatus, DatasetUpdateRequest, Gated, PiiScanRunResponse, Visibility,
+} from "../../api/types";
+import {
+  DATASET_STATUS, GATED, GATED_BY_KEY, LANGUAGES, LICENSES, toggle,
+} from "../../vocab";
 import { Icon } from "../../components/hf/icons";
 import DatasetTaskPicker from "./DatasetTaskPicker";
 import "./edit-dataset.css";
@@ -36,7 +40,8 @@ export default function EditDatasetPanel({
   useEffect(() => {
     listPiiScanRuns(dataset.dataset_id)
       .then((runs) => setLatestPiiRun(runs.find((run) => run.status === "done") ?? null))
-      .catch((requestError) => setError(requestError instanceof ApiError ? `${requestError.status}: ${requestError.message}` : String(requestError)));
+      .catch((requestError) => setError(requestError instanceof ApiError ?
+        `${requestError.status}: ${requestError.message}` : String(requestError)));
   }, [dataset.dataset_id]);
 
   const valid = prettyName.trim() !== "";
@@ -72,7 +77,9 @@ export default function EditDatasetPanel({
   }
 
   return (
-    <form className="edit-dataset-panel" data-testid="dataset-edit-form" aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
+    <form className="edit-dataset-panel" data-testid="dataset-edit-form" aria-busy={busy} onSubmit={(event) => {
+      event.preventDefault(); void handleSave();
+    }}>
       <header className="metadata-edit-hero">
         <span className="metadata-edit-hero-icon"><Icon name="table" /></span>
         <div>
@@ -104,7 +111,8 @@ export default function EditDatasetPanel({
           <div className="metadata-edit-form-grid">
             <label>
               <span>Tên hiển thị <b>*</b></span>
-              <input data-testid="dataset-edit-name" required maxLength={256} value={prettyName} onChange={(event) => setPrettyName(event.target.value)} />
+              <input data-testid="dataset-edit-name" required maxLength={256} value={prettyName} onChange={
+                (event) => setPrettyName(event.target.value)} />
               <small>Tên được hiển thị trong danh sách và trang chi tiết.</small>
             </label>
             <label>
@@ -129,7 +137,9 @@ export default function EditDatasetPanel({
         <section className="metadata-edit-section" aria-labelledby="metadata-tasks-heading">
           <div className="metadata-edit-section-heading">
             <span>02</span>
-            <div><h3 id="metadata-tasks-heading">Bài toán AI</h3><p>Chọn các bài toán dataset phục vụ. Dùng để tìm dataset qua bộ lọc Task.</p></div>
+            <div><h3 id=
+              "metadata-tasks-heading">Bài toán AI</h3><p>Chọn các bài toán dataset phục vụ. Dùng để tìm dataset
+                qua bộ lọc Task.</p></div>
           </div>
           <DatasetTaskPicker selected={selectedTasks} onChange={setSelectedTasks} disabled={busy} />
         </section>
@@ -149,7 +159,8 @@ export default function EditDatasetPanel({
             <label>
               <span>Vòng đời</span>
               <select value={status} onChange={(event) => setStatus(event.target.value as DatasetStatus)}>
-                {DATASET_STATUS.filter((item) => item.key !== "published" || dataset.status === "published").map((item) => (
+                {DATASET_STATUS.filter((item) => item.key !== "published" ||
+                   dataset.status === "published").map((item) => (
                   <option
                     key={item.key}
                     value={item.key}
@@ -184,10 +195,19 @@ export default function EditDatasetPanel({
               <span className="metadata-pii-evidence-icon"><Icon name="lock" /></span>
               <div>
                 <small>Bằng chứng PII gần nhất</small>
-                <strong>{latestPiiRun ? `${latestPiiRun.n_flagged.toLocaleString()} / ${latestPiiRun.n_total.toLocaleString()} ảnh bị gắn cờ` : "Dataset chưa được quét PII"}</strong>
-                <p>{latestPiiRun && latestPiiRun.n_total !== dataset.n_assets ? `Kết quả đã cũ: scan bao phủ ${latestPiiRun.n_total.toLocaleString()} ảnh, dataset hiện có ${dataset.n_assets.toLocaleString()} ảnh.` : latestPiiRun?.n_flagged ? "Kết quả model cho thấy dataset có dữ liệu cần review và hạn chế quyền truy cập." : latestPiiRun ? "Không phát hiện PII trong phạm vi lần quét gần nhất." : "Chạy PII scan trong Metadata trước khi phát hành dataset."}</p>
+                <strong>{latestPiiRun ?
+                  `${latestPiiRun.n_flagged.toLocaleString()} / ${latestPiiRun.n_total.toLocaleString(
+                  )} ảnh bị gắn cờ` : "Dataset chưa được quét PII"}</strong>
+                <p>{latestPiiRun && latestPiiRun.n_total !== dataset.n_assets ?
+                  `Kết quả đã cũ: scan bao phủ ${latestPiiRun.n_total.toLocaleString(
+                  )} ảnh, dataset hiện có ${dataset.n_assets.toLocaleString()} ảnh.` : latestPiiRun?.n_flagged ?
+                    "Kết quả model cho thấy dataset có dữ liệu cần review và hạn chế quyền truy cập." :
+                    latestPiiRun ? "Không phát hiện PII trong phạm vi lần quét gần nhất." :
+                      "Chạy PII scan trong Metadata trước khi phát hành dataset."}</p>
               </div>
-              {latestPiiRun && latestPiiRun.n_flagged > 0 && visibility !== "restricted" && visibility !== "confidential" && <button type="button" onClick={() => setVisibility("restricted")}>Áp dụng Restricted</button>}
+              {latestPiiRun && latestPiiRun.n_flagged > 0 && visibility !== "restricted" &&
+                 visibility !== "confidential" && <button type="button" onClick={() => setVisibility("restricted")}
+              >Áp dụng Restricted</button>}
             </div>
           </div>
         </section>
@@ -230,7 +250,8 @@ export default function EditDatasetPanel({
 
         <div className="metadata-edit-note">
           <Icon name="bbox" />
-          <p><strong>Ảnh và nhãn không thay đổi tại đây.</strong> Quản lý dữ liệu và annotation trong các tab tương ứng.</p>
+          <p><strong>Ảnh và nhãn không thay đổi tại đây.</strong> Quản lý dữ liệu và annotation trong các tab tương
+            ứng.</p>
         </div>
 
         <div className="metadata-edit-actions">

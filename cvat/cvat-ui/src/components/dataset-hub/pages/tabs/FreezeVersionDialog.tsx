@@ -26,7 +26,7 @@ export default function FreezeVersionDialog({
   datasetName: string;
   onClose: () => void;
   onFrozen: () => void;
-}) {
+}): React.JSX.Element {
   const [datasetVersion, setDatasetVersion] = useState("");
   // Người tạo KHÔNG gõ tay: lấy từ chính API key đang dùng, cùng cách với
   // NewDatasetPage. Ô text tự do cũ cho phép hai người cùng bộ ghi hai cái tên
@@ -50,7 +50,7 @@ export default function FreezeVersionDialog({
       } catch (reason) {
         if (active) setReviewError(reason instanceof Error ? reason.message : String(reason));
       } finally {
-        if (active) timer = setTimeout(() => void refresh(), 3000);
+        if (active) timer = setTimeout(() => { void refresh(); }, 3000);
       }
     };
     void refresh();
@@ -61,7 +61,7 @@ export default function FreezeVersionDialog({
   const valid = datasetVersion.trim() !== "" && createdBy.trim() !== "" &&
     !reviewError && review !== null && dataset.n_assets > 0;
 
-  async function handleSubmit() {
+  async function handleSubmit(): Promise<void> {
     if (!valid) return;
     setBusy(true);
     setError(null);
@@ -103,7 +103,8 @@ export default function FreezeVersionDialog({
 
         <p role="status" aria-live="polite" data-testid="cvat-version-preview" className="mb-4 text-sm">
           {reviewError ? `Không tải được trạng thái: ${reviewError}` : !review ? "Đang kiểm tra nhãn…" :
-            review.managed ? `${dataset.n_assets} ảnh sẽ được chốt, gồm cả ${review.pending_images} ảnh trong job chưa duyệt.` :
+            review.managed ?
+              `${dataset.n_assets} ảnh sẽ được chốt, gồm cả ${review.pending_images} ảnh trong job chưa duyệt.` :
               `${dataset.n_assets} ảnh sẽ được đưa vào version.`}
           {review && !synchronized && " Backend sẽ đồng bộ các thay đổi đã Save trước khi chốt."}
           {dataset.n_assets === 0 && " Cần có ảnh trong dataset trước khi tạo phiên bản."}
@@ -131,13 +132,13 @@ export default function FreezeVersionDialog({
             <Input id="freeze-created-by" value={createdBy || "đang tải…"} readOnly disabled />
           </Field>
 
-
         </div>
 
         {error && (
           <p
             role="alert"
-            className="mt-4 rounded-[var(--radius-md)] border border-rose-200 bg-[var(--color-destructive-subtle)] px-3 py-2 text-[12.5px] text-[var(--color-destructive)]"
+            className=
+              "mt-4 rounded-[var(--radius-md)] border border-rose-200 bg-[var(--color-destructive-subtle)] px-3 py-2 text-[12.5px] text-[var(--color-destructive)]"
           >
             {error}
           </p>

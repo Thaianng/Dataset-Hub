@@ -33,8 +33,8 @@ export default function UploadSessions({ datasetId }: { datasetId: string }): JS
   const sessionsQuery = useQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "upload-sessions"],
     queryFn: ({ signal }) => listUploadSessions(datasetId, signal),
-    refetchInterval: (query) => query.state.data?.some((row) =>
-      row.status === "scanning" || row.status === "uploading") ? 3000 : 30_000,
+    refetchInterval: (query) => (query.state.data?.some((row) => row.status === "scanning" ||
+       row.status === "uploading") ? 3000 : 30_000),
   });
   const sessions = sessionsQuery.data ?? [];
   const error = sessionsQuery.error?.message ?? null;
@@ -54,7 +54,8 @@ export default function UploadSessions({ datasetId }: { datasetId: string }): JS
         const uploaded = percent(session.uploaded_bytes, session.total_bytes);
         const processed = percent(session.committed_files + session.failed_files, session.discovered_files);
         return (
-          <article className={`upload-session ${session.status}`} key={session.session_id} data-testid={`upload-session-${session.session_id}`}>
+          <article className={`upload-session ${session.status}`} key={session.session_id} data-testid={
+            `upload-session-${session.session_id}`}>
             <div className="upload-session-heading">
               <div>
                 <strong>{sourceName(session.source_root)}</strong>
@@ -64,11 +65,17 @@ export default function UploadSessions({ datasetId }: { datasetId: string }): JS
             </div>
             <div className="upload-session-progress">
               <div><span>Đã truyền</span><b>{bytes(session.uploaded_bytes)} / {bytes(session.total_bytes)}</b></div>
-              <div className="upload-progress-track" role="progressbar" aria-label="File đã truyền lên S3" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploaded}><i style={{ width: `${uploaded}%` }} /></div>
-              <div><span>Đã xử lý</span><b>{session.committed_files.toLocaleString("vi-VN")} / {session.discovered_files.toLocaleString("vi-VN")} file</b></div>
-              <div className="upload-progress-track processed" role="progressbar" aria-label="File đã xử lý vào Dataset Hub" aria-valuemin={0} aria-valuemax={100} aria-valuenow={processed}><i style={{ width: `${processed}%` }} /></div>
+              <div className="upload-progress-track" role="progressbar" aria-label="File đã truyền lên S3"
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploaded}><i style={{ width: `${uploaded}%` }}
+                /></div>
+              <div><span>Đã xử lý</span><b>{session.committed_files.toLocaleString("vi-VN")} / {
+                session.discovered_files.toLocaleString("vi-VN")} file</b></div>
+              <div className="upload-progress-track processed" role="progressbar" aria-label=
+                "File đã xử lý vào Dataset Hub" aria-valuemin={0} aria-valuemax={100} aria-valuenow={processed}><i
+                  style={{ width: `${processed}%` }} /></div>
             </div>
-            {session.failed_files > 0 && <p className="upload-session-failures"><Icon name="spark" /> {session.failed_files.toLocaleString("vi-VN")} file lỗi</p>}
+            {session.failed_files > 0 && <p className="upload-session-failures"><Icon name="spark" /> {
+              session.failed_files.toLocaleString("vi-VN")} file lỗi</p>}
             {session.error !== null && <p className="upload-session-error" title={session.error}>{session.error}</p>}
           </article>
         );

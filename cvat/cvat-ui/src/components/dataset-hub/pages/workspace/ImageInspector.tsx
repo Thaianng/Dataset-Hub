@@ -1,9 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import "components/common/annotation-view-switch.scss";
+import {
+  useEffect, useMemo, useRef, useState,
+} from "react";
+import {
+  Alert, Button, Modal, Segmented, Spin, Tabs, Tag,
+} from "antd";
+import {
+  DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined,
+} from "@ant-design/icons";
+import type { CSSProperties } from "react";
 import { useCurrentUser } from "../../api/useCurrentUser";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Modal, Segmented, Spin, Tabs, Tag } from "antd";
-import { DeleteOutlined, EditOutlined, ReloadOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { getImageWorkspace, reviewAnnotationSet } from "../../api/client";
 import type { AliasItem, VersionResponse } from "../../api/types";
 import ImageCanvas, { useObjectSelection } from "./ImageCanvas";
@@ -11,40 +18,50 @@ import ImageLabelHistory from "./ImageLabelHistory";
 import UpdateDatasetDialog from "./UpdateDatasetDialog";
 import InferBlocks from "../InferBlocks";
 import { useSideWidth } from "../InferCanvas";
-import type { CSSProperties } from "react";
 import { labelObjects, labelRegion, LabelObject } from "./labelObjects";
 import { pageSynthetic, type SyntheticPage } from "./synthetic";
 import KieFields from "./KieFields";
-import { fieldsFromLabels, isKieLabel, kieBoxKey, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount } from "./kie";
+import {
+  fieldsFromLabels, isKieLabel, kieBoxKey, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount,
+} from "./kie";
 import { useDocumentPages } from "./documentPages";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
-function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }) {
+function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }): React.JSX.Element {
   const ops = Object.entries(synthetic.degradation_ops ?? {});
   return <div className="hub-object-properties" data-testid="image-synthetic"><strong>Thông tin tổng hợp</strong>
-    <p>{synthetic.form} · {synthetic.sample} · trang {synthetic.page}/{synthetic.pages} · truth {synthetic.truth}{synthetic.profile ? ` · profile ${synthetic.profile}` : ""}</p>
+    <p>{synthetic.form} · {synthetic.sample} · trang {synthetic.page}/{synthetic.pages} · truth {synthetic.truth}{
+      synthetic.profile ? ` · profile ${synthetic.profile}` : ""}</p>
     <div className="hub-synthetic-chips">
       {synthetic.degradations.map((name) => <Tag key={name} color="purple">{name}</Tag>)}
       {synthetic.warp && <Tag color="gold">geometry warp</Tag>}
       {synthetic.characteristics.map((name) => <Tag key={name} color="cyan">{name}</Tag>)}
-      {synthetic.exhibits.filter((name) => !synthetic.characteristics.includes(name)).map((name) => <Tag key={name} color="cyan">{name} (exhibit)</Tag>)}
+      {synthetic.exhibits.filter((name) => !synthetic.characteristics.includes(name)).map((name) => <Tag key={name}
+        color="cyan">{name} (exhibit)</Tag>)}
       {synthetic.degradations.length === 0 && !synthetic.warp && <Tag>trang sạch</Tag>}
     </div>
-    {ops.length > 0 ? <table className="hub-synthetic-ops"><tbody>{ops.map(([key, value]) => <tr key={key}><td>{key}</td><td>{JSON.stringify(value)}</td></tr>)}</tbody></table>
-      : <p>{synthetic.skipped ? "Tài liệu được giữ sạch (không degradation)." : "Không có tham số degradation cho trang này."}</p>}
+    {ops.length > 0 ? <table className="hub-synthetic-ops"><tbody>{ops.map(([key, value]) => <tr key={key}><td>{
+      key}</td><td>{JSON.stringify(value)}</td></tr>)}</tbody></table> :
+      <p>{synthetic.skipped ? "Tài liệu được giữ sạch (không degradation)." :
+        "Không có tham số degradation cho trang này."}</p>}
     {synthetic.augraphy_profile && <p>augraphy profile {synthetic.augraphy_profile}</p>}
-    {synthetic.blocks && <details><summary>Khối bố cục ({synthetic.blocks.length})</summary><pre>{JSON.stringify(synthetic.blocks, null, 2)}</pre></details>}
+    {synthetic.blocks && <details><summary>Khối bố cục ({synthetic.blocks.length})</summary><pre>{
+      JSON.stringify(synthetic.blocks, null, 2)}</pre></details>}
   </div>;
 }
 
-export default function ImageInspector({ datasetId, item: listItem, version: initialVersion, versions, onClose, onPrevious, onNext, onAssignment, onUpdated }: {
+export default function ImageInspector({
+  datasetId, item: listItem, version: initialVersion, versions, onClose, onPrevious, onNext, onAssignment, onUpdated,
+}: {
   datasetId: string; item: AliasItem; version: string | null; versions: VersionResponse[];
-  onClose: () => void; onPrevious: (() => void) | null; onNext: (() => void) | null; onAssignment: () => void; onUpdated: () => void;
-}) {
+  onClose: () => void; onPrevious: (() => void) | null; onNext: (() => void) | null; onAssignment: () => void;
+  onUpdated: () => void;
+}): React.JSX.Element {
   const [removing, setRemoving] = useState(false);
   const [version, setVersion] = useState<string | null>(initialVersion);
   const [selected, setSelected] = useState<string | null>(null);
-  // A multi-page document: the thumbnails open another page of the same document inside this inspector; the list arrows still move through the list.
+  // A multi-page document: the thumbnails open another page of the same document inside this inspector; the
+  // list arrows still move through the list.
   const [pageItem, setPageItem] = useState<AliasItem | null>(null);
   useEffect(() => setPageItem(null), [listItem.content_sha256]);
   const item = pageItem !== null && pageItem.content_sha256 !== listItem.content_sha256 ? pageItem : listItem;
@@ -75,18 +92,21 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const data = workspaceQuery.data;
+  const { data } = workspaceQuery;
   const objects = useMemo(() => data?.objects ?? [], [data]);
   // Stored KIE labels (COCO document_annotation, one key per label) are fields too, not parsing blocks.
   const parsing = useMemo(() => objects.filter((object) => !isKieLabel(object)), [objects]);
   const labelKie = useMemo(() => objects.filter(isKieLabel), [objects]);
   const synthetic = pageSynthetic(item);
-  // The pusher stores the document's KIE answer (and schema) on page 1 only; field locations (kie_boxes) ride on every page.
+  // The pusher stores the document's KIE answer (and schema) on page 1 only; field locations (kie_boxes) ride
+  // on every page.
   const pageSynthetics = useMemo(() => pages.map(pageSynthetic), [pages]);
-  const answerPage = useMemo(() => pageSynthetics.find((entry) => entry !== null && entry.fields !== undefined && typeof entry.fields === "object" && entry.fields !== null) ?? null, [pageSynthetics]);
+  const answerPage = useMemo(() => pageSynthetics.find((entry) => entry !== null && entry.fields !== undefined &&
+     typeof entry.fields === "object" && entry.fields !== null) ?? null, [pageSynthetics]);
   const syntheticKie = synthetic !== null && answerPage !== null;
-  const kieFields = useMemo(() => syntheticKie ? answerPage.fields : labelKie.length > 0 ? fieldsFromLabels(labelKie) : undefined,
-    [syntheticKie, answerPage, labelKie]);
+  const kieFields = useMemo(() => (syntheticKie ? answerPage.fields : labelKie.length > 0 ?
+    fieldsFromLabels(labelKie) : undefined),
+  [syntheticKie, answerPage, labelKie]);
   const kieSchema = syntheticKie ? answerPage.schema : undefined;
   const kie = kieFields !== undefined;
   const kieElsewhere = synthetic !== null && !kie && synthetic.truth !== "parsing" && synthetic.page > 1;
@@ -96,15 +116,20 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
   const activePanel = panel ?? "blocks";
   const showKie = kie && (!both || activePanel === "kie");
   const boxes = useMemo(() => kieBoxes(synthetic?.kie_boxes), [synthetic?.kie_boxes]);
-  const kieObjects = useMemo(() => syntheticKie && boxes ? kieBoxObjects(boxes, kieFields, item.width, item.height, kieSchema)
-    : kieLabelObjects(labelKie, kieFields),
+  const kieObjects = useMemo(() => (syntheticKie && boxes ? kieBoxObjects(
+    boxes, kieFields, item.width, item.height, kieSchema,
+  ) :
+    kieLabelObjects(labelKie, kieFields)),
   [syntheticKie, boxes, kieSchema, labelKie, kieFields, item.width, item.height]);
   // Fields whose boxes sit on another page of the document: pointer -> page index (first page that has it).
   const elsewhere = useMemo(() => {
     const map = new Map<string, number>();
     pageSynthetics.forEach((entry, index) => {
       if (index === pageIndex) return;
-      for (const pointer of Object.keys(kieBoxes(entry?.kie_boxes) ?? {})) if (!(boxes && pointer in boxes) && !map.has(pointer)) map.set(pointer, index);
+      for (const pointer of Object.keys(kieBoxes(entry?.kie_boxes) ?? {})) {
+        if (!(boxes && pointer in boxes) &&
+         !map.has(pointer)) map.set(pointer, index);
+      }
     });
     return map;
   }, [pageSynthetics, pageIndex, boxes]);
@@ -115,7 +140,8 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
     setPanel("kie");
     setPageItem(pages[index]);
   }
-  // The canvas draws the panel's own boxes: parsing blocks, or the KIE field locations (none when the page has no locations).
+  // The canvas draws the panel's own boxes: parsing blocks, or the KIE field locations (none when the page
+  // has no locations).
   const canvasObjects = showKie ? kieObjects : parsing;
   const [selection, select] = useObjectSelection(canvasObjects, selected, setSelected);
   // Raw keeps the complete stored label; rendered mode shows its text or HTML.
@@ -126,7 +152,8 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
   const previousObjects = useRef<LabelObject[]>([]);
   const error = actionError ?? workspaceQuery.error?.message;
   const loading = workspaceQuery.isFetching;
-  useEffect(() => { if (pending.current === null) setSelected(null); setError(null); }, [datasetId, item.content_sha256, version]);
+  useEffect(() => { if (pending.current === null) setSelected(null); setError(null); }, [datasetId,
+    item.content_sha256, version]);
   useEffect(() => {
     const previous = previousObjects.current;
     if (pending.current !== null) {
@@ -150,9 +177,9 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
 
   async function reviewImported(id: string, decision: "accepted" | "rejected"): Promise<void> {
     setReviewing(true); setError(null);
-    try { await reviewAnnotationSet(id, decision); refreshImage(); onUpdated(); }
-    catch (reason) { setError(String(reason)); }
-    finally { setReviewing(false); }
+    try { await reviewAnnotationSet(id, decision); refreshImage(); onUpdated(); } catch (reason) {
+      setError(String(reason));
+    } finally { setReviewing(false); }
   }
 
   const selectedTitle = tab === "history" ? "Lịch sử nhãn" : version ?? "Bản đang làm";
@@ -160,30 +187,39 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
     className="hub-image-inspector" title={<div className="hub-inspector-title"><strong>{item.original_name}</strong>
       <Tag>{selectedTitle}</Tag></div>}>
     <div className="hub-inspector-toolbar">
-      <div><Button icon={<LeftOutlined />} aria-label="Ảnh trước" data-testid="image-previous" disabled={onPrevious === null} onClick={() => onPrevious?.()} />
-        <Button icon={<RightOutlined />} aria-label="Ảnh sau" data-testid="image-next" disabled={onNext === null} onClick={() => onNext?.()} />
-        <span>{item.width} × {item.height}</span>
-        {tab === "labels" && <label className="hub-image-version">Phiên bản
-          <select aria-label="Phiên bản nhãn" data-testid="image-view-version" value={version ?? ""}
-            onChange={(event) => {
-              setSelected(null);
-              setVersion(event.target.value || null);
-            }}>
-            <option value="">Bản đang làm</option>
-            {versions.map((entry) => <option key={entry.dataset_version} value={entry.dataset_version}>{entry.dataset_version}</option>)}
-          </select>
-        </label>}</div>
+      <div><Button icon={<LeftOutlined />} aria-label="Ảnh trước" data-testid="image-previous" disabled={
+        onPrevious === null} onClick={() => onPrevious?.()} />
+      <Button icon={<RightOutlined />} aria-label="Ảnh sau" data-testid="image-next" disabled={onNext === null}
+        onClick={() => onNext?.()} />
+      <span>{item.width} × {item.height}</span>
+      {tab === "labels" && <label className="hub-image-version">Phiên bản
+        <select aria-label="Phiên bản nhãn" data-testid="image-view-version" value={version ?? ""}
+          onChange={(event) => {
+            setSelected(null);
+            setVersion(event.target.value || null);
+          }}>
+          <option value="">Bản đang làm</option>
+          {versions.map((entry) => <option key={entry.dataset_version} value={entry.dataset_version}>{
+            entry.dataset_version}</option>)}
+        </select>
+      </label>}</div>
       <div>
-        {tab === "labels" && data?.can_edit && <Button danger icon={<DeleteOutlined />} data-testid="image-remove" onClick={() => setRemoving(true)}>Xóa ảnh</Button>}
-        <Button icon={<ReloadOutlined />} data-testid="image-refresh" onClick={refreshImage} loading={tab === "labels" && loading}>Làm mới</Button>
-        {tab === "labels" && data?.can_edit && data.edit_targets.map((target) => <Button key={target.job_id} type="primary" icon={<EditOutlined />}
-          data-testid={`image-edit-${target.job_id}`} href={target.url} target="_blank" rel="noopener noreferrer">
+        {tab === "labels" && data?.can_edit && <Button danger icon={<DeleteOutlined />} data-testid="image-remove"
+          onClick={() => setRemoving(true)}>Xóa ảnh</Button>}
+        <Button icon={<ReloadOutlined />} data-testid="image-refresh" onClick={refreshImage} loading={
+          tab === "labels" && loading}>Làm mới</Button>
+        {tab === "labels" && data?.can_edit && data.edit_targets.map((target) => <Button key={target.job_id} type=
+          "primary" icon={<EditOutlined />}
+        data-testid={`image-edit-${target.job_id}`} href={target.url} target="_blank" rel="noopener noreferrer">
           Chỉnh sửa{data.edit_targets.length > 1 ? ` · ${target.task}` : ""}</Button>)}
-        {tab === "labels" && data?.can_edit && data.edit_targets.length === 0 && <Button data-testid="image-assign" onClick={onAssignment}>Phân công để gán nhãn</Button>}
+        {tab === "labels" && data?.can_edit && data.edit_targets.length === 0 && <Button data-testid="image-assign"
+          onClick={onAssignment}>Phân công để gán nhãn</Button>}
       </div>
     </div>
-    {tab === "labels" && error && <Alert type="error" showIcon data-testid="image-label-error" message="Không tải được chi tiết nhãn" description={error} />}
-    {tab === "labels" && version && <div className="hub-inspector-readonly">Phiên bản đã chốt · Chỉ xem · Nhãn giữ nguyên tại thời điểm tạo phiên bản</div>}
+    {tab === "labels" && error && <Alert type="error" showIcon data-testid="image-label-error" message=
+      "Không tải được chi tiết nhãn" description={error} />}
+    {tab === "labels" && version && <div className=
+      "hub-inspector-readonly">Phiên bản đã chốt · Chỉ xem · Nhãn giữ nguyên tại thời điểm tạo phiên bản</div>}
     <Tabs className="hub-inspector-tabs" activeKey={tab} onChange={setTab} items={[
       { key: "labels", label: <span data-testid="image-tab-labels">Nhãn ({objects.length})</span> },
       { key: "history", label: <span data-testid="image-tab-history">Lịch sử nhãn</span> },
@@ -191,47 +227,71 @@ export default function ImageInspector({ datasetId, item: listItem, version: ini
     {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[item.content_sha256]}
       onClose={() => setRemoving(false)} onUpdated={() => { onClose(); onUpdated(); }} />}
     {tab === "history" ? <ImageLabelHistory key={refresh} datasetId={datasetId} item={item} /> :
-      <div className={`hub-inspector-workspace${pages.length > 1 ? " with-thumbs" : ""}`} style={{ "--infer-side": `${width}px` } as CSSProperties}>
-        {pages.length > 1 && <ol className="infer-thumbs hub-inspector-thumbs" data-testid="image-pages" aria-label="Các trang của tài liệu">
+      <div className={`hub-inspector-workspace${pages.length > 1 ? " with-thumbs" : ""}`} style={{
+        "--infer-side":
+         `${width}px`,
+      } as CSSProperties}>
+        {pages.length > 1 && <ol className="infer-thumbs hub-inspector-thumbs" data-testid="image-pages" aria-label=
+          "Các trang của tài liệu">
           {pages.map((entry, index) => {
             const count = Object.keys(kieBoxes(pageSynthetics[index]?.kie_boxes) ?? {}).length;
-            return <li key={entry.content_sha256}><button type="button" className={`infer-thumb${index === pageIndex ? " active" : ""}`}
-              aria-current={index === pageIndex ? "page" : undefined} data-testid={`image-page-${index + 1}`} title={entry.original_name}
-              onClick={() => { setSelected(null); setPageItem(entry); }}>
+            return <li key={entry.content_sha256}><button type="button" className={
+              `infer-thumb${index === pageIndex ? " active" : ""}`}
+            aria-current={index === pageIndex ? "page" : undefined} data-testid={`image-page-${index + 1}`} title=
+              {entry.original_name}
+            onClick={() => { setSelected(null); setPageItem(entry); }}>
               <img src={entry.url} alt="" loading="lazy" />
-              <span className="infer-thumb-label"><span>{index + 1}</span>{count > 0 && <small>{count} trường</small>}</span>
+              <span className="infer-thumb-label"><span>{index + 1}</span>{count > 0 && <small>{
+                count} trường</small>}</span>
             </button></li>;
           })}
         </ol>}
         <ImageCanvas item={item} objects={canvasObjects} selected={selected} onSelect={setSelected} />
-        <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng" onPointerDown={startResize} />
+        <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng"
+          onPointerDown={startResize} />
         <aside className="infer-side" aria-label="Nhãn của ảnh">
           <div className="infer-inspector-head"><div className="infer-inspector-title">
             {both ? <Segmented size="small" value={activePanel} data-testid="image-panel" aria-label="Nội dung bên phải"
-              options={[{ value: "blocks", label: <span className="hub-panel parsing">Parsing · {parsing.length}</span> },
-                { value: "kie", label: <span className="hub-panel kie">KIE · {kieCount}</span> }]}
-              onChange={(value) => { setSelected(null); setPanel(value as "blocks" | "kie"); }} />
-              : <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className="hub-panel parsing">Parsing</span> · {parsing.length} nhãn</>}
-                {kieElsewhere ? " · KIE ở trang 1" : ""}</small>}
-            <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid="image-side-view" aria-label="Cách hiển thị nhãn"
-              options={[{ value: "rendered", label: <span data-testid="image-side-rendered">Hiển thị</span> }, { value: "raw", label: <span data-testid="image-side-raw">Raw</span> }]} onChange={(value) => setSide(value as "rendered" | "raw")} />
+              options={[{
+                value: "blocks",
+                label: <span className="hub-panel parsing">Parsing · {
+                  parsing.length}</span>,
+              },
+              { value: "kie", label: <span className="hub-panel kie">KIE · {kieCount}</span> }]}
+              onChange={(value) => { setSelected(null); setPanel(value as "blocks" | "kie"); }} /> :
+              <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className=
+                "hub-panel parsing">Parsing</span> · {parsing.length} nhãn</>}
+              {kieElsewhere ? " · KIE ở trang 1" : ""}</small>}
+            <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid=
+              "image-side-view" aria-label="Cách hiển thị nhãn"
+            options={[{ value: "rendered", label: <span data-testid="image-side-rendered">Hiển thị</span> }, { value: "raw", label: <span data-testid="image-side-raw">Raw</span> }]} onChange={(value) => setSide(
+              value as "rendered" | "raw")} />
           </div></div>
           {workspaceQuery.isPending ? <Spin /> : <>
-            {parsing.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ? "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ? "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
-            {parsing.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />}
+            {parsing.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ?
+              "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ?
+                "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
+            {parsing.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={
+              select("list")} raw={side === "raw"} />}
             {showKie && <KieFields fields={kieFields} schema={kieSchema} raw={side === "raw"}
-              objects={kieObjects} selection={selection} onSelect={select("list")} elsewhere={elsewhere} onJump={jump} />}
+              objects={kieObjects} selection={selection} onSelect={select("list")} elsewhere={elsewhere} onJump={
+                jump} />}
             <div className="hub-inspector-extra">
-            {data && data.labels.length > 0 && <details className="hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
-              {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {label.annotation_format}</strong>
+              {data && data.labels.length > 0 && <details className=
+                "hub-label-source"><summary>Dữ liệu nhãn đã lưu</summary>
+                {data.labels.map((label) => <div key={label.annotation_set_id}><strong>{label.task} · {
+                  label.annotation_format}</strong>
                 <p>{label.review_status === "accepted" ? "Đã duyệt" : "Chưa duyệt"}</p>
                 {data.can_edit && label.source_system !== "cvat" && <div>
                   <p>Thao tác duyệt áp dụng cho toàn bộ bộ nhãn nhập này.</p>
-                  <Button size="small" loading={reviewing} disabled={label.review_status === "accepted"} onClick={() => void reviewImported(label.annotation_set_id, "accepted")}>Duyệt bộ nhãn</Button>
-                  <Button size="small" loading={reviewing} onClick={() => void reviewImported(label.annotation_set_id, "rejected")}>Từ chối bộ nhãn</Button>
+                  <Button size="small" loading={reviewing} disabled={label.review_status === "accepted"} onClick={
+                    () => { void reviewImported(label.annotation_set_id, "accepted"); }}>Duyệt bộ nhãn</Button>
+                  <Button size="small" loading={reviewing} onClick={() => {
+                    void reviewImported(label.annotation_set_id, "rejected");
+                  }}>Từ chối bộ nhãn</Button>
                 </div>}
                 <pre>{JSON.stringify(label.label, null, 2)}</pre></div>)}</details>}
-            {synthetic && <SyntheticSection synthetic={synthetic} />}
+              {synthetic && <SyntheticSection synthetic={synthetic} />}
             </div>
           </>}
         </aside>

@@ -47,7 +47,7 @@ export function ConfirmDialog({
   busy?: boolean;
   disabled?: boolean;
   tone?: "primary" | "destructive";
-}) {
+}): React.JSX.Element {
   return (
     <Dialog
       open={open}

@@ -180,14 +180,14 @@ function TaskActionsComponent(props: Readonly<Props>): JSX.Element {
         stopEditField();
 
         const tasksToUpdate = onUpdateTask ? [taskInstance] : collectObjectsForBulkUpdate();
-        const updateCurrent = () => {
+        const updateCurrent = (): void => {
             taskInstance.organizationId = newOrganization?.id ?? null;
             onUpdateTask!(taskInstance).then(() => {
                 history.push('/tasks');
             });
         };
 
-        const updateBulk = () => {
+        const updateBulk = (): void => {
             dispatch(makeBulkOperationAsync(
                 tasksToUpdate,
                 async (task) => {

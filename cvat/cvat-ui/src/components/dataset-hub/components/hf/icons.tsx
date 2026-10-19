@@ -176,7 +176,7 @@ const PATHS: Record<string, JSX.Element> = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, color }: { name: IconName; color?: string }) {
+export function Icon({ name, color }: { name: IconName; color?: string }): React.JSX.Element {
   return (
     <span className="icon" style={color ? { color } : undefined}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">

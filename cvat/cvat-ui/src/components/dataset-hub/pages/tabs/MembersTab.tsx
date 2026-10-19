@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Alert, Button, Form, Input, Modal, Select,
+} from "antd";
+import { useState } from "react";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { Alert, Button, Form, Input, Modal, Select } from "antd";
-import { useState } from "react";
 import {
   ApiError,
   getDatasetAuditLog,
@@ -62,7 +64,7 @@ function formatAuditValue(value: unknown): string {
  * thành công; user khác bấm sẽ thấy lỗi 403 từ backend, đúng cách InfoTab xử
  * lý nút Sửa/Xoá dataset.
  */
-export default function MembersTab({ datasetId }: { datasetId: string }) {
+export default function MembersTab({ datasetId }: { datasetId: string }): React.JSX.Element {
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<DatasetRole>("viewer");
   const [inviting, setInviting] = useState(false);
@@ -92,7 +94,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
     void client.invalidateQueries({ queryKey: ["hub", user?.user_id] });
   }
 
-  async function handleAdd() {
+  async function handleAdd(): Promise<void> {
     if (!displayName.trim()) return;
     setBusy(true);
     setActionError(null);
@@ -109,7 +111,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
     }
   }
 
-  async function handleRoleChange(userId: string, nextRole: DatasetRole) {
+  async function handleRoleChange(userId: string, nextRole: DatasetRole): Promise<void> {
     setActionError(null);
     const target = members?.find((member) => member.user_id === userId);
     if (!target) return;
@@ -121,7 +123,7 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
     }
   }
 
-  async function handleRemove(userId: string) {
+  async function handleRemove(userId: string): Promise<void> {
     setActionError(null);
     try {
       await removeDatasetMember(datasetId, userId);
@@ -133,26 +135,35 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
 
   return (
     <div className="sharing-panel">
-      <DatasetTabHeader title="Quyền truy cập dữ liệu" description="Chia sẻ quyền xem hoặc chỉnh sửa dataset. Vai trò gán nhãn được cấu hình tại Đội ngũ & quota."
-        actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
-          <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
+      <DatasetTabHeader title="Quyền truy cập dữ liệu" description=
+        "Chia sẻ quyền xem hoặc chỉnh sửa dataset. Vai trò gán nhãn được cấu hình tại Đội ngũ & quota."
+      actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
+        <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
 
       <div className="sharing-content">
         {actionError && !inviting && <div className="sharing-error" role="alert">{actionError}</div>}
-        <Modal title="Thêm thành viên" visible={inviting} onCancel={() => setInviting(false)} footer={null} closable={!busy} maskClosable={!busy} keyboard={!busy}>
+        <Modal title="Thêm thành viên" visible={inviting} onCancel={() => setInviting(false)} footer={null}
+          closable={!busy} maskClosable={!busy} keyboard={!busy}>
           <p>Chọn tài khoản đã được quản trị viên tạo.</p>
-          <Form layout="vertical" onFinish={() => void handleAdd()}>
+          <Form layout="vertical" onFinish={() => { void handleAdd(); }}>
             <Form.Item label="Tên hiển thị" htmlFor="member-invite-name">
-              <Input id="member-invite-name" data-testid="member-invite-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Nhập chính xác tên user" disabled={busy} />
+              <Input id="member-invite-name" data-testid="member-invite-name" value={displayName} onChange={
+                (event) => setDisplayName(event.target.value)} placeholder="Nhập chính xác tên user" disabled={busy} />
             </Form.Item>
             <Form.Item label="Vai trò" htmlFor="member-invite-role">
-              <Select<DatasetRole> id="member-invite-role" data-testid="member-invite-role" value={role} onChange={setRole} disabled={busy}
-                options={[{ value: "viewer", label: "Viewer · chỉ xem" }, { value: "editor", label: "Editor · xem và sửa" }]} />
+              <Select<DatasetRole> id="member-invite-role" data-testid="member-invite-role" value={role} onChange={
+                setRole} disabled={busy}
+              options={[{ value: "viewer", label: "Viewer · chỉ xem" }, {
+                value: "editor",
+                label:
+                   "Editor · xem và sửa",
+              }]} />
             </Form.Item>
             {actionError && <Alert type="error" showIcon message={actionError} style={{ marginBottom: 16 }} />}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <Button disabled={busy} onClick={() => setInviting(false)}>Hủy</Button>
-              <Button type="primary" htmlType="submit" loading={busy} disabled={!displayName.trim()} data-testid="member-invite-submit">Thêm thành viên</Button>
+              <Button type="primary" htmlType="submit" loading={busy} disabled={!displayName.trim()} data-testid=
+                "member-invite-submit">Thêm thành viên</Button>
             </div>
           </Form>
         </Modal>
@@ -165,16 +176,20 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
 
           {loadError && <div className="sharing-error" role="alert">{loadError}</div>}
           {!members && !loadError && <div className="sharing-empty">Đang tải danh sách thành viên…</div>}
-          {members?.length === 0 && <div className="sharing-empty"><Icon name="users" /><strong>Chưa chia sẻ cho ai</strong><p>Bấm “Thêm thành viên” để cấp quyền.</p></div>}
+          {members?.length === 0 && <div className="sharing-empty"><Icon name=
+            "users" /><strong>Chưa chia sẻ cho ai</strong><p>Bấm “Thêm thành viên” để cấp quyền.</p></div>}
           {members && members.length > 0 && (
             <div className="sharing-member-list">
               {members.map((member) => (
                 <article className="sharing-member-row" key={member.user_id}>
                   <span className="sharing-member-avatar">{member.display_name.slice(0, 1).toUpperCase()}</span>
-                  <div className="sharing-member-identity"><strong>{member.display_name}</strong><small>Được thêm bởi {member.added_by} · {new Date(member.created_at).toLocaleString("vi-VN")}</small></div>
+                  <div className="sharing-member-identity"><strong>{member.display_name}
+                  </strong><small>Được thêm bởi {member.added_by} · {
+                    new Date(member.created_at).toLocaleString("vi-VN")}</small></div>
                   <label className="sharing-role-select">
                     <span>Vai trò</span>
-                    <select value={member.role} onChange={(event) => handleRoleChange(member.user_id, event.target.value as DatasetRole)}>
+                    <select value={member.role} onChange={(event) => handleRoleChange(member.user_id,
+                      event.target.value as DatasetRole)}>
                       <option value="viewer">Viewer</option>
                       <option value="editor">Editor</option>
                     </select>
@@ -191,14 +206,16 @@ export default function MembersTab({ datasetId }: { datasetId: string }) {
         <details className="sharing-audit-card">
           <summary data-testid="member-audit-toggle">Nhật ký thay đổi quyền</summary>
           {auditError && <div className="sharing-error" role="alert">{auditError}</div>}
-          {auditForbidden && <div className="sharing-audit-locked"><Icon name="lock" /><span><strong>Nhật ký được bảo vệ</strong><small>Chỉ chủ sở hữu hoặc admin có thể xem.</small></span></div>}
+          {auditForbidden && <div className="sharing-audit-locked"><Icon name=
+            "lock" /><span><strong>Nhật ký được bảo vệ</strong><small>Chỉ chủ sở hữu hoặc admin có thể xem.</small></span></div>}
           {auditEntries?.length === 0 && <div className="sharing-empty">Chưa có thay đổi quyền nào được ghi nhận.</div>}
           {auditEntries && auditEntries.length > 0 && (
             <div className="sharing-audit-list">
               {auditEntries.map((entry) => (
                 <article key={entry.audit_id} className="sharing-audit-row">
                   <span className="sharing-audit-dot" />
-                  <div><strong>{AUDIT_ACTION_LABEL[entry.action] ?? entry.action}</strong><small>{entry.actor ?? "Service key"} · {new Date(entry.at).toLocaleString("vi-VN")}</small></div>
+                  <div><strong>{AUDIT_ACTION_LABEL[entry.action] ?? entry.action}</strong><small>{entry.actor ??
+                     "Service key"} · {new Date(entry.at).toLocaleString("vi-VN")}</small></div>
                   {Object.keys(entry.detail).length > 0 && (
                     <details className="sharing-audit-detail">
                       <summary>Chi tiết</summary>

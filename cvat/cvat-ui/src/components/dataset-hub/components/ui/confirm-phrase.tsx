@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
 
 /* Ô gõ cụm từ xác nhận cho các thao tác không hoàn tác được. Bắt gõ tay
@@ -14,7 +15,9 @@ export function ConfirmPhraseInput({
   onChange: (value: string) => void;
   disabled?: boolean;
   id?: string;
-}) {
+}): React.JSX.Element {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, []);
   const matched = value === phrase;
   return (
     <div className="mt-4 flex flex-col gap-1.5">
@@ -27,7 +30,7 @@ export function ConfirmPhraseInput({
       </label>
       <input
         id={id}
-        autoFocus
+        ref={input}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={phrase}
@@ -40,9 +43,9 @@ export function ConfirmPhraseInput({
           "bg-[var(--color-surface)] text-[var(--color-foreground)]",
           "outline-none transition-colors duration-150",
           "disabled:cursor-not-allowed disabled:opacity-60",
-          matched
-            ? "border-[var(--color-success)]"
-            : "border-[var(--color-border-strong)] focus:border-[var(--color-primary)]",
+          matched ?
+            "border-[var(--color-success)]" :
+            "border-[var(--color-border-strong)] focus:border-[var(--color-primary)]",
         )}
       />
       {/* Trạng thái khớp nói bằng chữ chứ không chỉ bằng màu viền — người

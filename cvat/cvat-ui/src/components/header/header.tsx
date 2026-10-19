@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import ReviewNotifications from '../dataset-hub/components/ReviewNotifications';
 import React, { useCallback, useEffect } from 'react';
 import { connect } from 'react-redux';
 import { useHistory, useLocation } from 'react-router';
@@ -42,6 +41,7 @@ import { useIsMounted, usePlugins } from 'utils/hooks';
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
 import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
+import ReviewNotifications from '../dataset-hub/components/ReviewNotifications';
 import SettingsModal from './settings-modal/settings-modal';
 
 interface StateToProps {
@@ -286,8 +286,11 @@ function HeaderComponent(props: Props): JSX.Element {
     const plugins = usePlugins((state: CombinedState) => state.plugins.components.header.userMenu.items, props);
 
     const annotator = user.accountType === 'annotator';
-    const isDatasetHub = !annotator && /^\/(datasets|admin\/users|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
-    const workspaceHome = annotator ? '/jobs' : isDatasetHub ? '/datasets' : '/projects';
+    const isDatasetHub = !annotator &&
+         /^\/(datasets|admin\/users|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
+    let workspaceHome = '/projects';
+    if (annotator) workspaceHome = '/jobs';
+    else if (isDatasetHub) workspaceHome = '/datasets';
     const menuItems: [NonNullable<MenuProps['items']>[0], number][] = [];
     menuItems.push([{
         key: 'profile',
@@ -348,12 +351,14 @@ function HeaderComponent(props: Props): JSX.Element {
             }, {
                 key: '$personal',
                 label: 'Personal workspace',
-                className: !currentOrganization ? 'cvat-header-menu-active-organization-item' : 'cvat-header-menu-organization-item',
+                className: !currentOrganization ? 'cvat-header-menu-active-organization-item' :
+                    'cvat-header-menu-organization-item',
                 onClick: resetOrganization,
             }, ...organizationsList.map((organization: Organization) => ({
                 key: organization.slug,
                 onClick: () => setNewOrganization(organization),
-                className: currentOrganization?.slug === organization.slug ? 'cvat-header-menu-active-organization-item' : 'cvat-header-menu-organization-item',
+                className: currentOrganization?.slug === organization.slug ?
+                    'cvat-header-menu-active-organization-item' : 'cvat-header-menu-organization-item',
                 label: organization.slug,
             }))] : []),
         ],
@@ -404,8 +409,92 @@ function HeaderComponent(props: Props): JSX.Element {
         return highlightable && location.pathname.match(regex) ?
             `${baseClass} cvat-active-header-button` : baseClass;
     };
-    const getHubButtonClassName = (path: string): string => location.pathname === path ?
-        'cvat-header-button cvat-active-header-button' : 'cvat-header-button';
+    const getHubButtonClassName = (path: string): string => (location.pathname === path ?
+        'cvat-header-button cvat-active-header-button' : 'cvat-header-button');
+
+    const workspaceNavigation: JSX.Element = isDatasetHub ? (
+        <>
+            <Button type='link' className={getHubButtonClassName('/datasets')} data-testid='hub-datasets'
+                aria-current={location.pathname === '/datasets' ? 'page' : undefined}
+                onClick={() => history.push('/datasets')}>Danh sách dataset</Button>
+            <Button type='link' className={getHubButtonClassName('/docs/guide')} data-testid='hub-guide'
+                aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
+                onClick={() => history.push('/docs/guide')}>Hướng dẫn</Button>
+            {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')}
+                data-testid='hub-training'
+                aria-current={location.pathname === '/training' ? 'page' : undefined}
+                onClick={() => history.push('/training')}>Training</Button>}
+            {user.isStaff && <Button type='link' className={getHubButtonClassName('/infer')}
+                data-testid='hub-infer'
+                aria-current={location.pathname === '/infer' ? 'page' : undefined}
+                onClick={() => history.push('/infer')}>Infer</Button>}
+            <Button type='link' className={getHubButtonClassName('/datasets/trash')} data-testid='hub-trash'
+                aria-current={location.pathname === '/datasets/trash' ? 'page' : undefined}
+                onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
+            <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>Tạo dataset</Button>
+        </>
+    ) : <>
+        <Button
+            className={getButtonClassName('projects')}
+            type='link'
+            value='projects'
+            href='/projects?page=1'
+            onClick={(event: React.MouseEvent): void => {
+                event.preventDefault();
+                history.push('/projects');
+            }}
+        >
+            Projects
+        </Button>
+        <Button
+            className={getButtonClassName('tasks')}
+            type='link'
+            value='tasks'
+            href='/tasks?page=1'
+            onClick={(event: React.MouseEvent): void => {
+                event.preventDefault();
+                history.push('/tasks');
+            }}
+        >
+            Tasks
+        </Button>
+        <Button
+            className={getButtonClassName('jobs')}
+            type='link'
+            value='jobs'
+            href='/jobs?page=1'
+            onClick={(event: React.MouseEvent): void => {
+                event.preventDefault();
+                history.push('/jobs');
+            }}
+        >
+            Jobs
+        </Button>
+        <Button
+            className={getButtonClassName('requests')}
+            type='link'
+            value='requests'
+            href='/requests?page=1'
+            onClick={(event: React.MouseEvent): void => {
+                event.preventDefault();
+                history.push('/requests');
+            }}
+        >
+            Requests
+        </Button>
+        <Button
+            className={getButtonClassName('models')}
+            type='link'
+            value='models'
+            href='/models'
+            onClick={(event: React.MouseEvent): void => {
+                event.preventDefault();
+                history.push('/models');
+            }}
+        >
+            Models
+        </Button>
+    </>;
 
     return (
         <Layout.Header className='cvat-header cvat-brand-header'>
@@ -428,90 +517,12 @@ function HeaderComponent(props: Props): JSX.Element {
                     unCheckedChildren='HUB'
                     onChange={(checked: boolean): void => history.push(checked ? '/projects' : '/datasets')}
                 />}
-                {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs' onClick={() => history.push('/jobs')}>Việc của tôi</Button> : isDatasetHub ? (
-                    <>
-                        <Button type='link' className={getHubButtonClassName('/datasets')} data-testid='hub-datasets'
-                            aria-current={location.pathname === '/datasets' ? 'page' : undefined}
-                            onClick={() => history.push('/datasets')}>Danh sách dataset</Button>
-                        <Button type='link' className={getHubButtonClassName('/docs/guide')} data-testid='hub-guide'
-                            aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
-                            onClick={() => history.push('/docs/guide')}>Hướng dẫn</Button>
-                        {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')} data-testid='hub-training'
-                            aria-current={location.pathname === '/training' ? 'page' : undefined}
-                            onClick={() => history.push('/training')}>Training</Button>}
-                        {user.isStaff && <Button type='link' className={getHubButtonClassName('/infer')} data-testid='hub-infer'
-                            aria-current={location.pathname === '/infer' ? 'page' : undefined}
-                            onClick={() => history.push('/infer')}>Infer</Button>}
-                        <Button type='link' className={getHubButtonClassName('/datasets/trash')} data-testid='hub-trash'
-                            aria-current={location.pathname === '/datasets/trash' ? 'page' : undefined}
-                            onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
-                        <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>Tạo dataset</Button>
-                    </>
-                ) : <>
-                    <Button
-                        className={getButtonClassName('projects')}
-                        type='link'
-                        value='projects'
-                        href='/projects?page=1'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            history.push('/projects');
-                        }}
-                    >
-                        Projects
-                    </Button>
-                    <Button
-                        className={getButtonClassName('tasks')}
-                        type='link'
-                        value='tasks'
-                        href='/tasks?page=1'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            history.push('/tasks');
-                        }}
-                    >
-                        Tasks
-                    </Button>
-                    <Button
-                        className={getButtonClassName('jobs')}
-                        type='link'
-                        value='jobs'
-                        href='/jobs?page=1'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            history.push('/jobs');
-                        }}
-                    >
-                        Jobs
-                    </Button>
-                    <Button
-                        className={getButtonClassName('requests')}
-                        type='link'
-                        value='requests'
-                        href='/requests?page=1'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            history.push('/requests');
-                        }}
-                    >
-                        Requests
-                    </Button>
-                    <Button
-                        className={getButtonClassName('models')}
-                        type='link'
-                        value='models'
-                        href='/models'
-                        onClick={(event: React.MouseEvent): void => {
-                            event.preventDefault();
-                            history.push('/models');
-                        }}
-                    >
-                        Models
-                    </Button>
-                </>}
-                {user.isStaff && <Button type='link' className={isDatasetHub ? getHubButtonClassName('/admin/users') : 'cvat-header-button'}
-                    aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'
-                    onClick={() => history.push('/admin/users')}>Tài khoản</Button>}
+                {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs'
+                    onClick={() => history.push('/jobs')}>Việc của tôi</Button> : workspaceNavigation}
+                {user.isStaff && <Button type='link' className={isDatasetHub ?
+                    getHubButtonClassName('/admin/users') : 'cvat-header-button'}
+                aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'
+                onClick={() => history.push('/admin/users')}>Tài khoản</Button>}
             </div>
             <div className='cvat-right-header'>
                 {isDatasetHub && user.isStaff && <ReviewNotifications />}
@@ -521,7 +532,8 @@ function HeaderComponent(props: Props): JSX.Element {
                     placement='bottomRight'
                     menu={{
                         items: menuItems.sort((menuItem1, menuItem2) => menuItem1[1] - menuItem2[1])
-                            .map((menuItem) => menuItem[0]).filter((item) => !annotator || ['profile', 'switch-account', 'logout'].includes(String(item?.key))),
+                            .map((menuItem) => menuItem[0]).filter((item) => !annotator || ['profile',
+                                'switch-account', 'logout'].includes(String(item?.key))),
                         triggerSubMenuAction: 'click',
                         className: 'cvat-header-menu',
                     }}
@@ -541,7 +553,8 @@ function HeaderComponent(props: Props): JSX.Element {
                                 {user.username}
                             </Text>
                             { currentOrganization ? (
-                                <Text className='cvat-header-menu-user-dropdown-organization' title={currentOrganization.slug}>
+                                <Text className='cvat-header-menu-user-dropdown-organization' title={
+                                    currentOrganization.slug}>
                                     {currentOrganization.slug}
                                 </Text>
                             ) : null }

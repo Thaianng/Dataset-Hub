@@ -1,11 +1,11 @@
+import { useEffect, useMemo, useState } from "react";
+import { useHistory } from "react-router-dom";
 import SyntheticToggle from "../components/SyntheticToggle";
 import TaskIllustration from "../components/TaskIllustration";
 import AnnotationGuide from "../components/AnnotationGuide";
 import "../components/task-cards.css";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useHistory } from "react-router-dom";
 import "../components/hf/hf-list.css";
 import { Icon } from "../components/hf/icons";
 import {
@@ -27,7 +27,9 @@ import type {
   Visibility,
 } from "../api/types";
 import { useCurrentUser } from "../api/useCurrentUser";
-import { DATASET_STATUS, LANGUAGES, LICENSES, toggle } from "../vocab";
+import {
+  DATASET_STATUS, LANGUAGES, LICENSES, toggle,
+} from "../vocab";
 import { uuid4 } from "../uuid";
 
 type Step = "meta" | "task" | "images" | "labels" | "done";
@@ -53,7 +55,7 @@ function slugify(value: string): string {
   );
 }
 
-export default function NewDatasetPage() {
+export default function NewDatasetPage(): React.JSX.Element {
   const history = useHistory();
   const [step, setStep] = useState<Step>("meta");
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
@@ -111,11 +113,10 @@ export default function NewDatasetPage() {
 
   const effectiveSlug = slugTouched ? slug : slugify(prettyName);
   const tags = useMemo(
-    () =>
-      tagInput
-        .split(",")
-        .map((tag) => slugify(tag))
-        .filter(Boolean),
+    () => tagInput
+      .split(",")
+      .map((tag) => slugify(tag))
+      .filter(Boolean),
     [tagInput],
   );
 
@@ -143,12 +144,12 @@ export default function NewDatasetPage() {
     }
   }, [activeTask, labelFormat]);
 
-  function push(message: string) {
+  function push(message: string): void {
     setLog((previous) => [...previous, message]);
   }
 
   /** Provision the first CVAT shard after committing the dataset. */
-  async function finish(id: string) {
+  async function finish(id: string): Promise<void> {
     setStep("done");
     if (!id || !labelTask) return;
     if (!activeTask?.annotation_contract.cvat_formats.includes(labelFormat)) {
@@ -182,7 +183,7 @@ export default function NewDatasetPage() {
     step === "done" ? activeSteps.length : activeSteps.findIndex((item) => item.key === step);
   const progress = Math.round((currentStepIndex / activeSteps.length) * 100);
 
-  async function handleCreate() {
+  async function handleCreate(): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -217,7 +218,7 @@ export default function NewDatasetPage() {
   }
 
   // Start remote downloads immediately and use the Sources tab for progress and archive review.
-  async function handleRegisterSource() {
+  async function handleRegisterSource(): Promise<void> {
     if (sourceUri.trim() === "") return;
     setBusy(true);
     setError(null);
@@ -239,7 +240,7 @@ export default function NewDatasetPage() {
 
   async function handlePickModeChange(
     nextMode: "files" | "folder" | "zip" | "link",
-  ) {
+  ): Promise<void> {
     if (nextMode === pickMode) return;
     setBusy(true);
     setError(null);
@@ -253,7 +254,7 @@ export default function NewDatasetPage() {
     }
   }
 
-  async function handleSkipImages() {
+  async function handleSkipImages(): Promise<void> {
     setBusy(true);
     setError(null);
     try {
@@ -265,7 +266,7 @@ export default function NewDatasetPage() {
     }
   }
 
-  async function handleUploadImages() {
+  async function handleUploadImages(): Promise<void> {
     if (imageFiles.length === 0) {
       setStep("labels");
       return;
@@ -311,7 +312,7 @@ export default function NewDatasetPage() {
   }
 
   /** Đối chiếu mà KHÔNG commit — người dùng xem trước rồi mới quyết. */
-  async function handleCheckLabels() {
+  async function handleCheckLabels(): Promise<void> {
     if (labelFiles.length === 0 || !activeTask || !activeFormat) return;
     setChecking(true);
     setError(null);
@@ -334,7 +335,7 @@ export default function NewDatasetPage() {
     }
   }
 
-  async function handleUploadLabels() {
+  async function handleUploadLabels(): Promise<void> {
     if (labelFiles.length === 0 || !activeTask || !activeFormat) {
       void finish(datasetId);
       return;
@@ -364,7 +365,7 @@ export default function NewDatasetPage() {
               `khác nhau trong bộ (${report.ambiguous_references
                 .slice(0, 5)
                 .join(", ")}) — có ảnh trùng tên nhưng khác nội dung. Dùng đường dẫn đầy đủ ` +
-              `(thư mục con) lúc upload để phân biệt, thay vì tên file trần.`,
+              "(thư mục con) lúc upload để phân biệt, thay vì tên file trần.",
           );
         }
         if (report.supported && !report.fits) {
@@ -395,8 +396,8 @@ export default function NewDatasetPage() {
           metadata: { uploaded_via: "web-registry" },
         });
         push(
-          `Đã nộp ${file.name} (${activeFormat.label}) — gắn ${assets.length} ảnh` +
-            (report.supported ? `, phủ ${report.coverage_pct}% bộ` : ", không đối chiếu được"),
+          `Đã nộp ${file.name} (${activeFormat.label}) — gắn ${assets.length} ảnh${
+            report.supported ? `, phủ ${report.coverage_pct}% bộ` : ", không đối chiếu được"}`,
         );
       }
       void finish(datasetId);
@@ -437,7 +438,7 @@ export default function NewDatasetPage() {
                     <span className="step-marker">{isDone ? "✓" : index + 1}</span>
                     <span className="step-copy">
                       <strong>{item.label}</strong>
-  
+
                     </span>
                   </button>
                 );
@@ -455,546 +456,544 @@ export default function NewDatasetPage() {
 
             {error && <div className="note error wizard-error">{error}</div>}
 
-        {step === "meta" && (
-          <section className="wizard-panel">
-            <h2>Thông tin bộ dữ liệu</h2>
-            <p className="empty-hint">
-              Những thông tin này giúp mọi người tìm kiếm và sử dụng bộ dữ liệu đúng mục đích.
-            </p>
-            <div className="form-grid">
-              <label>
-                <span>Tên hiển thị *</span>
-                <input
-                  data-testid="dataset-new-name" value={prettyName}
-                  onChange={(event) => setPrettyName(event.target.value)}
-                  placeholder="Road Signs VN"
-                />
-              </label>
-              <label>
-                <span>Slug *</span>
-                <input
-                  data-testid="dataset-new-slug" value={effectiveSlug}
-                  onChange={(event) => {
-                    setSlugTouched(true);
-                    setSlug(slugify(event.target.value));
-                  }}
-                  placeholder="vtsai/road-signs"
-                />
-              </label>
-              <label>
-                <span>Người tạo</span>
-                <input value={owner || "đang tải…"} readOnly disabled />
-                <small className="hint">
-                  Tài khoản đang đăng nhập.
-                </small>
-              </label>
-              <label>
-                <span>License</span>
-                <select value={license} onChange={(event) => setLicense(event.target.value)}>
-                  {LICENSES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>Vòng đời</span>
-                <select
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value as DatasetStatus)}
-                >
-                  {DATASET_STATUS.filter((item) => item.key !== "published").map((item) => (
-                    <option key={item.key} value={item.key}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>Phạm vi</span>
-                <select
-                  value={visibility}
-                  onChange={(event) => setVisibility(event.target.value as Visibility)}
-                >
-                  <option value="private">private</option>
-                  <option value="internal">internal</option>
-                  <option value="public">public</option>
-                  <option value="restricted">restricted (hạn chế)</option>
-                  <option value="confidential">confidential (mật)</option>
-                </select>
-              </label>
-              <SyntheticToggle checked={isSynthetic} onChange={setIsSynthetic} testId="dataset-new-synthetic" />
-              <label className="span-2">
-                <span>Mô tả</span>
-                <textarea
-                  rows={3}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Ảnh biển báo giao thông chụp từ camera hành trình…"
-                />
-              </label>
-              <label className="span-2">
-                <span>Tags (phân tách bằng dấu phẩy)</span>
-                <input
-                  value={tagInput}
-                  onChange={(event) => setTagInput(event.target.value)}
-                  placeholder="traffic, vietnam, dashcam"
-                />
-              </label>
-            </div>
-
-            <h3>Ngôn ngữ</h3>
-            <div className="task-grid">
-              {LANGUAGES.map((item) => (
-                <button
-                  type="button"
-                  key={item.key}
-                  className={`pill ${languages.includes(item.key) ? "selected" : ""}`}
-                  onClick={() => setLanguages(toggle(languages, item.key))}
-                >
-                  <Icon name="globe" color="#60a5fa" />
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            <p className="empty-hint">
-              Phạm vi và vòng đời hiện chỉ là dữ liệu mô tả — backend chưa có tầng
-              authorization nào thi hành chúng.
-            </p>
-
-            <div className="wizard-actions">
-              {!metaValid && (
-                <span className="empty-hint" style={{ alignSelf: "center", margin: 0 }}>
-                  Còn thiếu: {missing.join(", ")}
-                </span>
-              )}
-              <button className="btn primary" data-testid="dataset-new-next" disabled={!metaValid} onClick={() => setStep("task")}>
-                Tiếp: chọn nhãn →
-              </button>
-            </div>
-          </section>
-        )}
-
-        {step === "task" && (
-          <section className="wizard-panel">
-            <h2>Bộ dữ liệu này dùng cho task nào?</h2>
-            <p className="empty-hint">
-              Đánh dấu mọi task bộ này phục vụ. Task được chọn để nộp nhãn ở dưới sẽ
-              quyết định định dạng file nhãn hợp lệ.
-            </p>
-            {taskGroups.map(([category, items]) => (
-              <div key={category} className="section">
-                <h3>{category}</h3>
-                <div className="task-visual-grid">
-                  {items.map((task) => (
-                    <button
-                      type="button"
-                      key={task.task}
-                      className={`task-visual-card ${selectedTasks.includes(task.task) ? "selected" : ""}`}
-                      data-testid={`task-card-${task.task}`}
-                      aria-pressed={selectedTasks.includes(task.task)}
-                      onClick={() => {
-                        const next = toggle(selectedTasks, task.task);
-                        setSelectedTasks(next);
-                        if (next.includes(task.task) && !labelTask) setLabelTask(task.task);
-                        if (!next.includes(task.task) && labelTask === task.task)
-                          setLabelTask(next[0] ?? "");
-                      }}
-                    >
-                      <TaskIllustration task={task.task} />
-                      <span className="task-card-check" aria-hidden="true">{selectedTasks.includes(task.task) ? "✓" : ""}</span>
-                      <strong>{task.label}</strong>
-                      <small>{task.annotation_contract.description}</small>
-                      <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? "Gán nhãn · Save · Version" : task.task === "video-classification" ? "Chưa có ingest video" : "Nhận file · chưa có editor"}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            {selectedTasks.length > 0 && (
-              <div className="section">
-                <h3>Nhãn sẽ nộp cho task nào?</h3>
-                <div className="task-grid">
-                  {selectedTasks.map((key) => {
-                    const task = tasks.find((item) => item.task === key);
-                    if (!task) return null;
-                    return (
-                      <button
-                        type="button"
-                        key={key}
-                        data-testid={`label-task-${key}`}
-                        className={`pill ${labelTask === key ? "selected" : ""}`}
-                        onClick={() => setLabelTask(key)}
-                      >
-                        {task.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {activeTask && (
-                  <>
-                    <h3>Định dạng file nhãn</h3>
-                    <div className="format-list">
-                      {activeTask.formats.map((format) => (
-                        <label
-                          key={format.annotation_format}
-                          className={`format-option ${
-                            labelFormat === format.annotation_format ? "selected" : ""
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            data-testid={`label-format-${format.annotation_format}`}
-                            name="labelFormat"
-                            checked={labelFormat === format.annotation_format}
-                            onChange={() => setLabelFormat(format.annotation_format)}
-                          />
-                          <div>
-                            <div className="format-name">
-                              {format.label}
-                              <span className="tiny-pill">
-                                {format.cardinality === "single_file"
-                                  ? "1 file chung cho cả bộ"
-                                  : "1 file cho mỗi ảnh"}
-                              </span>
-                            </div>
-                            <div className="format-hint">
-                              {format.file_extensions.join(", ")} · {format.media_type}
-                            </div>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                    <AnnotationGuide key={activeTask.task} task={activeTask} />
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="wizard-actions">
-              <button className="btn" onClick={() => setStep("meta")}>
-                ← Quay lại
-              </button>
-              <button className="btn primary" data-testid="dataset-new-create" disabled={busy} onClick={handleCreate}>
-                {busy ? "Đang tạo…" : "Tạo dataset & tiếp tục →"}
-              </button>
-            </div>
-          </section>
-        )}
-
-        {step === "images" && (
-          <section className="wizard-panel">
-            <h2>Upload ảnh</h2>
-            <div className="task-grid">
-              {(
-                [
-                  ["files", "Chọn nhiều file"],
-                  ["folder", "Chọn cả thư mục"],
-                  ["zip", "Nộp file .zip"],
-                  ["link", "Kéo từ link nguồn"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  type="button"
-                  key={key}
-                  data-testid={`dataset-pick-${key}`}
-                  className={`pill ${pickMode === key ? "selected" : ""}`}
-                  disabled={busy}
-                  onClick={() => void handlePickModeChange(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {pickMode === "link" ? (
-              <>
+            {step === "meta" && (
+              <section className="wizard-panel">
+                <h2>Thông tin bộ dữ liệu</h2>
                 <p className="empty-hint">
-                  Dán link tới một prefix S3, một URL trực tiếp, hoặc một dataset Hugging
-                  Face. Nguồn bắt đầu tải ngay; theo dõi tại tab Nguồn. Với gói dữ liệu
-                  từ URL trực tiếp, chọn ảnh và nhãn sau khi giải nén.
+                  Những thông tin này giúp mọi người tìm kiếm và sử dụng bộ dữ liệu đúng mục đích.
                 </p>
                 <div className="form-grid">
                   <label>
-                    <span>Loại nguồn</span>
-                    <select
-                      data-testid="dataset-source-kind" value={sourceKind}
-                      onChange={(event) =>
-                        setSourceKind(event.target.value as typeof sourceKind)
-                      }
-                    >
-                      <option value="huggingface">Hugging Face dataset</option>
-                      <option value="modelscope">ModelScope dataset</option>
-                      <option value="http">URL trực tiếp</option>
-                      <option value="s3">S3 prefix</option>
+                    <span>Tên hiển thị *</span>
+                    <input
+                      data-testid="dataset-new-name" value={prettyName}
+                      onChange={(event) => setPrettyName(event.target.value)}
+                      placeholder="Road Signs VN"
+                    />
+                  </label>
+                  <label>
+                    <span>Slug *</span>
+                    <input
+                      data-testid="dataset-new-slug" value={effectiveSlug}
+                      onChange={(event) => {
+                        setSlugTouched(true);
+                        setSlug(slugify(event.target.value));
+                      }}
+                      placeholder="vtsai/road-signs"
+                    />
+                  </label>
+                  <label>
+                    <span>Người tạo</span>
+                    <input value={owner || "đang tải…"} readOnly disabled />
+                    <small className="hint">
+                      Tài khoản đang đăng nhập.
+                    </small>
+                  </label>
+                  <label>
+                    <span>License</span>
+                    <select value={license} onChange={(event) => setLicense(event.target.value)}>
+                      {LICENSES.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
                     </select>
                   </label>
+                  <label>
+                    <span>Vòng đời</span>
+                    <select
+                      value={status}
+                      onChange={(event) => setStatus(event.target.value as DatasetStatus)}
+                    >
+                      {DATASET_STATUS.filter((item) => item.key !== "published").map((item) => (
+                        <option key={item.key} value={item.key}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Phạm vi</span>
+                    <select
+                      value={visibility}
+                      onChange={(event) => setVisibility(event.target.value as Visibility)}
+                    >
+                      <option value="private">private</option>
+                      <option value="internal">internal</option>
+                      <option value="public">public</option>
+                      <option value="restricted">restricted (hạn chế)</option>
+                      <option value="confidential">confidential (mật)</option>
+                    </select>
+                  </label>
+                  <SyntheticToggle checked={isSynthetic} onChange={setIsSynthetic} testId="dataset-new-synthetic" />
                   <label className="span-2">
-                    <span>Link nguồn</span>
+                    <span>Mô tả</span>
+                    <textarea
+                      rows={3}
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      placeholder="Ảnh biển báo giao thông chụp từ camera hành trình…"
+                    />
+                  </label>
+                  <label className="span-2">
+                    <span>Tags (phân tách bằng dấu phẩy)</span>
                     <input
-                      data-testid="dataset-source-uri" value={sourceUri}
-                      onChange={(event) => setSourceUri(event.target.value)}
-                      placeholder={
-                        sourceKind === "huggingface"
-                          ? "https://huggingface.co/datasets/org/name"
-                          : sourceKind === "s3"
-                            ? "s3://bucket/prefix"
-                            : "https://example.com/dataset.zip"
-                      }
+                      value={tagInput}
+                      onChange={(event) => setTagInput(event.target.value)}
+                      placeholder="traffic, vietnam, dashcam"
                     />
                   </label>
                 </div>
-              </>
-            ) : (
-              <>
-                <label className={`upload-zone ${imageFiles.length > 0 ? "has-files" : ""}`}>
+
+                <h3>Ngôn ngữ</h3>
+                <div className="task-grid">
+                  {LANGUAGES.map((item) => (
+                    <button
+                      type="button"
+                      key={item.key}
+                      className={`pill ${languages.includes(item.key) ? "selected" : ""}`}
+                      onClick={() => setLanguages(toggle(languages, item.key))}
+                    >
+                      <Icon name="globe" color="#60a5fa" />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="empty-hint">
+                  Phạm vi và vòng đời hiện chỉ là dữ liệu mô tả — backend chưa có tầng
+                  authorization nào thi hành chúng.
+                </p>
+
+                <div className="wizard-actions">
+                  {!metaValid && (
+                    <span className="empty-hint" style={{ alignSelf: "center", margin: 0 }}>
+                      Còn thiếu: {missing.join(", ")}
+                    </span>
+                  )}
+                  <button className="btn primary" data-testid="dataset-new-next" disabled={!metaValid} onClick={() => setStep("task")}>
+                    Tiếp: chọn nhãn →
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {step === "task" && (
+              <section className="wizard-panel">
+                <h2>Bộ dữ liệu này dùng cho task nào?</h2>
+                <p className="empty-hint">
+                  Đánh dấu mọi task bộ này phục vụ. Task được chọn để nộp nhãn ở dưới sẽ
+                  quyết định định dạng file nhãn hợp lệ.
+                </p>
+                {taskGroups.map(([category, items]) => (
+                  <div key={category} className="section">
+                    <h3>{category}</h3>
+                    <div className="task-visual-grid">
+                      {items.map((task) => (
+                        <button
+                          type="button"
+                          key={task.task}
+                          className={`task-visual-card ${selectedTasks.includes(task.task) ? "selected" : ""}`}
+                          data-testid={`task-card-${task.task}`}
+                          aria-pressed={selectedTasks.includes(task.task)}
+                          onClick={() => {
+                            const next = toggle(selectedTasks, task.task);
+                            setSelectedTasks(next);
+                            if (next.includes(task.task) && !labelTask) setLabelTask(task.task);
+                            if (!next.includes(task.task) && labelTask === task.task) setLabelTask(next[0] ?? "");
+                          }}
+                        >
+                          <TaskIllustration task={task.task} />
+                          <span className="task-card-check" aria-hidden="true">{selectedTasks.includes(task.task) ? "✓" : ""}</span>
+                          <strong>{task.label}</strong>
+                          <small>{task.annotation_contract.description}</small>
+                          <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? "Gán nhãn · Save · Version" : task.task === "video-classification" ? "Chưa có ingest video" : "Nhận file · chưa có editor"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {selectedTasks.length > 0 && (
+                  <div className="section">
+                    <h3>Nhãn sẽ nộp cho task nào?</h3>
+                    <div className="task-grid">
+                      {selectedTasks.map((key) => {
+                        const task = tasks.find((item) => item.task === key);
+                        if (!task) return null;
+                        return (
+                          <button
+                            type="button"
+                            key={key}
+                            data-testid={`label-task-${key}`}
+                            className={`pill ${labelTask === key ? "selected" : ""}`}
+                            onClick={() => setLabelTask(key)}
+                          >
+                            {task.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeTask && (
+                      <>
+                        <h3>Định dạng file nhãn</h3>
+                        <div className="format-list">
+                          {activeTask.formats.map((format) => (
+                            <label
+                              key={format.annotation_format}
+                              className={`format-option ${
+                                labelFormat === format.annotation_format ? "selected" : ""
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                data-testid={`label-format-${format.annotation_format}`}
+                                name="labelFormat"
+                                checked={labelFormat === format.annotation_format}
+                                onChange={() => setLabelFormat(format.annotation_format)}
+                              />
+                              <div>
+                                <div className="format-name">
+                                  {format.label}
+                                  <span className="tiny-pill">
+                                    {format.cardinality === "single_file" ?
+                                      "1 file chung cho cả bộ" :
+                                      "1 file cho mỗi ảnh"}
+                                  </span>
+                                </div>
+                                <div className="format-hint">
+                                  {format.file_extensions.join(", ")} · {format.media_type}
+                                </div>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                        <AnnotationGuide key={activeTask.task} task={activeTask} />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="wizard-actions">
+                  <button className="btn" onClick={() => setStep("meta")}>
+                    ← Quay lại
+                  </button>
+                  <button className="btn primary" data-testid="dataset-new-create" disabled={busy} onClick={handleCreate}>
+                    {busy ? "Đang tạo…" : "Tạo dataset & tiếp tục →"}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {step === "images" && (
+              <section className="wizard-panel">
+                <h2>Upload ảnh</h2>
+                <div className="task-grid">
+                  {(
+                    [
+                      ["files", "Chọn nhiều file"],
+                      ["folder", "Chọn cả thư mục"],
+                      ["zip", "Nộp file .zip"],
+                      ["link", "Kéo từ link nguồn"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      type="button"
+                      key={key}
+                      data-testid={`dataset-pick-${key}`}
+                      className={`pill ${pickMode === key ? "selected" : ""}`}
+                      disabled={busy}
+                      onClick={() => { void handlePickModeChange(key); }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {pickMode === "link" ? (
+                  <>
+                    <p className="empty-hint">
+                      Dán link tới một prefix S3, một URL trực tiếp, hoặc một dataset Hugging
+                      Face. Nguồn bắt đầu tải ngay; theo dõi tại tab Nguồn. Với gói dữ liệu
+                      từ URL trực tiếp, chọn ảnh và nhãn sau khi giải nén.
+                    </p>
+                    <div className="form-grid">
+                      <label>
+                        <span>Loại nguồn</span>
+                        <select
+                          data-testid="dataset-source-kind" value={sourceKind}
+                          onChange={(event) => setSourceKind(event.target.value as typeof sourceKind)
+                          }
+                        >
+                          <option value="huggingface">Hugging Face dataset</option>
+                          <option value="modelscope">ModelScope dataset</option>
+                          <option value="http">URL trực tiếp</option>
+                          <option value="s3">S3 prefix</option>
+                        </select>
+                      </label>
+                      <label className="span-2">
+                        <span>Link nguồn</span>
+                        <input
+                          data-testid="dataset-source-uri" value={sourceUri}
+                          onChange={(event) => setSourceUri(event.target.value)}
+                          placeholder={
+                            sourceKind === "huggingface" ?
+                              "https://huggingface.co/datasets/org/name" :
+                              sourceKind === "s3" ?
+                                "s3://bucket/prefix" :
+                                "https://example.com/dataset.zip"
+                          }
+                        />
+                      </label>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label className={`upload-zone ${imageFiles.length > 0 ? "has-files" : ""}`}>
+                      <input
+                        // key ép React dựng lại input khi đổi chế độ: đổi thuộc tính
+                        // webkitdirectory trên một input đang sống thì trình duyệt bỏ qua.
+                        key={pickMode}
+                        type="file"
+                        multiple
+                        accept={pickMode === "zip" ? ".zip" : "image/*"}
+                        // webkitdirectory không có trong kiểu của React nên phải spread.
+                        {...(pickMode === "folder" ?
+                          ({ webkitdirectory: "", directory: "" } as Record<string, string>) :
+                          {})}
+                        onChange={(event) => setImageFiles([...(event.target.files ?? [])])}
+                      />
+                      <span className="upload-icon">
+                        <Icon name="folderimg" color="var(--blue)" />
+                      </span>
+                      <strong>
+                        {imageFiles.length > 0 ?
+                          `${imageFiles.length} file đã sẵn sàng` :
+                          "Chọn dữ liệu để tải lên"}
+                      </strong>
+                      <span>
+                        {pickMode === "folder" ?
+                          "Chọn một thư mục, cấu trúc đường dẫn sẽ được giữ nguyên" :
+                          pickMode === "zip" ?
+                            "Chọn một hoặc nhiều file .zip chứa ảnh" :
+                            "Chọn một hoặc nhiều file ảnh từ máy của bạn"}
+                      </span>
+                      <em>Duyệt file</em>
+                    </label>
+                    {imageFiles.length > 0 && (
+                      <p className="stats">
+                        Đã chọn {imageFiles.length} file
+                        {pickMode === "zip" ?
+                          " — server sẽ bung từng file, giữ nguyên cấu trúc thư mục" :
+                          ""}
+                        {pickMode === "folder" ? " — đường dẫn tương đối được giữ để khớp nhãn" : ""}
+                      </p>
+                    )}
+                  </>
+                )}
+
+                <div className="wizard-actions">
+                  <button className="btn" onClick={() => { void handleSkipImages(); }} disabled={busy}>
+                    Bỏ qua
+                  </button>
+                  {pickMode === "link" ? (
+                    <button
+                      className="btn primary"
+                      data-testid="dataset-source-download" onClick={handleRegisterSource}
+                      disabled={busy || sourceUri.trim() === ""}
+                    >
+                      {busy ? "Đang đăng ký…" : "Tải dữ liệu →"}
+                    </button>
+                  ) : (
+                    <button className="btn primary" onClick={handleUploadImages} disabled={busy}>
+                      {busy ? "Đang upload…" : "Upload & tiếp tục →"}
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {step === "labels" && (
+              <section className="wizard-panel">
+                <h2>Upload nhãn</h2>
+                {activeTask && activeFormat ? (
+                  <div className="note">
+                    <b>
+                      {activeTask.label} → {activeFormat.label}
+                    </b>
+                    <p>
+                      {activeFormat.cardinality === "single_file" ?
+                        `Nộp MỘT file ${activeFormat.file_extensions.join("/")} chung cho cả bộ.` :
+                        `Nộp một file ${activeFormat.file_extensions.join("/")} cho mỗi ảnh.`}{" "}
+                      Nhãn sẽ được gắn vào {uploadedHashes.length} ảnh vừa upload.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="empty-hint">Chưa chọn task/format ở bước 2 — bỏ qua bước này.</p>
+                )}
+                {activeTask && <AnnotationGuide key={activeTask.task} task={activeTask} />}
+                <label className={`upload-zone compact ${labelFiles.length > 0 ? "has-files" : ""}`}>
                   <input
-                    // key ép React dựng lại input khi đổi chế độ: đổi thuộc tính
-                    // webkitdirectory trên một input đang sống thì trình duyệt bỏ qua.
-                    key={pickMode}
                     type="file"
-                    multiple
-                    accept={pickMode === "zip" ? ".zip" : "image/*"}
-                    // webkitdirectory không có trong kiểu của React nên phải spread.
-                    {...(pickMode === "folder"
-                      ? ({ webkitdirectory: "", directory: "" } as Record<string, string>)
-                      : {})}
-                    onChange={(event) => setImageFiles([...(event.target.files ?? [])])}
+                    multiple={activeFormat?.cardinality === "per_asset"}
+                    accept={activeFormat?.file_extensions.join(",")}
+                    onChange={(event) => {
+                      setLabelFiles([...(event.target.files ?? [])]);
+                      setMatch(null);
+                    }}
                   />
                   <span className="upload-icon">
-                    <Icon name="folderimg" color="var(--blue)" />
+                    <Icon name="doc" color="var(--violet)" />
                   </span>
                   <strong>
-                    {imageFiles.length > 0
-                      ? `${imageFiles.length} file đã sẵn sàng`
-                      : "Chọn dữ liệu để tải lên"}
+                    {labelFiles.length > 0 ? `${labelFiles.length} file nhãn đã chọn` : "Chọn file nhãn"}
                   </strong>
                   <span>
-                    {pickMode === "folder"
-                      ? "Chọn một thư mục, cấu trúc đường dẫn sẽ được giữ nguyên"
-                      : pickMode === "zip"
-                        ? "Chọn một hoặc nhiều file .zip chứa ảnh"
-                        : "Chọn một hoặc nhiều file ảnh từ máy của bạn"}
+                    {activeFormat ?
+                      `Hỗ trợ ${activeFormat.file_extensions.join(", ")}` :
+                      "Chọn task và định dạng ở bước trước"}
                   </span>
                   <em>Duyệt file</em>
                 </label>
-                {imageFiles.length > 0 && (
-                  <p className="stats">
-                    Đã chọn {imageFiles.length} file
-                    {pickMode === "zip"
-                      ? " — server sẽ bung từng file, giữ nguyên cấu trúc thư mục"
-                      : ""}
-                    {pickMode === "folder" ? " — đường dẫn tương đối được giữ để khớp nhãn" : ""}
-                  </p>
+                {activeTask?.modalities.includes("image") && uploadedHashes.length === 0 && labelFiles.length > 0 && (
+                  <div className="note error">
+                    Chưa có ảnh nào trong bộ này nên nhãn không có gì để trỏ tới. Quay lại
+                    bước 3 upload ảnh trước.
+                  </div>
                 )}
-              </>
+
+                {checking && <p className="empty-hint">Đang đối chiếu nhãn với ảnh trong bộ…</p>}
+                {match && !checking && (
+                  <div className={`note ${match.supported && !match.fits ? "error" : ""}`}>
+                    <b>
+                      {!match.supported ?
+                        "Không kiểm được" :
+                        match.fits ?
+                          "Nhãn khớp bộ dữ liệu" :
+                          "Nhãn KHÔNG khớp bộ dữ liệu"}
+                    </b>
+                    {match.record_count !== null ? <p>{match.reason}</p> : match.supported ? (
+                      <p>
+                        File nhãn nhắc tới {match.referenced_count} ảnh: khớp{" "}
+                        {match.matched_count}, không tìm thấy {match.unmatched_count}. Phủ{" "}
+                        {match.coverage_pct}% trong {match.dataset_asset_count} ảnh của bộ.
+                        {match.unmatched_references.length > 0 && (
+                          <>
+                            {" "}
+                            Không tìm thấy:{" "}
+                            <span className="mono">
+                              {match.unmatched_references.slice(0, 5).join(", ")}
+                            </span>
+                            {match.unmatched_count > 5 ? ` … và ${match.unmatched_count - 5} nữa` : ""}
+                          </>
+                        )}
+                        {match.ambiguous_references.length > 0 && (
+                          <>
+                            {" "}
+                            Tên trùng, khớp nhiều ảnh khác nhau (cần dùng đường dẫn đầy đủ):{" "}
+                            <span className="mono">
+                              {match.ambiguous_references.slice(0, 5).join(", ")}
+                            </span>
+                            {match.ambiguous_count > 5 ?
+                              ` … và ${match.ambiguous_count - 5} nữa` :
+                              ""}
+                          </>
+                        )}
+                      </p>
+                    ) : (
+                      <p>{match.reason} — vẫn nộp được, nhưng không xác nhận được nó thuộc bộ này.</p>
+                    )}
+                  </div>
+                )}
+                <div className="wizard-actions">
+                  <button className="btn" onClick={() => { void finish(datasetId); }} disabled={busy}>
+                    Bỏ qua
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={handleCheckLabels}
+                    disabled={busy || checking || labelFiles.length === 0}
+                  >
+                    {checking ? "Đang kiểm…" : "Kiểm nhãn trước"}
+                  </button>
+                  <button
+                    className="btn primary"
+                    onClick={handleUploadLabels}
+                    disabled={busy || checking || (activeTask?.modalities.includes("image") && labelFiles.length > 0 && uploadedHashes.length === 0)}
+                  >
+                    {busy ? "Đang nộp…" : "Nộp nhãn & hoàn tất →"}
+                  </button>
+                </div>
+              </section>
             )}
 
-            <div className="wizard-actions">
-              <button className="btn" onClick={() => void handleSkipImages()} disabled={busy}>
-                Bỏ qua
-              </button>
-              {pickMode === "link" ? (
-                <button
-                  className="btn primary"
-                  data-testid="dataset-source-download" onClick={handleRegisterSource}
-                  disabled={busy || sourceUri.trim() === ""}
-                >
-                  {busy ? "Đang đăng ký…" : "Tải dữ liệu →"}
-                </button>
-              ) : (
-                <button className="btn primary" onClick={handleUploadImages} disabled={busy}>
-                  {busy ? "Đang upload…" : "Upload & tiếp tục →"}
-                </button>
-              )}
-            </div>
-          </section>
-        )}
-
-        {step === "labels" && (
-          <section className="wizard-panel">
-            <h2>Upload nhãn</h2>
-            {activeTask && activeFormat ? (
-              <div className="note">
-                <b>
-                  {activeTask.label} → {activeFormat.label}
-                </b>
-                <p>
-                  {activeFormat.cardinality === "single_file"
-                    ? `Nộp MỘT file ${activeFormat.file_extensions.join("/")} chung cho cả bộ.`
-                    : `Nộp một file ${activeFormat.file_extensions.join("/")} cho mỗi ảnh.`}{" "}
-                  Nhãn sẽ được gắn vào {uploadedHashes.length} ảnh vừa upload.
-                </p>
-              </div>
-            ) : (
-              <p className="empty-hint">Chưa chọn task/format ở bước 2 — bỏ qua bước này.</p>
-            )}
-            {activeTask && <AnnotationGuide key={activeTask.task} task={activeTask} />}
-            <label className={`upload-zone compact ${labelFiles.length > 0 ? "has-files" : ""}`}>
-              <input
-                type="file"
-                multiple={activeFormat?.cardinality === "per_asset"}
-                accept={activeFormat?.file_extensions.join(",")}
-                onChange={(event) => {
-                  setLabelFiles([...(event.target.files ?? [])]);
-                  setMatch(null);
-                }}
-              />
-              <span className="upload-icon">
-                <Icon name="doc" color="var(--violet)" />
-              </span>
-              <strong>
-                {labelFiles.length > 0 ? `${labelFiles.length} file nhãn đã chọn` : "Chọn file nhãn"}
-              </strong>
-              <span>
-                {activeFormat
-                  ? `Hỗ trợ ${activeFormat.file_extensions.join(", ")}`
-                  : "Chọn task và định dạng ở bước trước"}
-              </span>
-              <em>Duyệt file</em>
-            </label>
-            {activeTask?.modalities.includes("image") && uploadedHashes.length === 0 && labelFiles.length > 0 && (
-              <div className="note error">
-                Chưa có ảnh nào trong bộ này nên nhãn không có gì để trỏ tới. Quay lại
-                bước 3 upload ảnh trước.
-              </div>
-            )}
-
-            {checking && <p className="empty-hint">Đang đối chiếu nhãn với ảnh trong bộ…</p>}
-            {match && !checking && (
-              <div className={`note ${match.supported && !match.fits ? "error" : ""}`}>
-                <b>
-                  {!match.supported
-                    ? "Không kiểm được"
-                    : match.fits
-                      ? "Nhãn khớp bộ dữ liệu"
-                      : "Nhãn KHÔNG khớp bộ dữ liệu"}
-                </b>
-                {match.record_count !== null ? <p>{match.reason}</p> : match.supported ? (
+            {step === "done" && (
+              <section className="wizard-panel">
+                <h2>Xong</h2>
+                <div className="note">
+                  <b>{effectiveSlug}</b>
                   <p>
-                    File nhãn nhắc tới {match.referenced_count} ảnh: khớp{" "}
-                    {match.matched_count}, không tìm thấy {match.unmatched_count}. Phủ{" "}
-                    {match.coverage_pct}% trong {match.dataset_asset_count} ảnh của bộ.
-                    {match.unmatched_references.length > 0 && (
-                      <>
-                        {" "}
-                        Không tìm thấy:{" "}
-                        <span className="mono">
-                          {match.unmatched_references.slice(0, 5).join(", ")}
-                        </span>
-                        {match.unmatched_count > 5 ? ` … và ${match.unmatched_count - 5} nữa` : ""}
-                      </>
-                    )}
-                    {match.ambiguous_references.length > 0 && (
-                      <>
-                        {" "}
-                        Tên trùng, khớp nhiều ảnh khác nhau (cần dùng đường dẫn đầy đủ):{" "}
-                        <span className="mono">
-                          {match.ambiguous_references.slice(0, 5).join(", ")}
-                        </span>
-                        {match.ambiguous_count > 5
-                          ? ` … và ${match.ambiguous_count - 5} nữa`
-                          : ""}
-                      </>
-                    )}
+                    Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn
+                    ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành
+                    “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.
                   </p>
-                ) : (
-                  <p>{match.reason} — vẫn nộp được, nhưng không xác nhận được nó thuộc bộ này.</p>
+                </div>
+
+                {provisioning && (
+                  <div className="note">
+                    <b>Đang mở không gian gán nhãn…</b>
+                    <p>Đang giao tối đa 500 ảnh đầu tiên cùng nhãn có sẵn vào CVAT.</p>
+                  </div>
                 )}
-              </div>
-            )}
-            <div className="wizard-actions">
-              <button className="btn" onClick={() => void finish(datasetId)} disabled={busy}>
-                Bỏ qua
-              </button>
-              <button
-                className="btn"
-                onClick={handleCheckLabels}
-                disabled={busy || checking || labelFiles.length === 0}
-              >
-                {checking ? "Đang kiểm…" : "Kiểm nhãn trước"}
-              </button>
-              <button
-                className="btn primary"
-                onClick={handleUploadLabels}
-                disabled={busy || checking || (activeTask?.modalities.includes("image") && labelFiles.length > 0 && uploadedHashes.length === 0)}
-              >
-                {busy ? "Đang nộp…" : "Nộp nhãn & hoàn tất →"}
-              </button>
-            </div>
-          </section>
-        )}
 
-        {step === "done" && (
-          <section className="wizard-panel">
-            <h2>Xong</h2>
-            <div className="note">
-              <b>{effectiveSlug}</b>
-              <p>
-                Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn
-                ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành
-                “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.
-              </p>
-            </div>
+                {!provisioning && labelProjects.length > 0 && (
+                  <div className="note">
+                    <b>Sẵn sàng gán nhãn — {labelProjects.length} task trên CVAT</b>
+                    <p>
+                      Hoàn thành các job CVAT rồi chốt version trong Dataset Hub.
+                      Nếu còn ảnh chưa phân công, giao tiếp ở tab Gán nhãn của bộ.
+                    </p>
+                    <ul className="wizard-project-list">
+                      {labelProjects.map((project) => (
+                        <li key={project.task_id}>
+                          <a
+                            className="btn primary"
+                            href={`/tasks/${project.task_id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {project.title} ↗
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-            {provisioning && (
-              <div className="note">
-                <b>Đang mở không gian gán nhãn…</b>
-                <p>Đang giao tối đa 500 ảnh đầu tiên cùng nhãn có sẵn vào CVAT.</p>
-              </div>
+                {!provisioning && labelNote && (
+                  <div className="note">
+                    <b>Chưa mở được không gian gán nhãn</b>
+                    <p>{labelNote}</p>
+                    <p>
+                      Bộ dữ liệu vẫn đã tạo xong. Mở lại bất cứ lúc nào ở tab “Gán nhãn” trong
+                      màn chi tiết bộ.
+                    </p>
+                  </div>
+                )}
+                <div className="wizard-actions">
+                  <button className="btn" onClick={() => history.push("/datasets")}>
+                    Về danh sách
+                  </button>
+                  <button
+                    className="btn primary"
+                    onClick={() => history.push(`/datasets/${encodeURIComponent(datasetId)}`)}
+                  >
+                    Xem dataset →
+                  </button>
+                </div>
+              </section>
             )}
-
-            {!provisioning && labelProjects.length > 0 && (
-              <div className="note">
-                <b>Sẵn sàng gán nhãn — {labelProjects.length} task trên CVAT</b>
-                <p>
-                  Hoàn thành các job CVAT rồi chốt version trong Dataset Hub.
-                  Nếu còn ảnh chưa phân công, giao tiếp ở tab Gán nhãn của bộ.
-                </p>
-                <ul className="wizard-project-list">
-                  {labelProjects.map((project) => (
-                    <li key={project.task_id}>
-                      <a
-                        className="btn primary"
-                        href={`/tasks/${project.task_id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {project.title} ↗
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {!provisioning && labelNote && (
-              <div className="note">
-                <b>Chưa mở được không gian gán nhãn</b>
-                <p>{labelNote}</p>
-                <p>
-                  Bộ dữ liệu vẫn đã tạo xong. Mở lại bất cứ lúc nào ở tab “Gán nhãn” trong
-                  màn chi tiết bộ.
-                </p>
-              </div>
-            )}
-            <div className="wizard-actions">
-              <button className="btn" onClick={() => history.push("/datasets")}>
-                Về danh sách
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => history.push(`/datasets/${encodeURIComponent(datasetId)}`)}
-              >
-                Xem dataset →
-              </button>
-            </div>
-          </section>
-        )}
 
             {log.length > 0 && (
               <section className="wizard-log">

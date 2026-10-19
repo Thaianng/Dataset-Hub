@@ -15,7 +15,7 @@ import TrainingPage from "./pages/TrainingPage";
 import InferPage from "./pages/InferPage";
 import HubQueryProvider from "./api/HubQueryProvider";
 
-function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+function Page({ children, className }: { children: React.ReactNode; className?: string }): React.JSX.Element {
   return (
     <div className={`hf-scope ${className ?? ""}`}>
       {children}
@@ -23,7 +23,7 @@ function Page({ children, className }: { children: React.ReactNode; className?: 
   );
 }
 
-export default function App() {
+export default function App(): React.JSX.Element {
   return (
     <ConfigProvider
       theme={{

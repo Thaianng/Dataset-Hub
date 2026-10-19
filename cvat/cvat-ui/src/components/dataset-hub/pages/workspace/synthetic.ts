@@ -58,7 +58,9 @@ export interface SyntheticFilters {
   characteristic: string;
 }
 
-export const NO_SYNTHETIC_FILTERS: SyntheticFilters = { form: "", degradation: "", profile: "", characteristic: "" };
+export const NO_SYNTHETIC_FILTERS: SyntheticFilters = {
+  form: "", degradation: "", profile: "", characteristic: "",
+};
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -66,7 +68,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 export function syntheticSummary(metadata: Record<string, unknown>): SyntheticSummary | null {
   const value = metadata.synthetic;
-  return isObject(value) && Array.isArray(value.forms) && isObject(value.filters) ? value as unknown as SyntheticSummary : null;
+  return isObject(value) && Array.isArray(value.forms) && isObject(value.filters) ?
+    value as unknown as SyntheticSummary : null;
 }
 
 export function pageSynthetic(item: AliasItem): SyntheticPage | null {

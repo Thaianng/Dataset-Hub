@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { CheckOutlined, CloseOutlined, DownloadOutlined, StopOutlined } from "@ant-design/icons";
-import { Button, Input, Modal, Alert } from "antd";
+import {
+  CheckOutlined, CloseOutlined, DownloadOutlined, StopOutlined,
+} from "@ant-design/icons";
+import {
+  Button, Input, Modal, Alert,
+} from "antd";
 import { getDatasetVersionRelease, reviewDatasetVersion } from "../../api/client";
 import type { VersionResponse } from "../../api/types";
 
 export default function VersionReleaseActions({ item, isAdmin, onReviewed }: {
   item: VersionResponse; isAdmin: boolean; onReviewed: () => void;
-}) {
+}): React.JSX.Element {
   const [decision, setDecision] = useState<"approved" | "rejected" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,8 +27,9 @@ export default function VersionReleaseActions({ item, isAdmin, onReviewed }: {
       });
       setDecision(null); setNote(""); onReviewed();
       window.dispatchEvent(new Event("hub-version-reviewed"));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setBusy(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally {
+      setBusy(false);
+    }
   }
 
   async function useForTraining(): Promise<void> {
@@ -32,11 +37,13 @@ export default function VersionReleaseActions({ item, isAdmin, onReviewed }: {
     try {
       await getDatasetVersionRelease(item.dataset_id, item.dataset_version);
       setTraining(true);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setBusy(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally {
+      setBusy(false);
+    }
   }
 
-  const releasePath = `/v1/datasets/${encodeURIComponent(item.dataset_id)}/versions/${encodeURIComponent(item.dataset_version)}/release`;
+  const releasePath =
+    `/v1/datasets/${encodeURIComponent(item.dataset_id)}/versions/${encodeURIComponent(item.dataset_version)}/release`;
   const script = `import os
 import requests
 from storage_client.dataset_downloader import load_dataset
@@ -59,24 +66,27 @@ print(summary.images_dir, summary.annotations_dir)
   return <>
     <button type="button" className="btn" data-testid={`version-train-${item.dataset_version}`}
       title={item.release_status !== "approved" ? "Phiên bản cần được duyệt để dùng cho train" : undefined}
-      disabled={busy || item.release_status !== "approved"} onClick={() => void useForTraining()}><DownloadOutlined /> Dùng cho train</button>
+      disabled={busy || item.release_status !== "approved"} onClick={() => { void useForTraining(); }}
+    ><DownloadOutlined /> Dùng cho train</button>
     <div className="version-release-controls">
-    {isAdmin && item.release_status !== "approved" && <button type="button" className="btn primary"
-      data-testid={`version-approve-${item.dataset_version}`} disabled={busy}
-      onClick={() => { setError(null); setNote(""); setDecision("approved"); }}><CheckOutlined /> Duyệt phiên bản</button>}
-    {isAdmin && item.release_status !== "rejected" && <button type="button" className="btn version-review-secondary"
-      title={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
-      aria-label={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
-      data-testid={`version-reject-${item.dataset_version}`} disabled={busy}
-      onClick={() => { setError(null); setNote(""); setDecision("rejected"); }}>
-      {item.release_status === "approved" ? <StopOutlined /> : <CloseOutlined />}
-      {item.release_status === "approved" ? "Thu hồi" : "Từ chối"}</button>}
+      {isAdmin && item.release_status !== "approved" && <button type="button" className="btn primary"
+        data-testid={`version-approve-${item.dataset_version}`} disabled={busy}
+        onClick={() => { setError(null); setNote(""); setDecision("approved"); }}
+      ><CheckOutlined /> Duyệt phiên bản</button>}
+      {isAdmin && item.release_status !== "rejected" && <button type="button" className="btn version-review-secondary"
+        title={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
+        aria-label={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
+        data-testid={`version-reject-${item.dataset_version}`} disabled={busy}
+        onClick={() => { setError(null); setNote(""); setDecision("rejected"); }}>
+        {item.release_status === "approved" ? <StopOutlined /> : <CloseOutlined />}
+        {item.release_status === "approved" ? "Thu hồi" : "Từ chối"}</button>}
     </div>
     {error && decision === null && <p role="alert">{error}</p>}
-    <Modal open={decision !== null} getContainer={false} destroyOnClose title={`${decision === "approved" ? "Duyệt" : "Từ chối / thu hồi"} ${item.dataset_version}`}
-      onCancel={() => { if (!busy) setDecision(null); }} closable={!busy} maskClosable={!busy}
-      footer={<Button type="primary" data-testid="version-review-confirm" loading={busy}
-        disabled={decision === "rejected" && !note.trim()} onClick={() => void submit()}>Xác nhận</Button>}>
+    <Modal open={decision !== null} getContainer={false} destroyOnClose title={`${decision === "approved" ?
+      "Duyệt" : "Từ chối / thu hồi"} ${item.dataset_version}`}
+    onCancel={() => { if (!busy) setDecision(null); }} closable={!busy} maskClosable={!busy}
+    footer={<Button type="primary" data-testid="version-review-confirm" loading={busy}
+      disabled={decision === "rejected" && !note.trim()} onClick={() => { void submit(); }}>Xác nhận</Button>}>
       <p>Áp dụng riêng cho {item.member_count.toLocaleString()} ảnh và nhãn đã chốt trong phiên bản này.</p>
       {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 && <Alert type="warning" showIcon
         message="Bản này chứa nhãn chưa duyệt lúc chốt. Duyệt phiên bản sẽ cho phép dùng cả những nhãn đó để train." />}
@@ -88,7 +98,8 @@ print(summary.images_dir, summary.annotations_dir)
     <Modal open={training} getContainer={false} title={`Dùng ${item.dataset_version} cho train`}
       onCancel={() => setTraining(false)} footer={null} width={760}>
       <p>Chạy trong môi trường đã cài Dataset Hub client. Mã kiểm tra phê duyệt trước khi tải đúng phiên bản.</p>
-      <pre style={{ overflowX: "auto", padding: 16, background: "var(--color-surface-sunken)" }} data-testid="version-training-code">{script}</pre>
+      <pre style={{ overflowX: "auto", padding: 16, background: "var(--color-surface-sunken)" }} data-testid=
+        "version-training-code">{script}</pre>
     </Modal>
   </>;
 }

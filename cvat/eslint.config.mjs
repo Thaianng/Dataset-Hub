@@ -324,11 +324,19 @@ export default [
         files: sourceFiles,
         plugins: {
             react: fixupPluginRules(reactPlugin),
+            'jsx-a11y': jsxA11yPlugin,
+            'react-hooks': reactHooksPlugin,
         },
         languageOptions: {
+            // The active TypeScript rules are syntax-only; tsc checks types separately.
+            parserOptions: {
+                project: null,
+            },
             globals: {
                 JSX: 'readonly',
                 React: 'readonly',
+                EventListener: 'readonly',
+                RequestInit: 'readonly',
             },
         },
         rules: {
@@ -336,6 +344,15 @@ export default [
             'import/extensions': 'off',
             'import/no-unresolved': 'off',
             'no-unused-vars': 'off',
+            'no-use-before-define': 'off',
+            '@typescript-eslint/no-use-before-define': ['error', { functions: false }],
+            'no-void': ['error', { allowAsStatement: true }],
+            'max-len': ['error', {
+                code: 120,
+                ignoreStrings: true,
+                ignoreTemplateLiterals: true,
+                ignoreRegExpLiterals: true,
+            }],
             '@typescript-eslint/no-unused-vars': ['error', {
                 argsIgnorePattern: '^_',
                 varsIgnorePattern: '^_',
@@ -350,6 +367,32 @@ export default [
             '@typescript-eslint/no-restricted-types': 'off',
             // Allow {} in generics (e.g., React.PureComponent<{}, State>)
             '@typescript-eslint/no-empty-object-type': ['error', { allowObjectTypes: 'always' }],
+            'jsx-a11y/label-has-associated-control': ['error', {
+                assert: 'either',
+                controlComponents: ['Input', 'InputNumber', 'Input.TextArea', 'Input.Password', 'Select', 'Switch', 'AutoComplete'],
+                depth: 3,
+            }],
+            // Scrollable regions and status tooltips need keyboard focus.
+            'jsx-a11y/no-noninteractive-tabindex': ['error', {
+                roles: ['region', 'status'],
+                tags: ['ul'],
+                allowExpressionValues: true,
+            }],
+            'jsx-a11y/no-static-element-interactions': ['error', {
+                handlers: ['onClick', 'onMouseDown', 'onMouseUp', 'onKeyPress', 'onKeyDown', 'onKeyUp'],
+                allowExpressionValues: true,
+            }],
+        },
+    },
+    {
+        // Hub uses its existing two-space indentation and double-quoted strings.
+        files: ['cvat-ui/src/components/dataset-hub/**/*.{ts,tsx}'],
+        rules: {
+            '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
+            quotes: ['error', 'double', { avoidEscape: true }],
+            'jsx-quotes': ['error', 'prefer-double'],
+            // Hub renders task states as conditional expressions, including nested JSX branches.
+            'no-nested-ternary': 'off',
         },
     },
     // Tests keep a dedicated legacy config, then receive Cypress globals and

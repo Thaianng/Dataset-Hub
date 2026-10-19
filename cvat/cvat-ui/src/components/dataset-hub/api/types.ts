@@ -383,7 +383,7 @@ export interface UserCreateRequest {
   username: string;
   password: string;
   email?: string;
-    display_name: string;
+  display_name: string;
   is_admin?: boolean;
 }
 
@@ -906,7 +906,8 @@ export interface VersionImageChanges {
 }
 
 export interface DatasetMergePreview {
-  sources: Array<{ dataset_id: string; pretty_name: string; working_content_revision: number; n_assets: number; cvat_tasks: number }>;
+  sources: Array<{ dataset_id: string; pretty_name: string; working_content_revision: number; n_assets: number;
+    cvat_tasks: number }>;
   n_assets: number;
   duplicate_images: number;
   overlapping_label_tasks: number;
