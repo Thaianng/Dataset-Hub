@@ -45,6 +45,10 @@ export interface SyntheticPage {
   augraphy_profile?: string;
   blocks?: { name: string; type: string }[];
   fields?: unknown;
+  /** Lược đồ dạng kie-result ({fields: [{key, type, description, fields}]}), chỉ ở trang đầu như fields. */
+  schema?: unknown;
+  /** Vị trí trường trên trang này: JSON Pointer -> [[x0, y0, x1, y1], …] theo 0-1000. */
+  kie_boxes?: unknown;
 }
 
 export interface SyntheticFilters {

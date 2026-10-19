@@ -7,7 +7,7 @@ import { categoryColor } from "./workspace/labelColors";
 
 export type Bbox = PredictedRegion["bbox_2d"];
 /** What the canvas and block list need from a region. PredictedRegion satisfies it; dataset labels map onto it with pixels scaled to 0-1000. */
-export type Region = { label: string; bbox_2d: Bbox | null; text: string | null; polygons?: number[][]; geometry?: string };
+export type Region = { label: string; bbox_2d: Bbox | null; text: string | null; polygons?: number[][]; geometry?: string; number?: number };
 // Who moved the selection decides what scrolls: a box click scrolls the list, a list click scrolls the image.
 export type Selection = { index: number | null; from: "canvas" | "list" | "key"; seq: number };
 export const NO_SELECTION: Selection = { index: null, from: "key", seq: 0 };
@@ -196,13 +196,13 @@ export default function InferCanvas<R extends Region>({ url, alt, regions, selec
             const selected = index === selection.index;
             const style = { left: `${x0 / 10}%`, top: `${y0 / 10}%`, width: `${(x1 - x0) / 10}%`, height: `${(y1 - y0) / 10}%`,
               "--box-color": categoryColor(region.label) } as CSSProperties;
-            return <div key={index} data-index={index} data-testid={`infer-box-${index}`} title={`${index + 1}. ${region.label}`} role="button" aria-pressed={selected}
-              tabIndex={0} aria-label={`Chọn nhãn ${region.label} ${index + 1}`} onKeyDown={(event) => {
+            return <div key={index} data-index={index} data-testid={`infer-box-${index}`} title={`${region.number ?? index + 1}. ${region.label}`} role="button" aria-pressed={selected}
+              tabIndex={0} aria-label={`Chọn nhãn ${region.label} ${region.number ?? index + 1}`} onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(index); }
               }}
               className={`infer-box${selected ? " selected" : ""}${dim && selection.index !== null && !selected ? " dimmed" : ""}${editable && selected ? " editable" : ""}`}
               style={style}>
-              {numbers && <span className="infer-box-number">{index + 1}</span>}
+              {numbers && <span className="infer-box-number">{region.number ?? index + 1}</span>}
               {editable && selected && HANDLES.map((handle) => <i key={handle} data-handle={handle} className={`infer-handle ${handle}`} />)}
             </div>;
           })}

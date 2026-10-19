@@ -305,7 +305,16 @@ Thông tin riêng cho từng trang: đặt file `<tên ảnh>.attrs.json` (một
 object) cạnh ảnh trang, ví dụ `document_page_0001.attrs.json`. Nội dung được
 gộp vào `attrs` của ảnh đó (tìm được bằng `attrs_contains`), không đưa vào nhãn
 COCO. Các khóa `relative_path` và `custom_source` do CLI ghi và luôn được ưu
-tiên. Dataset synthetic dùng cơ chế này qua `dataset_hub_tools.push_synthetic`.
+tiên. Dataset synthetic dùng cơ chế này qua `dataset_hub_tools.push_synthetic`:
+đáp án KIE của mẫu (`fields`) và lược đồ dạng kie-result (`schema`: khóa, kiểu,
+mô tả) nằm trong `attrs.synthetic` của trang đầu; lược đồ lấy từ
+`kie-result/<form>__<sample>.json` nếu dataset có, không thì dựng từ
+`fields.json` với mô tả trong `scripts/lift/templates/<form>/schema.descriptions.json`
+của data-synthetic (`--templates`, mặc định tìm phía trên `--root`). Mỗi trang
+còn có `kie_boxes` (JSON Pointer của trường → các box `[x0, y0, x1, y1]` theo
+0-1000, lấy từ `locations` của `fields.json`). Trong trang "Danh sách datasets",
+panel KIE hiện đáp án dạng cây (công tắc Schema hiện bảng tên, kiểu, mô tả) và vẽ các
+box của trường lên ảnh thay cho box parsing; trường không có vị trí thì không vẽ.
 
 ## 8. Dataset lớn
 
