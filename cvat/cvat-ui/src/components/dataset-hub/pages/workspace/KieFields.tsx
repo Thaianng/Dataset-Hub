@@ -8,15 +8,6 @@ import { categoryColor } from "./labelColors";
 import type { LabelObject } from "./labelObjects";
 import { branches, inferSchema, kiePointer, leaves, schemaTree, storedSchema, valueTree, type KieNode } from "./kie";
 
-const SCHEMA_KEY = "dh-kie-schema";
-
-function remembered(): boolean {
-  try { return localStorage.getItem(SCHEMA_KEY) === "1"; } catch { return false; }
-}
-function remember(value: boolean): void {
-  try { localStorage.setItem(SCHEMA_KEY, value ? "1" : "0"); } catch { /* Chỉ mất phần ghi nhớ. */ }
-}
-
 function summary(node: KieNode): string | null {
   if (node.type === "table") return `${node.rows ?? 0} hàng`;
   if (node.type === "list") return `${node.rows ?? 0} mục`;
@@ -103,7 +94,8 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
   /** Trường có box ở trang khác của tài liệu (con trỏ -> chỉ số trang) và cách nhảy tới trang đó. */
   elsewhere?: Map<string, number>; onJump?: (pointer: string) => void;
 }) {
-  const [schema, setSchema] = useState(remembered);
+  // The schema view always starts off: the values are what people open the panel for.
+  const [schema, setSchema] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [flash, setFlash] = useState<string | null>(null);
   const tree = useRef<HTMLUListElement>(null);
@@ -156,7 +148,7 @@ export default function KieFields({ fields, schema: stored, raw = false, objects
         <Typography.Text copyable={{ text, tooltips: [schema ? "Sao chép lược đồ" : "Sao chép JSON", "Đã sao chép"] }} data-testid="image-kie-copy" /></div>
       <div className="hub-kie-actions">
         <label className="hub-kie-switch"><Switch size="small" checked={schema} data-testid="image-kie-schema"
-          onChange={(value) => { setSchema(value); remember(value); setCollapsed(new Set()); }} />Schema</label>
+          onChange={(value) => { setSchema(value); setCollapsed(new Set()); }} />Schema</label>
         {!raw && paths.length > 0 && <Button size="small" type="text" data-testid="image-kie-fold"
           onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(paths))}>{allCollapsed ? "Mở rộng" : "Thu gọn"}</Button>}
       </div>

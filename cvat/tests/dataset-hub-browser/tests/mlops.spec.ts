@@ -46,5 +46,8 @@ test('IVP registry, Infer navigation and unreleased checkpoint stay consistent',
     for (const path of ['connection', 'models', 'deployments', 'templates', 'publications', 'endpoints', 'infer-runs']) {
         expect((await ordinary.request.get(`/api/dataset-hub/v1/mlops/${path}`)).status()).toBe(403);
     }
+    for (const path of ['kie-prompt', 'infer']) {
+        expect((await ordinary.request.post(`/api/dataset-hub/v1/mlops/${path}`, { data: {} })).status()).toBe(403);
+    }
     await ordinary.close();
 });

@@ -9,6 +9,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import AliasPath, BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, SecretStr, ValidationError, model_validator
 from storage_api.inference_geometry import PredictedRegion, parse_regions
+from storage_api.kie_extract import KieField, KieLanguage, check_answer, check_schema, detect_language, parse_json_object, render_extract_prompt
 
 logger = logging.getLogger(__name__)
 DEFAULT_IVP_SERVER = "https://vts-aip-core-h200.vts-ai.space/api/v1"
@@ -181,21 +182,49 @@ class DeployRequest(BaseModel):
         return self
 
 
-InferTask = Literal["question-answering", "object-detection", "text-detection", "document-layout"]
+InferTask = Literal["question-answering", "object-detection", "text-detection", "document-layout", "key-information-extraction"]
+MAX_KIE_PAGES = 50
 
 
 class InferRequest(BaseModel):
     task: InferTask = "question-answering"
-    prompt: str = Field(min_length=1, max_length=16000, pattern=r"\S")
-    image: str | None = Field(max_length=14000000)
+    # KIE renders its prompt on the server from `fields`; every other task sends the prompt text.
+    prompt: str = Field(default="", max_length=16000)
+    image: str | None = Field(default=None, max_length=14000000)
+    # KIE only: all pages of one document in one turn (the model answers once for the document); `image` is page 1.
+    images: list[str] | None = Field(default=None, max_length=MAX_KIE_PAGES)
+    fields: list[KieField] | None = Field(default=None, max_length=200)
+    # None: the server's KIE_PROMPT_LANGUAGE decides.
+    language: KieLanguage | None = None
     max_tokens: int = Field(ge=1, le=32768)
     temperature: float = Field(ge=0, le=2)
 
     @model_validator(mode="after")
-    def box_image_required(self) -> "InferRequest":
+    def task_inputs(self) -> "InferRequest":
+        if self.task == "key-information-extraction":
+            if not self.fields:
+                raise ValueError("KIE needs at least one field in the schema")
+            check_schema(self.fields)
+            if not self.page_images():
+                raise ValueError("KIE needs at least one page image")
+            return self
+        if not self.prompt.strip():
+            raise ValueError("Prompt must not be empty")
         if self.task != "question-answering" and not self.image:
             raise ValueError("Box inference requires an attached image")
         return self
+
+    def page_images(self) -> list[str]:
+        return self.images if self.images else [self.image] if self.image else []
+
+    def kie(self) -> bool:
+        return self.task == "key-information-extraction"
+
+    def effective_prompt(self) -> str:
+        """The text the model gets: the KIE training prompt rendered from the schema, or the prompt as typed."""
+        if not self.kie():
+            return self.prompt
+        return render_extract_prompt(self.fields or [], detect_language(self.fields or [], self.language), len(self.page_images()))
 
 
 class ChatMessage(BaseModel):
@@ -217,6 +246,26 @@ class InferResult(BaseModel):
     regions: list[PredictedRegion] = Field(default_factory=list)
     # The model hit max_tokens: regions are the blocks that finished before the cut.
     truncated: bool = False
+    # KIE: the model's JSON object as returned, and where it departs from the schema (reported, never repaired).
+    answer: dict[str, JsonValue] | None = None
+    schema_problems: list[str] = Field(default_factory=list)
+
+
+def completion_result(body: InferRequest, text: str, finish_reason: str | None, started: float) -> InferResult:
+    """The InferResult of one completion: boxes parsed for box tasks, the JSON answer checked for KIE."""
+    truncated = finish_reason == "length"
+    elapsed = round((time.monotonic() - started) * 1000)
+    if body.kie():
+        try:
+            answer = parse_json_object(text)
+        except ValueError as error:
+            if truncated:
+                raise ValueError("the model stopped at max_tokens before finishing the JSON answer") from error
+            raise
+        return InferResult(text=text, elapsed_ms=elapsed, truncated=truncated, answer=answer,
+            schema_problems=check_answer(body.fields or [], answer))
+    regions = parse_regions(text, truncated) if body.task != "question-answering" else []
+    return InferResult(text=text, elapsed_ms=elapsed, regions=regions, truncated=truncated)
 
 
 def upright(content: bytes) -> tuple[bytes, str, int]:
@@ -237,18 +286,16 @@ def upright(content: bytes) -> tuple[bytes, str, int]:
         return buffer.getvalue(), kind, orientation
 
 
-def user_content(body: InferRequest) -> JsonValue:
-    """OpenAI chat user content: the prompt, plus the image after checking it is a real PNG/JPEG/WebP."""
-    if not body.image:
-        return body.prompt
+def image_part(data_url: str) -> JsonValue:
+    """One OpenAI image_url part, after checking the data URL is a real PNG/JPEG/WebP and baking in its EXIF rotation."""
     import base64
     import binascii
     from io import BytesIO
     from PIL import Image
-    if not body.image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+    if not data_url.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
         raise ValueError("Image must be a base64 PNG, JPEG or WebP data URL")
     try:
-        image_bytes = base64.b64decode(body.image.split(",", 1)[1], validate=True)
+        image_bytes = base64.b64decode(data_url.split(",", 1)[1], validate=True)
     except binascii.Error as error:
         raise ValueError("Image contains invalid base64") from error
     if len(image_bytes) > 10 * 1024 * 1024:
@@ -256,8 +303,17 @@ def user_content(body: InferRequest) -> JsonValue:
     with Image.open(BytesIO(image_bytes)) as image:
         image.verify()
     image_bytes, kind, orientation = upright(image_bytes)
-    url = body.image if orientation == 1 else f"data:image/{kind.lower()};base64,{base64.b64encode(image_bytes).decode('ascii')}"
-    return [{"type": "text", "text": body.prompt}, {"type": "image_url", "image_url": {"url": url}}]
+    url = data_url if orientation == 1 else f"data:image/{kind.lower()};base64,{base64.b64encode(image_bytes).decode('ascii')}"
+    return {"type": "image_url", "image_url": {"url": url}}
+
+
+def user_content(body: InferRequest) -> JsonValue:
+    """OpenAI chat user content: the prompt plus the image; KIE sends every page first and the prompt last, as trained."""
+    if body.kie():
+        return [image_part(page) for page in body.page_images()] + [{"type": "text", "text": body.effective_prompt()}]
+    if not body.image:
+        return body.prompt
+    return [{"type": "text", "text": body.prompt}, image_part(body.image)]
 
 
 class IvpConnector:
@@ -407,9 +463,7 @@ class IvpConnector:
         text = result.choices[0].message.content
         if not text.strip():
             raise IvpError(f"Deployment {deployment.id} returned an empty completion")
-        truncated = result.choices[0].finish_reason == "length"
-        regions = parse_regions(text, truncated) if body.task != "question-answering" else []
-        return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions, truncated=truncated)
+        return completion_result(body, text, result.choices[0].finish_reason, started)
 
 
 def configured_ivp() -> IvpConnector:

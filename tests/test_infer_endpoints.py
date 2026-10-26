@@ -12,7 +12,10 @@ from pydantic import ValidationError
 
 from storage_api import openai_infer
 from storage_api.inference_geometry import parse_regions
-from storage_api.ivp import InferRequest
+from pathlib import Path
+
+from storage_api.ivp import InferRequest, user_content
+from storage_api.kie_extract import KieField, check_answer, check_schema, detect_language, parse_json_object, render_extract_prompt
 from storage_api.pdf_split import PdfSplitError
 from storage_api.openai_infer import (HTML_LAYOUT_PROMPT, Endpoint, InferError, chat_completions_url,
     configured_endpoints, infer_endpoint)
@@ -209,3 +212,107 @@ def test_keep_playground_pdf_stores_by_hash_and_prunes_expired(tmp_path, monkeyp
     assert mlops.keep_playground_pdf(buffer.getvalue()) == (digest, 2)
     with pytest.raises(PdfSplitError):
         mlops.keep_playground_pdf(b"not a pdf")
+
+
+# ── KIE: the training prompt rendered from a field schema, all pages in one turn, the JSON answer checked ──────
+
+KIE_FIELDS = [
+    {"key": "Số hoá đơn", "description": "Số in trên hoá đơn"},
+    {"key": "Đã ký", "type": "boolean"},
+    {"key": "Hàng hoá", "type": "table", "fields": [{"key": "Tên hàng"}, {"key": "Thành tiền", "description": "Giữ nguyên dạng in"}]},
+]
+KIE_ANSWER = {"Số hoá đơn": "0001", "Đã ký": True, "Hàng hoá": [{"Tên hàng": "Bút", "Thành tiền": "10.000"}]}
+# The pipeline that trained the KIE model: a sibling checkout, or IDP_TRAINING_PIPELINE pointing at it.
+IDP_TEMPLATE = Path(os.environ.get("IDP_TRAINING_PIPELINE") or Path(__file__).resolve().parent.parent.parent / "IDP-Training-Pipeline") / "scripts" / "data" / "kie_template.py"
+
+
+def test_kie_prompt_matches_the_training_template() -> None:
+    fields = [KieField.model_validate(item) for item in KIE_FIELDS]
+    # Configured language first (vi unless KIE_PROMPT_LANGUAGE says otherwise); auto reads the schema.
+    assert detect_language(fields) == "vi" and detect_language([KieField(key="Invoice number")]) == "vi"
+    assert detect_language([KieField(key="Invoice number")], "auto") == "en" and detect_language(fields, "en") == "en"
+    prompt = render_extract_prompt(fields, "vi", 3)
+    assert prompt.startswith("Trích xuất thông tin từ ảnh tài liệu (3 trang, ảnh theo thứ tự trang)")
+    assert '- "Số hoá đơn": Số in trên hoá đơn\n- "Đã ký" (true/false)\n- "Hàng hoá" (mảng object)\n  - "Tên hàng"\n  - "Thành tiền": Giữ nguyên dạng in' in prompt
+    assert "(1 trang" not in render_extract_prompt(fields, "vi", 1)
+    assert '- "Hàng hoá" (array of objects)' in render_extract_prompt(fields, "en", 1)
+    if not IDP_TEMPLATE.exists():
+        pytest.skip("IDP-Training-Pipeline checkout not next to this repo")
+    # Parity with the pipeline that trained the model: same bytes for the same schema.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("kie_template", IDP_TEMPLATE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    plain = [field.model_dump(exclude_none=True) for field in fields]
+    for language, pages in (("vi", 1), ("vi", 4), ("en", 2)):
+        assert render_extract_prompt(fields, language, pages) == module.render_extract_prompt(module.normalize_schema(plain), language, pages)
+
+
+def test_kie_schema_and_answer_checks() -> None:
+    with pytest.raises(ValidationError, match="needs at least one child"):
+        KieField(key="Bảng", type="table")
+    with pytest.raises(ValidationError, match="cannot have child"):
+        KieField(key="Tên", fields=[KieField(key="x")])
+    with pytest.raises(ValueError, match="duplicate"):
+        check_schema([KieField(key="a"), KieField(key="a")])
+    with pytest.raises(ValueError, match="3 levels"):
+        check_schema([KieField(key="a", type="object", fields=[KieField(key="b", type="object", fields=[
+            KieField(key="c", type="object", fields=[KieField(key="d")])])])])
+    fields = [KieField.model_validate(item) for item in KIE_FIELDS]
+    assert check_answer(fields, KIE_ANSWER) == []
+    assert check_answer(fields, {"Số hoá đơn": "1"}) == ["/: khoá không khớp schema"]
+    assert check_answer(fields, {**KIE_ANSWER, "Đã ký": "yes", "Hàng hoá": [{"Tên hàng": 1, "Thành tiền": None}]}) == [
+        "/Đã ký: phải là true/false", "/Hàng hoá[0]/Tên hàng: phải là chuỗi hoặc null"]
+    assert parse_json_object('Kết quả:\n```json\n{"a": 1}\n```') == {"a": 1}
+    with pytest.raises(ValueError, match="JSON object"):
+        parse_json_object("[1, 2]")
+
+
+def test_kie_prompt_language_is_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    english = [KieField(key="Invoice number")]
+    monkeypatch.setenv("KIE_PROMPT_LANGUAGE", "auto")
+    assert detect_language(english) == "en" and detect_language([KieField(key="Số")]) == "vi"
+    monkeypatch.setenv("KIE_PROMPT_LANGUAGE", "en")
+    assert detect_language([KieField(key="Số")]) == "en"
+    monkeypatch.setenv("KIE_PROMPT_LANGUAGE", "fr")
+    with pytest.raises(ValueError, match="KIE_PROMPT_LANGUAGE"):
+        detect_language(english)
+
+
+def test_kie_request_contract() -> None:
+    base = {"task": "key-information-extraction", "max_tokens": 64, "temperature": 0}
+    with pytest.raises(ValidationError, match="at least one field"):
+        InferRequest(**base, image=png_data_url())
+    with pytest.raises(ValidationError, match="page image"):
+        InferRequest(**base, fields=KIE_FIELDS)
+    body = InferRequest(**base, fields=KIE_FIELDS, images=[png_data_url(), png_data_url()])
+    assert body.kie() and len(body.page_images()) == 2
+    assert body.effective_prompt().startswith("Trích xuất thông tin từ ảnh tài liệu (2 trang")
+    content = user_content(body)
+    assert [part["type"] for part in content] == ["image_url", "image_url", "text"]
+    assert content[-1]["text"] == body.effective_prompt()
+    # The other tasks are unchanged: a prompt is required, the prompt comes first.
+    with pytest.raises(ValidationError, match="Prompt must not be empty"):
+        InferRequest(task="question-answering", prompt=" ", image=None, max_tokens=8, temperature=0)
+    assert user_content(InferRequest(task="document-layout", prompt="ocr", image=png_data_url(), max_tokens=8, temperature=0))[0]["type"] == "text"
+
+
+def test_kie_infer_returns_the_checked_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def fake_post(url: str, **kwargs: object) -> httpx.Response:
+        calls.append(kwargs["json"])
+        text = json.dumps(KIE_ANSWER, ensure_ascii=False) if kwargs["json"]["max_tokens"] > 8 else '{"Số hoá đơn": "00'
+        return httpx.Response(200, json={"choices": [{"message": {"content": text}, "finish_reason": "stop" if kwargs["json"]["max_tokens"] > 8 else "length"}]},
+            request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(openai_infer.httpx, "post", fake_post)
+    body = InferRequest(task="key-information-extraction", fields=KIE_FIELDS, images=[png_data_url()], max_tokens=64, temperature=0)
+    result = infer_endpoint(Endpoint(name="kie", url="https://h", model="qwen35-4b-kie"), body)
+    assert result.answer == KIE_ANSWER and result.schema_problems == [] and result.regions == [] and not result.truncated
+    assert calls[0]["messages"][0]["content"][-1]["text"].startswith("Trích xuất")
+    with pytest.raises(ValueError, match="stopped at max_tokens"):
+        infer_endpoint(Endpoint(name="kie", url="https://h", model="qwen35-4b-kie"), body.model_copy(update={"max_tokens": 8}))
+    preset = Endpoint.model_validate({"name": "VTS-AI KIE", "url": "https://h", "model": "qwen35-4b-kie", "task": "key-information-extraction"})
+    assert preset.prompt is None and preset.task == "key-information-extraction"
+    assert mlops.KiePromptRequest(fields=KIE_FIELDS, pages=2).pages == 2

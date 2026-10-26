@@ -10,10 +10,12 @@ import { deleteIvpDeployment, deployIvpModel, getInferEndpoints, getIvpClusters,
   inferEndpoint, inferIvpModel, startIvpDeployment, stopIvpDeployment } from "../api/client";
 import type { DeployRequest, InferResult, InferTask, IvpDeployment } from "../api/client";
 import InferPlayground from "./InferPlayground";
+import InferKieSchema, { rememberedKieRows, toSchema, type KieDraft } from "./InferKieSchema";
 
 const TASK_LABELS: Record<InferTask, string> = {
   "question-answering": "Hỏi đáp · Text / VQA", "object-detection": "Object Detection · Box",
   "text-detection": "Text Detection · Box", "document-layout": "Document Parsing · Box",
+  "key-information-extraction": "Key Information Extraction · KIE",
 };
 import InferReview from "./InferReview";
 import IvpResources, { clusterGpus, gpuProfileLabel } from "./IvpResources";
@@ -142,6 +144,10 @@ export default function InferPage() {
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [task, setTask] = useState<InferTask>("question-answering");
+  // KIE: the schema typed here is rendered into the model's training prompt on the server (storage_api/kie_extract.py).
+  const [kieRows, setKieRows] = useState<KieDraft[]>(rememberedKieRows);
+  const kie = task === "key-information-extraction";
+  const kieSchema = toSchema(kieRows);
   const defaults = useQuery({ queryKey: ["training", "defaults"], queryFn: getTrainingDefaults, enabled: !!user?.is_admin, staleTime: Infinity });
   const [maxTokens, setMaxTokens] = useState(512);
   const [temperature, setTemperature] = useState(0);
@@ -203,15 +209,19 @@ export default function InferPage() {
     } catch (reason) { setDeleteError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setDeleting(false); }
   }
-  async function runInfer(image: string | null): Promise<InferResult> {
-    const body = { task, prompt, image, max_tokens: maxTokens, temperature };
+  async function runInfer(image: string | null, images?: string[]): Promise<InferResult> {
+    const fields = kie && "fields" in kieSchema ? kieSchema.fields : undefined;
+    const body = { task, prompt, image, max_tokens: maxTokens, temperature, ...(kie ? { images, fields } : {}) };
+    let result: InferResult;
     if (mode === "endpoint") {
-      return inferEndpoint({ ...body, preset: preset?.name ?? null, url: preset ? null : endpointUrl.trim(),
+      result = await inferEndpoint({ ...body, preset: preset?.name ?? null, url: preset ? null : endpointUrl.trim(),
         model: preset ? null : endpointModel.trim(), api_key: preset ? null : apiKey || null });
+    } else {
+      result = await inferIvpModel(selected, body);
+      void cache.invalidateQueries({ queryKey: ["mlops", "publications"] });
     }
-    const result = await inferIvpModel(selected, body);
-    void cache.invalidateQueries({ queryKey: ["mlops", "publications"] });
-    return result;
+    // The answer is shown against the schema it was asked with, even if the editor changes afterwards.
+    return kie ? { ...result, fields } : result;
   }
   if (!user) return <p role="status">Đang tải tài khoản…</p>;
   if (!user.is_admin) return <Alert type="info" message="Infer hiện dành cho Admin Hub sử dụng kết nối IVP chung." />;
@@ -219,18 +229,19 @@ export default function InferPage() {
     <label htmlFor="infer-task">Bài toán<select id="infer-task" data-testid="infer-task" value={task} disabled={busy || defaults.isPending || !!defaults.error}
       onChange={(event) => {
         const next = event.target.value as InferTask; setTask(next);
-        const prompts = { "question-answering": "", "document-layout": defaults.data!.layout_prompt,
+        const prompts = { "question-answering": "", "document-layout": defaults.data!.layout_prompt, "key-information-extraction": "",
           "object-detection": defaults.data!.detection_prompt, "text-detection": defaults.data!.text_detection_prompt };
         setPrompt(prompts[next]);
       }}>
       {Object.entries(TASK_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
     {defaults.error && <Alert type="error" message={defaults.error.message} />}
-    {task !== "question-answering" && <details className="infer-response-schema"><summary>Định dạng kết quả box</summary>
+    {task !== "question-answering" && !kie && <details className="infer-response-schema"><summary>Định dạng kết quả box</summary>
       <p className="training-hint">Model trả về JSON [{'{'}"label":"Paragraph","bbox_2d":[x1,y1,x2,y2]{'}'}] hoặc HTML các khối
         &lt;div data-bbox="x1 y1 x2 y2" data-label="Paragraph"&gt;…&lt;/div&gt;, tọa độ chuẩn hoá 0–1000.</p></details>}
-    <label htmlFor="infer-prompt">Prompt<Input.TextArea id="infer-prompt" data-testid="infer-prompt" rows={5} maxLength={16000}
-      value={prompt} disabled={busy} onChange={(event) => setPrompt(event.target.value)} placeholder="Ví dụ: Trích xuất các trường thông tin trong ảnh hoá đơn." /></label>
+    {kie ? <InferKieSchema rows={kieRows} disabled={busy} pages={1} onRows={setKieRows} />
+      : <label htmlFor="infer-prompt">Prompt<Input.TextArea id="infer-prompt" data-testid="infer-prompt" rows={5} maxLength={16000}
+        value={prompt} disabled={busy} onChange={(event) => setPrompt(event.target.value)} placeholder="Ví dụ: Trích xuất các trường thông tin trong ảnh hoá đơn." /></label>}
   </>;
   const parameters = <details className="infer-advanced"><summary data-testid="infer-parameters-toggle"><SettingOutlined aria-hidden="true" /> Tham số sinh
     <span>{maxTokens} token · {temperature} temperature</span></summary><div className="infer-parameters">
@@ -306,8 +317,9 @@ export default function InferPage() {
     </section>
     <InferPlayground fields={taskFields} parameters={parameters} task={task} run={runInfer} onBusyChange={setBusy}
       summary={`${TASK_LABELS[task]} · ${maxTokens} token · ${temperature} temperature`}
-      ready={!!ready && !controlling && !!prompt.trim()}
-      notReadyHint={!ready ? (mode === "ivp" ? "Chọn deployment RUNNING để chạy infer." : "Chọn preset hoặc nhập URL và model của endpoint.") : "Nhập prompt để chạy."} />
+      ready={!!ready && !controlling && (kie ? "fields" in kieSchema : !!prompt.trim())}
+      notReadyHint={!ready ? (mode === "ivp" ? "Chọn deployment RUNNING để chạy infer." : "Chọn preset hoặc nhập URL và model của endpoint.")
+        : kie ? ("error" in kieSchema ? kieSchema.error : "Khai báo schema trường để chạy.") : "Nhập prompt để chạy."} />
     <details className="infer-resource-panel" data-testid="infer-resources-panel">
       <summary data-testid="infer-resources-toggle"><DatabaseOutlined aria-hidden="true" /><span><strong>Tài nguyên triển khai</strong>
         <small>Xem cụm, GPU nguyên card và các phần MIG còn trống.</small></span>

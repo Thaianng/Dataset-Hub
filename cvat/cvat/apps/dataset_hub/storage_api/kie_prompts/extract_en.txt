@@ -1,0 +1,12 @@
+Extract information from the document image{pages} and return JSON following the field list below.
+
+Fields to extract (indentation marks child fields):
+{fields}
+
+Rules:
+- Return only one valid JSON object, no ```json fence, no explanation. Keep the exact key names, key order and nesting of the list above; do not add, drop or rename keys.
+- A field without a type is a string: take only the part of the text that the field name and description ask for, copied character by character as it appears on the document, including diacritics; no spelling fixes, no guessing, no filling in.
+- If a field has a description, follow it, including when it asks for only part of the value or for a different format.
+- Missing or unreadable: null for a string, [] for an array. An object always keeps all of its child keys.
+- Array of objects: one element per row or entry on the document, in order of appearance, skipping empty rows. Array of strings: one element per value.
+- true/false: true when what the field asks holds on the document, otherwise false.

@@ -1,4 +1,6 @@
 import React, { createElement, useMemo } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import './annotation-content.scss';
 
 const contentTags = new Set([
@@ -7,19 +9,34 @@ const contentTags = new Set([
     'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
 ]);
 const excludedTags = new Set([
-    'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'template', 'head', 'title', 'noscript',
+    'script', 'style', 'iframe', 'object', 'embed', 'svg', 'template', 'head', 'title', 'noscript',
 ]);
 
 export function hasAnnotationHtml(content: string): boolean {
     for (const match of content.matchAll(/<([a-z][a-z0-9]*)\b[^>]*>/gi)) {
-        if (contentTags.has(match[1].toLowerCase())) return true;
+        const tag = match[1].toLowerCase();
+        if (contentTags.has(tag) || tag === 'math') return true;
     }
     return false;
 }
 
+/**
+ * Parsing models write formulas as <math>LaTeX</math> (display="block" for a standalone line). As MathML the browser
+ * draws LaTeX as an empty box, so the TeX is typeset with KaTeX instead; TeX it cannot read stays visible as source.
+ */
+function renderMath(node: Element, key: number): React.ReactNode {
+    const tex = (node.textContent ?? '').trim();
+    const displayMode = /^block$/i.test(node.getAttribute('display') ?? '');
+    const html = katex.renderToString(tex, { displayMode, throwOnError: false, trust: false, strict: 'ignore' });
+    return createElement('span', {
+        key, className: `cvat-annotation-math${displayMode ? ' block' : ''}`, dangerouslySetInnerHTML: { __html: html },
+    });
+}
+
 function renderContent(node: Node, key: number): React.ReactNode {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
-    if (!(node instanceof HTMLElement) || excludedTags.has(node.localName)) return null;
+    if (!(node instanceof Element) || excludedTags.has(node.localName)) return null;
+    if (node.localName === 'math') return renderMath(node, key);
     const tag = node.localName;
     const children = Array.from(node.childNodes, (child, index) => renderContent(child, index));
     if (!contentTags.has(tag)) return children;

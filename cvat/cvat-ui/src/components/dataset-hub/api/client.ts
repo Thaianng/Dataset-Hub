@@ -91,9 +91,15 @@ export type IvpClusterResources = { cpu: number; memory: number; gpuDetail: Reco
 export type IvpCluster = { id: string; name: string; cluster_url: string; is_active: boolean;
   total_resources: IvpClusterResources | null; used_resources: IvpClusterResources | null };
 export type DeployRequest = DeploymentResources & { repository: string; revision_id: string; cluster_id: string; template_id: string; name: string };
-export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout";
+export type InferTask = "question-answering" | "object-detection" | "text-detection" | "document-layout" | "key-information-extraction";
+export type KieFieldType = "string" | "boolean" | "list" | "object" | "table";
+/** One field of a KIE schema, as the server renders it into the model's training prompt (storage_api/kie_extract.py). */
+export type KieFieldSpec = { key: string; type: KieFieldType; description?: string; fields?: KieFieldSpec[] };
+export type KieLanguage = "auto" | "vi" | "en";
 export type PredictedRegion = { label: string; bbox_2d: [number, number, number, number]; text: string | null };
-export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean };
+export type InferResult = { text: string; elapsed_ms: number; regions: PredictedRegion[]; truncated?: boolean;
+  /** KIE: the model's JSON answer and where it departs from the schema; `fields` is the schema the run used (added by the page). */
+  answer?: Record<string, unknown> | null; schema_problems?: string[]; fields?: KieFieldSpec[] };
 export type EvaluationSuite = { name: string; samples: number; invalid_predictions: number; exact_match: number; cer: number | null;
   detection_precision_075: number | null; detection_recall_075: number | null; detection_f1_075: number | null };
 export type EvaluationReport = { run_name: string; state: "running" | "succeeded" | "failed"; checkpoint: string | null;
@@ -141,7 +147,13 @@ export function startIvpDeployment(id: string): Promise<IvpDeployment> {
 export function stopIvpDeployment(id: string): Promise<IvpDeployment> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/stop`, { method: "PATCH" });
 }
-export type InferBody = { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number };
+export type InferBody = { task: InferTask; prompt: string; image: string | null; max_tokens: number; temperature: number;
+  /** KIE: every page of the document in one request, the schema and the prompt language. */
+  images?: string[]; fields?: KieFieldSpec[]; language?: KieLanguage };
+/** The prompt language comes from the server configuration (KIE_PROMPT_LANGUAGE) unless a caller overrides it. */
+export function previewKiePrompt(body: { fields: KieFieldSpec[]; language?: KieLanguage; pages: number }, signal?: AbortSignal): Promise<{ language: string; prompt: string }> {
+  return request("/v1/mlops/kie-prompt", { method: "POST", body: JSON.stringify(body), signal });
+}
 export function inferIvpModel(id: string, body: InferBody): Promise<InferResult> {
   return request(`/v1/mlops/deployments/${encodeURIComponent(id)}/infer`, { method: "POST", body: JSON.stringify(body) });
 }
@@ -150,7 +162,7 @@ export function getInferEndpoints(): Promise<InferEndpoint[]> { return request("
 export function inferEndpoint(body: InferBody & { preset: string | null; url: string | null; model: string | null; api_key: string | null }): Promise<InferResult> {
   return request("/v1/mlops/infer", { method: "POST", body: JSON.stringify(body) });
 }
-export type InferRunTask = Exclude<InferTask, "question-answering">;
+export type InferRunTask = Exclude<InferTask, "question-answering" | "key-information-extraction">;
 export type InferRun = {
   run_id: string; dataset_id: string; status: "running" | "merging" | "done" | "failed" | "cancelled"; preset: string | null;
   endpoint_url: string; model: string; task: InferRunTask; max_tokens: number; n_total: number; n_done: number; n_failed: number;

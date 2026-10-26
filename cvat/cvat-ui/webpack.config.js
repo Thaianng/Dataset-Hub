@@ -207,6 +207,11 @@ module.exports = (env, argv = {}) => {
                     test: /\.(png|jpg|jpeg|gif|webp)$/i,
                     type: 'asset/resource',
                 },
+                {
+                    // KaTeX ships its math fonts next to its stylesheet.
+                    test: /\.(woff2?|ttf|eot)$/i,
+                    type: 'asset/resource',
+                },
             ],
             parser: {
                 javascript: {

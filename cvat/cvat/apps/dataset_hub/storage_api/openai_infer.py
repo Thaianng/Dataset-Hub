@@ -10,8 +10,7 @@ import time
 import httpx
 from pydantic import BaseModel, Field, SecretStr, TypeAdapter, ValidationError, field_validator
 
-from storage_api.inference_geometry import parse_regions
-from storage_api.ivp import ChatResponse, InferRequest, InferResult, InferTask, user_content
+from storage_api.ivp import ChatResponse, InferRequest, InferResult, InferTask, completion_result, user_content
 
 HTML_LAYOUT_PROMPT = """OCR this image to HTML, arranged as layout blocks. Each layout block must be a div with a data-bbox attribute in x0 y0 x1 y1 format. Bounding boxes are normalized to the 0-1000 range. The data-label attribute must contain exactly one of these labels:
 
@@ -94,6 +93,4 @@ def infer_endpoint(endpoint: Endpoint, body: InferRequest) -> InferResult:
     text = choice.message.content
     if not text.strip():
         raise InferError(f"{endpoint.model} at {target} returned an empty completion")
-    truncated = choice.finish_reason == "length"
-    regions = parse_regions(text, truncated) if body.task != "question-answering" else []
-    return InferResult(text=text, elapsed_ms=round((time.monotonic() - started) * 1000), regions=regions, truncated=truncated)
+    return completion_result(body, text, choice.finish_reason, started)

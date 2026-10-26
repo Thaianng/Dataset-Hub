@@ -42,8 +42,12 @@ Optional, in the `CVAT_HUB_ENV_FILE`:
 - `INFER_ENDPOINTS`: JSON list of OpenAI-compatible endpoints offered as presets on the Infer page,
   `[{"name", "url", "model", "api_key"?, "task"?, "prompt"?, "max_tokens"?}]`. `url` is the server base
   (`/v1/chat/completions` is appended); `prompt` is literal text or the template key `html-layout`;
-  `api_key` stays on the server. Example for a vLLM layout model:
-  `INFER_ENDPOINTS=[{"name":"VTS-AI Parsing","url":"https://9222--main--frontier--idp-lab.coder.vts-ai.space","model":"chandra","task":"document-layout","prompt":"html-layout","max_tokens":16384}]`
+  `api_key` stays on the server. A `key-information-extraction` preset needs no prompt: the page renders
+  the KIE model's training prompt from the field schema typed by the user (`storage_api/kie_prompts/`).
+  Example with the vLLM layout model and the KIE model:
+  `INFER_ENDPOINTS=[{"name":"VTS-AI Parsing","url":"https://p9222-vtdnpsbng3l4tfenyxoh4lyung.apps.uavx.vts-ai.space","model":"chandra","task":"document-layout","prompt":"html-layout","max_tokens":16384},{"name":"VTS-AI KIE","url":"https://p9225-r47zcpry3gvinjy5m5vdddn2vu.apps.uavx.vts-ai.space","model":"qwen35-4b-kie","task":"key-information-extraction","max_tokens":16384}]`
+- `KIE_PROMPT_LANGUAGE`: language of the KIE prompt rendered for `key-information-extraction` runs: `vi`
+  (default), `en`, or `auto` (Vietnamese diacritics in the schema pick `vi`).
 - `INFER_CONCURRENCY`: images the Infer page's dataset batch runs send to endpoints at once, across all
   server processes (default 2, max 16). Finished runs are saved as a pending-review COCO annotation set
   (`source_system=model-infer`) on the dataset.

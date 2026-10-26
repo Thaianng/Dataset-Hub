@@ -282,6 +282,7 @@ export default function InferReview({ endpoint, keyTyped, task, prompt, maxToken
   const blocker = !endpoint ? "Chọn preset hoặc nhập URL và model của endpoint."
     : keyTyped ? "Chạy hàng loạt không dùng API key nhập tay; hãy dùng preset có key trên server."
     : task === "question-answering" ? "Chọn bài toán box (Document Layout, Object hoặc Text Detection)."
+    : task === "key-information-extraction" ? "KIE chưa chạy hàng loạt trên dataset; thử trong Playground."
     : !prompt.trim() ? "Nhập prompt." : !datasetId ? "Chọn dataset." : "";
   const finished = detail ? detail.n_done + detail.n_failed : 0;
   const status = current?.review_status ?? "new";

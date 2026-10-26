@@ -8,6 +8,9 @@ import { getPlaygroundPage, keepPlaygroundPdf } from "../api/client";
 import type { InferResult, InferTask, PlaygroundPdf } from "../api/client";
 import InferBlocks from "./InferBlocks";
 import InferCanvas, { NO_SELECTION, useSideWidth } from "./InferCanvas";
+import KieFields from "./workspace/KieFields";
+import { kieLeafCount } from "./workspace/kie";
+import "./workspace/data-workspace.css";
 import type { Selection } from "./InferCanvas";
 
 type Source = { kind: "image"; name: string; url: string } | { kind: "pdf"; name: string; pdf: PlaygroundPdf };
@@ -174,7 +177,8 @@ function countOf(pages: PageState[]): Record<PageState["status"], number> {
  */
 export default function InferPlayground({ fields, parameters, summary, task, ready, notReadyHint, run, onBusyChange }: {
   fields: ReactNode; parameters: ReactNode; summary: string; task: InferTask; ready: boolean; notReadyHint: string;
-  run: (image: string | null) => Promise<InferResult>; onBusyChange: (busy: boolean) => void;
+  /** images: every page of the document, for a task that answers once per document (KIE). */
+  run: (image: string | null, images?: string[]) => Promise<InferResult>; onBusyChange: (busy: boolean) => void;
 }) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -218,8 +222,11 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   const counts = countOf(pages);
   const all = countOf(docs.flatMap((item) => item.pages));
   const busy = all.running + all.queued > 0;
-  const boxes = task !== "question-answering";
-  const canRun = ready && (!boxes || !!source);
+  // text: prompt only; boxes: one request per page drawn on the canvas; kie: one request for the whole document, a field tree.
+  const kind = task === "question-answering" ? "text" : task === "key-information-extraction" ? "kie" : "boxes";
+  const boxes = kind === "boxes";
+  const whole = kind === "kie";
+  const canRun = ready && (kind === "text" || !!source);
 
   useEffect(() => { onBusyChange(busy); }, [busy]);
   useEffect(() => () => onBusyChange(false), []);
@@ -230,7 +237,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   }, [cache, current]);
 
   function setPage(id: number, index: number, next: PageState): void {
-    setDocs((items) => items.map((item) => item.id === id ? { ...item, pages: item.pages.map((state, position) => position === index ? next : state) } : item));
+    setDocs((items) => items.map((item) => item.id === id ? { ...item, pages: item.pages.map((state, position) => position === index || index < 0 ? next : state) } : item));
   }
 
   // The queue: whenever a slot is free, start the page on screen if it waits, then the open document's pages, then
@@ -240,6 +247,11 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     if (free <= 0) return;
     const picks: { doc: Doc; index: number }[] = [];
     [...(doc ? [doc] : []), ...docs.filter((item) => item !== doc)].forEach((item) => {
+      if (whole) {
+        // One run per document: index -1 stands for all of its pages.
+        if (picks.length < free && item.pages.some((state) => state.status === "queued") && !inFlight.current.has(`${item.id}:-1`)) picks.push({ doc: item, index: -1 });
+        return;
+      }
       const order = [...(item === doc ? [current] : []), ...item.pages.map((_, index) => index)];
       order.forEach((index) => {
         if (picks.length < free && item.pages[index]?.status === "queued" && !inFlight.current.has(`${item.id}:${index}`)
@@ -250,7 +262,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     picks.forEach((pick) => inFlight.current.add(`${pick.doc.id}:${pick.index}`));
     setDocs((items) => items.map((item) => {
       const mine = picks.filter((pick) => pick.doc.id === item.id);
-      return mine.length ? { ...item, pages: item.pages.map((state, index) => mine.some((pick) => pick.index === index) ? { status: "running" } : state) } : item;
+      return mine.length ? { ...item, pages: item.pages.map((state, index) => mine.some((pick) => pick.index === index || pick.index < 0) ? { status: "running" } : state) } : item;
     }));
     picks.forEach((pick) => { void work(pick.doc, pick.index); });
   }, [docs, current]);
@@ -259,8 +271,14 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     let next: PageState;
     try {
       const from = item.source;
-      const image = !from ? null : from.kind === "image" ? from.url : await dataUrl((await cacheFor(from.pdf.id).get(index + 1)).blob);
-      next = { status: "done", result: await latestRun.current(image) };
+      const pageImage = async (page: number): Promise<string> => from!.kind === "image" ? from!.url : dataUrl((await cacheFor(from!.pdf.id).get(page)).blob);
+      if (index < 0) {
+        // The whole document in one request, pages in order; the one answer is shown on every page.
+        const images = from ? await Promise.all(item.pages.map((_, page) => pageImage(page + 1))) : [];
+        next = { status: "done", result: await latestRun.current(images[0] ?? null, images) };
+      } else {
+        next = { status: "done", result: await latestRun.current(!from ? null : await pageImage(index + 1)) };
+      }
     } catch (reason) { next = { status: "error", error: message(reason) }; }
     inFlight.current.delete(`${item.id}:${index}`);
     // A document removed meanwhile is simply not in the list any more.
@@ -270,7 +288,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   function add(next: Source | null, n: number): void {
     const id = nextId.current++;
     // A new file runs at once when the model and prompt are ready, like the IDP webapp.
-    const start: PageState = ready && (!boxes || !!next) ? { status: "queued" } : IDLE;
+    const start: PageState = ready && (kind === "text" || !!next) ? { status: "queued" } : IDLE;
     setDocs((items) => [...items, { id, source: next, pages: Array.from({ length: n }, () => start) }]);
     setActiveId(id); setCurrent(0);
   }
@@ -309,7 +327,9 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     setDocs((items) => items.map((item) => item.id === doc.id ? { ...item, pages: item.pages.map((state) => state.status === "running" ? state : { status: "queued" }) } : item));
   }
   function runPage(index: number): void {
-    if (doc && pages[index]?.status !== "running") setPage(doc.id, index, { status: "queued" });
+    if (!doc || pages[index]?.status === "running") return;
+    // A document-level task runs all pages again, whichever page asked.
+    setPage(doc.id, whole ? -1 : index, { status: "queued" });
   }
   function stop(): void {
     setDocs((items) => items.map((item) => ({ ...item, pages: item.pages.map((state) => state.status === "queued" ? IDLE : state) })));
@@ -336,7 +356,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
   const regions = boxes ? result?.regions ?? [] : [];
   const pageLabel = multi ? `Trang ${current + 1}/${pages.length}` : source?.name ?? "";
 
-  const notice = page.status === "running" ? <div className="infer-canvas-notice" role="status"><Spin size="small" /> Đang chạy trang này…</div>
+  const notice = page.status === "running" ? <div className="infer-canvas-notice" role="status"><Spin size="small" /> {whole && multi ? "Đang chạy cả tài liệu…" : "Đang chạy trang này…"}</div>
     : page.status === "queued" ? <div className="infer-canvas-notice" role="status">Đang chờ trong hàng đợi · được ưu tiên vì đang xem</div>
     : page.status === "error" ? <div className="infer-canvas-notice failed" role="alert">{page.error}
       <Button size="small" onClick={() => runPage(current)}>Chạy lại</Button></div>
@@ -349,7 +369,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
         <Segmented size="small" value={side} data-testid="infer-side-view" aria-label="Cách hiển thị kết quả"
           options={[{ value: "rendered", label: "Hiển thị" }, { value: "raw", label: "Raw" }]}
           onChange={(value) => { setSide(value as "rendered" | "raw"); remember("dh-infer-playground-side", String(value)); }} />
-        {result && <small>{boxes ? `${result.regions.length} khối · ` : ""}{(result.elapsed_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s</small>}
+        {result && <small>{boxes ? `${result.regions.length} khối · ` : whole ? `${kieLeafCount(result.answer)} trường · ` : ""}{(result.elapsed_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s</small>}
         {result && <Tooltip title="Chạy lại trang này với cấu hình hiện tại"><Button size="small" icon={<RedoOutlined />} aria-label="Chạy lại trang này"
           data-testid="infer-rerun-page" disabled={!canRun || page.status === "running" || page.status === "queued"} onClick={() => runPage(current)} /></Tooltip>}
       </div>
@@ -357,6 +377,11 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
     </div>
     {!result ? <p className="infer-blocks-empty">{page.status === "error" ? page.error : page.status === "running" || page.status === "queued" ? "Đang chờ kết quả…" : "Chưa có kết quả cho trang này."}</p>
       : boxes ? <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} />
+      : whole ? <div className="infer-kie-result" data-testid="infer-kie-result">
+        {result.schema_problems && result.schema_problems.length > 0 && <Alert type="warning" showIcon data-testid="infer-kie-problems"
+          message="Đáp án lệch schema (giữ nguyên, không tự sửa)" description={<ul>{result.schema_problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>} />}
+        <KieFields fields={result.answer} schema={result.fields ? { fields: result.fields } : undefined} raw={side === "raw"} />
+      </div>
       : side === "raw" ? <pre className="infer-raw-text" data-testid="infer-raw">{result.text}</pre>
       : <div className="infer-answer">{hasAnnotationHtml(result.text) ? <AnnotationContent content={result.text} /> : <p>{result.text}</p>}</div>}
   </aside>;
@@ -369,7 +394,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
       : c.done ? <span className="done"> · {n > 1 ? `${c.done}/${n} xong` : "Xong"}</span> : " · Chưa chạy"}</small>;
   };
 
-  return <div className="infer-columns infer-playground-columns">
+  return <div className={`infer-columns infer-playground-columns${whole ? " with-kie" : ""}`}>
     <form className="training-card infer-form infer-input-card" data-testid="infer-input" onSubmit={(event) => { event.preventDefault(); runAll(); }}>
       <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden="true" /></span>
         <div><h3>Đầu vào</h3><p>{settings ? "Chọn bài toán và ảnh hoặc PDF cần thử. Không lưu kết quả." : summary}</p></div>
@@ -378,12 +403,12 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
             aria-label="Prompt, DPI và tham số" onClick={() => { setSettings(!settings); remember("dh-infer-playground-settings", settings ? "0" : "1"); }} />
         </Tooltip></div>
       {settings && fields}
-      <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{boxes ? "Bắt buộc" : "Tuỳ chọn"}</span></span>
+      <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{kind !== "text" ? "Bắt buộc" : "Tuỳ chọn"}</span></span>
         <label className="infer-upload" htmlFor="infer-image"><CloudUploadOutlined aria-hidden="true" />
           <span><strong>{loading ? "Đang tải PDF lên…" : "Click để tải lên hoặc kéo thả"}</strong>
             <small>PDF, PNG, JPG, WEBP (tối đa 50 MB)</small></span>
           <input id="infer-image" data-testid="infer-image" type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
-            aria-required={boxes && !docs.length} disabled={loading} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void filesSelected(files); }} />
+            aria-required={kind !== "text" && !docs.length} disabled={loading} onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void filesSelected(files); }} />
         </label>
         {settings && <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
           <InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
@@ -405,7 +430,7 @@ export default function InferPlayground({ fields, parameters, summary, task, rea
         {all.queued ? <Button danger icon={<PauseOutlined />} data-testid="infer-stop" onClick={stop}>Dừng hàng đợi ({all.queued} trang chờ)</Button>
           : all.running ? <Button type="primary" loading data-testid="infer-submit">Đang chạy {all.running} trang…</Button>
           : <Button type="primary" icon={<PlayCircleOutlined />} htmlType="submit" data-testid="infer-submit" disabled={!canRun || loading}>
-            {multi ? `Chạy ${finished ? "lại " : ""}tất cả ${pages.length} trang` : finished ? "Chạy lại" : "Chạy infer"}</Button>}
+            {multi ? `Chạy ${finished ? "lại " : ""}${whole ? `cả tài liệu (${pages.length} trang)` : `tất cả ${pages.length} trang`}` : finished ? "Chạy lại" : "Chạy infer"}</Button>}
       </div>
     </form>
     <section className="training-card infer-result" aria-live="polite" aria-busy={busy} data-testid="infer-result">

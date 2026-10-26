@@ -313,3 +313,28 @@ body.infer-resizing { cursor: col-resize; user-select: none; }
 .infer-block-raw-row { display: flex; align-items: flex-start; gap: 6px; }
 .infer-block-raw-row .ant-typography { flex: 0 0 auto; margin: 0; line-height: 1.55; }
 .infer-block-raw { flex: 1; min-width: 0; margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* KIE in the playground: the viewer's Name / Type / Description schema table, editable, nested by --depth. */
+.infer-kie-schema { display: grid; gap: 8px; }
+.infer-kie-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.infer-kie-toolbar > span { margin-right: auto; font-size: 12px; color: var(--color-muted-foreground); }
+.infer-kie-toolbar > span small { margin-left: 6px; }
+.infer-kie-table { table-layout: fixed; }
+.infer-kie-table th:nth-child(1) { width: auto; }
+.infer-kie-table th:nth-child(2) { width: 104px; }
+.infer-kie-table th:nth-child(3) { width: 68px; }
+.infer-kie-table th small { font-weight: 400; }
+.infer-kie-table td { padding: 4px 4px 0; border-bottom: 0; }
+.infer-kie-description-row td { padding: 0 4px 6px; border-bottom: 1px solid var(--color-border-subtle, #eef0f4); }
+.infer-kie-description-row .ant-input { padding-left: 7px; color: var(--color-muted-foreground); font-size: 12px; }
+.infer-kie-description-row .ant-input:focus { color: var(--color-foreground); }
+.infer-kie-name { padding-left: calc(4px + var(--depth, 0) * 18px) !important; }
+.infer-kie-row.branch .infer-kie-name .ant-input { font-weight: 600; }
+.infer-kie-actions { white-space: nowrap; text-align: right; }
+/* The schema needs room: the KIE playground gives the input card a wider column. */
+.infer-playground-columns.with-kie { grid-template-columns: minmax(340px, 520px) minmax(0, 1fr); }
+.infer-kie-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.infer-kie-prompt { margin: 0; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px;
+  background: var(--color-surface-sunken, #f6f7f9); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.infer-kie-result { padding: 0 12px 12px; }
+.infer-kie-result .hub-kie { margin: 12px 0 0; }

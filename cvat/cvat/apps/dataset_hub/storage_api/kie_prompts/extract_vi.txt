@@ -1,0 +1,12 @@
+Trích xuất thông tin từ ảnh tài liệu{pages} và trả về JSON theo danh sách trường dưới đây.
+
+Trường cần trích xuất (thụt lề là trường con):
+{fields}
+
+Quy tắc:
+- Chỉ trả về một object JSON hợp lệ, không bọc ```json, không giải thích. Giữ đúng tên khoá, thứ tự và cấu trúc lồng như danh sách trên; không thêm, bớt hay đổi tên khoá.
+- Trường không ghi kiểu là chuỗi: chỉ lấy đúng phần thông tin mà tên trường và mô tả hỏi tới, chép đúng từng ký tự như trên tài liệu, kể cả dấu; không sửa chính tả, không suy diễn, không tự điền.
+- Trường có mô tả thì làm theo mô tả, kể cả khi mô tả chỉ lấy một phần giá trị hoặc yêu cầu định dạng lại.
+- Không có trên tài liệu hoặc không đọc được: chuỗi để null, mảng để []. Object luôn giữ đủ khoá con.
+- Mảng object: mỗi dòng hoặc mục trên tài liệu là một phần tử, theo thứ tự xuất hiện, bỏ dòng trống. Mảng chuỗi: mỗi giá trị là một phần tử.
+- true/false: true khi điều trường đó hỏi là đúng trên tài liệu, ngược lại false.

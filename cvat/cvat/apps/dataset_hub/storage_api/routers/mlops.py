@@ -24,6 +24,7 @@ from storage_api.ivp import (DeployRequest, DeploymentChoice, DeploymentTemplate
     IvpRepository, IvpRevision, IvpCluster, IvpConnector, configured_ivp)
 from storage_api.model_publications import Publication, enqueue_publication, read_publication, release_script, validate_release
 from storage_api.pdf_split import MAX_DPI, MIN_DPI, RENDER_DPI, PdfSplitError, count_pdf_pages, render_pdf_page
+from storage_api.kie_extract import KieField, KieLanguage, check_schema, detect_language, render_extract_prompt
 from storage_api.openai_infer import Endpoint, EndpointChoice, configured_endpoints, infer_endpoint
 from storage_api.routers.prelabel import _list_all_active_images
 from storage_api.routers.training import training_admin
@@ -226,6 +227,29 @@ class EndpointInferRequest(InferRequest):
         if not self.preset and not (self.url and self.model):
             raise ValueError("Choose a preset or enter both endpoint URL and model")
         return self
+
+
+class KiePromptRequest(BaseModel):
+    fields: list[KieField] = Field(min_length=1, max_length=200)
+    language: KieLanguage | None = None
+    pages: int = Field(default=1, ge=1, le=50)
+
+
+class KiePrompt(BaseModel):
+    language: str
+    prompt: str
+
+
+@router.post("/v1/mlops/kie-prompt", response_model=KiePrompt)
+def kie_prompt(body: KiePromptRequest, request: Request) -> KiePrompt:
+    """The exact prompt a KIE run with this schema sends, so the page shows the model's input rather than its own copy."""
+    training_admin(request)
+    try:
+        check_schema(body.fields)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    language = detect_language(body.fields, body.language)
+    return KiePrompt(language=language, prompt=render_extract_prompt(body.fields, language, body.pages))
 
 
 @router.get("/v1/mlops/endpoints", response_model=list[EndpointChoice])
