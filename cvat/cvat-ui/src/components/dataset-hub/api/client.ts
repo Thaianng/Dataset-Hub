@@ -1,3 +1,4 @@
+import type { ModelVersionCatalog } from "./training-model-versions";
 import type {
   DatasetExportStatus, DatasetMergePreview, DatasetMergeRequest, AliasItem, DatasetLinks, ComparisonTicket,
   ComparisonProgress, WorkingState, VersionImageChanges,
@@ -136,6 +137,9 @@ export function stopTrainingRun(name: string): Promise<{ outcome: "stopped" | "c
   return request(`/v1/training/runs/${encodeURIComponent(name)}/stop`, { method: "POST" });
 }
 export function getTrainingRuns(): Promise<TrainingRun[]> { return request("/v1/training/runs"); }
+export function getTrainingModelVersions(): Promise<ModelVersionCatalog> {
+  return request("/v1/training/model-versions");
+}
 export function deleteTrainingRun(name: string): Promise<{ run: string; state: "deleted" }> {
   return request(`/v1/training/runs/${encodeURIComponent(name)}`, { method: "DELETE" });
 }

@@ -26,6 +26,7 @@ from storage_api.ivp import configured_ivp
 from storage_api.model_publications import enqueue_publication, read_publication
 from storage_api.evaluation_metrics import EvaluationReport
 from storage_api.training_evaluation import EVALUATIONS_SCRIPT, launch_evaluation_script
+from storage_api.training_model_versions import ModelRegistryError, ModelVersionCatalog, read_model_versions
 from pydantic import TypeAdapter
 
 router = APIRouter()
@@ -302,6 +303,16 @@ def training_runs(request: Request) -> list[TrainingRun]:
     with context(request).database._pool.connection() as conn:
         names.update({str(row[0]): row[1] for row in conn.execute("SELECT id,payload->>'filename' FROM training_scripts")})
     return [TrainingRun(**run.model_dump(), plan_name=names.get(run.name.split("--", 1)[0])) for run in runs]
+
+
+@router.get("/v1/training/model-versions", response_model=ModelVersionCatalog)
+def training_model_versions(request: Request) -> ModelVersionCatalog:
+    """Historical DLA/KIE training snapshots and evaluation results from the Frontier registry."""
+    training_admin(request)
+    try:
+        return read_model_versions()
+    except ModelRegistryError as error:
+        raise HTTPException(500, str(error)) from error
 
 
 @router.get("/v1/training/evaluations", response_model=list[EvaluationReport])

@@ -20,6 +20,7 @@ import "../components/management-pages.css";
 import TrainingGpuPanel from "./TrainingGpuPanel";
 import TrainingMonitor from "./TrainingMonitor";
 import TrainingModels from "./TrainingModels";
+import TrainingModelVersions from "./TrainingModelVersions";
 import ModelRegistry from "./ModelRegistry";
 import TrainingScriptForm from "./TrainingScriptForm";
 import TrainingSetupForm from "./TrainingSetupForm";
@@ -44,33 +45,34 @@ export default function TrainingPage(): React.JSX.Element {
   const history = useHistory();
   const params = new URLSearchParams(useLocation().search);
   const watched = params.get("run") ?? undefined;
-  const tab = ["setup", "scripts", "models", "registry"].includes(params.get("tab") ?? "") ? params.get("tab")! :
+  const tab = ["setup", "scripts", "models", "registry", "versions"].includes(params.get("tab") ?? "") ? params.get("tab")! :
     "runs";
+  const workspaceTab = tab !== "versions";
   const model = params.get("model");
   const tabPath = `/training?tab=${tab}${model ? `&model=${encodeURIComponent(model)}` : ""}`;
   const openRun = (run: string): void => history.push(`${tabPath}&run=${encodeURIComponent(run)}`);
   const connection = useQuery({
-    queryKey: ["training", "connection"], queryFn: getTrainingConnection, enabled: !!user?.is_admin, retry: false,
+    queryKey: ["training", "connection"], queryFn: getTrainingConnection, enabled: !!user?.is_admin && workspaceTab, retry: false,
   });
   const gpus = useQuery({
     queryKey: ["training", "gpus"],
     queryFn: getTrainingGpus,
-    enabled: !!user?.is_admin,
+    enabled: !!user?.is_admin && workspaceTab,
     retry: false,
     refetchInterval: 5000,
   });
-  const plans = useQuery({ queryKey: ["training", "plans"], queryFn: getTrainingPlans, enabled: !!user?.is_admin });
+  const plans = useQuery({ queryKey: ["training", "plans"], queryFn: getTrainingPlans, enabled: !!user?.is_admin && workspaceTab });
   const runs = useQuery({
     queryKey: ["training", "runs"],
     queryFn: getTrainingRuns,
-    enabled: !!user?.is_admin,
+    enabled: !!user?.is_admin && workspaceTab,
     retry: false,
     refetchInterval: (query) => (query.state.data?.some((run) => run.running) ? 5000 : 30000),
   });
   const scripts = useQuery({
     queryKey: ["training", "scripts"],
     queryFn: getScriptTrainingRuns,
-    enabled: !!user?.is_admin,
+    enabled: !!user?.is_admin && workspaceTab,
     retry: false,
     refetchInterval: (query) => (query.state.data?.some((run) => ["starting", "training"].includes(run.phase) ||
        run.sync_running) ? 5000 : 30000),
@@ -141,7 +143,7 @@ export default function TrainingPage(): React.JSX.Element {
   }
   return <main className="hub-management-page training-page training-workspace" data-testid="training-page">
     <DatasetTabHeader title="Training" description="Tạo lượt chạy, theo dõi dữ liệu và quản lý model trên IVP."
-      actions={<><Popconfirm title={`Xoá ${oldJobs.length} job cũ khỏi danh sách?`} description=
+      actions={<>{workspaceTab && <Popconfirm title={`Xoá ${oldJobs.length} job cũ khỏi danh sách?`} description=
         "Checkpoint, log và model trên IVP được giữ lại."
       onConfirm={() => removeJobs(oldJobs)} okText="Xoá job cũ" cancelText="Huỷ" okButtonProps={{
         danger: true,
@@ -150,7 +152,7 @@ export default function TrainingPage(): React.JSX.Element {
         <Button danger icon={<DeleteOutlined />} data-testid="training-clear-old" disabled={!oldJobs.length ||
            busy || runs.isPending || scripts.isPending || !!runs.error || !!scripts.error} loading={busy}
         >Dọn job cũ</Button>
-      </Popconfirm><Button icon={<ReloadOutlined />} data-testid="training-refresh" onClick={() => {
+      </Popconfirm>}<Button icon={<ReloadOutlined />} data-testid="training-refresh" onClick={() => {
         void cache.invalidateQueries({ queryKey: ["training"] });
       }}>Làm mới</Button>
       {!["setup", "scripts"].includes(tab) && <Button type="primary" icon={<PlusOutlined />} data-testid=
@@ -163,10 +165,11 @@ export default function TrainingPage(): React.JSX.Element {
       { key: "setup", label: <span data-testid="training-tab-setup">Thiết lập training</span> },
       { key: "scripts", label: <span data-testid="training-tab-scripts">Upload .sh</span> },
       { key: "models", label: <span data-testid="training-tab-models">Model & Eval</span> },
+      { key: "versions", label: <span data-testid="training-tab-versions">Phiên bản DLA / KIE</span> },
       { key: "registry", label: <span data-testid="training-tab-registry">Version IVP</span> },
     ]} />
-    <TrainingGpuPanel connection={connection} gpus={gpus} />
-    {(error || runs.error || scripts.error || plans.error) && <Alert type="error" showIcon message={error ||
+    {workspaceTab && <TrainingGpuPanel connection={connection} gpus={gpus} />}
+    {workspaceTab && (error || runs.error || scripts.error || plans.error) && <Alert type="error" showIcon message={error ||
        runs.error?.message || scripts.error?.message || plans.error?.message} />}
     {saved && <Alert type="success" showIcon message={saved} />}
     {tab === "setup" && <TrainingSetupForm key={setupKey} gpus={gpus.error ? undefined : gpus.data} connected={
@@ -182,6 +185,7 @@ export default function TrainingPage(): React.JSX.Element {
         history.push(`/training?tab=runs&run=${encodeURIComponent(run)}`);
       }} />}
     {tab === "models" && <TrainingModels runs={runs.data ?? []} plans={plans.data ?? []} onOpen={openRun} />}
+    {tab === "versions" && <TrainingModelVersions />}
     {tab === "registry" && <ModelRegistry />}
     {tab === "runs" && <section className="training-card" data-testid="training-list">
       <div className=

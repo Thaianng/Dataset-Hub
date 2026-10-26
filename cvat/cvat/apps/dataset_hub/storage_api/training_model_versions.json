@@ -1,0 +1,6855 @@
+{
+  "versions": [
+    {
+      "version_id": "v6-20261023-105840",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "đang phục vụ (card 1, cổng 9222, từ 24/10/2026) — checkpoint-3750 của lần train 2 epoch (4058 bước)",
+      "created": "2026-10-23T10:58:40",
+      "training": {
+        "epochs": 2.0,
+        "steps": 4058,
+        "eval_loss": 0.0363717
+      },
+      "data": {
+        "train": {
+          "samples": 241154,
+          "layout_boxes": 1679899,
+          "datasets": {
+            "dataevalreal-gt": 602,
+            "docstruct4m": 120,
+            "handwriting_synthetic_v1": 800,
+            "hitab": 150,
+            "iam_handwriting": 212,
+            "improve": 4893,
+            "improve_v2": 408,
+            "kalapa_handwriting": 1221,
+            "math_formula": 133,
+            "mmtab": 150,
+            "monkeydoc_v2": 2788,
+            "multifinben_en_ocr": 7961,
+            "ocr_plain_1box": 22634,
+            "pubtables_1m_sample": 1433,
+            "scitsr": 87,
+            "sgk_toan_kntt": 981,
+            "tatqa": 149,
+            "totto": 80,
+            "vi_mtvqa": 1389,
+            "viet_font_mc4_text": 12000,
+            "viet_geometry_vqa": 4072,
+            "viet_handwriting_gemini_vqa": 171,
+            "viet_handwriting_ocr_v2": 42980,
+            "viet_table_markdown_sample": 3000,
+            "viet_wiki_handwriting": 3601,
+            "vlm-hard-v1.6": 129139
+          }
+        },
+        "validation": {
+          "samples": 5938,
+          "layout_boxes": 51957,
+          "datasets": {
+            "dataevalreal-gt": 301,
+            "docstruct4m": 2,
+            "handwriting_synthetic_v1": 16,
+            "hitab": 3,
+            "iam_handwriting": 4,
+            "improve": 1631,
+            "improve_v2": 136,
+            "kalapa_handwriting": 24,
+            "math_formula": 3,
+            "mmtab": 3,
+            "monkeydoc_v2": 56,
+            "multifinben_en_ocr": 159,
+            "ocr_plain_1box": 453,
+            "pubtables_1m_sample": 29,
+            "scitsr": 2,
+            "sgk_toan_kntt": 20,
+            "tatqa": 3,
+            "totto": 2,
+            "vi_mtvqa": 28,
+            "viet_font_mc4_text": 240,
+            "viet_geometry_vqa": 81,
+            "viet_handwriting_gemini_vqa": 3,
+            "viet_handwriting_ocr_v2": 860,
+            "viet_table_markdown_sample": 60,
+            "viet_wiki_handwriting": 72,
+            "vlm-hard-v1.6": 1747
+          }
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.6692,
+              "macro_label_f1": 0.8668,
+              "cer": 0.0548,
+              "teds": 0.7251,
+              "table_shape_accuracy": 0.6154,
+              "kendall_tau": 0.9512
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "macro_label_f1": 0.8209,
+              "cer": 0.1096,
+              "teds": 0.659,
+              "table_shape_accuracy": 0.3553,
+              "kendall_tau": 0.853
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal (gán tay)",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7049,
+              "macro_label_f1": 0.9794,
+              "cer": 0.0238,
+              "teds": 0.8568,
+              "table_shape_accuracy": 0.7464,
+              "kendall_tau": 0.8467
+            }
+          },
+          {
+            "key": "medical",
+            "name": "Y tế medical-real-eval",
+            "pages": 214,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.9214,
+              "macro_label_f1": 0.9981,
+              "cer": 0.0085,
+              "teds": 0.998,
+              "table_shape_accuracy": 0.9509,
+              "kendall_tau": 0.9545
+            }
+          },
+          {
+            "key": "medical-phutho",
+            "name": "Y tế BV Phú Thọ",
+            "pages": 79,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7774,
+              "macro_label_f1": 0.9912,
+              "cer": 0.0386,
+              "teds": 0.9092,
+              "table_shape_accuracy": 0.8143,
+              "kendall_tau": 0.9243
+            }
+          },
+          {
+            "key": "fincriticaled",
+            "name": "FinCriticalED (tiếng Anh)",
+            "pages": 13,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7852,
+              "macro_label_f1": 1.0,
+              "cer": 0.0038,
+              "teds": 0.8789,
+              "table_shape_accuracy": 0.8947,
+              "kendall_tau": 0.9826
+            }
+          },
+          {
+            "key": "syn-template",
+            "name": "Biểu mẫu khó syn_template_candidates_all (gọi như web, không retry)",
+            "pages": 436,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 1.0,
+              "detection_f1_075": 0.9334,
+              "macro_label_f1": 0.9984,
+              "cer": 0.0089,
+              "teds": 0.987,
+              "table_shape_accuracy": 0.9526,
+              "kendall_tau": 0.9887
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v2-20261022-110147",
+      "model_name": "qwen35-4b-kie",
+      "task": "kie",
+      "status": "đang phục vụ (card 0, cổng 9225, từ 24/10/2026; 23/10 ở card 1) — tab KIE web 9334",
+      "created": "2026-10-22T11:01:47",
+      "training": {
+        "epochs": 3.0,
+        "steps": 1632,
+        "eval_loss": 0.00065355
+      },
+      "data": {
+        "train": {
+          "samples": 47057,
+          "layout_boxes": null,
+          "datasets": {
+            "agribank_can_cuoc_cong_dan": 800,
+            "agribank_giay_ket_hon": 120,
+            "agribank_giay_phep_ld_hd": 4,
+            "agribank_ho_chieu": 210,
+            "agribank_sao_ke_ngan_hang": 72,
+            "agribank_thong_tin_cu_tru": 40,
+            "agribank_v2_bang_luong": 4,
+            "agribank_v2_can_cuoc_cong_dan": 10,
+            "agribank_v2_giay_xac_nhan_thu_nhap": 6,
+            "agribank_v2_hoa_don": 6,
+            "agribank_v2_hop_dong_lao_dong": 2,
+            "agribank_v2_hop_dong_mua_ban": 2,
+            "agribank_v2_ket_qua_cic": 24,
+            "agribank_v2_phuong_an_su_dung_von": 18,
+            "agribank_v2_sao_ke_ngan_hang": 18,
+            "agribank_v2_thong_tin_cu_tru": 2,
+            "agribank_v2_vneid": 42,
+            "agribank_xac_nhan_hon_nhan": 58,
+            "cord_kie": 1000,
+            "funsd_kie": 194,
+            "kie_ban_ke_khai_nguoi_co_lien_quan": 2,
+            "kie_bang_lai_xe": 152,
+            "kie_bang_tot_nghiep": 212,
+            "kie_bao_cao_de_xuat_cho_vay": 8,
+            "kie_bao_cao_tham_dinh_tsbd": 8,
+            "kie_bao_cao_tinh_hinh_thu_nhap": 10,
+            "kie_bao_cao_tu_van_bang_gia_dat": 2,
+            "kie_bctc": 46,
+            "kie_bctc_ver2": 890,
+            "kie_benh_an": 2770,
+            "kie_benh_an_ver2": 104,
+            "kie_bien_ban_ban_giao": 10,
+            "kie_bien_ban_kiem_tra_su_dung_von": 6,
+            "kie_bien_ban_xac_dinh_gia_tri_tsbd": 8,
+            "kie_bien_nhan_the_chap": 12,
+            "kie_can_cuoc_cong_dan": 240,
+            "kie_dang_ky_xe": 38,
+            "kie_danh_muc_ho_so": 14,
+            "kie_de_nghi_hach_toan_tsbd": 2,
+            "kie_de_nghi_thanh_toan": 208,
+            "kie_de_nghi_thanh_toan_ben_ban": 10,
+            "kie_de_xuat_giai_ngan_kiem_giay_nhan_no": 14,
+            "kie_dkkd_cn": 122,
+            "kie_dkkd_ctcp": 80,
+            "kie_gcn_dkdn": 20,
+            "kie_giay_cam_ket_quyen_so_huu_tai_san": 2,
+            "kie_giay_giao_nhan_thanh_toan_tien": 8,
+            "kie_giay_khai_sinh": 144,
+            "kie_giay_mo_tai_khoan": 96,
+            "kie_giay_nop_tien": 58,
+            "kie_giay_phep_kcb": 88,
+            "kie_giay_to_ca_nhan": 28,
+            "kie_giay_to_khac": 6,
+            "kie_giay_uy_quyen": 4,
+            "kie_giay_vay_tien_ca_nhan": 2,
+            "kie_hoa_don": 12,
+            "kie_hop_dong_dat_coc": 2,
+            "kie_hop_dong_lien_ket_xu_ly_tsbd": 2,
+            "kie_hop_dong_sua_doi_bo_sung_hdtd": 2,
+            "kie_hop_dong_sua_doi_bo_sung_hop_dong_the_chap": 2,
+            "kie_hop_dong_thau_chi": 6,
+            "kie_hop_dong_the_chap": 8,
+            "kie_hop_dong_tin_dung": 14,
+            "kie_hop_dong_uy_quyen": 2,
+            "kie_ket_qua_xep_hang_khach_hang": 18,
+            "kie_kiem_dinh_xe": 8,
+            "kie_monkeydoc_eng": 982,
+            "kie_monkeydoc_vie": 132,
+            "kie_packing_list": 2,
+            "kie_phieu_dang_ky_xet_tuyen": 2,
+            "kie_phieu_nhap_kho": 154,
+            "kie_phieu_thu_thap_thong_tin_kh": 12,
+            "kie_phieu_xuat_kho": 76,
+            "kie_phieu_yeu_cau_dang_ky_bien_phap_bao_dam": 8,
+            "kie_phu_luc_hdtd_nhan_tien_vay_tra_no": 8,
+            "kie_sao_ke": 42,
+            "kie_sao_ke_giao_dich_tien_vay": 4,
+            "kie_so_do": 264,
+            "kie_so_do_ver2": 60,
+            "kie_template_syn": 48,
+            "kie_the_bhyt": 6,
+            "kie_thoa_thuan_cap_tin_dung_lien_chi_nhanh": 2,
+            "kie_tinh_hinh_quan_he_tin_dung_noi_bo": 4,
+            "kie_to_khai_hai_quan": 10,
+            "kie_to_khai_hai_quan_ver2": 108,
+            "kie_to_khai_vat": 60,
+            "kie_van_ban_chung_nhan_dang_ky_bien_phap_bao_dam": 4,
+            "kie_van_don": 38,
+            "kie_xac_nhan_nguoi_lam_chung_giao_tien": 2,
+            "sroie_kie": 626,
+            "vlm-hard-v1.6-kie": 36271
+          }
+        },
+        "validation": {
+          "samples": null,
+          "layout_boxes": null,
+          "datasets": null
+        }
+      },
+      "evaluation": null
+    },
+    {
+      "version_id": "v1-20261020-131925",
+      "model_name": "qwen35-4b-kie",
+      "task": "kie",
+      "status": "lưu trữ (21–23/10/2026 phục vụ tab KIE web 9334; thay bằng v2-20261022-110147 ngày 23/10/2026)",
+      "created": "2026-10-20T13:19:25",
+      "training": {
+        "epochs": 3.0,
+        "steps": 858,
+        "eval_loss": 0.00128502
+      },
+      "data": {
+        "train": {
+          "samples": 23417,
+          "layout_boxes": null,
+          "datasets": {
+            "agribank_can_cuoc_cong_dan": 800,
+            "agribank_giay_ket_hon": 118,
+            "agribank_giay_phep_ld_hd": 4,
+            "agribank_ho_chieu": 210,
+            "agribank_sao_ke_ngan_hang": 72,
+            "agribank_thong_tin_cu_tru": 40,
+            "agribank_xac_nhan_hon_nhan": 58,
+            "cord_kie": 1000,
+            "funsd_kie": 194,
+            "kie_bang_lai_xe": 152,
+            "kie_bang_tot_nghiep": 212,
+            "kie_bctc": 46,
+            "kie_bctc_ver2": 890,
+            "kie_benh_an": 2770,
+            "kie_bien_nhan_the_chap": 12,
+            "kie_can_cuoc_cong_dan": 240,
+            "kie_dang_ky_xe": 38,
+            "kie_de_nghi_thanh_toan": 62,
+            "kie_dkkd_cn": 122,
+            "kie_dkkd_ctcp": 40,
+            "kie_gcn_dkdn": 20,
+            "kie_giay_khai_sinh": 110,
+            "kie_giay_mo_tai_khoan": 96,
+            "kie_giay_phep_kcb": 88,
+            "kie_monkeydoc_eng": 982,
+            "kie_monkeydoc_vie": 132,
+            "kie_phieu_nhap_kho": 152,
+            "kie_phieu_xuat_kho": 76,
+            "kie_sao_ke": 42,
+            "kie_so_do": 264,
+            "kie_so_do_ver2": 56,
+            "kie_template_syn": 48,
+            "kie_to_khai_hai_quan": 10,
+            "kie_to_khai_hai_quan_ver2": 78,
+            "kie_to_khai_vat": 60,
+            "sroie_kie": 626,
+            "vlm-hard-v1.6-kie": 13497
+          }
+        },
+        "validation": {
+          "samples": null,
+          "layout_boxes": null,
+          "datasets": null
+        }
+      },
+      "evaluation": null
+    },
+    {
+      "version_id": "v5-20261012-155007",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "lưu trữ — v6-20261023-105840 thay ở card 1 cổng 9222 từ 24/10/2026; trước đó phục vụ card 1 (13/10–20/10/2026), tạm tắt 20/10 nhường GPU train qwen35-4b-kie",
+      "created": "2026-10-12T15:50:07",
+      "training": {
+        "epochs": 1.8044,
+        "steps": 3500,
+        "eval_loss": 0.03312382
+      },
+      "data": {
+        "train": {
+          "samples": 234429,
+          "layout_boxes": 1563438,
+          "datasets": {
+            "dataevalreal-gt": 602,
+            "docstruct4m": 60,
+            "hitab": 90,
+            "iam_handwriting": 212,
+            "improve": 4041,
+            "improve_v2": 408,
+            "kalapa_handwriting": 1221,
+            "mmtab": 90,
+            "monkeydoc_v2": 2788,
+            "multifinben_en_ocr": 7961,
+            "ocr_plain_1box": 22634,
+            "pubtables_1m_sample": 1433,
+            "scitsr": 87,
+            "sgk_toan_kntt": 981,
+            "tatqa": 89,
+            "totto": 80,
+            "vi_mtvqa": 1389,
+            "viet_font_mc4_text": 12000,
+            "viet_geometry_vqa": 4072,
+            "viet_handwriting_gemini_vqa": 171,
+            "viet_handwriting_ocr_v2": 42980,
+            "viet_table_markdown_sample": 3000,
+            "viet_wiki_handwriting": 3601,
+            "vlm-hard-v1.6": 124439
+          }
+        },
+        "validation": {
+          "samples": 5537,
+          "layout_boxes": 46015,
+          "datasets": {
+            "dataevalreal-gt": 301,
+            "docstruct4m": 1,
+            "hitab": 2,
+            "iam_handwriting": 4,
+            "improve": 1347,
+            "improve_v2": 136,
+            "kalapa_handwriting": 24,
+            "mmtab": 2,
+            "monkeydoc_v2": 56,
+            "multifinben_en_ocr": 159,
+            "ocr_plain_1box": 453,
+            "pubtables_1m_sample": 29,
+            "scitsr": 2,
+            "sgk_toan_kntt": 20,
+            "tatqa": 2,
+            "totto": 2,
+            "vi_mtvqa": 28,
+            "viet_font_mc4_text": 240,
+            "viet_geometry_vqa": 81,
+            "viet_handwriting_gemini_vqa": 3,
+            "viet_handwriting_ocr_v2": 860,
+            "viet_table_markdown_sample": 60,
+            "viet_wiki_handwriting": 72,
+            "vlm-hard-v1.6": 1653
+          }
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.669,
+              "macro_label_f1": 0.8646,
+              "cer": 0.0535,
+              "teds": 0.7429,
+              "table_shape_accuracy": 0.6279,
+              "kendall_tau": 0.9337
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "macro_label_f1": 0.8242,
+              "cer": 0.125,
+              "teds": 0.6446,
+              "table_shape_accuracy": 0.3544,
+              "kendall_tau": 0.859
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal (gán tay)",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7118,
+              "macro_label_f1": 0.9767,
+              "cer": 0.019,
+              "teds": 0.8454,
+              "table_shape_accuracy": 0.7374,
+              "kendall_tau": 0.8452
+            }
+          },
+          {
+            "key": "medical",
+            "name": "Y tế medical-real-eval",
+            "pages": 214,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.9035,
+              "macro_label_f1": 0.9979,
+              "cer": 0.0085,
+              "teds": 0.9968,
+              "table_shape_accuracy": 0.9448,
+              "kendall_tau": 0.9529
+            }
+          },
+          {
+            "key": "medical-phutho",
+            "name": "Y tế BV Phú Thọ",
+            "pages": 79,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.8084,
+              "macro_label_f1": 0.991,
+              "cer": 0.0368,
+              "teds": 0.9118,
+              "table_shape_accuracy": 0.831,
+              "kendall_tau": 0.9223
+            }
+          },
+          {
+            "key": "fincriticaled",
+            "name": "FinCriticalED (tiếng Anh)",
+            "pages": 13,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7367,
+              "macro_label_f1": 1.0,
+              "cer": 0.0075,
+              "teds": 0.8783,
+              "table_shape_accuracy": 0.9211,
+              "kendall_tau": 0.9825
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v4-20260929-103137",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "đã nghỉ (bản v5.1-20261009-110306 thay trên card 1, bản đó nay đã xoá; card 1 hiện chạy v5-20261012-155007)",
+      "created": "2026-09-29T10:31:37",
+      "training": {
+        "epochs": 3.0,
+        "steps": 2529,
+        "eval_loss": 0.0363374
+      },
+      "data": {
+        "train": {
+          "samples": 150589,
+          "layout_boxes": 572806,
+          "datasets": {
+            "dataevalreal-gt": 602,
+            "docstruct4m": 60,
+            "hitab": 90,
+            "iam_handwriting": 10373,
+            "improve": 2067,
+            "improve_v2": 399,
+            "kalapa_handwriting": 2700,
+            "mmtab": 90,
+            "monkeydoc_v2": 2788,
+            "multifinben_en_ocr": 7961,
+            "pubtables_1m_sample": 1433,
+            "scitsr": 87,
+            "tatqa": 89,
+            "totto": 80,
+            "vi_mtvqa": 1389,
+            "viet_font_mc4_text": 12000,
+            "viet_geometry_vqa": 4072,
+            "viet_handwriting_gemini_vqa": 962,
+            "viet_handwriting_ocr_v2": 51943,
+            "viet_table_markdown_sample": 3000,
+            "viet_wiki_handwriting": 4841,
+            "vlm-hard-v1.6": 43563
+          }
+        },
+        "validation": {
+          "samples": 4074,
+          "layout_boxes": 28052,
+          "datasets": {
+            "dataevalreal-gt": 301,
+            "docstruct4m": 1,
+            "hitab": 2,
+            "iam_handwriting": 207,
+            "improve": 689,
+            "improve_v2": 133,
+            "kalapa_handwriting": 54,
+            "mmtab": 2,
+            "monkeydoc_v2": 56,
+            "multifinben_en_ocr": 159,
+            "pubtables_1m_sample": 29,
+            "scitsr": 2,
+            "tatqa": 2,
+            "totto": 2,
+            "vi_mtvqa": 28,
+            "viet_font_mc4_text": 240,
+            "viet_geometry_vqa": 81,
+            "viet_handwriting_gemini_vqa": 19,
+            "viet_handwriting_ocr_v2": 1039,
+            "viet_table_markdown_sample": 60,
+            "viet_wiki_handwriting": 97,
+            "vlm-hard-v1.6": 871
+          }
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.6638,
+              "macro_label_f1": 0.8325,
+              "cer": 0.0662,
+              "teds": 0.7614,
+              "table_shape_accuracy": 0.6667,
+              "kendall_tau": 0.9423
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "macro_label_f1": 0.8219,
+              "cer": 0.1116,
+              "teds": 0.6917,
+              "table_shape_accuracy": 0.4211,
+              "kendall_tau": 0.8686
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.726,
+              "macro_label_f1": 0.977,
+              "cer": 0.0196,
+              "teds": 0.8459,
+              "table_shape_accuracy": 0.7393,
+              "kendall_tau": 0.8442
+            }
+          },
+          {
+            "key": "medical",
+            "name": "Y tế medical-real-eval",
+            "pages": 214,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.9534,
+              "macro_label_f1": 0.9977,
+              "cer": 0.0051,
+              "teds": 0.9932,
+              "table_shape_accuracy": 0.9571,
+              "kendall_tau": 0.9578
+            }
+          },
+          {
+            "key": "medical-phutho",
+            "name": "Y tế BV Phú Thọ",
+            "pages": 79,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7414,
+              "macro_label_f1": 0.9944,
+              "cer": 0.0417,
+              "teds": 0.9366,
+              "table_shape_accuracy": 0.8286,
+              "kendall_tau": 0.9301
+            }
+          },
+          {
+            "key": "fincriticaled",
+            "name": "FinCriticalED (tiếng Anh)",
+            "pages": 13,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7129,
+              "macro_label_f1": 0.989,
+              "cer": 0.0039,
+              "teds": 0.8733,
+              "table_shape_accuracy": 0.9459,
+              "kendall_tau": 0.9881
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v3-20260914-112912",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "đã nghỉ (v4 thay trên card 1)",
+      "created": "2026-09-14T11:29:12",
+      "training": {
+        "epochs": 2.0,
+        "steps": 2104,
+        "eval_loss": 0.03685229
+      },
+      "data": {
+        "train": {
+          "samples": 166161,
+          "layout_boxes": 450371,
+          "datasets": null
+        },
+        "validation": {
+          "samples": 3853,
+          "layout_boxes": 16221,
+          "datasets": null
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.6693,
+              "macro_label_f1": 0.8661,
+              "cer": 0.0567,
+              "teds": 0.7665,
+              "table_shape_accuracy": 0.5952,
+              "kendall_tau": 0.9527
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "macro_label_f1": 0.8052,
+              "cer": 0.1071,
+              "teds": 0.6956,
+              "table_shape_accuracy": 0.375,
+              "kendall_tau": 0.8544
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 1.0,
+              "detection_f1_075": 0.8331,
+              "macro_label_f1": 0.9855,
+              "cer": 0.0261,
+              "teds": 0.9681,
+              "table_shape_accuracy": 0.937,
+              "kendall_tau": 0.924
+            }
+          },
+          {
+            "key": "hard1k-origin",
+            "name": "hard-1k gốc",
+            "pages": 1060,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.855,
+              "macro_label_f1": 0.9981,
+              "cer": 0.0013,
+              "teds": 0.958,
+              "table_shape_accuracy": 0.8629,
+              "kendall_tau": 0.9926
+            }
+          },
+          {
+            "key": "hard1k-degraded",
+            "name": "hard-1k degraded",
+            "pages": 1060,
+            "noise": true,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.797,
+              "macro_label_f1": 0.9976,
+              "cer": 0.0255,
+              "teds": 0.8565,
+              "table_shape_accuracy": 0.6023,
+              "kendall_tau": 0.9904
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v2-20260906-024126",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "lưu trữ",
+      "created": "2026-09-06T02:41:26",
+      "training": {
+        "epochs": 2.0,
+        "steps": 1522,
+        "eval_loss": 0.04845912
+      },
+      "data": {
+        "train": {
+          "samples": 131438,
+          "layout_boxes": 284929,
+          "datasets": {
+            "dataevalreal-gt": 293,
+            "docstruct4m": 4694,
+            "hitab": 1652,
+            "kalapa_handwriting": 2646,
+            "mmtab": 6904,
+            "pubtables_1m_sample": 1404,
+            "tatqa": 1892,
+            "totto": 122,
+            "vi_mtvqa": 1361,
+            "viet_font_mc4_text": 11760,
+            "viet_geometry_vqa": 3991,
+            "viet_handwriting_gemini_vqa": 1227,
+            "viet_handwriting_ocr_v2": 58062,
+            "viet_table_markdown_sample": 2940,
+            "viet_wiki_handwriting": 5680,
+            "vlm-hard-v1.4": 26810
+          }
+        },
+        "validation": {
+          "samples": 2685,
+          "layout_boxes": 5510,
+          "datasets": {
+            "dataevalreal-gt": 8,
+            "docstruct4m": 96,
+            "hitab": 34,
+            "kalapa_handwriting": 54,
+            "mmtab": 141,
+            "pubtables_1m_sample": 29,
+            "tatqa": 39,
+            "totto": 2,
+            "vi_mtvqa": 28,
+            "viet_font_mc4_text": 240,
+            "viet_geometry_vqa": 81,
+            "viet_handwriting_gemini_vqa": 25,
+            "viet_handwriting_ocr_v2": 1185,
+            "viet_table_markdown_sample": 60,
+            "viet_wiki_handwriting": 116,
+            "vlm-hard-v1.4": 547
+          }
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 5.0,
+              "detection_f1_075": 0.6366,
+              "macro_label_f1": 0.8567,
+              "cer": 0.0799,
+              "teds": 0.7651,
+              "table_shape_accuracy": 0.5789,
+              "kendall_tau": 0.9565
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 78.0,
+              "macro_label_f1": 0.8224,
+              "cer": 0.1098,
+              "teds": 0.6789,
+              "table_shape_accuracy": 0.4306,
+              "kendall_tau": 0.8838
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.7596,
+              "macro_label_f1": 0.9766,
+              "cer": 0.034,
+              "teds": 0.9507,
+              "table_shape_accuracy": 0.8736,
+              "kendall_tau": 0.8931
+            }
+          },
+          {
+            "key": "hard1k-origin",
+            "name": "hard-1k gốc",
+            "pages": 1060,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.8591,
+              "macro_label_f1": 0.9981,
+              "cer": 0.0033,
+              "teds": 0.9642,
+              "table_shape_accuracy": 0.8825,
+              "kendall_tau": 0.9925
+            }
+          },
+          {
+            "key": "hard1k-fold",
+            "name": "hard-1k nếp gấp",
+            "pages": 1060,
+            "noise": true,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.8346,
+              "macro_label_f1": 1.0,
+              "cer": 0.0082,
+              "teds": 0.9286,
+              "table_shape_accuracy": 0.7603,
+              "kendall_tau": 0.9934
+            }
+          },
+          {
+            "key": "hard1k-scribble",
+            "name": "hard-1k vẽ bậy",
+            "pages": 1060,
+            "noise": true,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.748,
+              "macro_label_f1": 0.9977,
+              "cer": 0.005,
+              "teds": 0.9601,
+              "table_shape_accuracy": 0.8522,
+              "kendall_tau": 0.9932
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v1-20260812-163215",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "lưu trữ",
+      "created": "2026-08-12T16:32:15",
+      "training": {
+        "epochs": 2.0,
+        "steps": 722,
+        "eval_loss": 0.0580128
+      },
+      "data": {
+        "train": {
+          "samples": 93622,
+          "layout_boxes": 100682,
+          "datasets": {
+            "docstruct4m": 5224,
+            "hitab": 1709,
+            "mmtab": 7984,
+            "tatqa": 2687,
+            "totto": 130,
+            "viet_handwriting_gemini_vqa": 1227,
+            "viet_handwriting_ocr_v2": 58062,
+            "viet_wiki_handwriting": 5680,
+            "vlm-hard-v1.1": 10919
+          }
+        },
+        "validation": {
+          "samples": 1912,
+          "layout_boxes": 2105,
+          "datasets": {
+            "docstruct4m": 107,
+            "hitab": 35,
+            "mmtab": 163,
+            "tatqa": 55,
+            "totto": 3,
+            "viet_handwriting_gemini_vqa": 25,
+            "viet_handwriting_ocr_v2": 1185,
+            "viet_wiki_handwriting": 116,
+            "vlm-hard-v1.1": 223
+          }
+        }
+      },
+      "evaluation": {
+        "suites": [
+          {
+            "key": "mdpbench-digital",
+            "name": "MDPBench digital",
+            "pages": 75,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 0.0,
+              "detection_f1_075": 0.4666,
+              "macro_label_f1": 0.7517,
+              "cer": 0.0982,
+              "teds": 0.7071,
+              "table_shape_accuracy": 0.5278,
+              "kendall_tau": 0.9382
+            }
+          },
+          {
+            "key": "mdpbench-photo",
+            "name": "MDPBench ảnh chụp",
+            "pages": 160,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 2.0,
+              "macro_label_f1": 0.731,
+              "cer": 0.1398,
+              "teds": 0.6402,
+              "table_shape_accuracy": 0.3333,
+              "kendall_tau": 0.8464
+            }
+          },
+          {
+            "key": "datareal",
+            "name": "DataEvalReal",
+            "pages": 299,
+            "noise": false,
+            "metrics": {
+              "failed_pages": 1.0,
+              "detection_f1_075": 0.3601,
+              "macro_label_f1": 0.2953,
+              "cer": 0.0673,
+              "teds": 0.8417,
+              "table_shape_accuracy": 0.6412,
+              "kendall_tau": 0.7846
+            }
+          }
+        ],
+        "warning": null
+      }
+    },
+    {
+      "version_id": "v0-20260810-150439",
+      "model_name": "chandra-ocr-2-dla",
+      "task": "dla",
+      "status": "đã xoá weights (giữ metadata)",
+      "created": "2026-08-10T15:04:39",
+      "training": {
+        "epochs": 1.7826,
+        "steps": 750,
+        "eval_loss": 0.05235422
+      },
+      "data": {
+        "train": {
+          "samples": null,
+          "layout_boxes": null,
+          "datasets": null
+        },
+        "validation": {
+          "samples": null,
+          "layout_boxes": null,
+          "datasets": null
+        }
+      },
+      "evaluation": null
+    }
+  ],
+  "kie_bench": {
+    "bench": {
+      "documents": 3076
+    },
+    "runs": [
+      {
+        "run": "qwen35-4b-base",
+        "label": "Qwen3.5-4B gốc",
+        "version_id": null,
+        "baseline": true,
+        "evaluated_at": "2026-10-23",
+        "suites": {
+          "data_kie": {
+            "documents": 2244,
+            "fields": 39059,
+            "metrics": {
+              "em": 71.0,
+              "anls": 81.53,
+              "doc_all": 11.68,
+              "em_norm": 71.51,
+              "em_filled": 67.37,
+              "halluc": 18.83,
+              "em_macro": 69.27,
+              "json_ok": 70.63
+            },
+            "name": "Data/kie (giấy tờ Agribank: toàn bộ; bộ khác 10%, tối thiểu 50)"
+          },
+          "sroie": {
+            "documents": 347,
+            "fields": 1388,
+            "metrics": {
+              "em": 78.03,
+              "anls": 94.49,
+              "doc_all": 39.19,
+              "em_norm": 78.39,
+              "em_filled": 78.03,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR SROIE"
+          },
+          "poie": {
+            "documents": 250,
+            "fields": 2859,
+            "metrics": {
+              "em": 70.02,
+              "anls": 78.1,
+              "doc_all": 6.4,
+              "em_norm": 70.55,
+              "em_filled": 70.02,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR POIE"
+          },
+          "tt32": {
+            "documents": 235,
+            "fields": 15201,
+            "metrics": {
+              "em": 74.77,
+              "anls": 84.42,
+              "doc_all": 0.43,
+              "em_norm": 75.01,
+              "em_filled": 71.5,
+              "halluc": 14.71,
+              "em_macro": null,
+              "json_ok": 55.32
+            },
+            "name": "Biểu mẫu y tế TT32 (kie-bench-tt32)"
+          }
+        },
+        "datasets": {
+          "agribank_can_cuoc_cong_dan": {
+            "documents": 400,
+            "fields": 3505,
+            "metrics": {
+              "em": 82.43,
+              "anls": 88.42,
+              "doc_all": 23.75,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_ket_hon": {
+            "documents": 60,
+            "fields": 936,
+            "metrics": {
+              "em": 79.17,
+              "anls": 88.85,
+              "doc_all": 15.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_phep_ld_hd": {
+            "documents": 2,
+            "fields": 22,
+            "metrics": {
+              "em": 59.09,
+              "anls": 63.43,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_ho_chieu": {
+            "documents": 105,
+            "fields": 837,
+            "metrics": {
+              "em": 77.66,
+              "anls": 86.72,
+              "doc_all": 29.52,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_sao_ke_ngan_hang": {
+            "documents": 36,
+            "fields": 54,
+            "metrics": {
+              "em": 53.7,
+              "anls": 55.44,
+              "doc_all": 47.22,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_thong_tin_cu_tru": {
+            "documents": 20,
+            "fields": 351,
+            "metrics": {
+              "em": 87.18,
+              "anls": 87.9,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_bang_luong": {
+            "documents": 2,
+            "fields": 35,
+            "metrics": {
+              "em": 51.43,
+              "anls": 71.9,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_can_cuoc_cong_dan": {
+            "documents": 5,
+            "fields": 115,
+            "metrics": {
+              "em": 50.43,
+              "anls": 61.72,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_giay_xac_nhan_thu_nhap": {
+            "documents": 3,
+            "fields": 59,
+            "metrics": {
+              "em": 66.1,
+              "anls": 82.25,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hoa_don": {
+            "documents": 3,
+            "fields": 57,
+            "metrics": {
+              "em": 82.46,
+              "anls": 96.35,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_lao_dong": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 88.64,
+              "anls": 93.68,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_mua_ban": {
+            "documents": 1,
+            "fields": 15,
+            "metrics": {
+              "em": 60.0,
+              "anls": 71.39,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_ket_qua_cic": {
+            "documents": 12,
+            "fields": 341,
+            "metrics": {
+              "em": 87.1,
+              "anls": 95.76,
+              "doc_all": 8.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_phuong_an_su_dung_von": {
+            "documents": 9,
+            "fields": 478,
+            "metrics": {
+              "em": 69.87,
+              "anls": 78.4,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_sao_ke_ngan_hang": {
+            "documents": 9,
+            "fields": 174,
+            "metrics": {
+              "em": 50.0,
+              "anls": 52.25,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_thong_tin_cu_tru": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 86.96,
+              "anls": 95.4,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_vneid": {
+            "documents": 21,
+            "fields": 414,
+            "metrics": {
+              "em": 92.03,
+              "anls": 94.05,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_xac_nhan_hon_nhan": {
+            "documents": 29,
+            "fields": 311,
+            "metrics": {
+              "em": 61.41,
+              "anls": 68.33,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "cord_kie": {
+            "documents": 100,
+            "fields": 507,
+            "metrics": {
+              "em": 58.19,
+              "anls": 71.28,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "funsd_kie": {
+            "documents": 50,
+            "fields": 554,
+            "metrics": {
+              "em": 24.01,
+              "anls": 65.76,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ban_ke_khai_nguoi_co_lien_quan": {
+            "documents": 1,
+            "fields": 14,
+            "metrics": {
+              "em": 92.86,
+              "anls": 92.86,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_lai_xe": {
+            "documents": 50,
+            "fields": 522,
+            "metrics": {
+              "em": 64.75,
+              "anls": 75.09,
+              "doc_all": 2.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_tot_nghiep": {
+            "documents": 50,
+            "fields": 748,
+            "metrics": {
+              "em": 76.07,
+              "anls": 88.92,
+              "doc_all": 8.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_de_xuat_cho_vay": {
+            "documents": 4,
+            "fields": 324,
+            "metrics": {
+              "em": 50.93,
+              "anls": 70.8,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tham_dinh_tsbd": {
+            "documents": 4,
+            "fields": 334,
+            "metrics": {
+              "em": 74.25,
+              "anls": 87.67,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tinh_hinh_thu_nhap": {
+            "documents": 5,
+            "fields": 42,
+            "metrics": {
+              "em": 83.33,
+              "anls": 89.12,
+              "doc_all": 20.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tu_van_bang_gia_dat": {
+            "documents": 1,
+            "fields": 10,
+            "metrics": {
+              "em": 80.0,
+              "anls": 89.0,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc": {
+            "documents": 23,
+            "fields": 409,
+            "metrics": {
+              "em": 53.06,
+              "anls": 64.66,
+              "doc_all": 4.35,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc_ver2": {
+            "documents": 50,
+            "fields": 551,
+            "metrics": {
+              "em": 56.81,
+              "anls": 68.58,
+              "doc_all": 4.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an": {
+            "documents": 138,
+            "fields": 3046,
+            "metrics": {
+              "em": 69.93,
+              "anls": 85.51,
+              "doc_all": 3.62,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an_ver2": {
+            "documents": 50,
+            "fields": 1200,
+            "metrics": {
+              "em": 72.83,
+              "anls": 87.57,
+              "doc_all": 4.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_ban_giao": {
+            "documents": 5,
+            "fields": 91,
+            "metrics": {
+              "em": 73.63,
+              "anls": 91.16,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_kiem_tra_su_dung_von": {
+            "documents": 3,
+            "fields": 110,
+            "metrics": {
+              "em": 73.64,
+              "anls": 94.02,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_xac_dinh_gia_tri_tsbd": {
+            "documents": 4,
+            "fields": 272,
+            "metrics": {
+              "em": 76.1,
+              "anls": 83.79,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_nhan_the_chap": {
+            "documents": 6,
+            "fields": 73,
+            "metrics": {
+              "em": 52.05,
+              "anls": 75.79,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_can_cuoc_cong_dan": {
+            "documents": 50,
+            "fields": 287,
+            "metrics": {
+              "em": 58.54,
+              "anls": 81.86,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dang_ky_xe": {
+            "documents": 19,
+            "fields": 263,
+            "metrics": {
+              "em": 69.58,
+              "anls": 71.8,
+              "doc_all": 15.79,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_danh_muc_ho_so": {
+            "documents": 7,
+            "fields": 158,
+            "metrics": {
+              "em": 78.48,
+              "anls": 92.84,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_hach_toan_tsbd": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 86.96,
+              "anls": 95.08,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan": {
+            "documents": 50,
+            "fields": 1316,
+            "metrics": {
+              "em": 74.77,
+              "anls": 80.82,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan_ben_ban": {
+            "documents": 5,
+            "fields": 124,
+            "metrics": {
+              "em": 58.87,
+              "anls": 72.22,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_xuat_giai_ngan_kiem_giay_nhan_no": {
+            "documents": 7,
+            "fields": 498,
+            "metrics": {
+              "em": 60.84,
+              "anls": 83.34,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_cn": {
+            "documents": 50,
+            "fields": 1669,
+            "metrics": {
+              "em": 84.54,
+              "anls": 89.82,
+              "doc_all": 2.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_ctcp": {
+            "documents": 40,
+            "fields": 1140,
+            "metrics": {
+              "em": 86.4,
+              "anls": 90.87,
+              "doc_all": 12.5,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_gcn_dkdn": {
+            "documents": 10,
+            "fields": 329,
+            "metrics": {
+              "em": 79.33,
+              "anls": 87.27,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_cam_ket_quyen_so_huu_tai_san": {
+            "documents": 1,
+            "fields": 66,
+            "metrics": {
+              "em": 77.27,
+              "anls": 82.94,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_giao_nhan_thanh_toan_tien": {
+            "documents": 4,
+            "fields": 109,
+            "metrics": {
+              "em": 65.14,
+              "anls": 77.48,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_khai_sinh": {
+            "documents": 50,
+            "fields": 1464,
+            "metrics": {
+              "em": 69.33,
+              "anls": 80.74,
+              "doc_all": 2.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_mo_tai_khoan": {
+            "documents": 48,
+            "fields": 1175,
+            "metrics": {
+              "em": 73.02,
+              "anls": 77.39,
+              "doc_all": 6.25,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_nop_tien": {
+            "documents": 29,
+            "fields": 822,
+            "metrics": {
+              "em": 60.58,
+              "anls": 66.49,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_phep_kcb": {
+            "documents": 44,
+            "fields": 671,
+            "metrics": {
+              "em": 35.02,
+              "anls": 52.72,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_ca_nhan": {
+            "documents": 14,
+            "fields": 180,
+            "metrics": {
+              "em": 82.78,
+              "anls": 94.74,
+              "doc_all": 21.43,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_khac": {
+            "documents": 3,
+            "fields": 37,
+            "metrics": {
+              "em": 67.57,
+              "anls": 80.75,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_uy_quyen": {
+            "documents": 2,
+            "fields": 48,
+            "metrics": {
+              "em": 79.17,
+              "anls": 85.26,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_vay_tien_ca_nhan": {
+            "documents": 1,
+            "fields": 30,
+            "metrics": {
+              "em": 80.0,
+              "anls": 92.4,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hoa_don": {
+            "documents": 6,
+            "fields": 149,
+            "metrics": {
+              "em": 73.83,
+              "anls": 78.69,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_dat_coc": {
+            "documents": 1,
+            "fields": 40,
+            "metrics": {
+              "em": 42.5,
+              "anls": 61.8,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_lien_ket_xu_ly_tsbd": {
+            "documents": 1,
+            "fields": 58,
+            "metrics": {
+              "em": 68.97,
+              "anls": 89.61,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hdtd": {
+            "documents": 1,
+            "fields": 27,
+            "metrics": {
+              "em": 74.07,
+              "anls": 91.34,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hop_dong_the_chap": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 77.27,
+              "anls": 95.99,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_thau_chi": {
+            "documents": 3,
+            "fields": 122,
+            "metrics": {
+              "em": 76.23,
+              "anls": 86.94,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_the_chap": {
+            "documents": 4,
+            "fields": 247,
+            "metrics": {
+              "em": 76.11,
+              "anls": 90.86,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_tin_dung": {
+            "documents": 7,
+            "fields": 423,
+            "metrics": {
+              "em": 62.17,
+              "anls": 73.99,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_uy_quyen": {
+            "documents": 1,
+            "fields": 33,
+            "metrics": {
+              "em": 81.82,
+              "anls": 87.68,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ket_qua_xep_hang_khach_hang": {
+            "documents": 9,
+            "fields": 212,
+            "metrics": {
+              "em": 89.62,
+              "anls": 94.52,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_kiem_dinh_xe": {
+            "documents": 4,
+            "fields": 41,
+            "metrics": {
+              "em": 85.37,
+              "anls": 89.59,
+              "doc_all": 25.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_eng": {
+            "documents": 50,
+            "fields": 303,
+            "metrics": {
+              "em": 74.59,
+              "anls": 92.36,
+              "doc_all": 22.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_vie": {
+            "documents": 50,
+            "fields": 462,
+            "metrics": {
+              "em": 56.93,
+              "anls": 75.48,
+              "doc_all": 6.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_packing_list": {
+            "documents": 1,
+            "fields": 8,
+            "metrics": {
+              "em": 75.0,
+              "anls": 85.85,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_dang_ky_xet_tuyen": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 82.61,
+              "anls": 93.73,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_nhap_kho": {
+            "documents": 51,
+            "fields": 1526,
+            "metrics": {
+              "em": 75.16,
+              "anls": 81.18,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_thu_thap_thong_tin_kh": {
+            "documents": 6,
+            "fields": 247,
+            "metrics": {
+              "em": 70.04,
+              "anls": 75.42,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_xuat_kho": {
+            "documents": 38,
+            "fields": 1547,
+            "metrics": {
+              "em": 77.63,
+              "anls": 83.22,
+              "doc_all": 2.63,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_yeu_cau_dang_ky_bien_phap_bao_dam": {
+            "documents": 4,
+            "fields": 193,
+            "metrics": {
+              "em": 72.54,
+              "anls": 81.23,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phu_luc_hdtd_nhan_tien_vay_tra_no": {
+            "documents": 4,
+            "fields": 122,
+            "metrics": {
+              "em": 75.41,
+              "anls": 85.73,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke": {
+            "documents": 21,
+            "fields": 302,
+            "metrics": {
+              "em": 76.49,
+              "anls": 87.57,
+              "doc_all": 14.29,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke_giao_dich_tien_vay": {
+            "documents": 2,
+            "fields": 47,
+            "metrics": {
+              "em": 42.55,
+              "anls": 49.24,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do": {
+            "documents": 50,
+            "fields": 1261,
+            "metrics": {
+              "em": 60.98,
+              "anls": 78.19,
+              "doc_all": 2.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do_ver2": {
+            "documents": 30,
+            "fields": 482,
+            "metrics": {
+              "em": 51.66,
+              "anls": 72.47,
+              "doc_all": 3.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_template_syn": {
+            "documents": 24,
+            "fields": 442,
+            "metrics": {
+              "em": 64.03,
+              "anls": 80.76,
+              "doc_all": 4.17,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_the_bhyt": {
+            "documents": 3,
+            "fields": 22,
+            "metrics": {
+              "em": 68.18,
+              "anls": 72.18,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_thoa_thuan_cap_tin_dung_lien_chi_nhanh": {
+            "documents": 1,
+            "fields": 19,
+            "metrics": {
+              "em": 57.89,
+              "anls": 92.24,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_tinh_hinh_quan_he_tin_dung_noi_bo": {
+            "documents": 2,
+            "fields": 19,
+            "metrics": {
+              "em": 63.16,
+              "anls": 73.29,
+              "doc_all": 50.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan": {
+            "documents": 5,
+            "fields": 293,
+            "metrics": {
+              "em": 65.53,
+              "anls": 74.17,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan_ver2": {
+            "documents": 50,
+            "fields": 1616,
+            "metrics": {
+              "em": 61.7,
+              "anls": 71.14,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_vat": {
+            "documents": 30,
+            "fields": 624,
+            "metrics": {
+              "em": 81.09,
+              "anls": 86.64,
+              "doc_all": 3.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_ban_chung_nhan_dang_ky_bien_phap_bao_dam": {
+            "documents": 2,
+            "fields": 60,
+            "metrics": {
+              "em": 81.67,
+              "anls": 90.52,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_don": {
+            "documents": 19,
+            "fields": 805,
+            "metrics": {
+              "em": 70.56,
+              "anls": 77.46,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_xac_nhan_nguoi_lam_chung_giao_tien": {
+            "documents": 1,
+            "fields": 1,
+            "metrics": {
+              "em": 0.0,
+              "anls": 0.0,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "sroie_kie": {
+            "documents": 63,
+            "fields": 252,
+            "metrics": {
+              "em": 75.0,
+              "anls": 94.8,
+              "doc_all": 31.75,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-chưa-gặp": {
+            "documents": 224,
+            "fields": 13975,
+            "metrics": {
+              "em": 74.17,
+              "anls": 84.11,
+              "doc_all": 0.45,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-photo-real": {
+            "documents": 25,
+            "fields": 1138,
+            "metrics": {
+              "em": 72.58,
+              "anls": 90.1,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-synth-degraded": {
+            "documents": 120,
+            "fields": 8198,
+            "metrics": {
+              "em": 74.3,
+              "anls": 84.07,
+              "doc_all": 0.83,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-test-A": {
+            "documents": 90,
+            "fields": 5865,
+            "metrics": {
+              "em": 75.84,
+              "anls": 83.81,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          }
+        }
+      },
+      {
+        "run": "qwen35-9b-base",
+        "label": "Qwen3.5-9B gốc",
+        "version_id": null,
+        "baseline": false,
+        "evaluated_at": "2026-10-23",
+        "suites": {
+          "data_kie": {
+            "documents": 2244,
+            "fields": 39059,
+            "metrics": {
+              "em": 78.8,
+              "anls": 87.57,
+              "doc_all": 15.2,
+              "em_norm": 79.45,
+              "em_filled": 77.12,
+              "halluc": 16.48,
+              "em_macro": 77.92,
+              "json_ok": 11.54
+            },
+            "name": "Data/kie (giấy tờ Agribank: toàn bộ; bộ khác 10%, tối thiểu 50)"
+          },
+          "sroie": {
+            "documents": 347,
+            "fields": 1388,
+            "metrics": {
+              "em": 81.99,
+              "anls": 96.43,
+              "doc_all": 49.86,
+              "em_norm": 84.73,
+              "em_filled": 81.99,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 98.27
+            },
+            "name": "CC-OCR SROIE"
+          },
+          "poie": {
+            "documents": 250,
+            "fields": 2859,
+            "metrics": {
+              "em": 72.75,
+              "anls": 81.1,
+              "doc_all": 7.6,
+              "em_norm": 73.24,
+              "em_filled": 72.75,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 92.4
+            },
+            "name": "CC-OCR POIE"
+          },
+          "tt32": {
+            "documents": 235,
+            "fields": 15202,
+            "metrics": {
+              "em": 78.77,
+              "anls": 84.41,
+              "doc_all": 4.26,
+              "em_norm": 79.23,
+              "em_filled": 74.57,
+              "halluc": 7.57,
+              "em_macro": null,
+              "json_ok": 0.0
+            },
+            "name": "Biểu mẫu y tế TT32 (kie-bench-tt32)"
+          }
+        },
+        "datasets": {
+          "agribank_can_cuoc_cong_dan": {
+            "documents": 400,
+            "fields": 3505,
+            "metrics": {
+              "em": 84.71,
+              "anls": 90.16,
+              "doc_all": 26.25,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_ket_hon": {
+            "documents": 60,
+            "fields": 936,
+            "metrics": {
+              "em": 84.62,
+              "anls": 92.07,
+              "doc_all": 21.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_phep_ld_hd": {
+            "documents": 2,
+            "fields": 22,
+            "metrics": {
+              "em": 54.55,
+              "anls": 63.32,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_ho_chieu": {
+            "documents": 105,
+            "fields": 837,
+            "metrics": {
+              "em": 76.46,
+              "anls": 89.2,
+              "doc_all": 28.57,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_sao_ke_ngan_hang": {
+            "documents": 36,
+            "fields": 54,
+            "metrics": {
+              "em": 46.3,
+              "anls": 50.78,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_thong_tin_cu_tru": {
+            "documents": 20,
+            "fields": 351,
+            "metrics": {
+              "em": 87.46,
+              "anls": 88.63,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_bang_luong": {
+            "documents": 2,
+            "fields": 35,
+            "metrics": {
+              "em": 65.71,
+              "anls": 77.04,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_can_cuoc_cong_dan": {
+            "documents": 5,
+            "fields": 115,
+            "metrics": {
+              "em": 68.7,
+              "anls": 82.26,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_giay_xac_nhan_thu_nhap": {
+            "documents": 3,
+            "fields": 59,
+            "metrics": {
+              "em": 77.97,
+              "anls": 88.88,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hoa_don": {
+            "documents": 3,
+            "fields": 57,
+            "metrics": {
+              "em": 89.47,
+              "anls": 96.83,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_lao_dong": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 86.36,
+              "anls": 90.12,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_mua_ban": {
+            "documents": 1,
+            "fields": 15,
+            "metrics": {
+              "em": 60.0,
+              "anls": 84.28,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_ket_qua_cic": {
+            "documents": 12,
+            "fields": 341,
+            "metrics": {
+              "em": 90.62,
+              "anls": 96.67,
+              "doc_all": 8.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_phuong_an_su_dung_von": {
+            "documents": 9,
+            "fields": 478,
+            "metrics": {
+              "em": 76.78,
+              "anls": 82.61,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_sao_ke_ngan_hang": {
+            "documents": 9,
+            "fields": 174,
+            "metrics": {
+              "em": 63.22,
+              "anls": 68.48,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_thong_tin_cu_tru": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_vneid": {
+            "documents": 21,
+            "fields": 414,
+            "metrics": {
+              "em": 93.48,
+              "anls": 94.5,
+              "doc_all": 38.1,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_xac_nhan_hon_nhan": {
+            "documents": 29,
+            "fields": 311,
+            "metrics": {
+              "em": 71.38,
+              "anls": 80.76,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "cord_kie": {
+            "documents": 100,
+            "fields": 507,
+            "metrics": {
+              "em": 70.22,
+              "anls": 85.08,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "funsd_kie": {
+            "documents": 50,
+            "fields": 554,
+            "metrics": {
+              "em": 39.89,
+              "anls": 76.02,
+              "doc_all": 2.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ban_ke_khai_nguoi_co_lien_quan": {
+            "documents": 1,
+            "fields": 14,
+            "metrics": {
+              "em": 85.71,
+              "anls": 91.66,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_lai_xe": {
+            "documents": 50,
+            "fields": 522,
+            "metrics": {
+              "em": 82.38,
+              "anls": 89.88,
+              "doc_all": 18.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_tot_nghiep": {
+            "documents": 50,
+            "fields": 748,
+            "metrics": {
+              "em": 83.56,
+              "anls": 91.73,
+              "doc_all": 14.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_de_xuat_cho_vay": {
+            "documents": 4,
+            "fields": 324,
+            "metrics": {
+              "em": 64.2,
+              "anls": 78.74,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tham_dinh_tsbd": {
+            "documents": 4,
+            "fields": 334,
+            "metrics": {
+              "em": 72.46,
+              "anls": 84.91,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tinh_hinh_thu_nhap": {
+            "documents": 5,
+            "fields": 42,
+            "metrics": {
+              "em": 73.81,
+              "anls": 85.04,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tu_van_bang_gia_dat": {
+            "documents": 1,
+            "fields": 10,
+            "metrics": {
+              "em": 80.0,
+              "anls": 89.75,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc": {
+            "documents": 23,
+            "fields": 409,
+            "metrics": {
+              "em": 61.37,
+              "anls": 69.3,
+              "doc_all": 4.35,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc_ver2": {
+            "documents": 50,
+            "fields": 551,
+            "metrics": {
+              "em": 80.76,
+              "anls": 92.17,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an": {
+            "documents": 138,
+            "fields": 3046,
+            "metrics": {
+              "em": 75.54,
+              "anls": 86.9,
+              "doc_all": 5.8,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an_ver2": {
+            "documents": 50,
+            "fields": 1200,
+            "metrics": {
+              "em": 83.58,
+              "anls": 93.68,
+              "doc_all": 6.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_ban_giao": {
+            "documents": 5,
+            "fields": 91,
+            "metrics": {
+              "em": 87.91,
+              "anls": 94.98,
+              "doc_all": 20.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_kiem_tra_su_dung_von": {
+            "documents": 3,
+            "fields": 110,
+            "metrics": {
+              "em": 81.82,
+              "anls": 93.9,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_xac_dinh_gia_tri_tsbd": {
+            "documents": 4,
+            "fields": 272,
+            "metrics": {
+              "em": 82.35,
+              "anls": 92.06,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_nhan_the_chap": {
+            "documents": 6,
+            "fields": 73,
+            "metrics": {
+              "em": 71.23,
+              "anls": 83.87,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_can_cuoc_cong_dan": {
+            "documents": 50,
+            "fields": 287,
+            "metrics": {
+              "em": 63.07,
+              "anls": 86.57,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dang_ky_xe": {
+            "documents": 19,
+            "fields": 263,
+            "metrics": {
+              "em": 84.79,
+              "anls": 88.02,
+              "doc_all": 21.05,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_danh_muc_ho_so": {
+            "documents": 7,
+            "fields": 158,
+            "metrics": {
+              "em": 79.11,
+              "anls": 90.81,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_hach_toan_tsbd": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 82.61,
+              "anls": 91.08,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan": {
+            "documents": 50,
+            "fields": 1316,
+            "metrics": {
+              "em": 89.13,
+              "anls": 94.14,
+              "doc_all": 20.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan_ben_ban": {
+            "documents": 5,
+            "fields": 124,
+            "metrics": {
+              "em": 88.71,
+              "anls": 94.57,
+              "doc_all": 20.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_xuat_giai_ngan_kiem_giay_nhan_no": {
+            "documents": 7,
+            "fields": 498,
+            "metrics": {
+              "em": 44.58,
+              "anls": 51.77,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_cn": {
+            "documents": 50,
+            "fields": 1669,
+            "metrics": {
+              "em": 87.24,
+              "anls": 92.53,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_ctcp": {
+            "documents": 40,
+            "fields": 1140,
+            "metrics": {
+              "em": 90.09,
+              "anls": 93.21,
+              "doc_all": 27.5,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_gcn_dkdn": {
+            "documents": 10,
+            "fields": 329,
+            "metrics": {
+              "em": 90.58,
+              "anls": 96.96,
+              "doc_all": 10.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_cam_ket_quyen_so_huu_tai_san": {
+            "documents": 1,
+            "fields": 66,
+            "metrics": {
+              "em": 77.27,
+              "anls": 87.02,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_giao_nhan_thanh_toan_tien": {
+            "documents": 4,
+            "fields": 109,
+            "metrics": {
+              "em": 78.9,
+              "anls": 90.43,
+              "doc_all": 25.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_khai_sinh": {
+            "documents": 50,
+            "fields": 1464,
+            "metrics": {
+              "em": 75.34,
+              "anls": 85.09,
+              "doc_all": 6.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_mo_tai_khoan": {
+            "documents": 48,
+            "fields": 1175,
+            "metrics": {
+              "em": 80.17,
+              "anls": 84.2,
+              "doc_all": 4.17,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_nop_tien": {
+            "documents": 29,
+            "fields": 822,
+            "metrics": {
+              "em": 77.86,
+              "anls": 83.49,
+              "doc_all": 10.34,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_phep_kcb": {
+            "documents": 44,
+            "fields": 671,
+            "metrics": {
+              "em": 74.37,
+              "anls": 91.53,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_ca_nhan": {
+            "documents": 14,
+            "fields": 180,
+            "metrics": {
+              "em": 87.22,
+              "anls": 94.3,
+              "doc_all": 42.86,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_khac": {
+            "documents": 3,
+            "fields": 37,
+            "metrics": {
+              "em": 78.38,
+              "anls": 93.94,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_uy_quyen": {
+            "documents": 2,
+            "fields": 48,
+            "metrics": {
+              "em": 79.17,
+              "anls": 90.81,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_vay_tien_ca_nhan": {
+            "documents": 1,
+            "fields": 30,
+            "metrics": {
+              "em": 86.67,
+              "anls": 99.07,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hoa_don": {
+            "documents": 6,
+            "fields": 149,
+            "metrics": {
+              "em": 83.22,
+              "anls": 86.2,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_dat_coc": {
+            "documents": 1,
+            "fields": 40,
+            "metrics": {
+              "em": 47.5,
+              "anls": 73.61,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_lien_ket_xu_ly_tsbd": {
+            "documents": 1,
+            "fields": 58,
+            "metrics": {
+              "em": 87.93,
+              "anls": 96.86,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hdtd": {
+            "documents": 1,
+            "fields": 27,
+            "metrics": {
+              "em": 81.48,
+              "anls": 92.32,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hop_dong_the_chap": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 90.91,
+              "anls": 97.28,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_thau_chi": {
+            "documents": 3,
+            "fields": 122,
+            "metrics": {
+              "em": 78.69,
+              "anls": 85.36,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_the_chap": {
+            "documents": 4,
+            "fields": 247,
+            "metrics": {
+              "em": 81.78,
+              "anls": 89.94,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_tin_dung": {
+            "documents": 7,
+            "fields": 423,
+            "metrics": {
+              "em": 79.43,
+              "anls": 86.87,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_uy_quyen": {
+            "documents": 1,
+            "fields": 33,
+            "metrics": {
+              "em": 81.82,
+              "anls": 84.81,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ket_qua_xep_hang_khach_hang": {
+            "documents": 9,
+            "fields": 212,
+            "metrics": {
+              "em": 93.87,
+              "anls": 97.64,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_kiem_dinh_xe": {
+            "documents": 4,
+            "fields": 41,
+            "metrics": {
+              "em": 90.24,
+              "anls": 96.21,
+              "doc_all": 25.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_eng": {
+            "documents": 50,
+            "fields": 303,
+            "metrics": {
+              "em": 78.22,
+              "anls": 94.71,
+              "doc_all": 30.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_vie": {
+            "documents": 50,
+            "fields": 462,
+            "metrics": {
+              "em": 71.0,
+              "anls": 88.15,
+              "doc_all": 12.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_packing_list": {
+            "documents": 1,
+            "fields": 8,
+            "metrics": {
+              "em": 62.5,
+              "anls": 85.38,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_dang_ky_xet_tuyen": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 82.61,
+              "anls": 91.01,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_nhap_kho": {
+            "documents": 51,
+            "fields": 1526,
+            "metrics": {
+              "em": 83.94,
+              "anls": 87.75,
+              "doc_all": 1.96,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_thu_thap_thong_tin_kh": {
+            "documents": 6,
+            "fields": 247,
+            "metrics": {
+              "em": 79.35,
+              "anls": 84.36,
+              "doc_all": 16.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_xuat_kho": {
+            "documents": 38,
+            "fields": 1547,
+            "metrics": {
+              "em": 85.59,
+              "anls": 90.08,
+              "doc_all": 5.26,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_yeu_cau_dang_ky_bien_phap_bao_dam": {
+            "documents": 4,
+            "fields": 193,
+            "metrics": {
+              "em": 77.72,
+              "anls": 87.06,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phu_luc_hdtd_nhan_tien_vay_tra_no": {
+            "documents": 4,
+            "fields": 122,
+            "metrics": {
+              "em": 86.07,
+              "anls": 92.72,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke": {
+            "documents": 21,
+            "fields": 302,
+            "metrics": {
+              "em": 75.5,
+              "anls": 88.8,
+              "doc_all": 9.52,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke_giao_dich_tien_vay": {
+            "documents": 2,
+            "fields": 47,
+            "metrics": {
+              "em": 63.83,
+              "anls": 83.86,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do": {
+            "documents": 50,
+            "fields": 1261,
+            "metrics": {
+              "em": 70.82,
+              "anls": 85.12,
+              "doc_all": 4.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do_ver2": {
+            "documents": 30,
+            "fields": 482,
+            "metrics": {
+              "em": 55.19,
+              "anls": 74.55,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_template_syn": {
+            "documents": 24,
+            "fields": 442,
+            "metrics": {
+              "em": 74.21,
+              "anls": 87.78,
+              "doc_all": 12.5,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_the_bhyt": {
+            "documents": 3,
+            "fields": 22,
+            "metrics": {
+              "em": 86.36,
+              "anls": 90.82,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_thoa_thuan_cap_tin_dung_lien_chi_nhanh": {
+            "documents": 1,
+            "fields": 19,
+            "metrics": {
+              "em": 89.47,
+              "anls": 93.51,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_tinh_hinh_quan_he_tin_dung_noi_bo": {
+            "documents": 2,
+            "fields": 19,
+            "metrics": {
+              "em": 68.42,
+              "anls": 78.95,
+              "doc_all": 50.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan": {
+            "documents": 5,
+            "fields": 293,
+            "metrics": {
+              "em": 74.4,
+              "anls": 81.11,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan_ver2": {
+            "documents": 50,
+            "fields": 1616,
+            "metrics": {
+              "em": 75.25,
+              "anls": 85.03,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_vat": {
+            "documents": 30,
+            "fields": 624,
+            "metrics": {
+              "em": 83.01,
+              "anls": 89.04,
+              "doc_all": 3.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_ban_chung_nhan_dang_ky_bien_phap_bao_dam": {
+            "documents": 2,
+            "fields": 60,
+            "metrics": {
+              "em": 91.67,
+              "anls": 94.24,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_don": {
+            "documents": 19,
+            "fields": 805,
+            "metrics": {
+              "em": 73.29,
+              "anls": 78.33,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_xac_nhan_nguoi_lam_chung_giao_tien": {
+            "documents": 1,
+            "fields": 1,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "sroie_kie": {
+            "documents": 63,
+            "fields": 252,
+            "metrics": {
+              "em": 77.38,
+              "anls": 95.55,
+              "doc_all": 42.86,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-chưa-gặp": {
+            "documents": 224,
+            "fields": 13976,
+            "metrics": {
+              "em": 79.48,
+              "anls": 85.5,
+              "doc_all": 4.02,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-photo-real": {
+            "documents": 25,
+            "fields": 1138,
+            "metrics": {
+              "em": 82.16,
+              "anls": 93.04,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-synth-degraded": {
+            "documents": 120,
+            "fields": 8198,
+            "metrics": {
+              "em": 77.23,
+              "anls": 82.93,
+              "doc_all": 5.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-test-A": {
+            "documents": 90,
+            "fields": 5866,
+            "metrics": {
+              "em": 80.29,
+              "anls": 84.8,
+              "doc_all": 4.44,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          }
+        }
+      },
+      {
+        "run": "qwen35-4b-kie-v1",
+        "label": "qwen35-4b-kie v1",
+        "version_id": "v1-20261020-131925",
+        "baseline": false,
+        "evaluated_at": "2026-10-23",
+        "suites": {
+          "data_kie": {
+            "documents": 2244,
+            "fields": 39059,
+            "metrics": {
+              "em": 94.63,
+              "anls": 97.15,
+              "doc_all": 76.38,
+              "em_norm": 94.78,
+              "em_filled": 93.28,
+              "halluc": 1.59,
+              "em_macro": 88.24,
+              "json_ok": 99.51
+            },
+            "name": "Data/kie (giấy tờ Agribank: toàn bộ; bộ khác 10%, tối thiểu 50)"
+          },
+          "sroie": {
+            "documents": 347,
+            "fields": 1388,
+            "metrics": {
+              "em": 83.21,
+              "anls": 96.33,
+              "doc_all": 46.97,
+              "em_norm": 83.21,
+              "em_filled": 83.21,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR SROIE"
+          },
+          "poie": {
+            "documents": 250,
+            "fields": 2859,
+            "metrics": {
+              "em": 69.67,
+              "anls": 77.86,
+              "doc_all": 5.2,
+              "em_norm": 70.23,
+              "em_filled": 69.67,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR POIE"
+          },
+          "tt32": {
+            "documents": 235,
+            "fields": 15197,
+            "metrics": {
+              "em": 78.82,
+              "anls": 83.19,
+              "doc_all": 8.51,
+              "em_norm": 79.04,
+              "em_filled": 74.55,
+              "halluc": 7.61,
+              "em_macro": null,
+              "json_ok": 94.04
+            },
+            "name": "Biểu mẫu y tế TT32 (kie-bench-tt32)"
+          }
+        },
+        "datasets": {
+          "agribank_can_cuoc_cong_dan": {
+            "documents": 400,
+            "fields": 3505,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_ket_hon": {
+            "documents": 60,
+            "fields": 936,
+            "metrics": {
+              "em": 99.47,
+              "anls": 99.71,
+              "doc_all": 96.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_phep_ld_hd": {
+            "documents": 2,
+            "fields": 22,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_ho_chieu": {
+            "documents": 105,
+            "fields": 837,
+            "metrics": {
+              "em": 99.88,
+              "anls": 99.97,
+              "doc_all": 99.05,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_sao_ke_ngan_hang": {
+            "documents": 36,
+            "fields": 54,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_thong_tin_cu_tru": {
+            "documents": 20,
+            "fields": 351,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_bang_luong": {
+            "documents": 2,
+            "fields": 35,
+            "metrics": {
+              "em": 62.86,
+              "anls": 76.53,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_can_cuoc_cong_dan": {
+            "documents": 5,
+            "fields": 115,
+            "metrics": {
+              "em": 75.65,
+              "anls": 88.2,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_giay_xac_nhan_thu_nhap": {
+            "documents": 3,
+            "fields": 59,
+            "metrics": {
+              "em": 77.97,
+              "anls": 92.01,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hoa_don": {
+            "documents": 3,
+            "fields": 57,
+            "metrics": {
+              "em": 85.96,
+              "anls": 98.05,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_lao_dong": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 86.36,
+              "anls": 94.41,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_mua_ban": {
+            "documents": 1,
+            "fields": 15,
+            "metrics": {
+              "em": 40.0,
+              "anls": 69.16,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_ket_qua_cic": {
+            "documents": 12,
+            "fields": 341,
+            "metrics": {
+              "em": 92.38,
+              "anls": 97.53,
+              "doc_all": 8.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_phuong_an_su_dung_von": {
+            "documents": 9,
+            "fields": 478,
+            "metrics": {
+              "em": 84.31,
+              "anls": 89.52,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_sao_ke_ngan_hang": {
+            "documents": 9,
+            "fields": 174,
+            "metrics": {
+              "em": 64.37,
+              "anls": 65.85,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_thong_tin_cu_tru": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 95.65,
+              "anls": 99.99,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_vneid": {
+            "documents": 21,
+            "fields": 414,
+            "metrics": {
+              "em": 96.14,
+              "anls": 97.29,
+              "doc_all": 42.86,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_xac_nhan_hon_nhan": {
+            "documents": 29,
+            "fields": 311,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "cord_kie": {
+            "documents": 100,
+            "fields": 507,
+            "metrics": {
+              "em": 90.34,
+              "anls": 98.15,
+              "doc_all": 65.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "funsd_kie": {
+            "documents": 50,
+            "fields": 554,
+            "metrics": {
+              "em": 70.04,
+              "anls": 93.75,
+              "doc_all": 6.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ban_ke_khai_nguoi_co_lien_quan": {
+            "documents": 1,
+            "fields": 14,
+            "metrics": {
+              "em": 85.71,
+              "anls": 99.25,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_lai_xe": {
+            "documents": 50,
+            "fields": 522,
+            "metrics": {
+              "em": 99.04,
+              "anls": 99.71,
+              "doc_all": 90.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_tot_nghiep": {
+            "documents": 50,
+            "fields": 748,
+            "metrics": {
+              "em": 99.33,
+              "anls": 99.9,
+              "doc_all": 90.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_de_xuat_cho_vay": {
+            "documents": 4,
+            "fields": 324,
+            "metrics": {
+              "em": 65.43,
+              "anls": 78.64,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tham_dinh_tsbd": {
+            "documents": 4,
+            "fields": 334,
+            "metrics": {
+              "em": 85.03,
+              "anls": 94.2,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tinh_hinh_thu_nhap": {
+            "documents": 5,
+            "fields": 42,
+            "metrics": {
+              "em": 90.48,
+              "anls": 94.59,
+              "doc_all": 40.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tu_van_bang_gia_dat": {
+            "documents": 1,
+            "fields": 10,
+            "metrics": {
+              "em": 80.0,
+              "anls": 89.14,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc": {
+            "documents": 23,
+            "fields": 409,
+            "metrics": {
+              "em": 71.15,
+              "anls": 71.39,
+              "doc_all": 56.52,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc_ver2": {
+            "documents": 50,
+            "fields": 551,
+            "metrics": {
+              "em": 98.0,
+              "anls": 99.76,
+              "doc_all": 80.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an": {
+            "documents": 138,
+            "fields": 3046,
+            "metrics": {
+              "em": 99.02,
+              "anls": 99.69,
+              "doc_all": 86.96,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an_ver2": {
+            "documents": 50,
+            "fields": 1200,
+            "metrics": {
+              "em": 91.5,
+              "anls": 98.47,
+              "doc_all": 14.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_ban_giao": {
+            "documents": 5,
+            "fields": 91,
+            "metrics": {
+              "em": 86.81,
+              "anls": 97.34,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_kiem_tra_su_dung_von": {
+            "documents": 3,
+            "fields": 110,
+            "metrics": {
+              "em": 95.45,
+              "anls": 98.82,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_xac_dinh_gia_tri_tsbd": {
+            "documents": 4,
+            "fields": 272,
+            "metrics": {
+              "em": 68.38,
+              "anls": 71.39,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_nhan_the_chap": {
+            "documents": 6,
+            "fields": 73,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_can_cuoc_cong_dan": {
+            "documents": 50,
+            "fields": 287,
+            "metrics": {
+              "em": 98.61,
+              "anls": 99.61,
+              "doc_all": 92.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dang_ky_xe": {
+            "documents": 19,
+            "fields": 263,
+            "metrics": {
+              "em": 99.62,
+              "anls": 99.62,
+              "doc_all": 94.74,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_danh_muc_ho_so": {
+            "documents": 7,
+            "fields": 158,
+            "metrics": {
+              "em": 86.08,
+              "anls": 95.5,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_hach_toan_tsbd": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan": {
+            "documents": 50,
+            "fields": 1316,
+            "metrics": {
+              "em": 95.97,
+              "anls": 98.09,
+              "doc_all": 54.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan_ben_ban": {
+            "documents": 5,
+            "fields": 124,
+            "metrics": {
+              "em": 94.35,
+              "anls": 97.23,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_xuat_giai_ngan_kiem_giay_nhan_no": {
+            "documents": 7,
+            "fields": 498,
+            "metrics": {
+              "em": 84.54,
+              "anls": 94.5,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_cn": {
+            "documents": 50,
+            "fields": 1669,
+            "metrics": {
+              "em": 99.34,
+              "anls": 99.93,
+              "doc_all": 88.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_ctcp": {
+            "documents": 40,
+            "fields": 1140,
+            "metrics": {
+              "em": 97.11,
+              "anls": 98.89,
+              "doc_all": 70.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_gcn_dkdn": {
+            "documents": 10,
+            "fields": 329,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_cam_ket_quyen_so_huu_tai_san": {
+            "documents": 1,
+            "fields": 66,
+            "metrics": {
+              "em": 48.48,
+              "anls": 48.48,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_giao_nhan_thanh_toan_tien": {
+            "documents": 4,
+            "fields": 109,
+            "metrics": {
+              "em": 89.91,
+              "anls": 96.71,
+              "doc_all": 25.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_khai_sinh": {
+            "documents": 50,
+            "fields": 1464,
+            "metrics": {
+              "em": 98.57,
+              "anls": 99.46,
+              "doc_all": 72.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_mo_tai_khoan": {
+            "documents": 48,
+            "fields": 1175,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_nop_tien": {
+            "documents": 29,
+            "fields": 822,
+            "metrics": {
+              "em": 84.43,
+              "anls": 88.3,
+              "doc_all": 13.79,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_phep_kcb": {
+            "documents": 44,
+            "fields": 671,
+            "metrics": {
+              "em": 99.11,
+              "anls": 99.67,
+              "doc_all": 88.64,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_ca_nhan": {
+            "documents": 14,
+            "fields": 180,
+            "metrics": {
+              "em": 93.33,
+              "anls": 98.51,
+              "doc_all": 57.14,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_khac": {
+            "documents": 3,
+            "fields": 37,
+            "metrics": {
+              "em": 83.78,
+              "anls": 96.77,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_uy_quyen": {
+            "documents": 2,
+            "fields": 48,
+            "metrics": {
+              "em": 83.33,
+              "anls": 91.38,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_vay_tien_ca_nhan": {
+            "documents": 1,
+            "fields": 30,
+            "metrics": {
+              "em": 86.67,
+              "anls": 93.07,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hoa_don": {
+            "documents": 6,
+            "fields": 149,
+            "metrics": {
+              "em": 88.59,
+              "anls": 91.55,
+              "doc_all": 16.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_dat_coc": {
+            "documents": 1,
+            "fields": 40,
+            "metrics": {
+              "em": 42.5,
+              "anls": 73.22,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_lien_ket_xu_ly_tsbd": {
+            "documents": 1,
+            "fields": 58,
+            "metrics": {
+              "em": 79.31,
+              "anls": 87.47,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hdtd": {
+            "documents": 1,
+            "fields": 27,
+            "metrics": {
+              "em": 85.19,
+              "anls": 94.35,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hop_dong_the_chap": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 86.36,
+              "anls": 96.36,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_thau_chi": {
+            "documents": 3,
+            "fields": 122,
+            "metrics": {
+              "em": 81.97,
+              "anls": 86.53,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_the_chap": {
+            "documents": 4,
+            "fields": 247,
+            "metrics": {
+              "em": 87.04,
+              "anls": 94.97,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_tin_dung": {
+            "documents": 7,
+            "fields": 423,
+            "metrics": {
+              "em": 79.67,
+              "anls": 86.06,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_uy_quyen": {
+            "documents": 1,
+            "fields": 33,
+            "metrics": {
+              "em": 72.73,
+              "anls": 86.39,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ket_qua_xep_hang_khach_hang": {
+            "documents": 9,
+            "fields": 212,
+            "metrics": {
+              "em": 93.87,
+              "anls": 96.84,
+              "doc_all": 22.22,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_kiem_dinh_xe": {
+            "documents": 4,
+            "fields": 41,
+            "metrics": {
+              "em": 95.12,
+              "anls": 99.26,
+              "doc_all": 50.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_eng": {
+            "documents": 50,
+            "fields": 303,
+            "metrics": {
+              "em": 97.69,
+              "anls": 100.0,
+              "doc_all": 90.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_vie": {
+            "documents": 50,
+            "fields": 462,
+            "metrics": {
+              "em": 99.57,
+              "anls": 99.95,
+              "doc_all": 96.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_packing_list": {
+            "documents": 1,
+            "fields": 8,
+            "metrics": {
+              "em": 87.5,
+              "anls": 97.92,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_dang_ky_xet_tuyen": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 95.65,
+              "anls": 95.65,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_nhap_kho": {
+            "documents": 51,
+            "fields": 1526,
+            "metrics": {
+              "em": 99.54,
+              "anls": 99.8,
+              "doc_all": 92.16,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_thu_thap_thong_tin_kh": {
+            "documents": 6,
+            "fields": 247,
+            "metrics": {
+              "em": 92.31,
+              "anls": 95.18,
+              "doc_all": 16.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_xuat_kho": {
+            "documents": 38,
+            "fields": 1547,
+            "metrics": {
+              "em": 99.74,
+              "anls": 99.93,
+              "doc_all": 92.11,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_yeu_cau_dang_ky_bien_phap_bao_dam": {
+            "documents": 4,
+            "fields": 193,
+            "metrics": {
+              "em": 84.97,
+              "anls": 91.45,
+              "doc_all": 25.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phu_luc_hdtd_nhan_tien_vay_tra_no": {
+            "documents": 4,
+            "fields": 122,
+            "metrics": {
+              "em": 82.79,
+              "anls": 92.14,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke": {
+            "documents": 21,
+            "fields": 302,
+            "metrics": {
+              "em": 98.68,
+              "anls": 100.0,
+              "doc_all": 80.95,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke_giao_dich_tien_vay": {
+            "documents": 2,
+            "fields": 47,
+            "metrics": {
+              "em": 72.34,
+              "anls": 80.9,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do": {
+            "documents": 50,
+            "fields": 1261,
+            "metrics": {
+              "em": 98.26,
+              "anls": 99.76,
+              "doc_all": 70.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do_ver2": {
+            "documents": 30,
+            "fields": 482,
+            "metrics": {
+              "em": 96.47,
+              "anls": 99.58,
+              "doc_all": 76.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_template_syn": {
+            "documents": 24,
+            "fields": 442,
+            "metrics": {
+              "em": 97.51,
+              "anls": 98.81,
+              "doc_all": 79.17,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_the_bhyt": {
+            "documents": 3,
+            "fields": 22,
+            "metrics": {
+              "em": 90.91,
+              "anls": 90.91,
+              "doc_all": 33.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_thoa_thuan_cap_tin_dung_lien_chi_nhanh": {
+            "documents": 1,
+            "fields": 19,
+            "metrics": {
+              "em": 68.42,
+              "anls": 93.29,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_tinh_hinh_quan_he_tin_dung_noi_bo": {
+            "documents": 2,
+            "fields": 19,
+            "metrics": {
+              "em": 63.16,
+              "anls": 75.98,
+              "doc_all": 50.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan": {
+            "documents": 5,
+            "fields": 293,
+            "metrics": {
+              "em": 97.95,
+              "anls": 98.49,
+              "doc_all": 60.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan_ver2": {
+            "documents": 50,
+            "fields": 1616,
+            "metrics": {
+              "em": 97.4,
+              "anls": 99.12,
+              "doc_all": 70.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_vat": {
+            "documents": 30,
+            "fields": 624,
+            "metrics": {
+              "em": 99.36,
+              "anls": 99.68,
+              "doc_all": 86.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_ban_chung_nhan_dang_ky_bien_phap_bao_dam": {
+            "documents": 2,
+            "fields": 60,
+            "metrics": {
+              "em": 95.0,
+              "anls": 97.55,
+              "doc_all": 0.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_don": {
+            "documents": 19,
+            "fields": 805,
+            "metrics": {
+              "em": 78.76,
+              "anls": 84.92,
+              "doc_all": 5.26,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_xac_nhan_nguoi_lam_chung_giao_tien": {
+            "documents": 1,
+            "fields": 1,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "sroie_kie": {
+            "documents": 63,
+            "fields": 252,
+            "metrics": {
+              "em": 95.24,
+              "anls": 99.87,
+              "doc_all": 82.54,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-chưa-gặp": {
+            "documents": 224,
+            "fields": 13971,
+            "metrics": {
+              "em": 80.06,
+              "anls": 84.67,
+              "doc_all": 8.48,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-photo-real": {
+            "documents": 25,
+            "fields": 1138,
+            "metrics": {
+              "em": 89.37,
+              "anls": 96.78,
+              "doc_all": 8.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-synth-degraded": {
+            "documents": 120,
+            "fields": 8196,
+            "metrics": {
+              "em": 76.75,
+              "anls": 81.33,
+              "doc_all": 5.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-test-A": {
+            "documents": 90,
+            "fields": 5863,
+            "metrics": {
+              "em": 79.68,
+              "anls": 83.18,
+              "doc_all": 13.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          }
+        }
+      },
+      {
+        "run": "qwen35-4b-kie-v2",
+        "label": "qwen35-4b-kie v2",
+        "version_id": "v2-20261022-110147",
+        "baseline": false,
+        "evaluated_at": "2026-10-23",
+        "suites": {
+          "data_kie": {
+            "documents": 2244,
+            "fields": 39059,
+            "metrics": {
+              "em": 98.87,
+              "anls": 99.51,
+              "doc_all": 91.67,
+              "em_norm": 98.9,
+              "em_filled": 98.49,
+              "halluc": 0.07,
+              "em_macro": 98.95,
+              "json_ok": 99.73
+            },
+            "name": "Data/kie (giấy tờ Agribank: toàn bộ; bộ khác 10%, tối thiểu 50)"
+          },
+          "sroie": {
+            "documents": 347,
+            "fields": 1388,
+            "metrics": {
+              "em": 86.38,
+              "anls": 96.86,
+              "doc_all": 55.62,
+              "em_norm": 86.46,
+              "em_filled": 86.38,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR SROIE"
+          },
+          "poie": {
+            "documents": 250,
+            "fields": 2859,
+            "metrics": {
+              "em": 72.37,
+              "anls": 80.41,
+              "doc_all": 7.6,
+              "em_norm": 73.03,
+              "em_filled": 72.37,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": 100.0
+            },
+            "name": "CC-OCR POIE"
+          },
+          "tt32": {
+            "documents": 235,
+            "fields": 15202,
+            "metrics": {
+              "em": 81.31,
+              "anls": 84.88,
+              "doc_all": 14.89,
+              "em_norm": 81.49,
+              "em_filled": 77.74,
+              "halluc": 7.45,
+              "em_macro": null,
+              "json_ok": 95.74
+            },
+            "name": "Biểu mẫu y tế TT32 (kie-bench-tt32)"
+          }
+        },
+        "datasets": {
+          "agribank_can_cuoc_cong_dan": {
+            "documents": 400,
+            "fields": 3505,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_ket_hon": {
+            "documents": 60,
+            "fields": 936,
+            "metrics": {
+              "em": 99.89,
+              "anls": 99.98,
+              "doc_all": 98.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_giay_phep_ld_hd": {
+            "documents": 2,
+            "fields": 22,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_ho_chieu": {
+            "documents": 105,
+            "fields": 837,
+            "metrics": {
+              "em": 99.76,
+              "anls": 99.85,
+              "doc_all": 98.1,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_sao_ke_ngan_hang": {
+            "documents": 36,
+            "fields": 54,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_thong_tin_cu_tru": {
+            "documents": 20,
+            "fields": 351,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_bang_luong": {
+            "documents": 2,
+            "fields": 35,
+            "metrics": {
+              "em": 94.29,
+              "anls": 99.97,
+              "doc_all": 50.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_can_cuoc_cong_dan": {
+            "documents": 5,
+            "fields": 115,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_giay_xac_nhan_thu_nhap": {
+            "documents": 3,
+            "fields": 59,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hoa_don": {
+            "documents": 3,
+            "fields": 57,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_lao_dong": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_hop_dong_mua_ban": {
+            "documents": 1,
+            "fields": 15,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_ket_qua_cic": {
+            "documents": 12,
+            "fields": 341,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_phuong_an_su_dung_von": {
+            "documents": 9,
+            "fields": 478,
+            "metrics": {
+              "em": 99.79,
+              "anls": 99.79,
+              "doc_all": 88.89,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_sao_ke_ngan_hang": {
+            "documents": 9,
+            "fields": 174,
+            "metrics": {
+              "em": 94.83,
+              "anls": 98.66,
+              "doc_all": 44.44,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_thong_tin_cu_tru": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_v2_vneid": {
+            "documents": 21,
+            "fields": 414,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "agribank_xac_nhan_hon_nhan": {
+            "documents": 29,
+            "fields": 311,
+            "metrics": {
+              "em": 99.36,
+              "anls": 99.36,
+              "doc_all": 93.1,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "cord_kie": {
+            "documents": 100,
+            "fields": 507,
+            "metrics": {
+              "em": 94.48,
+              "anls": 98.56,
+              "doc_all": 74.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "funsd_kie": {
+            "documents": 50,
+            "fields": 554,
+            "metrics": {
+              "em": 70.94,
+              "anls": 93.29,
+              "doc_all": 4.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ban_ke_khai_nguoi_co_lien_quan": {
+            "documents": 1,
+            "fields": 14,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_lai_xe": {
+            "documents": 50,
+            "fields": 522,
+            "metrics": {
+              "em": 99.81,
+              "anls": 100.0,
+              "doc_all": 98.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bang_tot_nghiep": {
+            "documents": 50,
+            "fields": 748,
+            "metrics": {
+              "em": 98.93,
+              "anls": 99.93,
+              "doc_all": 92.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_de_xuat_cho_vay": {
+            "documents": 4,
+            "fields": 324,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tham_dinh_tsbd": {
+            "documents": 4,
+            "fields": 334,
+            "metrics": {
+              "em": 99.4,
+              "anls": 99.96,
+              "doc_all": 75.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tinh_hinh_thu_nhap": {
+            "documents": 5,
+            "fields": 42,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bao_cao_tu_van_bang_gia_dat": {
+            "documents": 1,
+            "fields": 10,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc": {
+            "documents": 23,
+            "fields": 409,
+            "metrics": {
+              "em": 72.37,
+              "anls": 72.37,
+              "doc_all": 65.22,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bctc_ver2": {
+            "documents": 50,
+            "fields": 551,
+            "metrics": {
+              "em": 98.0,
+              "anls": 99.83,
+              "doc_all": 80.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an": {
+            "documents": 138,
+            "fields": 3046,
+            "metrics": {
+              "em": 99.44,
+              "anls": 99.77,
+              "doc_all": 92.03,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_benh_an_ver2": {
+            "documents": 50,
+            "fields": 1200,
+            "metrics": {
+              "em": 99.92,
+              "anls": 100.0,
+              "doc_all": 98.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_ban_giao": {
+            "documents": 5,
+            "fields": 91,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_kiem_tra_su_dung_von": {
+            "documents": 3,
+            "fields": 110,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_ban_xac_dinh_gia_tri_tsbd": {
+            "documents": 4,
+            "fields": 272,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_bien_nhan_the_chap": {
+            "documents": 6,
+            "fields": 73,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_can_cuoc_cong_dan": {
+            "documents": 50,
+            "fields": 287,
+            "metrics": {
+              "em": 99.3,
+              "anls": 99.61,
+              "doc_all": 96.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dang_ky_xe": {
+            "documents": 19,
+            "fields": 263,
+            "metrics": {
+              "em": 99.62,
+              "anls": 99.62,
+              "doc_all": 94.74,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_danh_muc_ho_so": {
+            "documents": 7,
+            "fields": 158,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_hach_toan_tsbd": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan": {
+            "documents": 50,
+            "fields": 1316,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_nghi_thanh_toan_ben_ban": {
+            "documents": 5,
+            "fields": 124,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_de_xuat_giai_ngan_kiem_giay_nhan_no": {
+            "documents": 7,
+            "fields": 498,
+            "metrics": {
+              "em": 99.8,
+              "anls": 99.94,
+              "doc_all": 85.71,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_cn": {
+            "documents": 50,
+            "fields": 1669,
+            "metrics": {
+              "em": 99.7,
+              "anls": 99.93,
+              "doc_all": 94.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_dkkd_ctcp": {
+            "documents": 40,
+            "fields": 1140,
+            "metrics": {
+              "em": 99.82,
+              "anls": 99.99,
+              "doc_all": 97.5,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_gcn_dkdn": {
+            "documents": 10,
+            "fields": 329,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_cam_ket_quyen_so_huu_tai_san": {
+            "documents": 1,
+            "fields": 66,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_giao_nhan_thanh_toan_tien": {
+            "documents": 4,
+            "fields": 109,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_khai_sinh": {
+            "documents": 50,
+            "fields": 1464,
+            "metrics": {
+              "em": 99.25,
+              "anls": 99.84,
+              "doc_all": 90.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_mo_tai_khoan": {
+            "documents": 48,
+            "fields": 1175,
+            "metrics": {
+              "em": 99.91,
+              "anls": 99.99,
+              "doc_all": 97.92,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_nop_tien": {
+            "documents": 29,
+            "fields": 822,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_phep_kcb": {
+            "documents": 44,
+            "fields": 671,
+            "metrics": {
+              "em": 99.85,
+              "anls": 99.99,
+              "doc_all": 97.73,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_ca_nhan": {
+            "documents": 14,
+            "fields": 180,
+            "metrics": {
+              "em": 99.44,
+              "anls": 100.0,
+              "doc_all": 92.86,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_to_khac": {
+            "documents": 3,
+            "fields": 37,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_uy_quyen": {
+            "documents": 2,
+            "fields": 48,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_giay_vay_tien_ca_nhan": {
+            "documents": 1,
+            "fields": 30,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hoa_don": {
+            "documents": 6,
+            "fields": 149,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_dat_coc": {
+            "documents": 1,
+            "fields": 40,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_lien_ket_xu_ly_tsbd": {
+            "documents": 1,
+            "fields": 58,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hdtd": {
+            "documents": 1,
+            "fields": 27,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_sua_doi_bo_sung_hop_dong_the_chap": {
+            "documents": 1,
+            "fields": 44,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_thau_chi": {
+            "documents": 3,
+            "fields": 122,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_the_chap": {
+            "documents": 4,
+            "fields": 247,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_tin_dung": {
+            "documents": 7,
+            "fields": 423,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_hop_dong_uy_quyen": {
+            "documents": 1,
+            "fields": 33,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_ket_qua_xep_hang_khach_hang": {
+            "documents": 9,
+            "fields": 212,
+            "metrics": {
+              "em": 99.53,
+              "anls": 100.0,
+              "doc_all": 88.89,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_kiem_dinh_xe": {
+            "documents": 4,
+            "fields": 41,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_eng": {
+            "documents": 50,
+            "fields": 303,
+            "metrics": {
+              "em": 99.34,
+              "anls": 100.0,
+              "doc_all": 96.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_monkeydoc_vie": {
+            "documents": 50,
+            "fields": 462,
+            "metrics": {
+              "em": 99.78,
+              "anls": 99.94,
+              "doc_all": 98.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_packing_list": {
+            "documents": 1,
+            "fields": 8,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_dang_ky_xet_tuyen": {
+            "documents": 1,
+            "fields": 23,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_nhap_kho": {
+            "documents": 51,
+            "fields": 1526,
+            "metrics": {
+              "em": 99.93,
+              "anls": 99.93,
+              "doc_all": 98.04,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_thu_thap_thong_tin_kh": {
+            "documents": 6,
+            "fields": 247,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_xuat_kho": {
+            "documents": 38,
+            "fields": 1547,
+            "metrics": {
+              "em": 99.81,
+              "anls": 99.81,
+              "doc_all": 94.74,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phieu_yeu_cau_dang_ky_bien_phap_bao_dam": {
+            "documents": 4,
+            "fields": 193,
+            "metrics": {
+              "em": 99.48,
+              "anls": 99.98,
+              "doc_all": 75.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_phu_luc_hdtd_nhan_tien_vay_tra_no": {
+            "documents": 4,
+            "fields": 122,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke": {
+            "documents": 21,
+            "fields": 302,
+            "metrics": {
+              "em": 99.34,
+              "anls": 100.0,
+              "doc_all": 90.48,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_sao_ke_giao_dich_tien_vay": {
+            "documents": 2,
+            "fields": 47,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do": {
+            "documents": 50,
+            "fields": 1261,
+            "metrics": {
+              "em": 98.89,
+              "anls": 99.82,
+              "doc_all": 78.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_so_do_ver2": {
+            "documents": 30,
+            "fields": 482,
+            "metrics": {
+              "em": 98.96,
+              "anls": 99.96,
+              "doc_all": 83.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_template_syn": {
+            "documents": 24,
+            "fields": 442,
+            "metrics": {
+              "em": 99.32,
+              "anls": 99.98,
+              "doc_all": 91.67,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_the_bhyt": {
+            "documents": 3,
+            "fields": 22,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_thoa_thuan_cap_tin_dung_lien_chi_nhanh": {
+            "documents": 1,
+            "fields": 19,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_tinh_hinh_quan_he_tin_dung_noi_bo": {
+            "documents": 2,
+            "fields": 19,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan": {
+            "documents": 5,
+            "fields": 293,
+            "metrics": {
+              "em": 98.98,
+              "anls": 99.5,
+              "doc_all": 80.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_hai_quan_ver2": {
+            "documents": 50,
+            "fields": 1616,
+            "metrics": {
+              "em": 99.75,
+              "anls": 99.92,
+              "doc_all": 92.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_to_khai_vat": {
+            "documents": 30,
+            "fields": 624,
+            "metrics": {
+              "em": 99.04,
+              "anls": 99.52,
+              "doc_all": 83.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_ban_chung_nhan_dang_ky_bien_phap_bao_dam": {
+            "documents": 2,
+            "fields": 60,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_van_don": {
+            "documents": 19,
+            "fields": 805,
+            "metrics": {
+              "em": 99.88,
+              "anls": 100.0,
+              "doc_all": 94.74,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "kie_xac_nhan_nguoi_lam_chung_giao_tien": {
+            "documents": 1,
+            "fields": 1,
+            "metrics": {
+              "em": 100.0,
+              "anls": 100.0,
+              "doc_all": 100.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "sroie_kie": {
+            "documents": 63,
+            "fields": 252,
+            "metrics": {
+              "em": 95.63,
+              "anls": 99.89,
+              "doc_all": 84.13,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-chưa-gặp": {
+            "documents": 224,
+            "fields": 13976,
+            "metrics": {
+              "em": 81.54,
+              "anls": 85.28,
+              "doc_all": 14.29,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-photo-real": {
+            "documents": 25,
+            "fields": 1138,
+            "metrics": {
+              "em": 92.45,
+              "anls": 97.49,
+              "doc_all": 4.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-synth-degraded": {
+            "documents": 120,
+            "fields": 8198,
+            "metrics": {
+              "em": 78.62,
+              "anls": 82.56,
+              "doc_all": 13.33,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          },
+          "tt32-test-A": {
+            "documents": 90,
+            "fields": 5866,
+            "metrics": {
+              "em": 82.93,
+              "anls": 85.71,
+              "doc_all": 20.0,
+              "em_norm": null,
+              "em_filled": null,
+              "halluc": null,
+              "em_macro": null,
+              "json_ok": null
+            }
+          }
+        }
+      }
+    ],
+    "deltas": {
+      "qwen35-4b-base|qwen35-4b-kie-v1": {
+        "data_kie": {
+          "delta": -23.64,
+          "ci95": [
+            -24.63,
+            -22.64
+          ]
+        },
+        "sroie": {
+          "delta": -5.19,
+          "ci95": [
+            -6.84,
+            -3.53
+          ]
+        },
+        "poie": {
+          "delta": 0.35,
+          "ci95": [
+            -1.53,
+            2.18
+          ]
+        },
+        "tt32": {
+          "delta": -4.05,
+          "ci95": [
+            -9.39,
+            1.64
+          ]
+        },
+        "overall": {
+          "delta": -16.91,
+          "ci95": [
+            -18.63,
+            -15.09
+          ]
+        }
+      },
+      "qwen35-4b-base|qwen35-4b-kie-v2": {
+        "data_kie": {
+          "delta": -27.87,
+          "ci95": [
+            -28.84,
+            -26.94
+          ]
+        },
+        "sroie": {
+          "delta": -8.36,
+          "ci95": [
+            -10.09,
+            -6.63
+          ]
+        },
+        "poie": {
+          "delta": -2.34,
+          "ci95": [
+            -4.22,
+            -0.57
+          ]
+        },
+        "tt32": {
+          "delta": -6.54,
+          "ci95": [
+            -11.15,
+            -1.93
+          ]
+        },
+        "overall": {
+          "delta": -20.58,
+          "ci95": [
+            -22.17,
+            -18.94
+          ]
+        }
+      },
+      "qwen35-4b-kie-v1|qwen35-4b-kie-v2": {
+        "data_kie": {
+          "delta": -4.24,
+          "ci95": [
+            -4.86,
+            -3.64
+          ]
+        },
+        "sroie": {
+          "delta": -3.17,
+          "ci95": [
+            -4.47,
+            -1.95
+          ]
+        },
+        "poie": {
+          "delta": -2.69,
+          "ci95": [
+            -4.13,
+            -1.32
+          ]
+        },
+        "tt32": {
+          "delta": -2.49,
+          "ci95": [
+            -5.96,
+            1.07
+          ]
+        },
+        "overall": {
+          "delta": -3.67,
+          "ci95": [
+            -4.66,
+            -2.64
+          ]
+        }
+      },
+      "qwen35-4b-base|qwen35-9b-base": {
+        "data_kie": {
+          "delta": -7.8,
+          "ci95": [
+            -8.75,
+            -6.84
+          ]
+        },
+        "sroie": {
+          "delta": -3.96,
+          "ci95": [
+            -5.84,
+            -2.16
+          ]
+        },
+        "poie": {
+          "delta": -2.73,
+          "ci95": [
+            -4.92,
+            -0.62
+          ]
+        },
+        "tt32": {
+          "delta": -4.0,
+          "ci95": [
+            -8.11,
+            0.42
+          ]
+        },
+        "overall": {
+          "delta": -6.47,
+          "ci95": [
+            -7.78,
+            -5.11
+          ]
+        }
+      },
+      "qwen35-9b-base|qwen35-4b-kie-v1": {
+        "data_kie": {
+          "delta": -15.83,
+          "ci95": [
+            -16.8,
+            -14.9
+          ]
+        },
+        "sroie": {
+          "delta": -1.22,
+          "ci95": [
+            -2.74,
+            0.29
+          ]
+        },
+        "poie": {
+          "delta": 3.08,
+          "ci95": [
+            1.13,
+            5.09
+          ]
+        },
+        "tt32": {
+          "delta": -0.05,
+          "ci95": [
+            -5.26,
+            5.58
+          ]
+        },
+        "overall": {
+          "delta": -10.44,
+          "ci95": [
+            -12.03,
+            -8.78
+          ]
+        }
+      },
+      "qwen35-9b-base|qwen35-4b-kie-v2": {
+        "data_kie": {
+          "delta": -20.07,
+          "ci95": [
+            -21.01,
+            -19.16
+          ]
+        },
+        "sroie": {
+          "delta": -4.39,
+          "ci95": [
+            -6.05,
+            -2.81
+          ]
+        },
+        "poie": {
+          "delta": 0.38,
+          "ci95": [
+            -1.65,
+            2.46
+          ]
+        },
+        "tt32": {
+          "delta": -2.53,
+          "ci95": [
+            -7.4,
+            2.62
+          ]
+        },
+        "overall": {
+          "delta": -14.11,
+          "ci95": [
+            -15.64,
+            -12.47
+          ]
+        }
+      }
+    }
+  }
+}
