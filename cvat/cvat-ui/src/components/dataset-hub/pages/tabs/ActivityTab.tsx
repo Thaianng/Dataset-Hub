@@ -44,7 +44,7 @@ export default function ActivityTab({ datasetId }: { datasetId: string }): React
 
   return (
     <div className="activity-panel">
-      <DatasetTabHeader title="Hoạt động" description="Các lần thêm ảnh, cập nhật nhãn và tạo phiên bản."
+      <DatasetTabHeader title="Hoạt động" description={null}
         actions={<span className="hub-tab-count">{total.toLocaleString()} sự kiện</span>} />
 
       {error && <div className="activity-error" role="alert">{error}</div>}

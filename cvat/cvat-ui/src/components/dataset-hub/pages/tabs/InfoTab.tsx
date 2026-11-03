@@ -91,7 +91,7 @@ export default function InfoTab({
 
   return (
     <div className="info-panel metadata-panel">
-      <DatasetTabHeader title="Thông tin" description={dataset.description || "Thông tin và cài đặt của dataset."}
+      <DatasetTabHeader title="Thông tin" description={dataset.description || null}
         actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>Gộp dataset</button><button type="button" className="btn primary" data-testid=
           "dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button></>} />
       {merging && <MergeDatasetDialog dataset={dataset} onClose={() => setMerging(false)} onMerged={(next) => {

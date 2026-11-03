@@ -51,7 +51,7 @@ export default function DatasetLinksPanel({ dataset }: { dataset: DatasetRespons
     "dataset-links-heading">
     <div className="dataset-links-heading">
       <div><h3 id="dataset-links-heading"><LinkOutlined /> Nguồn và liên kết dataset</h3>
-        <p>Truy xuất dataset gốc và các bộ dữ liệu được tạo từ nguồn này.</p></div>
+      </div>
       <span className={`dataset-origin-badge${dataset.is_synthetic ? " synthetic" : ""}`} data-testid=
         "dataset-synthetic-status">
         {dataset.is_synthetic ? "Synthetic · Dữ liệu tổng hợp" : "Chưa đánh dấu synthetic"}

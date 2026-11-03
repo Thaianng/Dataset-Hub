@@ -412,7 +412,7 @@ export default function NewDatasetPage(): React.JSX.Element {
     <>
 
       <div className="wizard hub-management-page" data-testid="NewDatasetPage">
-        <DatasetTabHeader title="Tạo Dataset" description="Thiết lập thông tin, thêm dữ liệu và kiểm tra nhãn."
+        <DatasetTabHeader title="Tạo dataset" description={null}
           actions={<span className="hub-tab-count">Bước {Math.min(currentStepIndex + 1, activeSteps.length)} / {activeSteps.length}</span>} />
 
         <div className="wizard-layout">
@@ -560,11 +560,6 @@ export default function NewDatasetPage(): React.JSX.Element {
                   ))}
                 </div>
 
-                <p className="empty-hint">
-                  Phạm vi và vòng đời hiện chỉ là dữ liệu mô tả — backend chưa có tầng
-                  authorization nào thi hành chúng.
-                </p>
-
                 <div className="wizard-actions">
                   {!metaValid && (
                     <span className="empty-hint" style={{ alignSelf: "center", margin: 0 }}>
@@ -580,11 +575,7 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "task" && (
               <section className="wizard-panel">
-                <h2>Bộ dữ liệu này dùng cho task nào?</h2>
-                <p className="empty-hint">
-                  Đánh dấu mọi task bộ này phục vụ. Task được chọn để nộp nhãn ở dưới sẽ
-                  quyết định định dạng file nhãn hợp lệ.
-                </p>
+                <h2>Tác vụ <small>Chọn nhiều</small></h2>
                 {taskGroups.map(([category, items]) => (
                   <div key={category} className="section">
                     <h3>{category}</h3>
@@ -606,7 +597,6 @@ export default function NewDatasetPage(): React.JSX.Element {
                           <TaskIllustration task={task.task} />
                           <span className="task-card-check" aria-hidden="true">{selectedTasks.includes(task.task) ? "✓" : ""}</span>
                           <strong>{task.label}</strong>
-                          <small>{task.annotation_contract.description}</small>
                           <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? "Gán nhãn · Save · Version" : task.task === "video-classification" ? "Chưa có ingest video" : "Nhận file · chưa có editor"}</span>
                         </button>
                       ))}

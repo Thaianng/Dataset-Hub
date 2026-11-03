@@ -125,7 +125,7 @@ export default function TrainingScriptForm({ gpus, connected, onStarted }: {
      (item.kind !== "data_root" || item.path !== inspection?.data_root)) ?? [];
   return <section className="training-script-form training-card" data-testid="training-script-form">
     <div className="training-list-heading"><div><h3><CodeOutlined aria-hidden=
-      "true" /> Training bằng script</h3><p>Upload file, xác nhận môi trường và chọn GPU để chạy trên Frontier.</p></div><Tag>Bash · tmux</Tag></div>
+      "true" /> Training bằng script</h3></div><Tag>Bash · tmux</Tag></div>
     <div className="training-script-layout">
       <div className="training-script-main">
         <label className={`training-script-upload${file ? " has-file" : ""}`} htmlFor="training-script-file">
@@ -148,8 +148,6 @@ export default function TrainingScriptForm({ gpus, connected, onStarted }: {
             "true" /><h4>Đường dẫn & môi trường</h4><Button data-testid="training-script-inspect" icon={
             <ReloadOutlined />} loading={analysing} disabled={busy} onClick={() => { void recheck(); }}
           >Kiểm tra lại</Button></div>
-          <p className=
-            "training-hint">Đọc từ script và kiểm tra trên Frontier. Thư mục Data bên dưới dùng để đồng bộ lên Hub.</p>
           <div className="training-script-directories">
             <label htmlFor="training-script-cwd">Thư mục làm việc<Input id="training-script-cwd" data-testid=
               "training-script-cwd" value={workingDirectory} disabled={locked} placeholder=

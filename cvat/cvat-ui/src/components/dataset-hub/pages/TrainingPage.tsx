@@ -142,7 +142,7 @@ export default function TrainingPage(): React.JSX.Element {
     } finally { setBusy(false); }
   }
   return <main className="hub-management-page training-page training-workspace" data-testid="training-page">
-    <DatasetTabHeader title="Training" description="Tạo lượt chạy, theo dõi dữ liệu và quản lý model trên IVP."
+    <DatasetTabHeader title="Training" description={null}
       actions={<>{workspaceTab && <Popconfirm title={`Xoá ${oldJobs.length} job cũ khỏi danh sách?`} description=
         "Checkpoint, log và model trên IVP được giữ lại."
       onConfirm={() => removeJobs(oldJobs)} okText="Xoá job cũ" cancelText="Huỷ" okButtonProps={{
@@ -189,7 +189,7 @@ export default function TrainingPage(): React.JSX.Element {
     {tab === "registry" && <ModelRegistry />}
     {tab === "runs" && <section className="training-card" data-testid="training-list">
       <div className=
-        "training-list-heading"><div><h3>Lượt chạy</h3><p>Training và đồng bộ Data được theo dõi độc lập.</p></div><span>{items.filter(active).length} đang hoạt động · {items.length} lượt</span></div>
+        "training-list-heading"><div><h3>Lượt chạy</h3></div><span>{items.filter(active).length} đang hoạt động · {items.length} lượt</span></div>
       <div className="training-list-toolbar"><Input aria-label="Tìm lượt training" data-testid="training-search"
         prefix={<SearchOutlined />} value={search} onChange={(event) => setSearch(event.target.value)} placeholder=
           "Tìm tên script, lượt chạy…" />

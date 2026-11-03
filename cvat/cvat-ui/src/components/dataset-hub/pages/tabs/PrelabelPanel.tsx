@@ -133,8 +133,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
 
   return <div className="labeling-prelabel">
     <div className="labeling-prelabel-heading">
-      <div><h2>Gợi ý nhãn tự động</h2><span>Thử một ảnh, duyệt kết quả rồi Prelabel toàn bộ.
-        Tự tạo phiên bản khi hoàn tất.</span></div>
+      <div><h2>Prelabel</h2></div>
       <div className="hub-prelabel-actions">
         <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
           disabled={action !== null || runsQuery.isPending || runsQuery.isError || open || !currentUser?.is_admin}

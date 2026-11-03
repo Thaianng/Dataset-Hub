@@ -77,7 +77,7 @@ export default function VersionsTab({
 
   return (
     <section className="versions-panel version-workspace" data-testid="dataset-versions">
-      <DatasetTabHeader title="Phiên bản" description="Tạo phiên bản cố định, sau đó admin duyệt để dùng cho train."
+      <DatasetTabHeader title="Phiên bản" description={null}
         actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid=
           "dataset-freeze-open"><PlusOutlined aria-hidden /> Tạo phiên bản</button>} />
 
@@ -132,7 +132,6 @@ export default function VersionsTab({
         <div className="versions-empty">
           <span><Icon name="stack" /></span>
           <strong>Chưa có phiên bản</strong>
-          <p>Lưu mốc ảnh và nhãn hiện tại, kể cả các job đang làm dở.</p>
           <button type="button" className="btn primary" onClick={() => setFreezing(true)}>
             + Tạo phiên bản đầu tiên
           </button>

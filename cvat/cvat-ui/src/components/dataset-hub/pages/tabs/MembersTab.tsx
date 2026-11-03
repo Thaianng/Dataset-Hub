@@ -135,10 +135,9 @@ export default function MembersTab({ datasetId }: { datasetId: string }): React.
 
   return (
     <div className="sharing-panel">
-      <DatasetTabHeader title="Quyền truy cập dữ liệu" description=
-        "Chia sẻ quyền xem hoặc chỉnh sửa dataset. Vai trò gán nhãn được cấu hình tại Đội ngũ & quota."
-      actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
-        <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
+      <DatasetTabHeader title="Quyền truy cập dữ liệu" description={null}
+        actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
+          <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
 
       <div className="sharing-content">
         {actionError && !inviting && <div className="sharing-error" role="alert">{actionError}</div>}

@@ -83,9 +83,7 @@ export default function EditDatasetPanel({
       <header className="metadata-edit-hero">
         <span className="metadata-edit-hero-icon"><Icon name="table" /></span>
         <div>
-          <span>Thông tin dataset</span>
           <h2>Sửa thông tin dataset</h2>
-          <p>Chọn bài toán AI, cập nhật mô tả và quyền truy cập.</p>
         </div>
         <button type="button" className="btn metadata-edit-close" onClick={onCancel} disabled={busy}>
           Huỷ chỉnh sửa
@@ -105,20 +103,17 @@ export default function EditDatasetPanel({
       <fieldset className="metadata-edit-content" disabled={busy}>
         <section className="metadata-edit-section">
           <div className="metadata-edit-section-heading">
-            <span>01</span>
-            <div><h3>Thông tin cơ bản</h3><p>Tên và nội dung giúp mọi người nhận diện dataset.</p></div>
+            <div><h3>Thông tin cơ bản</h3></div>
           </div>
           <div className="metadata-edit-form-grid">
             <label>
               <span>Tên hiển thị <b>*</b></span>
               <input data-testid="dataset-edit-name" required maxLength={256} value={prettyName} onChange={
                 (event) => setPrettyName(event.target.value)} />
-              <small>Tên được hiển thị trong danh sách và trang chi tiết.</small>
             </label>
             <label>
               <span>Chủ sở hữu</span>
               <input value={dataset.owner} disabled title="Chuyển quyền sở hữu chỉ admin mới làm được" />
-              <small>Chỉ quản trị viên có thể chuyển quyền sở hữu.</small>
             </label>
             <label className="span-2">
               <span>Mô tả</span>
@@ -136,18 +131,15 @@ export default function EditDatasetPanel({
 
         <section className="metadata-edit-section" aria-labelledby="metadata-tasks-heading">
           <div className="metadata-edit-section-heading">
-            <span>02</span>
             <div><h3 id=
-              "metadata-tasks-heading">Bài toán AI</h3><p>Chọn các bài toán dataset phục vụ. Dùng để tìm dataset
-                qua bộ lọc Task.</p></div>
+              "metadata-tasks-heading">Bài toán AI</h3></div>
           </div>
           <DatasetTaskPicker selected={selectedTasks} onChange={setSelectedTasks} disabled={busy} />
         </section>
 
         <section className="metadata-edit-section">
           <div className="metadata-edit-section-heading">
-            <span>03</span>
-            <div><h3>Quản trị và truy cập</h3><p>Thiết lập vòng đời, phạm vi và chính sách truy cập.</p></div>
+            <div><h3>Quản trị và truy cập</h3></div>
           </div>
           <div className="metadata-edit-form-grid metadata-edit-governance-grid">
             <label>
@@ -181,7 +173,6 @@ export default function EditDatasetPanel({
                 <option value="restricted">Restricted — dữ liệu nhạy cảm, truy cập hạn chế</option>
                 <option value="confidential">Confidential — dữ liệu mật, kiểm soát nghiêm ngặt</option>
               </select>
-              <small>Phân loại do người quản trị xác nhận; kết quả scan bên dưới là bằng chứng hỗ trợ.</small>
             </label>
             <label>
               <span>Kiểm soát truy cập</span>
@@ -214,8 +205,7 @@ export default function EditDatasetPanel({
 
         <section className="metadata-edit-section">
           <div className="metadata-edit-section-heading">
-            <span>04</span>
-            <div><h3>Phân loại</h3><p>Thêm từ khoá và ngôn ngữ để dataset dễ tìm kiếm hơn.</p></div>
+            <div><h3>Phân loại</h3></div>
           </div>
           <div className="metadata-edit-form-grid">
             <label className="span-2">
@@ -248,14 +238,8 @@ export default function EditDatasetPanel({
           </div>
         </section>
 
-        <div className="metadata-edit-note">
-          <Icon name="bbox" />
-          <p><strong>Ảnh và nhãn không thay đổi tại đây.</strong> Quản lý dữ liệu và annotation trong các tab tương
-            ứng.</p>
-        </div>
-
         <div className="metadata-edit-actions">
-          <span>{valid ? "Sẵn sàng lưu thay đổi" : "Tên hiển thị không được để trống"}</span>
+          <span>{!valid && "Tên hiển thị không được để trống"}</span>
           <div>
             <button type="button" className="btn" onClick={onCancel} disabled={busy}>Huỷ</button>
             <button type="submit" className="btn primary" data-testid="dataset-edit-save" disabled={busy || !valid}>

@@ -286,7 +286,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
 
   return (
     <div className="sources-panel">
-      <DatasetTabHeader title="Nguồn dữ liệu" description="Theo dõi tải ảnh và duyệt file từ các nguồn bên ngoài."
+      <DatasetTabHeader title="Nguồn dữ liệu" description={null}
         actions={<span className="hub-tab-count">{sources.length} nguồn</span>} />
       {error !== null && <div className="note error">{error}</div>}
 

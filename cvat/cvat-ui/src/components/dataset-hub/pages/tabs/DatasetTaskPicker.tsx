@@ -57,8 +57,7 @@ export default function DatasetTaskPicker({ selected, onChange, disabled }: {
             className={`task-visual-card${selected.includes(task.task) ? " selected" : ""}`} disabled={disabled}
             aria-pressed={selected.includes(task.task)} onClick={() => onChange(toggle(selected, task.task))}>
             <TaskIllustration task={task.task} />
-            <span className="metadata-task-copy"><strong>{task.label}</strong><small>{
-              task.annotation_contract.description}</small></span>
+            <span className="metadata-task-copy"><strong>{task.label}</strong></span>
             <span className="task-card-check" aria-hidden="true">{selected.includes(task.task) ? "✓" : ""}</span>
           </button>)}
         </div>

@@ -161,7 +161,7 @@ export default function DataStudioTab({
         </div>
         {mode === "simple" ? <div className="studio-search-form" data-testid="studio-search-form">
           <div className=
-            "studio-form-intro"><strong>Tìm ảnh theo nhãn</strong><p>Chọn điều kiện cần tìm, hệ thống sẽ tự tạo truy vấn.</p></div>
+            "studio-form-intro"><strong>Tìm ảnh theo nhãn</strong></div>
           <label><span>Phạm vi dữ liệu</span><Select value={form.table} data-testid="studio-search-table"
             options={[{ value: "data", label: "Tất cả dữ liệu" }, { value: "train", label: "Train" }, {
               value:

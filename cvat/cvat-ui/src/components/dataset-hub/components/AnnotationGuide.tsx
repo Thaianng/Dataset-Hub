@@ -24,14 +24,14 @@ export default function AnnotationGuide({ task }: { task: TaskInfo }): JSX.Eleme
     } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
   return <section className="annotation-guide" data-testid="annotation-guide" aria-label={`Chuẩn nhãn ${task.label}`}>
-    <header><div><strong>Chuẩn nhãn · {task.label}</strong><p>{contract.description}</p></div>
+    <header><div><strong>Mẫu nhãn · {task.label}</strong></div>
       <button type="button" className="btn" data-testid="label-template-download" disabled={busy} onClick={() => {
         void download();
       }}>{busy ? "Đang tải…" : `Tải mẫu ${contract.example_format.toUpperCase()}`}</button></header>
-    <p className="annotation-support">{contract.limitations}</p>
-    <details open><summary>Ví dụ và quy tắc upload</summary><pre data-testid="label-template-example">{
-      JSON.stringify(contract.example, null, 2)}</pre><ul>{contract.rules.map((rule) => <li key={rule}>{rule}</li>)}
-    </ul></details>
+    <details><summary>Định dạng và quy tắc</summary><p>{contract.description}</p>
+      <p className="annotation-support">{contract.limitations}</p><pre data-testid="label-template-example">{
+        JSON.stringify(contract.example, null, 2)}</pre><ul>{contract.rules.map((rule) => <li key={rule}>{rule}</li>)}
+      </ul></details>
     <details><summary>Schema để kiểm tra tự động</summary><pre>{JSON.stringify(contract.schema, null, 2)}</pre></
       details>
     {error && <p role="alert" className="note error">{error}</p>}

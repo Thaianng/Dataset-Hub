@@ -456,8 +456,7 @@ export default function InferPlayground({
     }}>
       <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden=
         "true" /></span>
-      <div><h3>Đầu vào</h3><p>{settings ? "Chọn bài toán và ảnh hoặc PDF cần thử. Không lưu kết quả." : summary}
-      </p></div>
+      <div><h3>Đầu vào</h3>{!settings && <p>{summary}</p>}</div>
       <Tooltip title={settings ? "Ẩn prompt, DPI và tham số" : "Hiện prompt, DPI và tham số"}>
         <Button size="small" type={settings ? "primary" : "default"} icon={<SettingOutlined />} data-testid=
           "infer-settings-toggle" aria-pressed={settings}
@@ -470,7 +469,7 @@ export default function InferPlayground({
       <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{boxes ?
         "Bắt buộc" : "Tuỳ chọn"}</span></span>
       <label className="infer-upload" htmlFor="infer-image"><CloudUploadOutlined aria-hidden="true" />
-        <span><strong>{loading ? "Đang tải PDF lên…" : "Click để tải lên hoặc kéo thả"}</strong>
+        <span><strong>{loading ? "Đang tải PDF lên…" : "Thêm ảnh hoặc PDF"}</strong>
           <small>PDF, PNG, JPG, WEBP (tối đa 50 MB)</small></span>
         <input id="infer-image" data-testid="infer-image" type="file" multiple accept=
           "image/png,image/jpeg,image/webp,application/pdf,.pdf"
@@ -485,7 +484,6 @@ export default function InferPlayground({
       {settings && <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
         <InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
           onChange={(value) => { if (value) { setDpi(value); remember("dh-infer-pdf-dpi", String(value)); } }} />
-        <small>Ảnh gửi nguyên bản; chỉ PDF được render theo DPI này.</small>
       </label>}
       {docs.length > 0 && <ol className="infer-docs" data-testid="infer-docs" aria-label="Tài liệu đã thêm">
         {docs.map((item) => <li key={item.id} className={item.id === activeId ? "active" : ""} data-testid={
@@ -525,8 +523,7 @@ export default function InferPlayground({
       </div>
       {!doc ? <div className="infer-result-empty"><span className="infer-empty-icon"><ExperimentOutlined
         aria-hidden="true" /></span>
-      <strong>Sẵn sàng cho lần thử đầu tiên</strong><p>Chọn model, nhập prompt rồi thêm ảnh hoặc PDF.<br />PDF được
-        chạy lần lượt từng trang.</p></div> :
+      <strong>Chưa có kết quả</strong></div> :
         !source ? <div className="infer-playground text-only">{sidePanel}</div> :
           <div className={`infer-playground${multi && thumbs ? " with-thumbs" : ""}`} style={{
             "--infer-side":

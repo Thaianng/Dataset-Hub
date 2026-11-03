@@ -85,7 +85,6 @@ function DeployForm({ repository, revision, onDeployed }: {
   return <form className="infer-form infer-deploy-form" data-testid="infer-deploy-form" onSubmit={(event) => {
     event.preventDefault(); void submit();
   }}>
-    <p className="training-hint">Chọn phiên bản model và tài nguyên để tạo deployment trên IVP.</p>
     {(models.error || templates.error || clusters.error) && <Alert type="error" showIcon message={
       models.error?.message ?? templates.error?.message ?? clusters.error?.message} />}
     <h3 className="infer-deploy-heading">1. Phiên bản model</h3>
@@ -386,14 +385,13 @@ export default function InferPage(): React.JSX.Element {
     { preset: null, url: endpointUrl.trim(), model: endpointModel.trim() };
   return <main className={`hub-management-page training-page infer-page${view === "review" ? " infer-page-review" :
     ""}`} data-testid="infer-page">
-    <DatasetTabHeader title="Infer" description=
-      "Chạy model trên dataset, duyệt và sửa kết quả để lưu thành mẫu có nhãn, hoặc thử nhanh một ảnh."
-    actions={<><Button icon={<ReloadOutlined />} data-testid="infer-refresh" onClick={() => {
-      void cache.invalidateQueries({ queryKey: ["mlops"] });
-    }}>Làm mới</Button>
-    {view === "playground" && <Button icon={<PlusOutlined />} data-testid="infer-create" disabled={
-      controlsDisabled || deployments.isPending}
-    onClick={() => setCreating(true)}>Triển khai model</Button>}</>} />
+    <DatasetTabHeader title="Infer" description={null}
+      actions={<><Button icon={<ReloadOutlined />} data-testid="infer-refresh" onClick={() => {
+        void cache.invalidateQueries({ queryKey: ["mlops"] });
+      }}>Làm mới</Button>
+      {view === "playground" && <Button icon={<PlusOutlined />} data-testid="infer-create" disabled={
+        controlsDisabled || deployments.isPending}
+      onClick={() => setCreating(true)}>Triển khai model</Button>}</>} />
     <Segmented value={view} className="infer-view-tabs" data-testid="infer-view" aria-label="Chế độ"
       options={[{ value: "review", label: "Duyệt kết quả", icon: <CheckCircleOutlined /> }, {
         value: "playground",
@@ -410,9 +408,7 @@ export default function InferPage(): React.JSX.Element {
       <section className="training-card infer-model-card" aria-labelledby="infer-model-heading">
         <div className="infer-panel-heading"><span className="infer-panel-icon"><DatabaseOutlined aria-hidden=
           "true" /></span>
-        <div><h3 id="infer-model-heading">Model triển khai</h3><p>{mode === "ivp" ?
-          "Chọn deployment để bắt đầu thử nghiệm." :
-          "Gọi bất kỳ endpoint tương thích OpenAI (/v1/chat/completions)."}</p></div>
+        <div><h3 id="infer-model-heading">Model triển khai</h3></div>
         {mode === "ivp" && deployments.data && <span className="infer-heading-meta">{
           deployments.data.filter((item) => item.status === "RUNNING" &&
              item.openai_compatible).length} sẵn sàng</span>}
@@ -463,7 +459,7 @@ export default function InferPage(): React.JSX.Element {
               "Deployment đang tắt. Bật deployment để tiếp tục sử dụng model." :
               "Chờ deployment RUNNING và tương thích OpenAI để thử model."} />}
           {!deployments.isPending && !deployments.error && !deployments.data?.length &&
-             <p>Chưa có deployment. Bấm Triển khai model để tạo từ mẫu runtime và cluster trên IVP.</p>}
+             <p>Chưa có deployment</p>}
         </>}
       </section>
       <InferPlayground fields={taskFields} parameters={parameters} task={task} run={runInfer} onBusyChange={setBusy}

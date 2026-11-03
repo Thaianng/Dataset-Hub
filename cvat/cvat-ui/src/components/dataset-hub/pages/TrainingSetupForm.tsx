@@ -171,13 +171,12 @@ export default function TrainingSetupForm({
   ] as const).find(([ready]) => !ready)?.[1] ?? "Cấu hình sẵn sàng để lưu nháp.";
   return <section className="training-form training-setup-form" data-testid="training-setup-form">
     <header className=
-      "training-session-intro"><h2>Tạo lượt training</h2><p>Chọn bài toán và dữ liệu. Cấu hình model sẵn bên dưới
-        để bạn chỉnh hoặc tải YAML lên.</p></header>
+      "training-session-intro"><h2>Tạo lượt training</h2></header>
     <div className="training-session-layout">
       <div className="training-session-main">
         <section className="training-form-section" aria-labelledby="training-data-heading">
           <div className="training-section-heading"><div><h3 id=
-            "training-data-heading">Bài toán</h3><p>Chọn task để dùng đúng loại nhãn và dataset.</p></div></div>
+            "training-data-heading">Bài toán</h3></div></div>
           <div className="training-setup-identity">
             <label htmlFor="training-session-name">Tên lượt training<Input id="training-session-name" data-testid=
               "training-name" value={draft.name} maxLength={160}
@@ -210,8 +209,7 @@ export default function TrainingSetupForm({
         </section>
         <section className="training-form-section" aria-labelledby="training-sources-heading">
           <div className="training-setup-source-heading"><div><h3 id=
-            "training-sources-heading">Dữ liệu training</h3><p className=
-            "training-hint">Phiên bản đã duyệt · Chia tập train / val / test</p></div>
+            "training-sources-heading">Dữ liệu training</h3></div>
           <Button data-testid="training-add-source" icon={<PlusOutlined />} disabled={busy || !selectedTask ||
                draft.sources.length >= 30} onClick={() => setDraft({
             ...draft,
@@ -221,9 +219,7 @@ export default function TrainingSetupForm({
           })}>Thêm dataset</Button></div>
           {draft.sources.length === 0 && <div className="training-setup-data-empty" data-testid=
             "training-data-empty"><DatabaseOutlined aria-hidden="true" />
-            <div><strong>{selectedTask ? "Thêm nguồn dữ liệu đầu tiên" : "Dữ liệu sẽ được lọc theo task"}</strong>
-              <p>{selectedTask ? "Bấm Thêm dataset, chọn phiên bản và tỷ lệ chia tập." :
-                "Chọn bài toán ở trên, sau đó thêm dataset phù hợp."}</p></div></div>}
+            <div><strong>{selectedTask ? "Chưa chọn dataset" : "Chọn task trước"}</strong></div></div>}
           {draft.sources.map((source, index) => <SourceRow key={index} index={index} value={source} task={
             draft.task ?? null}
           onChange={(next) => setDraft({
