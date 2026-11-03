@@ -119,7 +119,8 @@ services:
   traefik:
     environment:
       TRAEFIK_PROVIDERS_DOCKER_NETWORK: cvat_cvat
-    volumes:
+      TRAEFIK_PROVIDERS_FILE_DIRECTORY: !reset null
+    volumes: !override
     - ${CVAT_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
     ports: !override
     - 0.0.0.0:${CVAT_UI_PORT:-8086}:8080
