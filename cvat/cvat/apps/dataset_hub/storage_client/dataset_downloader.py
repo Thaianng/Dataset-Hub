@@ -27,6 +27,7 @@ from uuid import UUID
 
 from storage_client.api import StorageApiConnector
 from storage_client.image_paths import canonical_image_path
+from storage_client.kie_schema import DatasetKieSchemas
 
 logger = logging.getLogger(__name__)
 
@@ -186,14 +187,24 @@ def download_dataset(
     annotations_dir = output_dir / "annotations"
 
     if dataset_version is None:
+        dataset = connector.get_required(f"/v1/datasets/{dataset_id}")
+        metadata = dataset.get("metadata")
+        if not isinstance(metadata, dict):
+            raise ValueError(f"Dataset has no metadata object: dataset_id={dataset_id}")
+        schemas = metadata.get("kie_schemas")
         descriptors = _iter_pages(connector,"/v1/annotation-sets/search",dataset_id,{"effective_only":True})
     else:
         encoded = urllib.parse.quote(dataset_version,safe="")
         manifest = connector.get_required(f"/v1/datasets/{dataset_id}/versions/{encoded}/manifest")
+        schemas = manifest.get("kie_schemas")
         snapshots = manifest.get("annotation_sets_snapshot")
         if not isinstance(snapshots,dict) or not all(isinstance(value,dict) for value in snapshots.values()):
             raise RuntimeError(f"Version manifest has no annotation descriptors: dataset_id={dataset_id}, version={dataset_version}")
         descriptors = iter(snapshots.values())
+    if schemas is not None:
+        catalog = DatasetKieSchemas.model_validate(schemas)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "kie-schemas.json").write_text(catalog.model_dump_json(indent=2), encoding="utf-8")
     normalized = set()
     for descriptor in descriptors:
         metadata = descriptor.get("metadata")

@@ -117,10 +117,13 @@ def import_selected(storage: StorageContext, review: ArchiveReview, directory: P
             if source is not None:
                 attrs[mapped[image['id']]] = {'custom_source':source}
         for offset in range(0,len(raw['images']),1000):
+            from storage_api.live_normalize import selected_content
             part = raw['images'][offset:offset+1000]
             identifiers = {image['id'] for image in part}
-            payload = {**raw,'images':[{**image,'file_name':mapped[image['id']]} for image in part],
-                       'annotations':[item for item in raw['annotations'] if item['image_id'] in identifiers]}
+            references = {image.file_name: mapped[image.id] for image in document.images}
+            selected = {mapped[identifier] for identifier in identifiers}
+            payload = json.loads(selected_content(json.dumps(raw).encode(), 'coco', references, selected))
+            payload['images'] = [{**image, 'file_name': mapped[image['id']]} for image in payload['images']]
             path = directory / f'{len(prepared)}.json'
             path.write_text(json.dumps(payload,ensure_ascii=False,separators=(',',':')), encoding='utf-8')
             prepared.append((f'{label.path}:{offset}',path))

@@ -24,7 +24,8 @@ import KieFields from "./KieFields";
 import {
   fieldsFromLabels, isKieLabel, kieBoxKey, kieBoxObjects, kieBoxes, kieLabelObjects, kieLeafCount,
 } from "./kie";
-import { useDocumentPages } from "./documentPages";
+import { customLayout, useDocumentPages } from "./documentPages";
+import DocumentKie, { documentAnswers } from "./DocumentKie";
 
 // Thông tin sinh dữ liệu của trang synthetic (attrs.synthetic), không cần gọi API thêm.
 function SyntheticSection({ synthetic }: { synthetic: SyntheticPage }): React.JSX.Element {
@@ -94,6 +95,8 @@ export default function ImageInspector({
   });
   const { data } = workspaceQuery;
   const objects = useMemo(() => data?.objects ?? [], [data]);
+  const documentId = customLayout(item)?.id ?? null;
+  const shared = useMemo(() => documentAnswers(data?.labels ?? [], documentId), [data, documentId]);
   // Stored KIE labels (COCO document_annotation, one key per label) are fields too, not parsing blocks.
   const parsing = useMemo(() => objects.filter((object) => !isKieLabel(object)), [objects]);
   const labelKie = useMemo(() => objects.filter(isKieLabel), [objects]);
@@ -110,11 +113,15 @@ export default function ImageInspector({
   const kieSchema = syntheticKie ? answerPage.schema : undefined;
   const kie = kieFields !== undefined;
   const kieElsewhere = synthetic !== null && !kie && synthetic.truth !== "parsing" && synthetic.page > 1;
-  const kieCount = kie ? kieLeafCount(kieFields) : 0;
-  // Parsing blocks and KIE fields share the side panel: a switch when the page has both, otherwise whichever exists.
-  const both = kie && parsing.length > 0;
+  const kieCount = (kie ? kieLeafCount(kieFields) : 0) + shared.reduce((total, answer) => total +
+    kieLeafCount(answer.fields), 0);
+  const pageLabel = parsing.length > 0 && parsing.every((object) => object.task === "object-detection") ?
+    "Detection" : "Nhãn trang";
+  // Shared document answers and page fields use the same panel so neither hides page labels below it.
+  const hasKie = kie || shared.length > 0;
+  const both = hasKie && parsing.length > 0;
   const activePanel = panel ?? "blocks";
-  const showKie = kie && (!both || activePanel === "kie");
+  const showKie = hasKie && (!both || activePanel === "kie");
   const boxes = useMemo(() => kieBoxes(synthetic?.kie_boxes), [synthetic?.kie_boxes]);
   const kieObjects = useMemo(() => (syntheticKie && boxes ? kieBoxObjects(
     boxes, kieFields, item.width, item.height, kieSchema,
@@ -221,7 +228,7 @@ export default function ImageInspector({
     {tab === "labels" && version && <div className=
       "hub-inspector-readonly">Phiên bản đã chốt · Chỉ xem · Nhãn giữ nguyên tại thời điểm tạo phiên bản</div>}
     <Tabs className="hub-inspector-tabs" activeKey={tab} onChange={setTab} items={[
-      { key: "labels", label: <span data-testid="image-tab-labels">Nhãn ({objects.length})</span> },
+      { key: "labels", label: <span data-testid="image-tab-labels">Nhãn ({objects.length + shared.length})</span> },
       { key: "history", label: <span data-testid="image-tab-history">Lịch sử nhãn</span> },
     ]} />
     {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[item.content_sha256]}
@@ -254,13 +261,14 @@ export default function ImageInspector({
             {both ? <Segmented size="small" value={activePanel} data-testid="image-panel" aria-label="Nội dung bên phải"
               options={[{
                 value: "blocks",
-                label: <span className="hub-panel parsing">Parsing · {
+                label: <span className="hub-panel parsing" data-testid="image-panel-blocks">{pageLabel} · {
                   parsing.length}</span>,
               },
-              { value: "kie", label: <span className="hub-panel kie">KIE · {kieCount}</span> }]}
+              { value: "kie", label: <span className="hub-panel kie" data-testid="image-panel-kie">KIE · {kieCount}</span> }]}
               onChange={(value) => { setSelected(null); setPanel(value as "blocks" | "kie"); }} /> :
-              <small>{kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className=
-                "hub-panel parsing">Parsing</span> · {parsing.length} nhãn</>}
+              <small>{shared.length > 0 ? <><span className="hub-panel kie">KIE</span> · Đáp án tài liệu</> :
+                kie ? <><span className="hub-panel kie">KIE</span> · {kieCount} trường</> : <><span className=
+                  "hub-panel parsing">{pageLabel}</span> · {parsing.length} nhãn</>}
               {kieElsewhere ? " · KIE ở trang 1" : ""}</small>}
             <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid=
               "image-side-view" aria-label="Cách hiển thị nhãn"
@@ -268,7 +276,8 @@ export default function ImageInspector({
               value as "rendered" | "raw")} />
           </div></div>
           {workspaceQuery.isPending ? <Spin /> : <>
-            {parsing.length === 0 && !kie && <p className="infer-blocks-empty">{data && data.labels.length > 0 ?
+            {showKie && <DocumentKie answers={shared} />}
+            {parsing.length === 0 && !kie && shared.length === 0 && <p className="infer-blocks-empty">{data && data.labels.length > 0 ?
               "Bản nhãn đã được lưu. Xem dữ liệu nhãn đã lưu bên dưới." : kieElsewhere ?
                 "Trường KIE của mẫu này nằm ở trang 1." : "Chưa có nhãn được lưu"}</p>}
             {parsing.length > 0 && !showKie && <InferBlocks regions={regions} selection={selection} onSelect={

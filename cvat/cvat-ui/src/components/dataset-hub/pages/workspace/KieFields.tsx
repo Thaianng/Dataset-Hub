@@ -99,7 +99,7 @@ function Node({
 }
 
 /** Lược đồ dạng bảng Name / Type / Description; object và table lồng nhau, gập/mở theo hàng. */
-function schemaRows(nodes: KieNode[], depth: number, collapsed: Set<string>, toggle: (path: string) => void):
+export function schemaRows(nodes: KieNode[], depth: number, collapsed: Set<string>, toggle: (path: string) => void):
 JSX.Element[] {
   return nodes.flatMap((node) => {
     const branch = node.children.length > 0;
@@ -213,12 +213,11 @@ export default function KieFields({
             "Thu gọn"}</Button>}
       </div>
     </div>
-    {schema && !declared && <p className=
-      "hub-kie-note">Schema suy ra từ đáp án; dataset này chưa lưu schema kèm mô tả trường.</p>}
+    {schema && !declared && <small className="hub-kie-note">Schema suy ra</small>}
     {raw ? <pre className="hub-kie-raw" data-testid="image-kie-raw">{text}</pre> :
       schema ? <table className="hub-kie-schema" aria-label="Schema trường KIE" data-testid=
         "image-kie-schema-table">
-        <thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
+        <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
         <tbody>{schemaRows(nodes, 0, collapsed, toggle)}</tbody>
       </table> :
         <ul role="tree" className="hub-kie-tree" ref={tree} aria-label="Giá trị trường KIE">

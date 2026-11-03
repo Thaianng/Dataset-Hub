@@ -219,8 +219,15 @@ def normalize_annotation(
     resolved: dict[str, str],
     images: dict[str, NormalizationImage],
 ) -> NormalizedAnnotation:
+    label_scope = "page"
     if annotation_format == "coco":
         canonical = rewrite_coco(content, resolved, images)
+        annotations = CocoDocument.model_validate_json(canonical).annotations
+        scoped = [annotation for annotation in annotations if annotation.document_scope is not None]
+        if scoped and (len(scoped) != len(annotations) or task != "key-information-extraction"):
+            raise AnnotationValidationError("Document-scoped KIE must be uploaded as a separate key-information-extraction artifact; keep page annotations in their own artifact")
+        if scoped:
+            label_scope = "document"
         if task in COCO_TASKS:
             target = "coco"
         else:
@@ -258,6 +265,7 @@ def normalize_annotation(
         )
     if target == "coco":
         validate_coco(canonical)
+        metadata = {**metadata, "label_scope": label_scope}
         extension = "coco.json"
     elif target == "mask-png":
         validate_records(canonical, task, target)

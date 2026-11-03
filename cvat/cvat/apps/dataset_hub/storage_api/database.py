@@ -461,6 +461,12 @@ class DatabaseConnector:
     def dataset(self, dataset_id: UUID) -> dict[str, Any] | None:
         return db_datasets.dataset(self._pool, dataset_id)
 
+    def set_dataset_kie_schemas(self, dataset_id: UUID, schemas: dict[str, JsonValue] | None) -> None:
+        from psycopg.types.json import Jsonb
+        with self._pool.connection() as connection:
+            connection.execute("UPDATE datasets SET metadata=(metadata - 'kie_schemas') || %s::jsonb, working_content_revision=working_content_revision+1, updated_at=clock_timestamp() WHERE dataset_id=%s",
+                (Jsonb({"kie_schemas": schemas} if schemas is not None else {}), dataset_id))
+
     def dataset_access(self, dataset_id: UUID) -> dict[str, Any] | None:
         return db_datasets.dataset_access(self._pool, dataset_id)
 

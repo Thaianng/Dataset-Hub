@@ -36,7 +36,7 @@ export default function UpdateDatasetDialog({
       definitions, dataset]) => {
       if (active) {
         setState(working); setTasks(definitions); setHasVersion(dataset.n_frozen_versions > 0);
-        const selected = definitions.find((entry) => dataset.task_categories.includes(entry.task));
+        const selected = definitions.find((entry) => entry.task === dataset.task_categories[0]);
         if (selected) { setTask(selected.task); setFormat(selected.default_format); }
       }
     }).catch((reason) => { if (active) setError(String(reason)); });
@@ -127,7 +127,6 @@ export default function UpdateDatasetDialog({
       disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removing && !images.length && !labels)}
       onClick={() => { void submit(); }}>{pending ? "Tiếp tục cập nhật" : removing ?
         `Xóa ${removeHashes.length} ảnh` : "Áp dụng thay đổi"}</Button></>}>
-    <p className="hub-workspace-update-intro">Cập nhật bản đang làm. Các phiên bản đã chốt được giữ nguyên.</p>
     {removing ? <Alert type="warning" showIcon data-testid={unversioned ? "image-remove-no-version" :
       "image-remove-version-info"}
     message={unversioned ? "Dataset chưa có phiên bản để khôi phục" : "Xóa ảnh khỏi bản đang làm"}
@@ -142,7 +141,7 @@ export default function UpdateDatasetDialog({
             <input type="file" multiple accept="image/*" data-testid="workspace-update-images" disabled={busy ||
                !!pending}
             onChange={(event) => setImages(Array.from(event.target.files ?? []))} /></label>
-          <small>Có thể chọn nhiều ảnh cùng lúc.</small></section>
+        </section>
         <section className=
           "hub-workspace-upload-section"><h4><FileTextOutlined /> Nhãn <small>Không bắt buộc</small></h4>
           <label>File nhãn {activeFormat?.label}

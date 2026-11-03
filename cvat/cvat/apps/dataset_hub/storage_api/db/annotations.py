@@ -50,13 +50,13 @@ ACTIVE_ANNOTATION_SET_CONDITION = (
 # CVAT authority survives deleting task mappings. Prefer the latest complete
 # checkpoint per image/task, including an empty checkpoint that removed labels.
 EFFECTIVE_ANNOTATION_SET_CONDITION = (
-    "NOT EXISTS (SELECT 1 FROM annotation_sets authority "
+    "({alias}.metadata->>'label_scope' = 'document' OR NOT EXISTS (SELECT 1 FROM annotation_sets authority "
     "JOIN annotation_set_assets authority_asset USING(annotation_set_id) "
     "WHERE authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
     "AND authority_asset.content_sha256 = {asset} AND authority.source_system = 'cvat' "
     "AND " + ACTIVE_ANNOTATION_SET_CONDITION.format(alias="authority") +
     " AND ({alias}.source_system <> 'cvat' OR "
-    "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id)))"
+    "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id))))"
 )
 
 USABLE_ANNOTATION_SET_CONDITION = (
@@ -499,7 +499,8 @@ def register_annotation(connection: Connection, artifact: AnnotationArtifact) ->
             request.supersedes,
             review_status,
             len(assets),
-            request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True,
+            (request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True)
+            or request.metadata.get("kie_schema_staged") is True,
         ),
     )
     if assets:

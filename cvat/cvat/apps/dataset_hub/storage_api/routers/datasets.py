@@ -101,6 +101,8 @@ def create_dataset(body: DatasetCreateRequest, request: Request) -> DatasetRespo
             status_code=status.HTTP_403_FORBIDDEN,
             detail="create the dataset as draft; approval now applies to individual versions in the Versions tab",
         )
+    if "kie_schemas" in body.metadata:
+        raise HTTPException(422, "Create the dataset first, then upload KIE schemas through /workspace/updates")
     try:
         storage.database.create_dataset(body, owner_id=user.user_id)
     except ConflictError as error:
@@ -127,6 +129,12 @@ def update_dataset(
     storage = context(request)
     row = require_owner(storage, request, dataset_id)
     user = current_user(request)
+    if body.metadata is not None:
+        dataset = storage.database.dataset(dataset_id)
+        if dataset is None:
+            raise HTTPException(404, f"Dataset no longer exists: dataset_id={dataset_id}")
+        if body.metadata.get("kie_schemas") != dataset["metadata"].get("kie_schemas"):
+            raise HTTPException(422, "Change KIE schemas through /workspace/updates to preserve labels and version/revert")
     if body.new_owner_display_name is not None and (user is None or not user.is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

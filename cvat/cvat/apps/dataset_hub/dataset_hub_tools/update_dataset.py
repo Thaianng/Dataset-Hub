@@ -37,7 +37,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.9-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.15-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -55,7 +55,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 from pydantic import BaseModel, ConfigDict
 
 from storage_client.api import StorageApiConnector
@@ -65,6 +65,7 @@ from storage_client.dataset_tasks import add_dataset_tasks, validate_task_catego
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
 from storage_client.workspace_upload import operation_directory, operation_lock, read_operation, save_operation, new_operation, annotation_references
+from storage_client.kie_schema import parse_dataset_schemas
 
 
 class WorkingState(BaseModel):
@@ -174,6 +175,19 @@ def resume(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
     print(json.dumps(api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/updates/{arguments.update_id}/resume", {}), indent=2))
 
 
+def upload_schema(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
+    schemas = parse_dataset_schemas(json.loads(arguments.file.read_text(encoding="utf-8-sig")))
+    state = WorkingState.model_validate(api.get_required(f"/v1/datasets/{arguments.dataset_id}/working-state"))
+    if state.reverting_to is not None:
+        raise ValueError(f"Resume the pending operation before uploading a schema: {state.reverting_to}")
+    identifier = uuid4()
+    print(json.dumps({"phase": "applying", "update_id": str(identifier)}), file=sys.stderr, flush=True)
+    result = api.post(f"/v1/datasets/{arguments.dataset_id}/workspace/updates", {
+        "update_id": str(identifier), "expected_generation": state.generation,
+        "remove_hashes": [], "annotation_set_ids": [], "kie_schemas": schemas.model_dump(mode="json", exclude_none=True)})
+    print(json.dumps({"phase": "completed", "update_id": str(identifier), **result}, ensure_ascii=False, indent=2))
+
+
 def download(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
     api.require_dataset(arguments.dataset_id)
     output = arguments.output or Path(f"dataset-{arguments.dataset_id}")
@@ -229,6 +243,10 @@ def main() -> None:
     recovery = commands.add_parser("resume")
     recovery.add_argument("--update-id", type=UUID, required=True)
     recovery.set_defaults(handler=resume)
+    schema = commands.add_parser("schema", help="Set shared or schema_id-specific KIE schemas, including on an empty dataset")
+    schema.add_argument("--file", type=Path, required=True)
+    schema.add_argument("--dry-run", action="store_true", help="Validate schema JSON without network requests")
+    schema.set_defaults(handler=upload_schema)
     downloader = commands.add_parser("download", help="Download images and annotations")
     downloader.add_argument("--output", type=Path, help="Default: ./dataset-<dataset-id>")
     downloader.add_argument("--version", help="Frozen version; omit to download working data")
@@ -240,6 +258,9 @@ def main() -> None:
         parser.error("Set DATASET_HUB_API_KEY or supply --api-key")
     arguments.custom_sources = {}
     logging.basicConfig(level=logging.INFO)
+    if arguments.handler is upload_schema and arguments.dry_run:
+        print(parse_dataset_schemas(json.loads(arguments.file.read_text(encoding="utf-8-sig"))).model_dump_json(indent=2))
+        return
     if arguments.handler is update and arguments.label_format == "custom":
         if arguments.task not in {"object-detection", "key-information-extraction", "visual-question-answering"}:
             parser.error("Custom supports object-detection, key-information-extraction or visual-question-answering")

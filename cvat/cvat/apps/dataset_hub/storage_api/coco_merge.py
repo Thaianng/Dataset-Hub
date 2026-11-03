@@ -93,6 +93,9 @@ def merge_coco(
 
     old_by_id = _resolve_images(old_doc["images"], database, dataset_id, "cũ")
     new_by_id = _resolve_images(new_doc["images"], database, dataset_id, "mới")
+    for document, identities in ((old_doc, old_by_id), (new_doc, new_by_id)):
+        if any(annotation.get("document_scope") is not None for annotation in document["annotations"]) and len(identities) != len(set(identities.values())):
+            raise CocoMergeError("Cannot merge document-scoped KIE with identical page content under different image IDs; resolve document page identities before updating this artifact")
     new_content_hashes = set(new_by_id.values())
 
     # image_id trong file kết quả phải không đụng độ: mỗi file COCO tự đánh
@@ -113,6 +116,12 @@ def merge_coco(
     old_anns_by_image_id: dict[int, list[dict[str, Any]]] = {}
     for entry in old_doc["annotations"]:
         if isinstance(entry, dict) and isinstance(entry.get("image_id"), int):
+            scope = entry.get("document_scope")
+            if isinstance(scope, dict):
+                retained = [identifier for identifier in scope["image_ids"] if old_by_id[identifier] not in new_content_hashes]
+                if not retained:
+                    continue
+                entry = {**entry, "image_id": retained[0], "document_scope": {**scope, "image_ids": retained}}
             old_anns_by_image_id.setdefault(entry["image_id"], []).append(entry)
     new_anns_by_image_id: dict[int, list[dict[str, Any]]] = {}
     for entry in new_doc["annotations"]:
@@ -133,12 +142,17 @@ def merge_coco(
         merged_images.append(merged_entry)
         return assigned
 
-    def append_annotations(entries: list[dict[str, Any]], new_image_id: int) -> None:
+    scope_hashes: dict[int, list[str]] = {}
+
+    def append_annotations(entries: list[dict[str, Any]], new_image_id: int, source_images: dict[int, str]) -> None:
         nonlocal next_annotation_id
         for entry in entries:
             merged_entry = dict(entry)
             merged_entry["image_id"] = new_image_id
             merged_entry["id"] = next_annotation_id
+            scope = entry.get("document_scope")
+            if isinstance(scope, dict):
+                scope_hashes[next_annotation_id] = [source_images[identifier] for identifier in scope["image_ids"]]
             next_annotation_id += 1
             merged_annotations.append(merged_entry)
 
@@ -149,7 +163,7 @@ def merge_coco(
         if entry is None:
             continue
         new_image_id = assign_image(content_hash, entry)
-        append_annotations(new_anns_by_image_id.get(old_image_id, []), new_image_id)
+        append_annotations(new_anns_by_image_id.get(old_image_id, []), new_image_id, new_by_id)
 
     # Ảnh CHỈ có trong "old" (không đổi ở lần relabel này): giữ nguyên annotation cũ.
     for old_image_id, content_hash in old_by_id.items():
@@ -159,7 +173,11 @@ def merge_coco(
         if entry is None:
             continue
         new_image_id = assign_image(content_hash, entry)
-        append_annotations(old_anns_by_image_id.get(old_image_id, []), new_image_id)
+        append_annotations(old_anns_by_image_id.get(old_image_id, []), new_image_id, old_by_id)
+
+    merged_annotations = [{**entry, "document_scope": {**entry["document_scope"],
+        "image_ids": [content_to_new_id[digest] for digest in scope_hashes[entry["id"]]]}}
+        if entry["id"] in scope_hashes else entry for entry in merged_annotations]
 
     categories_by_id: dict[Any, dict[str, Any]] = {}
     for entry in old_doc.get("categories", []) or []:

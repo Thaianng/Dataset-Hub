@@ -15,6 +15,8 @@ from storage_api.revert_models import RevertLabel, RevertMember, RevertRequest, 
 from storage_api.routers.asset_workspace import selected_assets, read_labels, frozen_reference_rows
 from storage_api.routers.versions import _require_version_by_dataset, _read_version_table
 from storage_api.workspace_models import ImageLabels, WorkspaceSelection
+from storage_api.version_content import read_manifest
+from storage_client.kie_schema import DatasetKieSchemas
 
 router = APIRouter()
 
@@ -46,6 +48,8 @@ def revert_workspace(dataset_id: UUID, dataset_version: str, body: RevertRequest
     if body.confirm_version != dataset_version:
         raise HTTPException(422, "Type the exact version name to confirm replacing working data")
     source = _require_version_by_dataset(storage, dataset_id, dataset_version)
+    schemas = read_manifest(storage.s3, source["manifest_uri"]).get("kie_schemas")
+    restored_schemas = None if schemas is None else DatasetKieSchemas.model_validate(schemas).model_dump(mode="json", exclude_none=True)
     lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
     if lock is None:
         raise HTTPException(409, "Dataset has an active annotation or version operation; wait for it to finish")
@@ -70,6 +74,7 @@ def revert_workspace(dataset_id: UUID, dataset_version: str, body: RevertRequest
         with transaction.atomic():
             apply_native_tasks(plans)
             storage.database.replace_workspace(dataset_id, dataset_version, members, list(descriptors.values()), user.display_name)
+            storage.database.set_dataset_kie_schemas(dataset_id, restored_schemas)
         return storage.database.finish_revert(dataset_id, dataset_version, user.user_id)
     except (ConflictError, CapacityConflict) as error:
         raise HTTPException(409, str(error)) from error

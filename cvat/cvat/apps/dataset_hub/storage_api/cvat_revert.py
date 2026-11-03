@@ -54,6 +54,7 @@ def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
         parsed = ImageCOCO.model_validate(entry.label)
         annotations = [value.model_copy(update={"image_id": 0, "category_id": index,
             **({"label_task": "image-classification"} if entry.task == "image-classification" else {})}) for index, value in enumerate(parsed.annotations)]
+        annotations = [value for value in annotations if value.document_scope is None]
         categories = [CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]
     else:
         raise CVATAnnotationError(f"Cannot edit task={entry.task}, format={entry.annotation_format} in CVAT; upload its recommended template format")

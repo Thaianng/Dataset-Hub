@@ -17,6 +17,7 @@ import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
 import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
 import UpdateDatasetDialog from "../workspace/UpdateDatasetDialog";
+import DatasetSchemaDialog from "../workspace/DatasetSchemaDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
 import "../workspace/data-workspace.css";
 import { cn } from "../../lib/utils";
@@ -151,6 +152,7 @@ export default function ViewerTab({
   initialForm: string;
 }): React.JSX.Element {
   const [updating, setUpdating] = useState(false);
+  const [schemaOpen, setSchemaOpen] = useState(false);
   const [workingDiff, setWorkingDiff] = useState(false);
   const workingQuery = useDatasetWorkingState(datasetId);
   const working = workingQuery.data;
@@ -378,9 +380,13 @@ export default function ViewerTab({
       {isLive && <div className="hub-workspace-actions">
         {working?.can_edit && <Button data-testid="workspace-update-open" onClick={() => setUpdating(true)}>{
           working?.reverting_to?.startsWith("@update/") ? "Tiếp tục cập nhật" : "Cập nhật ảnh và nhãn"}</Button>}
+        {working?.can_edit && <Button data-testid="dataset-schema-open" onClick={() => setSchemaOpen(true)}>
+          Schema KIE</Button>}
         <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh
           phiên bản</Button>
       </div>}
+      {schemaOpen && <DatasetSchemaDialog datasetId={datasetId} onClose={() => setSchemaOpen(false)}
+        onUpdated={() => { setSchemaOpen(false); refreshAssets(); onUpdated(); }} />}
       {updating && <UpdateDatasetDialog datasetId={datasetId} removeHashes={[]} onClose={() => setUpdating(false)}
         onUpdated={() => { setUpdating(false); refreshAssets(); onUpdated(); }} />}
       {removing && <UpdateDatasetDialog datasetId={datasetId} removeHashes={Array.from(checkedHashes)} onClose={

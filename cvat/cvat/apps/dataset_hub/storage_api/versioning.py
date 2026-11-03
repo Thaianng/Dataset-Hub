@@ -220,6 +220,10 @@ def _freeze_version_from_members(
     tag = snapshot_tag(request.dataset_id, request.dataset_version)
     iceberg.tag_dataset_snapshot(members_snapshot_id, tag)
     manifest = json.loads(manifest_document)
+    dataset = database.dataset(request.dataset_id)
+    if dataset is None:
+        raise ConflictError(f"Dataset disappeared during version creation: dataset_id={request.dataset_id}")
+    manifest["kie_schemas"] = dataset["metadata"].get("kie_schemas")
     manifest["members_snapshot_id"] = members_snapshot_id
     manifest["snapshot_tag"] = tag
     manifest["created_at"] = datetime.now(UTC).isoformat()

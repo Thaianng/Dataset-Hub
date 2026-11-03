@@ -67,7 +67,9 @@ def coco_rows(path: Path, staging: Path, stopped: Event) -> Iterator[PreviewReco
                 category = names.get(str(item["category_id"]))
                 if not isinstance(category,str):
                     raise ValueError(f"Unknown COCO category: {item['category_id']}")
-                database.execute("INSERT INTO annotations VALUES (?,?)",(str(item["image_id"]),json.dumps({**item,"category_name":category})))
+                scope = item.get("document_scope")
+                identifiers = scope["image_ids"] if isinstance(scope, dict) else [item["image_id"]]
+                database.executemany("INSERT INTO annotations VALUES (?,?)", [(str(identifier), json.dumps({**item, "category_name": category})) for identifier in identifiers])
         database.execute("CREATE INDEX annotations_image ON annotations(image_id)")
         if database.execute("SELECT 1 FROM annotations a LEFT JOIN images i ON i.id=a.image_id WHERE i.id IS NULL LIMIT 1").fetchone():
             raise ValueError("COCO annotation references an unknown image")

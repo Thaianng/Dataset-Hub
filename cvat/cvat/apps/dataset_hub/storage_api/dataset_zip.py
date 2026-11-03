@@ -85,6 +85,8 @@ def build_zip(s3: S3Connector, key: str, plan: ExportPlan, progress: Callable[[i
             public_plan = plan.model_dump(mode="json",exclude={"files"})
             public_plan["files"] = [item.model_dump(mode="json",exclude={"s3_bucket","s3_key"}) for item in plan.files]
             archive.writestr("manifest.json",json.dumps(public_plan,ensure_ascii=False),compress_type=zipfile.ZIP_DEFLATED)
+            if plan.kie_schemas is not None:
+                archive.writestr("kie-schemas.json", plan.kie_schemas.model_dump_json(indent=2), compress_type=zipfile.ZIP_DEFLATED)
         return writer.finish()
     except BaseException:
         # Abort incomplete uploads on cancellation and process shutdown as well as ordinary failures.

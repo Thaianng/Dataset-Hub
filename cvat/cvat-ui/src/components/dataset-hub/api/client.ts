@@ -1421,6 +1421,11 @@ export function getFrameProgress(job: number, frame: number, signal: AbortSignal
   return request(`/v1/cvat/jobs/${job}/frames/${frame}/progress`, { signal });
 }
 
+export function getFrameDocumentLabels(job: number, frame: number, signal: AbortSignal):
+Promise<import("./types").ImageLabels[]> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/document-labels`, { signal });
+}
+
 export function confirmFrameProgress(job: number, frame: number, progress: FrameProgress): Promise<FrameProgress> {
   return request(`/v1/cvat/jobs/${job}/frames/${frame}/progress`, {
     method: "POST", body: JSON.stringify({ fingerprint: progress.fingerprint, generation: progress.generation }),
@@ -1521,10 +1526,15 @@ export function getImageWorkspace(datasetId: string, hash: string, version: stri
 
 export function applyWorkspaceUpdate(datasetId: string, body: {
   update_id: string; expected_generation: number; remove_hashes: string[]; annotation_set_ids: string[];
+  kie_schemas?: import("./types").JsonValue;
 }): Promise<WorkingState> {
   return request<WorkingState>(`/v1/datasets/${encodeURIComponent(datasetId)}/workspace/updates`, {
     method: "POST", body: JSON.stringify(body),
   });
+}
+
+export function getDatasetKieSchemas(datasetId: string, signal: AbortSignal): Promise<import("./types").JsonValue> {
+  return request(`/v1/datasets/${encodeURIComponent(datasetId)}/workspace/kie-schemas`, { signal });
 }
 
 export function resumeWorkspaceUpdate(datasetId: string, updateId: string): Promise<WorkingState> {

@@ -16,7 +16,8 @@ from pydantic import (
 )
 
 
-from storage_client.document_labels import DocumentField
+from storage_client.document_labels import DocumentField, DocumentScope
+from storage_client.kie_schema import KieSchema
 
 
 class CocoPreannotationError(ValueError):
@@ -61,6 +62,8 @@ class CocoAnnotation(BaseModel):
     text: str | None = None
     cvat_geometry: list[NativeShapeGeometry] | None = None
     document_annotation: DocumentField | None = None
+    document_scope: DocumentScope | None = None
+    kie_schema: KieSchema | None = None
     label_task: Literal["image-classification"] | None = None
 
 

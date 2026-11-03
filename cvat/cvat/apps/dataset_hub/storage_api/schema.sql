@@ -1779,23 +1779,28 @@ ALTER TABLE datasets ADD COLUMN IF NOT EXISTS working_content_revision BIGINT NO
 
 -- Serialize in-flight ingest/label writes with the start of a persisted revert.
 CREATE OR REPLACE FUNCTION guard_workspace_revert() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE target UUID; reverting TEXT;
+DECLARE target UUID; reverting TEXT; schema_staged BOOLEAN := FALSE;
 BEGIN
     IF current_setting('dataset_hub.reverting', true) = 'on' THEN
         IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
         RETURN NEW;
     END IF;
     IF TG_TABLE_NAME = 'annotation_set_assets' THEN
-        SELECT dataset_id INTO target FROM annotation_sets
+        SELECT dataset_id, coalesce(metadata->>'kie_schema_staged','false') = 'true' INTO target, schema_staged FROM annotation_sets
         WHERE annotation_set_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.annotation_set_id ELSE NEW.annotation_set_id END;
     ELSE
         target := CASE WHEN TG_OP = 'DELETE' THEN OLD.dataset_id ELSE NEW.dataset_id END;
+        IF TG_TABLE_NAME = 'annotation_sets' THEN
+            schema_staged := coalesce(CASE WHEN TG_OP = 'DELETE' THEN OLD.metadata ELSE NEW.metadata END->>'kie_schema_staged','false') = 'true';
+        END IF;
     END IF;
     SELECT working_revert_version INTO reverting FROM datasets WHERE dataset_id=target FOR KEY SHARE;
     IF reverting IS NOT NULL THEN
         RAISE EXCEPTION 'Dataset % is reverting to %; finish the revert before changing data', target, reverting USING ERRCODE='55000';
     END IF;
-    UPDATE datasets SET working_content_revision=working_content_revision+1 WHERE dataset_id=target;
+    IF NOT schema_staged THEN
+        UPDATE datasets SET working_content_revision=working_content_revision+1 WHERE dataset_id=target;
+    END IF;
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
 END $$;

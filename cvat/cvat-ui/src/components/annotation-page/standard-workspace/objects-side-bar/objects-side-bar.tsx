@@ -31,6 +31,7 @@ import {
 import LabelsList from 'components/annotation-page/standard-workspace/objects-side-bar/labels-list';
 import { collapseSidebar as collapseSidebarAction, changeAnnotationTask } from 'actions/annotation-actions';
 import DocumentLabelEditor from 'components/annotation-page/document-label-editor/document-label-editor';
+import CVATDocumentKie from 'components/dataset-hub/components/CVATDocumentKie';
 import AppearanceBlock from 'components/annotation-page/appearance-block';
 import IssuesListComponent from 'components/annotation-page/standard-workspace/objects-side-bar/issues-list';
 import { OBJECTS_SIDEBAR_OPEN_Z_LAYER_EVENT } from 'utils/objects-sidebar';
@@ -212,7 +213,7 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                 items={[{
                     key: 'objects',
                     label: 'Objects',
-                    children: objectsList,
+                    children: <><CVATDocumentKie />{objectsList}</>,
                 }, {
                     key: 'labels',
                     label: 'Labels',

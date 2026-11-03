@@ -64,11 +64,15 @@ def selected_content(
             if resolved.get(str(image["file_name"])) in selected
         ]
         identifiers = {image["id"] for image in images}
-        annotations = [
-            label
-            for label in JSON_OBJECTS.validate_python(document["annotations"])
-            if label["image_id"] in identifiers
-        ]
+        annotations = []
+        for label in JSON_OBJECTS.validate_python(document["annotations"]):
+            scope = label.get("document_scope")
+            if isinstance(scope, dict):
+                retained = [identifier for identifier in scope["image_ids"] if identifier in identifiers]
+                if retained:
+                    annotations.append({**label, "image_id": retained[0], "document_scope": {**scope, "image_ids": retained}})
+            elif label["image_id"] in identifiers:
+                annotations.append(label)
         return json_bytes({**document, "images": images, "annotations": annotations})
     if annotation_format in {"jsonl", "csv", "parquet"}:
         rows = []

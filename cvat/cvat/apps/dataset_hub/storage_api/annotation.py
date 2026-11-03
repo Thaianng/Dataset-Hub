@@ -20,6 +20,8 @@ from storage_api.models import AnnotationCommitRequest, AnnotationValidateReques
 from storage_api.normalization_models import AnnotationArtifact
 from storage_api.s3 import S3Connector
 from storage_api.task_contracts import TEXT_TASKS, validate_records
+from storage_api.kie_schema import fill_document_schemas
+from storage_client.kie_schema import DatasetKieSchemas
 
 
 @dataclass(frozen=True)
@@ -255,6 +257,13 @@ def commit_annotation(
                 raise AnnotationValidationError(
                     f"Replacing this label file would remove labels for {len(missing)} images; upload the complete file or use a different filename for a partial update"
                 )
+    if request.task == "key-information-extraction" and normalized.metadata.get("label_scope") == "document":
+        dataset = database.dataset(request.dataset_id)
+        if dataset is None:
+            raise NotFoundError(f"Dataset disappeared during annotation upload: dataset_id={request.dataset_id}")
+        schemas = dataset["metadata"].get("kie_schemas")
+        if schemas is not None:
+            normalized = replace(normalized, content=fill_document_schemas(normalized.content, DatasetKieSchemas.model_validate(schemas)))
     canonical_request = source.model_copy(
         update={
             "annotation_set_id": normalized_identifier(request.annotation_set_id),

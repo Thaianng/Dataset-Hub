@@ -34,6 +34,20 @@ test('invalid stored labels raise actionable errors instead of publishing partia
     assert.throws(() => labelObjects([{ ...entry, label: { file_name: 'page.png', question: 'Question?' } }]), /question\/answer/);
 });
 
+test('document answers never become page boxes and nullable scopes keep page annotations', () => {
+    const result = labelObjects([{ ...entry, task: 'key-information-extraction', annotation_format: 'coco',
+        label: { annotations: [
+            { id: 1, category_name: 'KIE', text: '{"answer":"shared"}',
+                document_annotation: { kind: 'kie', key: 'answer' },
+                document_scope: { document_id: 'document', image_ids: [1, 2] } },
+            { id: 2, category_name: 'KIE', text: 'Page field', document_scope: null,
+                document_annotation: { kind: 'kie', key: 'name' } },
+        ] },
+    }]);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].data.text, 'Page field');
+});
+
 
 test('stored KIE labels keep content and canvas numbering across whole-page and located fields', () => {
     const objects = labelObjects([{ ...entry, task: 'key-information-extraction', annotation_format: 'coco', label: {

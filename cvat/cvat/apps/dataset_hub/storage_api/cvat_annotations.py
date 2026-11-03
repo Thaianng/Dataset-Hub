@@ -95,6 +95,8 @@ def coco_to_shapes(
         images = {image.id: image.file_name for image in document.images}
         categories = {category.id: category.name for category in document.categories}
         for annotation in document.annotations:
+            if annotation.document_scope is not None:
+                continue
             if annotation.label_task == "image-classification":
                 continue
             field = annotation.document_annotation
@@ -112,6 +114,8 @@ def coco_to_shapes(
                 category = field_labels.get(field.key, category)
             else:
                 category = object_category(category, fields, annotation.id)
+                if category in {"KIE", "QA"}:
+                    raise CVATAnnotationError(f"Reserved category {category} requires document_annotation.kind and key: annotation_id={annotation.id}; document answers must declare document_scope without page geometry")
             if category == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
                 continue
             if category not in labels:
@@ -352,6 +356,8 @@ def coco_to_annotations(
         images = {image.id: image.file_name for image in document.images}
         categories = {category.id: category.name for category in document.categories}
         for annotation in document.annotations:
+            if annotation.document_scope is not None:
+                continue
             field = annotation.document_annotation
             if annotation.label_task == "image-classification":
                 if annotation.bbox is not None or annotation.segmentation or annotation.text is not None:

@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.7**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.15**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.7-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.15-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.7-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.15-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -512,6 +512,49 @@ dataset-hub \
 
 ## KIE và QA không có bbox
 
+### Schema KIE cho toàn dataset
+
+CLI 0.1.15 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
+
+```bash
+dataset-hub --api-url "$DATASET_HUB_URL" --dataset-id "$DATASET_ID" \
+  schema --file ./kie-schema.json --dry-run
+dataset-hub --api-url "$DATASET_HUB_URL" --dataset-id "$DATASET_ID" \
+  schema --file ./kie-schema.json
+```
+
+Schema dùng chung (`kie-schema.json`):
+
+```json
+{"fields":[{"key":"ho_ten","type":"string","description":"Họ và tên"}]}
+```
+
+Dataset có nhiều biểu mẫu có thể dùng danh mục:
+
+```json
+{"schemas":{"tt32-form-a":{"fields":[{"key":"ho_ten","type":"string"}]}}}
+```
+
+Nhãn tài liệu khai báo `source_record.schema_id` để chọn schema; có thể thêm
+`default` chứa schema dùng chung cho tài liệu không có mã tương ứng. Thiếu cả
+schema khớp lẫn `default` thì thao tác báo lỗi, không xuất bản kết quả một phần.
+Các kiểu trường: `string`, `boolean`, `list`, `object`, `table`; trường lồng nhau
+đặt trong `fields`.
+
+Lệnh `schema` cập nhật schema của nhãn KIE cấp tài liệu hiện có và lưu cấu hình
+cho lần upload sau. Nhãn upload đã có `kie_schema` riêng giữ schema riêng đó.
+Version mới lưu cả cấu hình; revert khôi phục cấu hình đúng thời điểm chốt.
+Tải qua CLI hoặc ZIP có thêm `kie-schemas.json`. Trên giao diện: **Dữ liệu → Schema KIE**.
+
+Schema được upload theo bộ dữ liệu. Có thể dùng schema chung ở cấp dataset, hoặc
+đặt `kie_schema` riêng trong từng đáp án KIE của file COCO được upload theo bộ.
+Với mỗi ảnh là một mẫu độc lập, `document_scope.image_ids` chỉ chứa ID ảnh đó;
+với tài liệu nhiều trang, danh sách này chứa toàn bộ trang của tài liệu. Schema
+riêng có ưu tiên hơn schema mặc định khi upload nhãn. Chi tiết ảnh chỉ dùng để
+xem đáp án và schema, không có thao tác upload schema riêng lẻ.
+
+### Trường KIE và QA của từng trang
+
 Trong Custom, `boxes` cũ vẫn giữ nguyên. Một box thiếu `bbox` được hiểu là trường KIE:
 `label` là tên trường, `content` là giá trị. Có thể dùng `fields` để khai báo rõ KIE/QA:
 
@@ -523,7 +566,8 @@ Trong Custom, `boxes` cũ vẫn giữ nguyên. Một box thiếu `bbox` được
 ```
 
 Các mục này thuộc trang ảnh tương ứng, không có bbox giả. Cùng một trang có thể chứa
-cả `boxes` có bbox và `fields`. Hiện chưa có quan hệ IE hoặc một nhãn dùng chung nhiều trang.
+cả `boxes` có bbox và `fields`. Đáp án KIE dùng chung nhiều trang được khai báo bằng
+`document_scope` trong COCO; không sao chép đáp án thành box của từng trang.
 
 ```bash
 dataset-hub --api-url "$DATASET_HUB_URL" --api-key "$DATASET_HUB_API_KEY" \
@@ -532,6 +576,5 @@ dataset-hub --api-url "$DATASET_HUB_URL" --api-key "$DATASET_HUB_API_KEY" \
 ```
 
 Để dùng task QA, thay `--task key-information-extraction` bằng
-`--task visual-question-answering`. Trên CVAT, mở tab **KIE / QA** bên phải ảnh;
-nhấn **Áp dụng** khi thêm/sửa, rồi **Save** để lưu job và đồng bộ Hub.
-Task cũ có thể được người quản lý bật KIE/QA ngay trong tab này.
+`--task visual-question-answering`. Trên CVAT, trường KIE nằm trong **Objects**,
+câu hỏi nằm trong **QA**. Nhấn **Save** để lưu job và đồng bộ Hub.

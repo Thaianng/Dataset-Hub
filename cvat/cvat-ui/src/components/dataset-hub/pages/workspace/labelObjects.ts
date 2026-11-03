@@ -105,7 +105,9 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       }];
     }
     if (!Array.isArray(entry.label.annotations)) return [];
-    return entry.label.annotations.map((value, index) => {
+    const pageAnnotations = entry.label.annotations.filter((value) => !isRecord(value) ||
+      value.document_scope === undefined || value.document_scope === null);
+    return pageAnnotations.map((value, index) => {
       if (!isRecord(value)) throw new Error("Nhãn lưu trữ không hợp lệ: object phải là JSON object.");
       const { bbox } = value;
       if (bbox !== undefined && (!numbers(bbox) ||
@@ -185,7 +187,7 @@ export function objectContent(object: LabelObject): string {
     bbox: object.bbox,
     segmentation: data.segmentation || [],
     iscrowd: data.iscrowd ?? 0,
-    ...Object.fromEntries(["keypoints", "num_keypoints", "text", "attributes", "cvat_geometry", "document_annotation"]
+    ...Object.fromEntries(["keypoints", "num_keypoints", "text", "attributes", "cvat_geometry", "document_annotation", "kie_schema"]
       .filter((key) => key in data).map((key) => [key, data[key]])),
   });
 }

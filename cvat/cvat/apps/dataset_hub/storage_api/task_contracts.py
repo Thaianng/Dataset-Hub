@@ -210,7 +210,10 @@ def task_contract(task: str) -> TaskContract:
         annotation: dict[str, JsonValue] = {"id": 1, "image_id": 1, "category_id": 1}
         if task == "key-information-extraction":
             annotation.update({"bbox": [10, 20, 100, 40], "text": "Nguyễn An", "document_annotation": {"kind": "kie", "key": "customer_name"}})
+            annotation["kie_schema"] = {"fields": [{"key": "customer_name", "type": "string", "description": "Họ và tên khách hàng"}]}
             description = "Khoanh vùng thông tin và gán tên trường, giá trị (KIE). Nhãn cũ không có box vẫn được giữ."
+            rules.append('Đáp án chung nhiều trang: document_scope={"document_id":"doc-1","image_ids":[1,2]}, document_annotation={"kind":"kie","key":"answer"}, text chứa JSON object đáp án; không thêm bbox. Upload thành file KIE riêng với đủ ảnh của tài liệu; Hub và CVAT hiển thị đáp án chung từ mọi trang.')
+            rules.append('Schema KIE lưu trong kie_schema={"fields":[{"key":"customer_name","type":"string","description":"Họ và tên"}]}, hoặc dùng Upload schema khi xem tài liệu. Schema được lưu cùng version nhãn.')
         elif task == "image-segmentation":
             annotation.update({"segmentation": [[10, 20, 110, 20, 100, 60, 10, 60]], "iscrowd": 0})
             description = "Tô vùng đối tượng bằng polygon hoặc mask COCO RLE."

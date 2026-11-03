@@ -15,6 +15,7 @@ from storage_api.models import Sha256Hex
 from storage_api.routers.versions import _annotation_set_from_snapshot, _require_version_by_dataset
 from storage_api.version_content import read_manifest
 from storage_api.workspace_state import WorkspaceMember
+from storage_client.kie_schema import DatasetKieSchemas
 
 
 class ExportReference(BaseModel):
@@ -47,6 +48,7 @@ class ExportPlan(BaseModel):
     working_revision: int | None
     created_at: datetime
     files: list[ExportFile]
+    kie_schemas: DatasetKieSchemas | None = None
 
 
 def archive_path(value: str) -> str:
@@ -161,6 +163,15 @@ def export_plan(storage: StorageContext, dataset_id: UUID, name: str, version: s
             for source_path,source_name,digest in storage.database.annotation_reference_rows(dataset_id,item.annotation_set_id)
             if digest in image_hashes]
         result.append(item.model_copy(update={"path":path,"references":references}))
+    if version is None:
+        dataset = storage.database.dataset(dataset_id)
+        if dataset is None:
+            raise ValueError(f"Dataset disappeared while preparing export: dataset_id={dataset_id}")
+        schemas = dataset["metadata"].get("kie_schemas")
+    else:
+        source = _require_version_by_dataset(storage, dataset_id, version)
+        schemas = read_manifest(storage.s3, source["manifest_uri"]).get("kie_schemas")
     return ExportPlan(dataset_id=dataset_id,pretty_name=name,dataset_version=version,
+        kie_schemas=None if schemas is None else DatasetKieSchemas.model_validate(schemas),
         working_revision=storage.database.workspace_content_revision(dataset_id) if version is None else None,
         created_at=datetime.now(UTC),files=result)

@@ -11,9 +11,11 @@ from storage_api.cvat_revert import prepare_tasks, apply_native_tasks
 from storage_api.cvat_rebuild import rebuild_tasks, validate_rebuilds
 from storage_api.cvat_sync import checkpoint_cvat, task_revision
 from storage_api.deps import StorageContext, context, current_user, require_owner
-from storage_api.errors import ConflictError, AnnotationValidationError, ObjectMissingError, ObjectTooLargeError
+from storage_api.errors import ConflictError, AnnotationValidationError, ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 from storage_api.annotation import validate_against_dataset
 from storage_api.models import Sha256Hex, AnnotationValidateRequest
+from storage_client.kie_schema import DatasetKieSchemas
+from storage_api.dataset_schema_update import stage_dataset_schemas
 from storage_api.revert_models import RevertLabel, WorkingState
 from storage_api.db.asset_workspace import WorkspaceAsset
 from storage_api.db.annotations import AnnotationSetRow
@@ -30,6 +32,7 @@ class WorkspaceUpdateRequest(BaseModel):
     expected_generation: int = Field(ge=0)
     remove_hashes: list[Sha256Hex] = Field(max_length=10000)
     annotation_set_ids: list[UUID] = Field(max_length=100)
+    kie_schemas: DatasetKieSchemas | None = None
 
 
 class WorkspacePreflightRequest(BaseModel):
@@ -42,6 +45,17 @@ class WorkspacePreflightRequest(BaseModel):
 class WorkspacePreflightResponse(BaseModel):
     generation: int
     affected_jobs: list[int]
+
+
+@router.get("/v1/datasets/{dataset_id}/workspace/kie-schemas", response_model=DatasetKieSchemas | None)
+def dataset_schemas(dataset_id: UUID, request: Request) -> DatasetKieSchemas | None:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    dataset = storage.database.dataset(dataset_id)
+    if dataset is None:
+        raise HTTPException(404, f"Dataset no longer exists: dataset_id={dataset_id}")
+    value = dataset["metadata"].get("kie_schemas")
+    return None if value is None else DatasetKieSchemas.model_validate(value)
 
 
 @router.post("/v1/datasets/{dataset_id}/workspace/preflight", response_model=WorkspacePreflightResponse)
@@ -91,7 +105,7 @@ class UpdatePlan(BaseModel):
     image_labels: dict[str, list[ImageLabels]]
 
 
-def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdateRequest) -> UpdatePlan:
+def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdateRequest, actor: str) -> UpdatePlan:
     members = working_members(storage, dataset_id)
     removing = set(body.remove_hashes)
     missing = removing - {member.content_sha256.hex() for member in members}
@@ -111,7 +125,16 @@ def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdate
             for identifier, row in rows.items()})
     image_labels = read_labels(storage, all_assets, all_rows, None)
     by_hash = {member.content_sha256.hex(): member for member in retained}
-    for identifier in body.annotation_set_ids:
+    schema_ids: list[UUID] = []
+    if body.kie_schemas is not None:
+        schema_rows = dict(all_rows)
+        for identifier in body.annotation_set_ids:
+            row = storage.database.annotation_set(identifier)
+            if row is None or row.dataset_id != dataset_id:
+                raise ConflictError(f"Uploaded labels do not belong to this dataset: annotation_set_id={identifier}")
+            schema_rows[identifier] = row
+        schema_ids = stage_dataset_schemas(storage, dataset_id, body.update_id, list(schema_rows.values()), body.kie_schemas, actor)
+    for identifier in [*body.annotation_set_ids, *schema_ids]:
         row = storage.database.annotation_set_metadata(identifier)
         if row is None or row.dataset_id != dataset_id:
             raise ConflictError(f"Uploaded labels do not belong to this dataset: annotation_set_id={identifier}")
@@ -128,10 +151,19 @@ def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdate
         assets = [WorkspaceAsset(content_sha256=digest, references=[by_hash[digest].original_name, *([by_hash[digest].original_path] if by_hash[digest].original_path else [])],
             annotation_set_ids=[identifier], task_ids=[]) for digest in hashes]
         imported = read_labels(storage, assets, {identifier: row}, None)
+        review = row.review_status if identifier in schema_ids else "pending"
         for digest, entries in imported.items():
-            image_labels[digest] = [entry for entry in image_labels[digest] if entry.task != row.task] + [
-                entry.model_copy(update={"review_status": "pending"}) for entry in entries]
-        descriptors[identifier] = RevertLabel(annotation_set_id=identifier, review_status="pending", metadata=row.metadata)
+            if identifier in schema_ids:
+                source_id = UUID(str(row.metadata["schema_source_annotation_set_id"]))
+                if not any(entry.annotation_set_id == source_id for entry in image_labels[digest]):
+                    continue
+                retained_entries = [entry for entry in image_labels[digest] if entry.annotation_set_id != source_id]
+            else:
+                retained_entries = [entry for entry in image_labels[digest] if entry.task != row.task or
+                    descriptors[entry.annotation_set_id].metadata.get("label_scope", "page") != row.metadata.get("label_scope", "page")]
+            image_labels[digest] = retained_entries + [entry.model_copy(update={"review_status": review}) for entry in entries]
+        descriptors[identifier] = RevertLabel(annotation_set_id=identifier, review_status=review,
+            metadata={key: value for key, value in row.metadata.items() if key != "kie_schema_staged"})
     target = [member.model_copy(update={"annotation_set_ids": [entry.annotation_set_id for entry in image_labels[member.content_sha256.hex()]]}) for member in retained]
     used = {identifier for member in target for identifier in member.annotation_set_ids}
     return UpdatePlan(request=body, members=target, labels=[descriptors[identifier] for identifier in used], image_labels=image_labels)
@@ -144,6 +176,8 @@ def apply_plan(storage: StorageContext, dataset_id: UUID, update_id: UUID, plan:
     with transaction.atomic():
         apply_native_tasks(plans)
         storage.database.replace_workspace(dataset_id, f"@update/{update_id}", plan.members, plan.labels, actor)
+        if plan.request.kie_schemas is not None:
+            storage.database.set_dataset_kie_schemas(dataset_id, plan.request.kie_schemas.model_dump(mode="json", exclude_none=True))
 
 
 @router.post("/v1/datasets/{dataset_id}/workspace/updates", response_model=WorkingState)
@@ -174,7 +208,7 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
             raise ConflictError("Finish the active prelabel run before updating working data")
         checkpoint_cvat(storage, dataset_id, user.display_name)
         revision = storage.database.workspace_content_revision(dataset_id)
-        plan = update_plan(storage, dataset_id, body)
+        plan = update_plan(storage, dataset_id, body, user.display_name)
         validate_rebuilds(storage, dataset_id, plan.image_labels)
         rows = storage.database.cvat_tasks(dataset_id)
         # Lock native editors before validating the checkpoint and publishing the pending plan.
@@ -199,6 +233,8 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
         raise HTTPException(404, f"Uploaded label file is unavailable; upload it again: {error}") from error
     except ObjectTooLargeError as error:
         raise HTTPException(413, str(error)) from error
+    except ObjectIntegrityError as error:
+        raise HTTPException(502, str(error)) from error
     except CVATError as error:
         raise HTTPException(502, str(error)) from error
     finally:

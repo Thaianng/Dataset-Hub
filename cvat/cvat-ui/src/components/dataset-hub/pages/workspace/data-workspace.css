@@ -157,6 +157,11 @@
 .infer-inspector-title .hub-raw-toggle { margin-left: auto; }
 
 /* Trường KIE: cây gập/mở của đáp án; công tắc Lược đồ hiện khoá, kiểu và mô tả. */
+.hub-document-kie { margin: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); min-width: 0; }
+.hub-document-kie-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hub-document-kie > p, .hub-document-kie-answer > small { color: var(--color-muted-foreground); font-size: 12px; }
+.hub-document-kie .hub-kie { margin: 8px 0 0; }
+.cvat-objects-sidebar .hub-document-kie { max-height: 42vh; overflow: auto; flex-shrink: 0; }
 .hub-kie { margin: 12px 16px 0; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); font-size: 12px; }
 .hub-kie-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
 .hub-kie-title { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -210,3 +215,18 @@
 .hub-kie-name small { color: var(--color-muted-foreground); font-size: 10px; }
 .hub-kie-desc { color: var(--color-muted-foreground); font-size: 11px; overflow-wrap: anywhere; }
 .hub-kie-raw { margin: 0; max-height: 480px; overflow: auto; padding: 10px 12px; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-dataset-schema-tools, .hub-dataset-schema-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.hub-dataset-schema-tools small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.hub-dataset-schema-heading .ant-select { flex: 1; min-width: 180px; }
+.hub-dataset-schema-heading small, .hub-dataset-schema-scope { color: var(--color-muted-foreground); }
+.hub-dataset-schema-preview { max-height: 380px; overflow: auto; border: 1px solid var(--color-border); border-radius: 8px; }
+.hub-dataset-schema-preview table { width: 100%; }
+.hub-dataset-schema-empty { display: grid; justify-items: center; gap: 10px; padding: 32px 16px; background: var(--color-secondary); border-radius: 8px; }
+.hub-dataset-schema-empty > .anticon { font-size: 24px; color: var(--color-primary); }
+.hub-dataset-schema-scope { margin: 16px 0 0; font-size: 12px; }

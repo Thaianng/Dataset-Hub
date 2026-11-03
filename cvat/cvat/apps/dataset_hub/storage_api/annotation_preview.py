@@ -112,13 +112,15 @@ def parse_coco(content: bytes, limit: int | None, allowed_references: set[str] |
         if not isinstance(raw_annotation, dict):
             continue
         image_id = scalar_id(raw_annotation.get("image_id"))
-        if image_id not in preview_image_ids:
-            continue
+        scope = raw_annotation.get("document_scope")
+        image_ids = scope["image_ids"] if isinstance(scope, dict) else [image_id]
         normalized = dict(raw_annotation)
         category_name = category_names.get(scalar_id(raw_annotation.get("category_id")))
         if category_name is not None:
             normalized["category_name"] = category_name
-        annotations_by_image.setdefault(image_id, []).append(json_value(normalized))
+        for target in image_ids:
+            if target in preview_image_ids:
+                annotations_by_image.setdefault(target, []).append(json_value(normalized))
 
     rows: list[PreviewRecord] = []
     for raw_image in preview_images:
