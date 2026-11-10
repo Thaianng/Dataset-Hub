@@ -34,6 +34,8 @@ const CATEGORY_COLOR: Record<string, string> = {
 };
 
 const TASK_ICON: Record<string, IconName> = {
+  "key-information-extraction": "doc",
+  "text-recognition": "text",
   "object-detection": "bbox",
   "zero-shot-object-detection": "bbox",
   "image-segmentation": "image",
@@ -51,6 +53,15 @@ const TASK_ICON: Record<string, IconName> = {
   "zero-shot-classification": "spark",
   "zero-shot-image-classification": "bbox",
   "fill-mask": "bbox",
+};
+
+const PRIMARY_TASK_LABELS: Record<string, string> = {
+  "key-information-extraction": "KIE",
+  "object-detection": "Detection",
+  "text-recognition": "OCR",
+  "visual-question-answering": "QA / VQA",
+  "image-text-to-text": "Image-to-Text",
+  "image-segmentation": "Segmentation",
 };
 
 interface Filters {
@@ -138,6 +149,11 @@ export default function DatasetListPage(): React.JSX.Element {
   const datasets = datasetsQuery.data?.items ?? [];
   const total = datasetsQuery.data?.total ?? 0;
   const tasks = tasksQuery.data ?? [];
+  const primaryTasks = Object.keys(PRIMARY_TASK_LABELS);
+  const sortedTasks = [
+    ...primaryTasks.flatMap((task) => tasks.filter((entry) => entry.task === task)),
+    ...tasks.filter((entry) => !primaryTasks.includes(entry.task)),
+  ];
   const tasksError = tasksQuery.error?.message;
   const error = datasetsQuery.error?.message;
   const loading = datasetsQuery.isFetching;
@@ -174,6 +190,23 @@ export default function DatasetListPage(): React.JSX.Element {
 
   const filterGroups: FilterGroup[] = [
     {
+      id: "tasks",
+      label: "Loại task",
+      mode: "multi",
+      searchable: true,
+      groupBy: taskCategory,
+      selected: filters.tasks,
+      onToggle: (k) => setFilters({ ...filters, tasks: toggle(filters.tasks, k) }),
+      options: sortedTasks.map((t) => ({
+        key: t.task,
+        label: PRIMARY_TASK_LABELS[t.task] ?? t.label,
+        icon: TASK_ICON[t.task] ?? "text",
+        color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
+        hint: `${t.label} · Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
+      })),
+      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : "Bài toán đã khai báo hoặc task của bộ nhãn đã nộp.",
+    },
+    {
       id: "owners",
       label: "User · Chủ sở hữu",
       mode: "multi",
@@ -207,23 +240,6 @@ export default function DatasetListPage(): React.JSX.Element {
         hint: o.hint,
       })),
       hint: "Bậc thang tính từ dữ liệu: có ảnh chưa → có nhãn chưa → duyệt hết chưa.",
-    },
-    {
-      id: "tasks",
-      label: "Task",
-      mode: "multi",
-      searchable: true,
-      groupBy: taskCategory,
-      selected: filters.tasks,
-      onToggle: (k) => setFilters({ ...filters, tasks: toggle(filters.tasks, k) }),
-      options: tasks.map((t) => ({
-        key: t.task,
-        label: t.label,
-        icon: TASK_ICON[t.task] ?? "text",
-        color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
-        hint: `Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
-      })),
-      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : "Bài toán đã khai báo hoặc task của bộ nhãn đã nộp.",
     },
     {
       id: "size",
@@ -333,6 +349,7 @@ export default function DatasetListPage(): React.JSX.Element {
           </section>
 
           {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
+          {tasksError && <div className="note" role="alert">Không tải được loại task để lọc: {tasksError}</div>}
           {ownersQuery.error && <div className="note" role="alert">Không tải được User để lọc: {ownersQuery.error.message}</div>}
 
           <div className="cards catalog-cards">

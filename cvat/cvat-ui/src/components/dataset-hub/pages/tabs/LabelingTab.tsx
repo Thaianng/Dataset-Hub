@@ -14,6 +14,8 @@ import {
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
+import OperationError from "../../components/OperationError";
+import { ensureError } from "../../../../utils/error-handling";
 import "./labeling-tab.css";
 
 /** CVAT is the labeling subsystem; Dataset Hub owns datasets and versions. */
@@ -45,7 +47,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
     enabled: configure,
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const hasUploadingTask = tasks.some((task) => !task.ready);
   const projectId = tasks[0]?.project_id;
@@ -70,7 +72,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
       await client.invalidateQueries({ queryKey: ["dataset", user?.user_id, dataset.dataset_id] });
       setConfigure(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(ensureError(reason));
     } finally {
       setBusy(false);
     }
@@ -97,9 +99,12 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
           await client.invalidateQueries({ queryKey: ["dataset", user?.user_id, dataset.dataset_id] });
           setNotice(`Đã xóa ${result.deleted_tasks} task CVAT. Dữ liệu và phiên bản trên Hub được giữ nguyên.`);
         } catch (reason) {
-          const message = reason instanceof Error ? reason.message : String(reason);
-          setError(message);
-          confirmation.update({ content: <Alert type="error" showIcon message={message} /> });
+          const failure = ensureError(reason);
+          setError(failure);
+          confirmation.update({
+            content: <OperationError title="Chưa xóa được phân công" error={failure}
+              context={`Dataset: ${dataset.dataset_id}`} testId="cvat-delete-error" />,
+          });
           throw reason;
         } finally {
           setBusy(false);
@@ -127,11 +132,14 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
       </div>
       {notice && <Alert type="info" message={notice} showIcon data-testid="cvat-operation-notice" />}
       {creating && <Alert type="info" showIcon data-testid="cvat-provision-progress" message={`Đang chia toàn bộ ảnh chưa giao · ${tasks.filter((task) => task.ready).length} task sẵn sàng`} description="Bạn có thể rời trang. Job được tự giao theo quota; phần còn lại vào hàng chờ." />}
-      {provisionQuery.data?.state === "failed" && <Alert type="error" showIcon message="Tạo job đã dừng" description={provisionQuery.data.error} />}
+      {provisionQuery.data?.state === "failed" && provisionQuery.data.error && <OperationError title="Tạo job đã dừng"
+        error={provisionQuery.data.error} context={`Dataset: ${dataset.dataset_id}\nTask đã sẵn sàng: ${tasks.filter((task) => task.ready).map((task) => task.task_id).join(", ") || "Chưa có"}`}
+        testId="cvat-provision-error" />}
       {provisionQuery.data?.state === "completed" && <Alert type="success" showIcon data-testid="cvat-provision-completed" message="Đã tạo job cho toàn bộ ảnh chưa giao" description="Theo dõi người nhận và các job chờ quota trong tab Công việc." />}
-      {provisionQuery.error && <Alert type="error" message={provisionQuery.error.message} showIcon />}
-      {tasksQuery.error && <Alert type="error" message={tasksQuery.error.message} showIcon />}
-      {error && !configure && <Alert type="error" message={error} showIcon />}
+      {provisionQuery.error && <OperationError title="Chưa đọc được tiến trình tạo job" error={provisionQuery.error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-status-error" />}
+      {tasksQuery.error && <OperationError title="Chưa tải được danh sách task" error={tasksQuery.error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-tasks-error" />}
+      {definitions.error && <OperationError title="Chưa tải được các tác vụ gán nhãn" error={definitions.error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-definitions-error" />}
+      {error && !configure && <OperationError title="Thao tác CVAT chưa hoàn tất" error={error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-action-error" />}
       <Table<CVATTask> loading={tasksQuery.isPending} size="middle" rowKey="task_id" dataSource={tasks} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 520 }} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có task. Tạo job để bắt đầu gán nhãn." /> }} columns={[
         {
           title: "Task", dataIndex: "title", key: "title", render: (title: string, row) => <div className="hub-labeling-task"><strong>Task #{row.task_id}</strong><span title={title}>{title}</span></div>,
@@ -145,8 +153,10 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
     <PrelabelPanel dataset={dataset} />
     <Modal title="Tạo job gán nhãn" visible={configure} onCancel={() => setConfigure(false)} footer={null} closable={!busy} maskClosable={!busy} keyboard={!busy}>
       <p>{planningQuery.data?.team ? `Hệ thống chia ảnh hoặc tài liệu chưa giao thành tối đa ${planningQuery.data.team.annotator_ids.length} job, cân bằng theo ${planningQuery.data.team.annotator_ids.length} annotator.` : "Lưu đội ngũ annotator trong tab Nhân sự trước khi tạo job."} Các trang của cùng tài liệu luôn ở chung một job.</p>
-      {planningQuery.error && <Alert type="error" message={planningQuery.error.message} showIcon style={{ marginBottom: 16 }} />}
-      {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+      {planningQuery.error && <OperationError title="Chưa đọc được cấu hình đội ngũ" error={planningQuery.error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-planning-error" />}
+      {error && <OperationError title="Chưa thể bắt đầu tạo job" error={error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-create-error" />}
+      {planningQuery.data && (!planningQuery.data.team || !planningQuery.data.quota || planningQuery.data.active_max_jobs === null) && <Alert type="warning" showIcon message="Cần lưu đội ngũ và áp dụng quota chung trước"
+        description={<Button type="link" data-testid="cvat-open-planning" onClick={() => history.push(`${history.location.pathname}?tab=members&personnel=planning`)}>Mở thiết lập nhân sự</Button>} />}
       <p data-testid="cvat-label-scope">Tự lấy toàn bộ nhãn hiện tại của dataset: vùng ảnh, nội dung bảng, OCR toàn ảnh, KIE và QA.</p>
       <Form layout="vertical" onFinish={provision} initialValues={{ task: preferredTask, labels: [] }}>
         <Form.Item name="task" label="Tác vụ gán nhãn"><Select data-testid="cvat-task-type" options={editableTasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></Form.Item>
@@ -155,7 +165,7 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
         </Form.Item>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button data-testid="cvat-provision-cancel" onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={creating || !planningQuery.data?.team} data-testid="cvat-provision">Tạo job</Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={creating || definitions.isPending || definitions.isError || planningQuery.isError || !planningQuery.data?.team || !planningQuery.data.quota || planningQuery.data.active_max_jobs === null} data-testid="cvat-provision">Tạo job</Button>
         </div>
       </Form>
     </Modal>

@@ -17,110 +17,28 @@ Hub retains its PostgreSQL schema, S3 objects, Iceberg catalog, and API contract
 
 ## Runtime
 
+Installation, configuration, public URLs, SSO, deployment updates and backups are
+covered in the canonical [deployment guide](../../DEPLOYMENT.md).
+
 The tracked entry point is `cvat/docker-compose.yml` plus
-`cvat/hub-infra/compose.yml`. All active services use project `cvat`.
-There are 15 default services, including the database, queues, workers,
-ingestion and analytics used by the current application. The Hub API runs
-inside `cvat_server`; `storage-api` is a compatibility Nginx gateway.
+`cvat/hub-infra/compose.yml`, using Compose project `cvat`. There are 15 default
+services. `cvat_server` hosts Django and Hub FastAPI; `storage-api` is the
+compatibility Nginx gateway. Optional native CVAT workers use profile
+`optional-workers`.
 
-`cvat_db` runs PostgreSQL 17 with two databases: `cvat` for native annotation
-state and `dataset_hub_storage` for the Hub registry and Iceberg catalog. Both
-use the `dataset_hub` role and `HUB_POSTGRES_PASSWORD`. The `postgres` network
-alias preserves existing Hub connection URLs. Port 5432 is published on all
-IPv4 interfaces. The shared instance retains the external `HUB_POSTGRES_VOLUME`;
-new volumes initialize both databases through the PostgreSQL entrypoint.
+`cvat_db` runs PostgreSQL 17 with separate `cvat` and `dataset_hub_storage`
+databases and the `dataset_hub` role. Its external volume is selected by
+`HUB_POSTGRES_VOLUME`; new volumes initialize both databases. The `postgres`
+network alias preserves Hub connection URLs.
 
-Docker with Compose 2.24.4 or newer, Python 3.10+ and Make are required.
-From a fresh checkout:
+The UI shares the native CVAT session. `/api/dataset-hub/v1/*` verifies the
+session and CSRF token before calling Hub in process; `/v1/*` retains API-key
+access. Linking preserves Hub user UUIDs, token hashes, ownership and membership.
+The connector account must be an active linked Hub administrator.
 
-```sh
-make setup
-# Fill the reported S3 and external model-service settings in .env.
-make setup
-make deploy
-```
-
-The first `setup` creates `.env` from `.env.example`, generates local secrets,
-and reports missing external settings without starting containers. The completed
-`setup` validates Compose and the Docker socket, and creates missing external
-networks and volumes. `deploy` builds the custom images and starts the stack.
-The first startup creates a CVAT administrator, links its Hub identity, saves
-the connector token in `.env`, and initializes NiFi ingestion. Existing accounts,
-tokens and NiFi flows are retained. Initial login credentials are
-`ADMIN_USERNAME` / `ADMIN_PASSWORD` in `.env`; they are never printed.
-
-All application, integration and Compose settings live in the same private `.env`
-(mode 600). `make setup` imports the old `.state/cvat.env` and its Hub environment
-on the first run, preserving existing settings and NiFi mounts. For that migration,
-provide the existing raw `ADMIN_API_KEY`; setup refuses a mismatched bootstrap
-hash. Subsequent commands no longer read the old environment files.
-Changed environment files are backed up under `.state/backups/`; operational
-configuration is separate from the old test/build artifacts in `.state`.
-
-Daily commands:
-
-| Command | Purpose |
-| --- | --- |
-| `make up` | Validate, prepare resources and start with the latest `.env` |
-| `make deploy` | Build and recreate all changed server/worker images |
-| `make doctor` | Check Docker, Compose, configuration and persistent resources |
-| `make status` | Show containers |
-| `make logs` | Follow backend and UI logs |
-| `make down` | Stop containers while retaining data |
-
-The backend healthcheck waits for the Hub HTTP service; the compatibility gateway
-starts after this check passes. `make up` also verifies the administrator API and
-the CVAT connector token after startup.
-Use `make up` after changing a token; changing `.env` requires container recreation,
-not an image build. `ENV_FILE=/absolute/path/runtime.env make ...` selects another
-environment file. The direct equivalent uses `HUB_ENV_FILE` for container settings:
-
-```sh
-HUB_ENV_FILE="$PWD/.env" docker compose --env-file .env \
-  -f cvat/docker-compose.yml -f cvat/hub-infra/compose.yml up -d --wait
-```
-
-Hub/NiFi volumes remain external and are retained even with Compose volume removal.
-Native CVAT volumes must also be retained: do not use `down -v` for this stack.
-
-Extra native CVAT workers use profile `optional-workers`;
-start that profile when enabling their quality, consensus, webhook or other queues.
-Relevant deployment settings in `.env`:
-
-- `CVAT_PROXY_SECRET`: a random secret for the internal authenticated session bridge.
-- `CVAT_PUBLIC_URL`: exact HTTP/HTTPS UI origin; setup derives CSRF and proxy defaults.
-- `CVAT_CSRF_TRUSTED_ORIGINS`: space-separated exact HTTPS UI origins when using an external TLS proxy.
-- `CVAT_ACCESS_TOKEN`: the connector administrator token, generated on first startup.
-- `CVAT_DOCKER_SOCKET`: Docker socket path, when different from `/var/run/docker.sock`.
-
-Optional, in the `CVAT_HUB_ENV_FILE`:
-
-- `INFER_ENDPOINTS`: JSON list of OpenAI-compatible endpoints offered as presets on the Infer page,
-  `[{"name", "url", "model", "api_key"?, "task"?, "prompt"?, "max_tokens"?}]`. `url` is the server base
-  (`/v1/chat/completions` is appended); `prompt` is literal text or the template key `html-layout`;
-  `api_key` stays on the server. Example for a vLLM layout model:
-  `INFER_ENDPOINTS=[{"name":"VTS-AI Parsing","url":"https://9222--main--frontier--idp-lab.coder.vts-ai.space","model":"chandra","task":"document-layout","prompt":"html-layout","max_tokens":16384}]`
-- `INFER_CONCURRENCY`: images the Infer page's dataset batch runs send to endpoints at once, across all
-  server processes (default 2, max 16). Results remain in the review queue until verified. Verified images are saved as an accepted COCO annotation set
-  (`source_system=model-infer`) on the dataset.
-
-The connector administrator must have an active linked Hub admin account.
-The initial startup establishes this link automatically. Existing installations
-keep their current connector account and login credentials. Subsequent accounts
-are created in the Hub admin page. Public registration is disabled server-side.
-
-For existing token-only users, the administrator selects **Thiết lập đăng nhập**
-on the existing account and supplies CVAT credentials. This updates the same Hub
-user without changing its UUID, API token, dataset ownership, or membership.
-The corresponding endpoint is `POST /v1/admin/users/{user_id}/password-login`.
-
-The UI listens on `0.0.0.0:${CVAT_UI_PORT}` (8086 by default).
-Set `CVAT_PUBLIC_URL` to the address users open, then visit its `/datasets` path.
-Both the UI router and Django accept the dev server hostname/IP. Route `/api/dataset-hub/v1/*` verifies
-the CVAT session and CSRF token before calling Hub in process.
-The same server exposes `/v1/*` for existing integrations.
-Direct backend clients continue to use their existing `X-API-Key` tokens.
-Linking preserves the Hub user UUID, token hash, ownership, and membership.
+For token-only users, **Thiết lập đăng nhập** links credentials to the existing
+Hub account rather than creating a new owner. The endpoint is
+`POST /v1/admin/users/{user_id}/password-login`. Public registration is disabled.
 
 ## Annotation contract
 

@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "antd";
+import { useLocation } from "react-router-dom";
 import {
   ArrowRight, BookOpen, Check, CircleDot, CloudUpload, Code2, Download, Flag, GitCompareArrows, ListChecks,
   LockKeyhole, Maximize2, Route, Search, Sparkles, TableProperties, Users,
 } from "lucide-react";
 import DatasetTabHeader from "../components/DatasetTabHeader";
+import GuideWorkflows from "./GuideWorkflows";
 import "../components/management-pages.css";
 import "./guide-roadmap.css";
 import createDatasetScreenshot from "../../../assets/guide/01-create-dataset.jpg";
@@ -111,8 +113,8 @@ const GUIDE_STEPS: GuideStep[] = [
     icon: Download,
     title: "Sử dụng dataset",
     description:
-       "Tải bản đang làm hoặc một phiên bản đã đóng băng bằng CLI. API key nằm trong Hồ sơ cá nhân và được dùng cho các máy bên ngoài hệ thống.",
-    actions: ["Chọn phiên bản", "Sao chép lệnh CLI", "Kiểm tra checksum"],
+       "Chọn bản đang làm hoặc một phiên bản đã chốt, rồi tải ZIP trực tiếp hoặc dùng CLI. API key cho CLI nằm trong Hồ sơ cá nhân.",
+    actions: ["Chọn phiên bản", "Tải ZIP hoặc dùng CLI", "Kiểm tra checksum"],
     screenshots: [{
       src: downloadScreenshot,
       alt:
@@ -315,7 +317,10 @@ const ROADMAP_GROUPS = [
          "Lưu S3, checksum, dedup, metadata và lịch sử phiên tải lên",
          "Gán nhãn bằng CVAT, phân công theo dataset, quota và luồng reviewer",
          "Đóng băng, so sánh, khôi phục phiên bản ảnh, nhãn và metadata",
-         "Data Studio, tìm theo loại nhãn hoặc nội dung và tải dataset bằng CLI"],
+         "Data Studio, tìm theo loại nhãn hoặc nội dung, tải ZIP hoặc CLI",
+         "Schema KIE theo dataset, nhãn cấp tài liệu và dataset nhiều task",
+         "Prelabel thử một ảnh, chạy cả bộ và tạo phiên bản kết quả",
+         "Training qua thiết lập hoặc script, eval, quản lý revision và triển khai IVP"],
   },
   {
     status: "active",
@@ -339,7 +344,7 @@ const ROADMAP_GROUPS = [
        ["Dashboard chất lượng theo project, reviewer, annotator và loại tài liệu",
          "Rule tự động kiểm tra nhãn trước khi gửi duyệt hoặc tạo phiên bản",
          "Tìm kiếm toàn văn và tạo subset có thể lưu lại từ Data Studio",
-         "Thông báo theo sự kiện và tích hợp pipeline huấn luyện sau khi phát hành"],
+         "Mở rộng thông báo theo sự kiện và tự động hóa sau khi phát hành"],
   },
 ] as const;
 
@@ -372,39 +377,43 @@ function GuideContent({ onPreview }: { onPreview: (screenshot: GuideScreenshot) 
         "Gán & duyệt", "Đóng băng", "Sử dụng"].map((label, index) => <span key={label}><strong>{index + 1}</
         strong>{label}{index < 5 && <ArrowRight size={14} aria-hidden="true" />}</span>)}</div>
     </section>
-    <section className="guide-step-grid" aria-label="Hướng dẫn theo chức năng">{GUIDE_STEPS.map((step, index) => {
-      const StepIcon = step.icon; return <article className="guide-step-card" key={step.title}>
-        <div className="guide-step-copy"><div className="guide-step-card-heading"><span className=
-          "guide-step-icon"><StepIcon size={20} /></span><span className="guide-step-number">BƯỚC 0{index + 1}</
-          span></div><h3>{step.title}</h3><p>{step.description}</p><ul>{step.actions.map((action) => <li key={
-          action}><Check size={14} />{action}</li>)}</ul></div>
-        <div className={`guide-screenshot-grid${step.screenshots.length > 1 ? " multiple" : ""}`}>{
-          step.screenshots.map((screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={
-            screenshot} testId={`guide-screenshot-${index + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div>
-      </article>;
-    })}</section>
-    <section className="guide-deep-dives" aria-labelledby="guide-deep-dives-title"><header><span className=
-      "guide-kicker"><Sparkles size={15} /> Hướng dẫn chuyên sâu</span><h2 id=
-      "guide-deep-dives-title">Đồng bộ, gán nhãn và kiểm duyệt trong thực tế</
-      h2><p>Mỗi ảnh dưới đây là giao diện thật. Các điểm đánh số là vị trí cần kiểm tra trong từng vai trò.</p></
-      header><article className="guide-review-controls"><div><h3>Trước khi bấm “Gửi duyệt”</
-      h3><p>Thao tác theo đúng thứ tự <strong>Save → Đã đồng bộ → Gửi duyệt</
-      strong>. Save lưu nhãn vào CVAT; “Đã đồng bộ” xác nhận Hub đã nhận dữ liệu; “Gửi duyệt” mới chuyển quyền xử
-        lý sang reviewer.</p></div><ScreenshotFigure screenshot={REVIEW_CONTROLS} testId="guide-review-controls"
-      onPreview={onPreview} /><div className="guide-job-states" aria-label="Giải thích trạng thái job">{
-      JOB_STATES.map((state) => <div key={state.label}><strong>{state.label}</strong><span>{state.actor}</span>
-        <p>{state.description}</p></div>)}</div><aside><strong>Nếu hiện “Lỗi đồng bộ”</strong><p>Không bấm Gửi
-          duyệt. Giữ nguyên job, xem nội dung lỗi, thử Save lại; nếu lỗi tiếp tục thì báo admin kèm mã task/job.</p>
-    </aside></article>{DEEP_DIVES.map((section, sectionIndex) => {
-      const SectionIcon = section.icon;
-      return <article className="guide-deep-dive" key={section.title}><div className="guide-deep-dive-heading">
-        <span className="guide-step-icon"><SectionIcon size={20} /></span><div><span>{section.eyebrow}</span><h3>{
-          section.title}</h3><p>{section.description}</p></div></div><div className={
-        `guide-deep-screenshots${section.screenshots.length === 1 ? " single" : ""}`}>{section.screenshots.map((
-          screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={screenshot} testId={
-          `guide-deep-screenshot-${sectionIndex + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div><aside>
-        <strong>Cần nhớ</strong><p>{section.note}</p></aside></article>;
-    })}</section>
+    <GuideWorkflows />
+    <details className="guide-visual-walkthrough" data-testid="guide-visual-walkthrough"><summary>Hướng dẫn bằng hình ảnh</summary>
+      <p>Các ảnh minh hoạ giúp nhận diện khu vực thao tác; giao diện có thể thay đổi.
+        Dùng các bước hướng dẫn bên trên cho luồng hiện tại.</p>
+      <section className="guide-step-grid" aria-label="Hướng dẫn theo chức năng">{GUIDE_STEPS.map((step, index) => {
+        const StepIcon = step.icon; return <article className="guide-step-card" key={step.title}>
+          <div className="guide-step-copy"><div className="guide-step-card-heading"><span className=
+            "guide-step-icon"><StepIcon size={20} /></span><span className="guide-step-number">BƯỚC 0{index + 1}</
+            span></div><h3>{step.title}</h3><p>{step.description}</p><ul>{step.actions.map((action) => <li key={
+            action}><Check size={14} />{action}</li>)}</ul></div>
+          <div className={`guide-screenshot-grid${step.screenshots.length > 1 ? " multiple" : ""}`}>{
+            step.screenshots.map((screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={
+              screenshot} testId={`guide-screenshot-${index + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div>
+        </article>;
+      })}</section>
+      <section className="guide-deep-dives" aria-labelledby="guide-deep-dives-title"><header><span className=
+        "guide-kicker"><Sparkles size={15} /> Hướng dẫn chuyên sâu</span><h2 id=
+        "guide-deep-dives-title">Đồng bộ, gán nhãn và kiểm duyệt trong thực tế</
+        h2><p>Các điểm đánh số chỉ vị trí thao tác và nội dung cần kiểm tra theo từng vai trò.</p></
+        header><article className="guide-review-controls"><div><h3>Trước khi bấm “Gửi duyệt”</
+        h3><p>Thao tác theo đúng thứ tự <strong>Save → Đã đồng bộ → Gửi duyệt</
+        strong>. Save lưu nhãn vào CVAT; “Đã đồng bộ” xác nhận Hub đã nhận dữ liệu; “Gửi duyệt” mới chuyển quyền xử
+          lý sang reviewer.</p></div><ScreenshotFigure screenshot={REVIEW_CONTROLS} testId="guide-review-controls"
+        onPreview={onPreview} /><div className="guide-job-states" aria-label="Giải thích trạng thái job">{
+        JOB_STATES.map((state) => <div key={state.label}><strong>{state.label}</strong><span>{state.actor}</span>
+          <p>{state.description}</p></div>)}</div><aside><strong>Nếu hiện “Lỗi đồng bộ”</strong><p>Không bấm Gửi
+            duyệt. Giữ nguyên job, xem nội dung lỗi, thử Save lại; nếu lỗi tiếp tục thì báo admin kèm mã task/job.</p>
+      </aside></article>{DEEP_DIVES.map((section, sectionIndex) => {
+        const SectionIcon = section.icon;
+        return <article className="guide-deep-dive" key={section.title}><div className="guide-deep-dive-heading">
+          <span className="guide-step-icon"><SectionIcon size={20} /></span><div><span>{section.eyebrow}</span><h3>{
+            section.title}</h3><p>{section.description}</p></div></div><div className={
+          `guide-deep-screenshots${section.screenshots.length === 1 ? " single" : ""}`}>{section.screenshots.map((
+            screenshot, screenshotIndex) => <ScreenshotFigure key={screenshot.src} screenshot={screenshot} testId={
+            `guide-deep-screenshot-${sectionIndex + 1}-${screenshotIndex + 1}`} onPreview={onPreview} />)}</div><aside>
+          <strong>Cần nhớ</strong><p>{section.note}</p></aside></article>;
+      })}</section></details>
     <aside className="guide-role-note"><LockKeyhole size={20} /><div><strong>Quyền truy cập theo vai trò</
       strong><p>Annotator chỉ thấy CVAT và job được giao. User Hub quản lý dataset được cấp quyền. Admin Hub quản
         trị tài khoản và toàn bộ dataset.</p></div></aside>
@@ -422,12 +431,20 @@ function RoadmapContent(): React.JSX.Element {
 export default function GuideRoadmapPage(): React.JSX.Element {
   const [tab, setTab] = useState<GuideTab>("guide");
   const [preview, setPreview] = useState<GuideScreenshot | null>(null);
+  const location = useLocation();
+  useEffect(() => { if (location.hash) setTab("guide"); }, [location.hash]);
+  useEffect(() => {
+    if (tab !== "guide" || !location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target?.scrollIntoView({ block: "start" });
+  }, [location.hash, tab]);
   return <main className="hub-management-page guide-roadmap-page"><div className="guide-roadmap-shell">
     <DatasetTabHeader title="Hướng dẫn & Roadmap" description=
       "Tìm hiểu luồng sử dụng và theo dõi hướng phát triển của Dataset Hub." actions={null} />
     <div className="guide-tabs" aria-label="Nội dung hướng dẫn" role="tablist">
       <button type="button" className={tab === "guide" ? "active" : ""} aria-selected={tab === "guide"} role="tab"
-        data-testid="guide-tab" onClick={() => setTab("guide")}><BookOpen size={18} /><span><strong>How to use</
+        data-testid="guide-tab" onClick={() => setTab("guide")}><BookOpen size={18} /><span><strong>Hướng dẫn sử dụng</
           strong><small>Hướng dẫn theo luồng công việc</small></span></button>
       <button type="button" className={tab === "roadmap" ? "active" : ""} aria-selected={tab === "roadmap"} role=
         "tab" data-testid="roadmap-tab" onClick={() => setTab("roadmap")}><Code2 size={18} /><span><strong>Roadmap</

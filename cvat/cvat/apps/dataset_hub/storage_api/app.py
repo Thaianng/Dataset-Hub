@@ -20,7 +20,9 @@ from fastapi.responses import JSONResponse
 from storage_api.auth import CurrentUser, hash_api_key
 from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext, context
-from storage_api.errors import MembersTooLargeError
+from storage_api.errors import ConflictError, MembersTooLargeError
+from storage_api.cvat_client import CVATError
+from storage_api.cvat_annotations import CVATAnnotationError
 from storage_api.iceberg import IcebergConnector, sql_catalog
 from storage_api.large_file_worker import start_worker_thread as start_large_file_worker
 from storage_api.pii_scan_worker import start_worker_thread as start_pii_scan_worker
@@ -278,8 +280,20 @@ from psycopg.errors import ObjectNotInPrerequisiteState
 
 
 @app.exception_handler(ObjectNotInPrerequisiteState)
-async def workspace_write_conflict(request: Request, error: ObjectNotInPrerequisiteState) -> JSONResponse:
+@app.exception_handler(ConflictError)
+async def workspace_write_conflict(request: Request, error: ObjectNotInPrerequisiteState | ConflictError) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.exception_handler(CVATError)
+async def cvat_service_error(request: Request, error: CVATError) -> JSONResponse:
+    logger.warning("CVAT request failed", extra={"path": request.url.path, "error": str(error)})
+    return JSONResponse(status_code=502, content={"detail": str(error)})
+
+
+@app.exception_handler(CVATAnnotationError)
+async def cvat_annotation_error(request: Request, error: CVATAnnotationError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(error)})
 
 
 @app.exception_handler(MembersTooLargeError)

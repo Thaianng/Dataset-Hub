@@ -92,6 +92,33 @@
 .hf-scope .guide-role-note div { display: grid; gap: 4px; }
 .hf-scope .guide-role-note strong { font-size: 13px; }
 .hf-scope .guide-role-note p { margin: 0; color: var(--color-muted-foreground); font-size: 12px; line-height: 1.55; }
+.hf-scope .guide-practical { display: grid; gap: 16px; margin-top: 24px; }
+.hf-scope .guide-practical h2 { margin: 0 0 8px; font-size: 21px; color: var(--color-foreground); }
+.hf-scope .guide-practical header p { margin: 0; color: var(--color-muted-foreground); font-size: 13px; line-height: 1.65; }
+.hf-scope .guide-topic-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 1px; overflow: hidden; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-border); }
+.hf-scope .guide-topic-nav a { display: block; padding: 12px 16px; color: var(--color-foreground); background: var(--color-surface); font-size: 13px; line-height: 1.5; }
+.hf-scope .guide-topic-nav a:hover { color: var(--color-primary); background: var(--color-primary-subtle); }
+.hf-scope .guide-topics { display: grid; gap: 8px; }
+.hf-scope .guide-topic, .hf-scope .guide-troubleshooting { scroll-margin-top: 76px; padding: 16px 20px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.hf-scope .guide-topic summary, .hf-scope .guide-troubleshooting summary, .hf-scope .guide-visual-walkthrough > summary { cursor: pointer; color: var(--color-foreground); font-size: 14px; font-weight: 600; line-height: 1.6; }
+.hf-scope .guide-topic summary > span { display: block; margin: 4px 0 0 16px; color: var(--color-muted-foreground); font-size: 12px; font-weight: 400; }
+.hf-scope .guide-topic[open] { border-color: var(--color-primary-subtle-border); }
+.hf-scope .guide-topic ol { display: grid; gap: 12px; margin: 18px 0 14px; padding-left: 24px; }
+.hf-scope .guide-topic li, .hf-scope .guide-topic-note, .hf-scope .guide-troubleshooting p { font-size: 13px; line-height: 1.75; color: var(--color-foreground); }
+.hf-scope .guide-topic li { padding-left: 4px; }
+.hf-scope .guide-topic li::marker { color: var(--color-primary); font-weight: 600; }
+.hf-scope .guide-topic-note { margin: 0; padding: 10px 14px; border-left: 2px solid var(--color-primary); background: var(--color-surface-sunken); }
+.hf-scope .guide-troubleshooting header { margin-bottom: 16px; }
+.hf-scope .guide-troubleshooting details { padding: 14px 0; border-top: 1px solid var(--color-border); }
+.hf-scope .guide-troubleshooting details > strong { display: block; margin-top: 12px; font-size: 13px; }
+.hf-scope .guide-troubleshooting details > p { margin: 4px 0 0; }
+.hf-scope .guide-report-error { padding: 14px; border-radius: 8px; background: var(--color-primary-subtle); }
+.hf-scope .guide-report-error > strong { font-size: 13px; color: var(--color-primary); }
+.hf-scope .guide-report-error > p { margin: 4px 0 0; }
+.hf-scope .guide-visual-walkthrough { margin-top: 24px; padding: 20px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.hf-scope .guide-visual-walkthrough > p { margin: 10px 0 16px; color: var(--color-muted-foreground); font-size: 13px; line-height: 1.65; }
+.hf-scope .guide-practical a:focus-visible, .hf-scope .guide-practical summary:focus-visible, .hf-scope .guide-visual-walkthrough > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (max-width: 620px) { .hf-scope .guide-topic-nav { grid-template-columns: 1fr; } .hf-scope .guide-topic, .hf-scope .guide-troubleshooting, .hf-scope .guide-visual-walkthrough { padding: 14px; } }
 .hf-scope .roadmap-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .hf-scope .roadmap-column { min-height: 520px; padding: 22px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
 .hf-scope .roadmap-column.active { border-top: 3px solid var(--color-primary); padding-top: 20px; }

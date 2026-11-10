@@ -167,10 +167,10 @@ html, body {
 }
 
 @media (max-width: 980px) {
-  #root:has([data-testid="dataset-content-info"], .catalog-layout) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-  #root:has([data-testid="dataset-content-info"], .catalog-layout) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
-  #root:has([data-testid="dataset-content-info"], .catalog-layout) .cvat-left-header > * { flex-shrink: 0; }
-  #root:has([data-testid="dataset-content-info"], .catalog-layout) .cvat-right-header { flex: 0 0 auto; }
+  #root:has([data-testid="dataset-content-info"], .catalog-layout, .guide-roadmap-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  #root:has([data-testid="dataset-content-info"], .catalog-layout, .guide-roadmap-page) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }
+  #root:has([data-testid="dataset-content-info"], .catalog-layout, .guide-roadmap-page) .cvat-left-header > * { flex-shrink: 0; }
+  #root:has([data-testid="dataset-content-info"], .catalog-layout, .guide-roadmap-page) .cvat-right-header { flex: 0 0 auto; }
   /* Allow the inference workspace to fit tablet and mobile viewports. */
   #root:has(.infer-page) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   #root:has(.infer-page) .cvat-left-header { overflow-x: auto; min-width: 0; flex: 1; white-space: nowrap; }

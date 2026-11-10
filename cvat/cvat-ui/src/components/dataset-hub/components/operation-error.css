@@ -1,0 +1,7 @@
+.hub-operation-error { min-width: 0; }
+.hub-operation-error .ant-alert-description p { margin: 6px 0 10px; }
+.hub-operation-error details { margin: 8px 0; }
+.hub-operation-error summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.hub-operation-error summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.hub-operation-error .hub-operation-diagnostic { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
+.hub-operation-error pre { flex: 1; min-width: 0; max-height: 240px; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }

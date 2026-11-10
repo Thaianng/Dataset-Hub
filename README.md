@@ -15,7 +15,8 @@ mô phỏng dev. Mọi lời gọi từ code là S3 API chuẩn nên đổi sang
   ở màn chi tiết gọi thẳng `/v1/assets/search`, không cache riêng.
 - CVAT phục vụ giao diện Hub, đăng nhập username/mật khẩu và gán nhãn.
   API token vẫn dùng cho các tích hợp; chỉ admin tạo tài khoản.
-  Label Studio và Keycloak phục vụ project lịch sử còn tồn tại.
+  Label Studio phục vụ project lịch sử; đăng nhập SSO qua Keycloak có thể
+  cấu hình theo [hướng dẫn triển khai](DEPLOYMENT.md).
 
 Cấu trúc mã và cấu hình CVAT: [cvat/hub-infra/README.md](cvat/hub-infra/README.md).
 
@@ -24,24 +25,9 @@ NiFi. Chỉ cần clone khi sửa NiFi core hoặc tự viết processor/NAR ri�
 
 ## Chạy
 
-```bash
-make setup
-# Điền các cấu hình còn thiếu được báo trong .env, rồi chạy lại make setup.
-make deploy
-```
-
-Hướng dẫn cài lần đầu và vận hành: [Runtime](cvat/hub-infra/README.md#runtime).
-`make up` khởi động các dịch vụ dữ liệu, CVAT và gateway API tương thích;
-`make doctor` kiểm tra cấu hình và tài nguyên Docker.
-Các endpoint:
-
-- Giao diện Hub và CVAT: `http://localhost:8086/datasets`
-- API tương thích: `http://127.0.0.1:8001/v1/`; schema tại `/openapi.json`
-- Label Studio lịch sử: `http://127.0.0.1:8085`
-- NiFi: `https://127.0.0.1:8443/nifi/` (credential trong `.env`)
-
-Cấu hình Compose, database, S3, NiFi và các token dùng chung một `.env` riêng tư.
-Các lệnh vận hành đọc cùng file này; Makefile không lưu credential.
+Xem [Hướng dẫn triển khai Dataset Hub](DEPLOYMENT.md) để cài mới, điền `.env`,
+build/deploy, cấu hình URL/SSO và vận hành các dịch vụ persistent.
+Hướng dẫn thao tác dữ liệu bằng CLI nằm trong [CLI_GUIDE.md](CLI_GUIDE.md).
 
 **Một access key duy nhất, chỉ thao tác được trên `vtsai-datalake`.** Khác với
 thiết kế MinIO trước đây (root riêng, IAM user riêng chỉ có quyền đọc/ghi

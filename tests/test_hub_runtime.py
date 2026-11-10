@@ -206,15 +206,16 @@ def test_initial_administrator_bootstrap_with_real_databases() -> None:
             ]
         )
         for attempt in range(30):
+            # The entrypoint stops its temporary Unix-socket server before TCP startup.
             status = subprocess.run(
-                ["docker", "exec", name, "pg_isready", "-U", "root"],
+                ["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "root", "-d", "cvat"],
                 capture_output=True,
                 check=False,
             )
             if status.returncode == 0:
                 break
             if attempt == 29:
-                raise TimeoutError("Isolated PostgreSQL did not become ready")
+                raise TimeoutError(f"Isolated PostgreSQL did not accept TCP connections: container={name}")
             time.sleep(1)
         docker(
             [

@@ -5,6 +5,7 @@ from threading import Event, Thread
 from uuid import UUID
 
 from django.db import close_old_connections
+from fastapi import HTTPException
 
 from storage_api.deps import StorageContext
 from storage_api.errors import ConflictError
@@ -19,6 +20,7 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
     lock = database.try_acquire_dataset_version_lock(dataset_id)
     if lock is None:
         return
+    stage = "Đọc cấu hình và kiểm tra trạng thái dataset"
     try:
         with database.comparison_connection() as connection:
             row = connection.execute("""SELECT r.configuration,r.cvat_user_id,r.actor,d.slug
@@ -33,13 +35,17 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         processed = False
         if any(not task.ready for task in tasks):
+            stage = "Tiếp tục tải ảnh và nhãn vào task CVAT chưa hoàn tất"
             provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, [], row[1], row[2])
             processed = True
         elif remaining_jobs > 0:
+            stage = "Chia ảnh và giữ nguyên nhóm trang của từng tài liệu"
             hashes = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs)
             if hashes:
+                stage = "Tạo task CVAT, tải ảnh và nhập nhãn"
                 provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, hashes, row[1], row[2])
                 processed = True
+        stage = "Kiểm tra các task đã tạo và phần dữ liệu còn lại"
         tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         if remaining_jobs > 0:
@@ -52,10 +58,11 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
             connection.execute("UPDATE cvat_provision_runs SET state=%s,updated_at=now() WHERE dataset_id=%s", (state, dataset_id))
     except Exception as error:
         # A failed run stops visibly; only an explicit retry restarts it.
+        cause = f"HTTP {error.status_code}: {error.detail}" if isinstance(error, HTTPException) else f"{type(error).__name__}: {error}"
         with database.comparison_connection() as connection:
             connection.execute("UPDATE cvat_provision_runs SET state='failed',error=%s,updated_at=now() WHERE dataset_id=%s",
-                (f"{type(error).__name__}: {error}", dataset_id))
-        logger.exception("CVAT provisioning stopped", extra={"dataset_id": str(dataset_id)})
+                (f"Bước: {stage}\nDataset: {dataset_id}\nNguyên nhân: {cause}", dataset_id))
+        logger.exception("CVAT provisioning stopped", extra={"dataset_id": str(dataset_id), "stage": stage})
     finally:
         database.release_dataset_version_lock(lock, dataset_id)
 

@@ -1,4 +1,5 @@
 import type { ModelVersionCatalog } from "./training-model-versions";
+import { ApiError, responseErrorDetail } from "./errors";
 import type {
   DatasetExportStatus, DatasetMergePreview, DatasetMergeRequest, AliasItem, DatasetLinks, ComparisonTicket,
   ComparisonProgress, WorkingState, VersionImageChanges,
@@ -49,14 +50,6 @@ import type {
   VersionResponse,
   VersionStatsResponse,
 } from "./types";
-
-class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 export type ScriptTrainingRequest = { filename: string; content: string; working_directory: string; data_root: string;
   gpu_devices: number[]; environment: Record<string, string> };
@@ -375,7 +368,12 @@ export function csrfToken(): string {
 async function hubFetch(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("X-CSRFToken", csrfToken());
-  return fetch(`/api/dataset-hub${path}`, { ...init, headers, credentials: "same-origin" });
+  try {
+    return await fetch(`/api/dataset-hub${path}`, { ...init, headers, credentials: "same-origin" });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    throw new TypeError(`Không nhận được phản hồi từ Hub: ${init.method ?? "GET"} ${path}. Kiểm tra kết nối mạng và trạng thái server. Với thao tác ghi, kiểm tra tiến trình trước khi gửi lại. Nguyên nhân: ${error.message}`);
+  }
 }
 
 const API_KEY_STORAGE_KEY = "dataset-hub-api-key";
@@ -383,17 +381,8 @@ const GET_RETRY_DELAYS_MS = [250, 500, 1000, 2000] as const;
 const RETRYABLE_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 
 async function responseErrorMessage(response: Response): Promise<string> {
-  const body = await response.text();
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (typeof parsed === "object" && parsed !== null && "detail" in parsed) {
-      const { detail } = (parsed as { detail: unknown });
-      if (typeof detail === "string") return detail;
-    }
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-  }
-  return body || response.statusText;
+  const detail = responseErrorDetail(await response.text(), response.statusText);
+  return `${detail}\nĐường dẫn: ${new URL(response.url).pathname}`;
 }
 
 export function getStoredApiKey(): string | null {
@@ -427,7 +416,7 @@ async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Respo
       if (!RETRYABLE_HTTP_STATUSES.has(response.status) || attempt === GET_RETRY_DELAYS_MS.length) {
         return response;
       }
-      lastError = new ApiError(response.status, await response.text());
+      lastError = new ApiError(response.status, await responseErrorMessage(response));
     } catch (error) {
       if (!(error instanceof TypeError) || attempt === GET_RETRY_DELAYS_MS.length) throw error;
       lastError = error;
@@ -598,11 +587,7 @@ export async function fetchImageThumbnail(
     },
   );
   if (!response.ok) {
-    const detail = await response.text();
-    throw new ApiError(
-      response.status,
-      detail || `Thumbnail request failed for image ${contentSha256}`,
-    );
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
   const contentType = response.headers.get("Content-Type") ?? "";
   if (!contentType.startsWith("image/")) {
@@ -625,7 +610,7 @@ export async function getLabelTemplate(task: string): Promise<Blob> {
   const response = await fetchGetWithRetry(`/v1/tasks/${encodeURIComponent(task)}/template`, {
     headers: apiKey ? { "X-API-Key": apiKey } : {},
   });
-  if (!response.ok) throw new ApiError(response.status, await response.text());
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
   return response.blob();
 }
 
@@ -657,7 +642,7 @@ export async function setupPasswordLogin(userId: string, body: { username: strin
   const response = await hubFetch(`/v1/admin/users/${encodeURIComponent(userId)}/password-login`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-  if (!response.ok) throw new ApiError(response.status, await response.text());
+  if (!response.ok) throw new ApiError(response.status, await responseErrorMessage(response));
 }
 
 export function updateUser(
@@ -677,7 +662,7 @@ export async function deleteUser(userId: string): Promise<void> {
     headers: apiKey ? { "X-API-Key": apiKey } : {},
   });
   if (!response.ok) {
-    throw new ApiError(response.status, (await response.text()) || response.statusText);
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
 }
 
@@ -711,7 +696,7 @@ export async function removeDatasetMember(datasetId: string, userId: string): Pr
     { method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {} },
   );
   if (!response.ok) {
-    throw new ApiError(response.status, (await response.text()) || response.statusText);
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
 }
 
@@ -831,7 +816,7 @@ export async function deleteDataset(datasetId: string): Promise<void> {
     headers: apiKey ? { "X-API-Key": apiKey } : {},
   });
   if (!response.ok) {
-    throw new ApiError(response.status, (await response.text()) || response.statusText);
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
 }
 
@@ -921,7 +906,7 @@ export async function uploadDirect(
     headers: apiKey ? { "X-API-Key": apiKey } : {},
   });
   if (!response.ok) {
-    throw new ApiError(response.status, (await response.text()) || response.statusText);
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
   return (await response.json()) as PresignBatchResponse;
 }
@@ -990,7 +975,7 @@ export async function discardSource(datasetId: string, sourceId: string): Promis
     { method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {} },
   );
   if (!response.ok) {
-    throw new ApiError(response.status, (await response.text()) || response.statusText);
+    throw new ApiError(response.status, await responseErrorMessage(response));
   }
 }
 

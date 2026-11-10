@@ -1305,6 +1305,14 @@ button {
   border-radius: 8px;
   font-size: 0.83rem;
   margin-bottom: 1rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.hf-scope .ant-alert-error .ant-alert-message,
+.hf-scope .ant-alert-error .ant-alert-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* ── Tables (annotation sets / versions) ───────────────────────────── */

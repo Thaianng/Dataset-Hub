@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ApiError, errorHelp, responseErrorDetail } from '../../cvat-ui/src/components/dataset-hub/api/errors.ts';
+
+test('API failures preserve causes and identify invalid fields without echoing request input', () => {
+    const validation = JSON.stringify({ detail: [
+        { loc: ['body', 'labels', 0], msg: 'String should have at least 1 character', input: 'private-input' },
+        { loc: ['body', 'capacity'], msg: 'Input should be greater than 0', input: -1 },
+    ] });
+    const detail = responseErrorDetail(validation, 'Unprocessable Entity');
+    assert.match(detail, /body.labels.0: String should have at least 1 character/);
+    assert.match(detail, /body.capacity: Input should be greater than 0/);
+    assert.doesNotMatch(detail, /private-input/);
+    assert.equal(responseErrorDetail('{"password":["Too short"],"non_field_errors":["Account inactive"]}', ''),
+        'password: Too short\nnon_field_errors: Account inactive');
+    assert.equal(responseErrorDetail('{"detail":"Dataset is busy"}', ''), 'Dataset is busy');
+    assert.equal(responseErrorDetail('upstream unavailable', ''), 'upstream unavailable');
+    assert.equal(responseErrorDetail('', 'Bad Gateway'), 'Bad Gateway');
+});
+
+test('upstream CVAT permissions are distinct from the current Hub login and keep diagnostics', () => {
+    const cause = 'CVAT DELETE tasks/431: status=403, response={"detail":"You do not have permission"}';
+    const error = new ApiError(502, cause);
+    assert.equal(error.status, 502);
+    assert.equal(error.detail, cause);
+    assert.match(error.message, /CVAT từ chối quyền/);
+    assert.match(error.message, /Admin Hub/);
+    assert.match(error.message, /HTTP 502/);
+    assert.match(error.message, /tasks\/431/);
+    assert.match(errorHelp('CVAT POST tasks: status=401', 502).action, /CVAT_ACCESS_TOKEN/);
+    assert.doesNotMatch(errorHelp('CVAT POST tasks: status=401', 502).title, /Phiên đăng nhập/);
+    assert.match(errorHelp('CSRF Failed: CSRF cookie not set.', 403).action, /Tải lại trang/);
+    assert.match(errorHelp('Team or quota changed. Reload before allocating jobs.', 409).title, /đã thay đổi/);
+});
+
+test('durable provisioning failures explain page identity and retain partial-task safety', () => {
+    const duplicate = 'Bước: Chia ảnh\nConflictError: Cannot assign documents with identical page content: content_sha256=abc';
+    assert.match(errorHelp(duplicate, null).action, /document_id\/page_index/);
+    assert.match(errorHelp('CVAT request abc did not finish within 600s', null).action, /Requests/);
+    assert.match(errorHelp('Document is already partially assigned', null).action, /Save/);
+    assert.match(errorHelp('Specify non-empty label names', null).action, /Lớp nhãn bổ sung/);
+    assert.match(errorHelp('CVATAnnotationError: Reserved category KIE requires document_annotation.kind and key: annotation_id=25', null).action, /document_scope/);
+    assert.match(errorHelp('Dataset is being updated or versioned', 409).action, /Phiên bản/);
+    assert.match(errorHelp('Unrecognized upstream failure', 504).action, /vẫn đang xử lý/);
+});

@@ -81,8 +81,7 @@ test("catalog cards show authenticated first images and preserve search and filt
     await page.getByTestId("catalog-view-cards").click();
     await expect(page.locator('[data-testid^="dataset-card-"]')).toHaveCount(2);
     expect(searchRequests).toBe(0);
-    await expect(page.getByTestId("filter-group-tasks")).toHaveAttribute("aria-expanded", "false");
-    await page.getByTestId("filter-group-tasks").click();
+    await expect(page.getByTestId("filter-group-tasks")).toHaveAttribute("aria-expanded", "true");
     await page.getByTestId("filter-tasks-object-detection").click();
     await expect(page.locator('[data-testid^="dataset-card-"]')).toHaveCount(1);
     await expect(page.getByTestId(`dataset-card-${created[0]}`)).toBeVisible();

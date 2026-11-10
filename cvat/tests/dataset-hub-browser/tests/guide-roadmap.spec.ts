@@ -28,6 +28,14 @@ test("guide and roadmap are accessible from the Dataset Hub header", async ({ co
   await expect(page.getByTestId("hub-guide")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("hub-datasets")).not.toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("guide-tab")).toHaveAttribute("aria-selected", "true");
+  await page.getByTestId("link-guide-schema").click();
+  await expect(page.getByTestId("guide-schema")).toHaveAttribute("open", "");
+  await page.getByTestId("guide-troubleshooting-link").click();
+  await expect(page).toHaveURL(/#troubleshooting$/);
+  await expect(page.getByTestId("guide-troubleshooting")).toBeInViewport();
+  await page.getByTestId("guide-error-duplicates").locator("summary").click();
+  await expect(page.getByTestId("guide-error-duplicates")).toHaveAttribute("open", "");
+  await page.getByTestId("guide-visual-walkthrough").locator("summary").click();
   await expect(page.locator(".guide-step-card")).toHaveCount(6);
   await expect(page.locator(".guide-screenshot-grid img")).toHaveCount(7);
   await expect(page.locator(".guide-deep-dive")).toHaveCount(4);
@@ -57,5 +65,12 @@ test("guide and roadmap are accessible from the Dataset Hub header", async ({ co
   await expect(page.getByTestId("hub-accounts")).toHaveAttribute("aria-current", "page");
   await page.getByTestId("hub-datasets").click();
   await expect(page.getByTestId("hub-datasets")).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/docs/guide#guide-cvat");
+  await expect(page.getByTestId("guide-cvat")).toHaveAttribute("open", "");
+  const sectionBounds = await page.getByTestId("guide-cvat").boundingBox();
+  expect(sectionBounds).not.toBeNull();
+  if (!sectionBounds) throw new Error("CVAT guide section has no layout bounds");
+  expect(sectionBounds.width).toBeLessThanOrEqual(390);
   expect(pageErrors).toEqual([]);
 });

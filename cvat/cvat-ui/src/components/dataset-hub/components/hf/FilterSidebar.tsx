@@ -45,8 +45,8 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
 
   const visible = useMemo(() => {
     if (!q) return group.options;
-    const needle = q.toLowerCase();
-    return group.options.filter((o) => o.label.toLowerCase().includes(needle));
+    const needle = q.toLowerCase().replace(/[-_]/g, " ");
+    return group.options.filter((o) => `${o.label} ${o.key}`.toLowerCase().replace(/[-_]/g, " ").includes(needle));
   }, [group.options, q]);
 
   // Mục đang chọn luôn nằm trong phần hiện sẵn, kể cả khi nó đứng thứ 30 —
@@ -165,6 +165,7 @@ export default function FilterSidebar({
           <button
             type="button"
             className="fs-toggle"
+            data-testid="filter-toggle"
             onClick={() => setSheetOpen((v) => !v)}
             aria-expanded={sheetOpen}
           >

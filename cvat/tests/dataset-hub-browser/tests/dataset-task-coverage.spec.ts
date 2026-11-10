@@ -21,7 +21,7 @@ test('one dataset shows both task badges and independent coverage through task f
     await expect(page.getByTestId(`dataset-coverage-${id}-object-detection`).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     await expect(page.getByTestId(`dataset-coverage-${id}-visual-question-answering`)).toContainText('1/3 ảnh');
     await expect(page.getByTestId(`dataset-coverage-${id}-visual-question-answering`)).toContainText('33%');
-    await page.getByTestId('filter-group-tasks').click();
+    await expect(page.getByTestId('filter-group-tasks')).toHaveAttribute('aria-expanded', 'true');
     await page.getByTestId('filter-search-tasks').fill('Visual Question');
     await page.getByTestId('filter-tasks-visual-question-answering').click();
     await expect(page.getByTestId(`dataset-open-${id}`)).toHaveCount(1);
