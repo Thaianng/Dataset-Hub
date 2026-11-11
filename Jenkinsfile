@@ -15,14 +15,14 @@ pipeline {
     stage('Build & Push Images (Kaniko)') {
       agent {
         kubernetes {
-          // The UI webpack build is memory-heavy, so it gets its own Kaniko container and
-          // runs in parallel with the three small images.
+          // One Kaniko container per image: Kaniko wipes its container filesystem after a
+          // build, so a container cannot run a second build. The four builds run in parallel.
           yaml """
 apiVersion: v1
 kind: Pod
 spec:
   containers:
-  - name: kaniko
+  - name: kaniko-server
     image: gcr.io/kaniko-project/executor:debug
     command:
     - /busybox/cat
@@ -47,6 +47,34 @@ spec:
         memory: 6Gi
       limits:
         memory: 12Gi
+    volumeMounts:
+    - name: workspace-volume
+      mountPath: /home/jenkins/agent
+  - name: kaniko-grafana
+    image: gcr.io/kaniko-project/executor:debug
+    command:
+    - /busybox/cat
+    tty: true
+    resources:
+      requests:
+        cpu: "250m"
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+    volumeMounts:
+    - name: workspace-volume
+      mountPath: /home/jenkins/agent
+  - name: kaniko-vector
+    image: gcr.io/kaniko-project/executor:debug
+    command:
+    - /busybox/cat
+    tty: true
+    resources:
+      requests:
+        cpu: "250m"
+        memory: 512Mi
+      limits:
+        memory: 2Gi
     volumeMounts:
     - name: workspace-volume
       mountPath: /home/jenkins/agent
@@ -85,18 +113,18 @@ spec:
         script {
           // [image suffix, Kaniko context (relative to repo root), Dockerfile]
           // Contexts match cvat/hub-infra/compose.yml so local and CI builds stay identical.
-          def backendImages = [
-            ['server',  '.', 'cvat/hub-infra/Dockerfile.server'],
-            ['grafana', '.', 'cvat/hub-infra/Dockerfile.grafana'],
-            ['vector',  '.', 'cvat/hub-infra/Dockerfile.vector'],
+          def images = [
+            ['server',  '.',    'cvat/hub-infra/Dockerfile.server'],
+            ['ui',      'cvat', 'cvat/Dockerfile.ui'],
+            ['grafana', '.',    'cvat/hub-infra/Dockerfile.grafana'],
+            ['vector',  '.',    'cvat/hub-infra/Dockerfile.vector'],
           ]
-          def uiImages = [
-            ['ui', 'cvat', 'cvat/Dockerfile.ui'],
-          ]
-          parallel(
-            backend: { kanikoBuild('kaniko', backendImages) },
-            ui:      { kanikoBuild('kaniko-ui', uiImages) },
-          )
+          def builds = [:]
+          for (image in images) {
+            def spec = image
+            builds[spec[0]] = { kanikoBuild(spec[0], spec[1], spec[2]) }
+          }
+          parallel builds
         }
 
         // Notify success — still inside the agent pod, no need to wait for a new executor
@@ -112,58 +140,53 @@ spec:
 
         echo "✅ Images pushed: ${env.REGISTRY}/${env.PROJECT}/${env.IMAGE_PREFIX}-{server,ui,grafana,vector}:${env.TAG}"
       }
-    }
-  }
 
-  post {
-    failure {
-      // Failure still requires a node since the stage may abort before the pod is available
-      node('built-in') {
-        withCredentials([string(credentialsId: 'gitea-token', variable: 'GITEA_TOKEN')]) {
-          sh """
-            curl -s -o /dev/null -X POST \
-              "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/statuses/${GIT_COMMIT_FULL}" \
-              -H "Authorization: token \${GITEA_TOKEN}" \
-              -H "Content-Type: application/json" \
-              -d '{"state":"failure","context":"jenkins/build","description":"Build failed ❌","target_url":"'"${BUILD_URL}"'"}'
-          """
+      // Runs inside the build pod: the built-in node has no executors.
+      post {
+        failure {
+          script {
+            if (env.GIT_COMMIT_FULL) {
+              withCredentials([string(credentialsId: 'gitea-token', variable: 'GITEA_TOKEN')]) {
+                sh """
+                  curl -s -o /dev/null -X POST \
+                    "${GITEA_URL}/api/v1/repos/${GITEA_REPO}/statuses/${GIT_COMMIT_FULL}" \
+                    -H "Authorization: token \${GITEA_TOKEN}" \
+                    -H "Content-Type: application/json" \
+                    -d '{"state":"failure","context":"jenkins/build","description":"Build failed ❌","target_url":"'"${BUILD_URL}"'"}'
+                """
+              }
+            }
+          }
         }
       }
     }
   }
 }
 
-// Build images one after another in a single Kaniko container. --cleanup resets the
-// container filesystem between builds so the next image starts from a clean root.
-def kanikoBuild(String containerName, List images) {
-  container(containerName) {
+// Build one image in its own Kaniko container (container name: kaniko-<suffix>).
+def kanikoBuild(String suffix, String context, String dockerfile) {
+  container("kaniko-${suffix}") {
     withCredentials([usernamePassword(
       credentialsId: '550c638f-b875-4939-9f62-11f4b804c80f',
       usernameVariable: 'USERNAME',
       passwordVariable: 'PASSWORD'
     )]) {
-      def registry = env.REGISTRY
+      def registry    = env.REGISTRY
+      def destination = "${env.REGISTRY}/${env.PROJECT}/${env.IMAGE_PREFIX}-${suffix}:${env.TAG}"
       sh """
         mkdir -p /kaniko/.docker
         AUTH=\$(echo -n "\${USERNAME}:\${PASSWORD}" | base64 | tr -d '\\n')
         printf '{\\n  "auths": {\\n    "${registry}": {\\n      "auth": "%s"\\n    }\\n  }\\n}' "\$AUTH" > /kaniko/.docker/config.json
+        /kaniko/executor \\
+          --dockerfile=${env.WORKSPACE}/${dockerfile} \\
+          --context=${env.WORKSPACE}/${context} \\
+          --destination=${destination} \\
+          --compressed-caching=false \\
+          --insecure \\
+          --insecure-registry ${registry} \\
+          --skip-tls-verify \\
+          --skip-tls-verify-pull
       """
-      for (image in images) {
-        def destination = "${env.REGISTRY}/${env.PROJECT}/${env.IMAGE_PREFIX}-${image[0]}:${env.TAG}"
-        echo "=== Building ${destination}"
-        sh """
-          /kaniko/executor \\
-            --dockerfile=${env.WORKSPACE}/${image[2]} \\
-            --context=${env.WORKSPACE}/${image[1]} \\
-            --destination=${destination} \\
-            --compressed-caching=false \\
-            --cleanup \\
-            --insecure \\
-            --insecure-registry ${registry} \\
-            --skip-tls-verify \\
-            --skip-tls-verify-pull
-        """
-      }
     }
   }
 }
