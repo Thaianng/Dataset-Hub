@@ -191,7 +191,8 @@ void }): JSX.Element {
         </Space>}
       </>}
     </Card>)}
-    <Modal open={preview !== null} title={previewName} footer={null} onCancel={() => setPreview(null)} width={900}>
+    <Modal open={preview !== null} getContainer={false} title={previewName} footer={null}
+      onCancel={() => setPreview(null)} width={900}>
       {preview?.kind === "image" ? <img src={preview.url} alt={previewName} className=
         "hub-archive-preview-image" /> : <pre className="hub-archive-preview-text">{preview?.text}</pre>}
       {preview?.truncated && <p>Đang xem 64 KB đầu của file.</p>}

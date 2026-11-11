@@ -196,7 +196,8 @@
 .infer-canvas-spacer { flex: 1; }
 .infer-zoom { display: inline-flex; align-items: center; gap: 4px; }
 .infer-zoom-value { min-width: 44px; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
-.infer-canvas-viewport { position: relative; flex: 1; min-height: 0; padding: 16px; overflow: auto; background: var(--color-surface-sunken); }
+/* Keep image fitting independent of whether its vertical scrollbar is visible. */
+.infer-canvas-viewport { position: relative; flex: 1; min-height: 0; padding: 16px; overflow: auto; scrollbar-gutter: stable; background: var(--color-surface-sunken); }
 .infer-canvas-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .18); user-select: none; }
 .infer-canvas-page img { display: block; width: 100%; height: 100%; }
 .infer-overlay { position: absolute; inset: 0; touch-action: none; }
