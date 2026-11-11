@@ -748,6 +748,23 @@ class PrelabelRunResponse(BaseModel):
     updated_at: datetime
 
 
+class PrelabelFailure(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    original_name: str
+    retry_count: int = Field(ge=0)
+    error_msg: str | None
+    failed_at: datetime | None
+
+
+class PrelabelFailuresResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    total: int = Field(ge=0)
+    items: list[PrelabelFailure]
+
+
 class PiiScanRunResponse(BaseModel):
     """SEC-07: quét toàn bộ ảnh của 1 dataset qua vision LLM tìm PII. Không có
     annotation_set_id/dataset_version như PrelabelRunResponse — kết quả PII

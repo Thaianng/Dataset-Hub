@@ -14,6 +14,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import JsonValue
 
 from storage_api.errors import ConflictError
+from storage_api.models import PrelabelFailure, PrelabelFailuresResponse
 
 MAX_ITEM_RETRIES = 3
 
@@ -124,6 +125,23 @@ def prelabel_runs(pool: ConnectionPool, dataset_id: UUID) -> list[dict[str, Any]
                 "SELECT * FROM prelabel_runs WHERE dataset_id = %s ORDER BY created_at DESC",
                 (dataset_id,),
             ).fetchall()
+
+
+def failed_prelabel_items(
+    pool: ConnectionPool, run_id: UUID, limit: int, offset: int,
+) -> PrelabelFailuresResponse:
+    """Read terminal image failures without mixing retries or cancelled work into the list."""
+    with pool.connection() as connection:
+        total = connection.execute(
+            "SELECT count(*) FROM prelabel_run_items WHERE run_id=%s AND status='failed'", (run_id,),
+        ).fetchone()[0]
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                "SELECT content_sha256,original_name,retry_count,error_msg,failed_at "
+                "FROM prelabel_run_items WHERE run_id=%s AND status='failed' "
+                "ORDER BY content_sha256 LIMIT %s OFFSET %s", (run_id, limit, offset),
+            ).fetchall()
+    return PrelabelFailuresResponse(total=total, items=[PrelabelFailure.model_validate(row) for row in rows])
 
 
 def claim_next_running_prelabel_run(pool: ConnectionPool) -> dict[str, Any] | None:

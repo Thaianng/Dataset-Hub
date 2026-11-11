@@ -356,6 +356,16 @@ export interface PrelabelRunResponse {
   updated_at: string;
 }
 
+export type PrelabelFailure = {
+  content_sha256: string;
+  original_name: string;
+  retry_count: number;
+  error_msg: string | null;
+  failed_at: string | null;
+};
+
+export type PrelabelFailuresResponse = { total: number; items: PrelabelFailure[] };
+
 // SEC-07: quét PII qua vision LLM. Không có annotation_set_id/dataset_version
 // như PrelabelRunResponse — kết quả là để người xem quyết định, không phải
 // nhãn để train.

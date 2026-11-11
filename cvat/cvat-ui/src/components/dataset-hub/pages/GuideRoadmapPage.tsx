@@ -452,7 +452,7 @@ export default function GuideRoadmapPage(): React.JSX.Element {
     </div>
     <div className="guide-tab-content" role="tabpanel">{tab === "guide" ? <GuideContent onPreview={setPreview} /> :
       <RoadmapContent />}</div>
-    <Modal open={preview !== null} footer={null} width="min(94vw, 1440px)" title={preview?.caption} onCancel={() => setPreview(null)} destroyOnClose>
+    <Modal open={preview !== null} getContainer={false} footer={null} width="min(94vw, 1440px)" title={preview?.caption} onCancel={() => setPreview(null)} destroyOnClose>
       {preview && <><div className="guide-preview-stage"><img className="guide-preview-image" src={preview.src} alt=
         {preview.alt} /><ScreenshotCallouts screenshot={preview} preview /></div>{preview.callouts && <ol className=
         "guide-preview-legend">{preview.callouts.map((callout) => <li key={callout.number}><span>{callout.number}</

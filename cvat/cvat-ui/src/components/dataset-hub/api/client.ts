@@ -32,6 +32,7 @@ import type {
   PiiScanItemResponse,
   PiiScanRunResponse,
   PrelabelRunResponse,
+  PrelabelFailuresResponse,
   PrelabelEndpointConfig,
   PresignBatchResponse,
   PublishRequestResponse,
@@ -1038,6 +1039,23 @@ export function listPrelabelRuns(datasetId: string, signal: AbortSignal): Promis
 
 export function getPrelabelRun(runId: string): Promise<PrelabelRunResponse> {
   return request<PrelabelRunResponse>(`/v1/prelabel/runs/${encodeURIComponent(runId)}`);
+}
+
+export async function getPrelabelFailures(
+  runId: string, limit: number, offset: number, signal: AbortSignal,
+): Promise<PrelabelFailuresResponse> {
+  const result = await request<PrelabelFailuresResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/failures?limit=${limit}&offset=${offset}`, { signal },
+  );
+  if (!result || !Number.isSafeInteger(result.total) || result.total < 0 || !Array.isArray(result.items) ||
+      !result.items.every((item) => item && typeof item.content_sha256 === "string" &&
+        /^[0-9a-f]{64}$/.test(item.content_sha256) && typeof item.original_name === "string" &&
+        Number.isSafeInteger(item.retry_count) && item.retry_count >= 0 &&
+        (item.error_msg === null || typeof item.error_msg === "string") &&
+        (item.failed_at === null || (typeof item.failed_at === "string" && Number.isFinite(Date.parse(item.failed_at)))))) {
+    throw new Error(`Invalid Prelabel failures response: run_id=${runId}, limit=${limit}, offset=${offset}; expected total and image diagnostics`);
+  }
+  return result;
 }
 
 export function cancelPrelabelRun(runId: string): Promise<PrelabelRunResponse> {
