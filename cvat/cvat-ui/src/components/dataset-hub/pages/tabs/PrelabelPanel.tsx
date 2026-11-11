@@ -1,5 +1,7 @@
-import { CaretRightOutlined, PauseOutlined, RocketOutlined } from "@ant-design/icons";
-import { Input, Modal } from "antd";
+import {
+  CaretRightOutlined, PauseOutlined, RocketOutlined, WarningOutlined,
+} from "@ant-design/icons";
+import { Button, Input, Modal } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +16,7 @@ import type { DatasetResponse, PrelabelRunResponse } from "../../api/types";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import { Icon } from "../../components/hf/icons";
 import PrelabelEndpointDialog from "./PrelabelEndpointDialog";
+import PrelabelFailuresDialog from "./PrelabelFailuresDialog";
 
 const STATUS_LABEL: Record<PrelabelRunResponse["status"], string> = {
   pending: "Đang chờ xử lý",
@@ -66,6 +69,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   const [actionError, setError] = useState<string | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [endpointOpen, setEndpointOpen] = useState(false);
+  const [failureRunId, setFailureRunId] = useState<string | null>(null);
   const [version, setVersion] = useState(suggestedVersion);
   const error = actionError ?? runsQuery.error?.message;
   const open = isOpen(run);
@@ -135,6 +139,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
     <div className="labeling-prelabel-heading">
       <div><h2>Prelabel</h2></div>
       <div className="hub-prelabel-actions">
+        {run && <Button icon={<WarningOutlined />} data-testid="prelabel-failures-open"
+          onClick={() => setFailureRunId(run.run_id)}>Ảnh lỗi{run.n_failed > 0 ? ` (${run.n_failed})` : ""}</Button>}
         <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
           disabled={action !== null || runsQuery.isPending || runsQuery.isError || open || !currentUser?.is_admin}
           title={currentUser?.is_admin ? undefined : "Chỉ quản trị viên được cấu hình endpoint Prelabel"} data-testid=
@@ -146,6 +152,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
     </div>
     {endpointOpen && <PrelabelEndpointDialog dataset={dataset} initial={run?.endpoint_config ?? null}
       onClose={() => setEndpointOpen(false)} onStarted={updateRun} />}
+    {failureRunId !== null && <PrelabelFailuresDialog datasetId={datasetId} runs={runsQuery.data ?? []}
+      initialRunId={failureRunId} onClose={() => setFailureRunId(null)} />}
     {error && <div className="annotation-prelabel-error" role="alert"><Icon name=
       "spark" /><div><strong>Không thể cập nhật Prelabel</strong><span>{error}</span></div></div>}
     {run && <div className="annotation-prelabel-status">

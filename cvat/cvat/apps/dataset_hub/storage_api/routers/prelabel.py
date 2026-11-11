@@ -1,7 +1,8 @@
 from uuid import UUID, uuid4
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from storage_api.db import prelabel as prelabel_db
 from storage_api.prelabel_endpoint import (
@@ -20,6 +21,7 @@ from storage_api.deps import (
 from storage_api.models import (
     PrelabelReleaseRequest,
     PrelabelRunResponse,
+    PrelabelFailuresResponse,
     SearchRequest,
     VersionResponse,
 )
@@ -150,6 +152,17 @@ def get_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
     row = _require_prelabel_run(storage, run_id)
     require_owner(storage, request, row["dataset_id"], min_role="viewer")
     return PrelabelRunResponse(**row)
+
+
+@router.get("/v1/prelabel/runs/{run_id}/failures", response_model=PrelabelFailuresResponse)
+def list_prelabel_failures(
+    run_id: UUID, request: Request,
+    limit: Annotated[int, Query(ge=1, le=100)], offset: Annotated[int, Query(ge=0)],
+) -> PrelabelFailuresResponse:
+    storage = context(request)
+    row = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, row["dataset_id"], min_role="viewer")
+    return prelabel_db.failed_prelabel_items(storage.database._pool, run_id, limit, offset)
 
 
 @router.post("/v1/prelabel/runs/{run_id}/cancel", response_model=PrelabelRunResponse)
