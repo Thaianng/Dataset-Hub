@@ -341,6 +341,7 @@ export interface PrelabelEndpointConfig {
 }
 
 export interface PrelabelRunResponse {
+  retry_of_run_id: string | null;
   endpoint_config: PrelabelEndpointConfig | null;
   run_id: string;
   dataset_id: string;
@@ -365,6 +366,16 @@ export type PrelabelFailure = {
 };
 
 export type PrelabelFailuresResponse = { total: number; items: PrelabelFailure[] };
+
+export type PrelabelResultItem = {
+  content_sha256: string;
+  original_name: string;
+  width: number | null;
+  height: number | null;
+  completed_at: string | null;
+};
+
+export type PrelabelResultsResponse = { total: number; items: PrelabelResultItem[] };
 
 // SEC-07: quét PII qua vision LLM. Không có annotation_set_id/dataset_version
 // như PrelabelRunResponse — kết quả là để người xem quyết định, không phải

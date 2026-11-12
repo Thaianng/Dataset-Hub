@@ -7,6 +7,7 @@ import {
 import { ExperimentOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import {
   getImageUrl, getInferEndpoints, getPrelabelDefaults, previewPrelabel, searchAssets, startEndpointPrelabel,
+  getPrelabelFailures, retryEndpointPrelabel,
 } from "../../api/client";
 import type { PrelabelPreview } from "../../api/client";
 import type { DatasetResponse, PrelabelEndpointConfig, PrelabelRunResponse } from "../../api/types";
@@ -23,9 +24,10 @@ function savedEndpoint(key: string): string {
 }
 
 export default function PrelabelEndpointDialog({
-  dataset, initial, onClose, onStarted,
+  dataset, initial, retryRunId, onClose, onStarted,
 }: {
   dataset: DatasetResponse; initial: PrelabelEndpointConfig | null; onClose: () => void;
+  retryRunId: string | null;
   onStarted: (run: PrelabelRunResponse) => Promise<void>;
 }): React.JSX.Element {
   const user = useCurrentUser();
@@ -54,8 +56,10 @@ export default function PrelabelEndpointDialog({
     staleTime: Infinity,
   });
   const images = useQuery({
-    queryKey: ["dataset", user?.user_id, dataset.dataset_id, "prelabel-samples"],
-    queryFn: ({ signal }) => searchAssets({ dataset_id: dataset.dataset_id, limit: 60 }, signal),
+    queryKey: ["dataset", user?.user_id, dataset.dataset_id, "prelabel-samples", retryRunId],
+    queryFn: async ({ signal }): Promise<{ items: { content_sha256: string; original_name: string }[] }> => (
+      retryRunId ? getPrelabelFailures(retryRunId, 60, 0, signal) :
+        searchAssets({ dataset_id: dataset.dataset_id, limit: 60 }, signal)),
     staleTime: Infinity,
   });
   const samples = [...new Map((images.data?.items ?? []).map((image) => [image.content_sha256, image])).values()];
@@ -89,27 +93,29 @@ export default function PrelabelEndpointDialog({
     if (!preview) return;
     setBusy("start"); setError(null);
     try {
-      await onStarted(await startEndpointPrelabel(dataset.dataset_id, preview.preview_id));
+      await onStarted(await (retryRunId ? retryEndpointPrelabel(retryRunId, preview.preview_id) :
+        startEndpointPrelabel(dataset.dataset_id, preview.preview_id)));
       onClose();
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(null); }
   }
   function select(from: Selection["from"], index: number | null): void {
     setSelection((previous) => ({ index, from, seq: previous.seq + 1 }));
   }
-  return <Drawer rootClassName="dataset-hub-page" title="Prelabel dataset" open width="min(1560px, 100vw)" onClose={onClose}
+  return <Drawer rootClassName="dataset-hub-page" title={retryRunId ? "Thử lại ảnh Prelabel lỗi" : "Prelabel dataset"} open width="min(1560px, 100vw)" onClose={onClose}
     className="hub-prelabel-drawer" destroyOnClose maskClosable={busy === null} closable={busy !== "start"}
     footer={<div className="hub-prelabel-footer">
-      <span>{preview ? "Kiểm tra box và nội dung trước khi chạy toàn bộ." : "Chạy thử một ảnh để kiểm tra model và cấu hình."}
+      <span>{preview ? retryRunId ? "Duyệt kết quả trước khi thử lại ảnh lỗi." : "Kiểm tra box và nội dung trước khi chạy toàn bộ." : "Chạy thử một ảnh để kiểm tra model và cấu hình."}
         <small>Hoàn tất Prelabel sẽ tự tạo một phiên bản dataset.</small></span>
       <Button onClick={onClose} disabled={busy === "start"}>Đóng</Button>
       <Button type="primary" icon={<PlayCircleOutlined />} data-testid="prelabel-endpoint-start" loading={busy === "start"}
         disabled={busy !== null || !preview || preview.result.truncated} onClick={() => { void start(); }}>
-        Kết quả ổn · Prelabel toàn bộ
+        {retryRunId ? "Kết quả ổn · Thử lại các ảnh lỗi" : "Kết quả ổn · Prelabel toàn bộ"}
       </Button>
     </div>}>
     <div className="hub-prelabel-setup" data-testid="prelabel-endpoint-dialog">
       <div className="hub-prelabel-intro"><h3>{dataset.pretty_name}</h3>
-        <p>Thử một ảnh từ dataset, duyệt kết quả rồi chạy cùng cấu hình cho toàn bộ ảnh.</p></div>
+        <p>{retryRunId ? "Chỉnh tham số và thử một ảnh lỗi. Các ảnh đã thành công được giữ lại." :
+          "Thử một ảnh từ dataset, duyệt kết quả rồi chạy cùng cấu hình cho toàn bộ ảnh."}</p></div>
       {(error || fetchError) && <Alert type="error" showIcon data-testid="prelabel-endpoint-error" message={error ?? fetchError} />}
       <fieldset className="hub-prelabel-fields" disabled={busy !== null}>
         <legend>Model và đầu vào</legend>
@@ -127,7 +133,7 @@ export default function PrelabelEndpointDialog({
             } : { preset: null });
           }} /></label>
         <label htmlFor="prelabel-task">Bài toán<Select id="prelabel-task" data-testid="prelabel-task"
-          value={config.task} disabled={busy !== null} options={[
+          value={config.task} disabled={busy !== null || retryRunId !== null} options={[
             { value: "object-detection", label: "Detection · Box" }, { value: "text-detection", label: "Text detection · Box" },
             { value: "document-layout", label: "Document layout · Box" },
           ]} onChange={(value: PrelabelEndpointConfig["task"]) => change({ task: value })} /></label>
@@ -137,7 +143,7 @@ export default function PrelabelEndpointDialog({
         <label htmlFor="prelabel-model">Model<Input id="prelabel-model" data-testid="prelabel-model" value={config.model}
           disabled={busy !== null || !!config.preset} maxLength={200} placeholder="Tên model, ví dụ chandra"
           onChange={(event) => change({ model: event.target.value })} /></label>
-        <label htmlFor="prelabel-sample">Ảnh thử · {samples.length} ảnh đầu tiên<Select id="prelabel-sample"
+        <label htmlFor="prelabel-sample">{retryRunId ? "Ảnh lỗi để thử lại" : "Ảnh thử"} · {samples.length} ảnh đầu tiên<Select id="prelabel-sample"
           data-testid="prelabel-sample" showSearch optionFilterProp="label" value={image?.content_sha256}
           loading={images.isPending} disabled={busy !== null} placeholder="Chọn một ảnh"
           options={samples.map((item) => ({ value: item.content_sha256, label: item.original_name }))}

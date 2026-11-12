@@ -733,6 +733,7 @@ class PrelabelRunResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     endpoint_config: PrelabelEndpointConfig | None = None
+    retry_of_run_id: UUID | None = None
 
     run_id: UUID
     dataset_id: UUID
@@ -763,6 +764,23 @@ class PrelabelFailuresResponse(BaseModel):
 
     total: int = Field(ge=0)
     items: list[PrelabelFailure]
+
+
+class PrelabelResultItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    content_sha256: Sha256Hex
+    original_name: str
+    width: int | None
+    height: int | None
+    completed_at: datetime | None
+
+
+class PrelabelResultsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    total: int = Field(ge=0)
+    items: list[PrelabelResultItem]
 
 
 class PiiScanRunResponse(BaseModel):

@@ -1,5 +1,5 @@
 import {
-  Modal, Select, Table, Typography,
+  Button, Modal, Select, Table, Typography,
 } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -12,9 +12,10 @@ import "./prelabel-failures.css";
 const PAGE_SIZE = 50;
 
 export default function PrelabelFailuresDialog({
-  datasetId, runs, initialRunId, onClose,
+  datasetId, runs, initialRunId, onClose, onRetry,
 }: {
   datasetId: string; runs: PrelabelRunResponse[]; initialRunId: string; onClose: () => void;
+  onRetry: (run: PrelabelRunResponse) => void;
 }): React.JSX.Element {
   const user = useCurrentUser();
   const [selection, setSelection] = useState({ runId: initialRunId, page: 1 });
@@ -36,6 +37,9 @@ export default function PrelabelFailuresDialog({
         }))}
         onChange={(runId: string) => setSelection({ runId, page: 1 })} />
     </label>
+    {run && user?.is_admin && run.n_failed > 0 && ["done", "failed"].includes(run.status) &&
+      <Button data-testid="prelabel-retry-open" disabled={runs.some((entry) => ["pending", "running", "paused", "merging"].includes(entry.status))}
+        onClick={() => onRetry(run)}>Thử lại ảnh lỗi · Chỉnh tham số</Button>}
     {failures.error && <OperationError title="Không tải được ảnh Prelabel lỗi" error={failures.error}
       context={`dataset_id=${datasetId}\nrun_id=${selection.runId}`} testId="prelabel-failures-error" />}
     {!failures.error && <Table<PrelabelFailure> rowKey="content_sha256" size="small" scroll={{ x: 720, y: "55vh" }}
