@@ -1,8 +1,10 @@
 """Create and link the initial administrator inside a running CVAT container.
 
-The command runs only when CVAT_ACCESS_TOKEN is empty. Existing accounts and
-passwords are preserved; an account with conflicting credentials fails explicitly.
-The connector token is returned to the host over captured stdout and saved in .env.
+Compose runs this only when CVAT_ACCESS_TOKEN is empty: the connector token is
+returned to the host over captured stdout and saved in .env. Kubernetes runs it on
+every deployment with CVAT_ACCESS_TOKEN preset: that exact token is registered when
+missing and is never printed. Existing accounts and passwords are preserved; an
+account with conflicting credentials fails explicitly.
 """
 
 import hashlib
@@ -20,7 +22,11 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 
-def bootstrap_administrator() -> str:
+def bootstrap_administrator(preset_token: str = "") -> str:
+    if preset_token and AccessToken.objects.is_valid(preset_token):
+        if not AccessToken.objects.get_from_key(preset_token).owner.is_superuser:
+            raise ValueError("CVAT_ACCESS_TOKEN must belong to a CVAT administrator")
+        return preset_token
     username = os.environ["ADMIN_USERNAME"]
     password = os.environ["ADMIN_PASSWORD"]
     if not username or not password:
@@ -65,11 +71,29 @@ def bootstrap_administrator() -> str:
         connection.execute(
             "UPDATE users SET cvat_user_id=%s WHERE user_id=%s", (user.pk, row[0])
         )
-        _, token = AccessToken.objects.create_key(
-            name="Dataset Hub connector", owner=user, read_only=False
+        if not preset_token:
+            _, token = AccessToken.objects.create_key(
+                name="Dataset Hub connector", owner=user, read_only=False
+            )
+            return token
+        prefix, _, _ = preset_token.partition(".")
+        if AccessToken.objects.filter(prefix=prefix).exists():
+            raise ValueError(
+                "CVAT_ACCESS_TOKEN is revoked, expired or stale; set a new token value"
+            )
+        AccessToken.objects.create(
+            name="Dataset Hub connector",
+            owner=user,
+            read_only=False,
+            prefix=prefix,
+            hashed_key=AccessToken.objects.key_generator.hash(preset_token),
         )
-    return token
+    if not AccessToken.objects.is_valid(preset_token):
+        raise ValueError("CVAT_ACCESS_TOKEN must have the form <8-char prefix>.<secret>")
+    return preset_token
 
 
 if __name__ == "__main__":
-    print(json.dumps({"token": bootstrap_administrator()}))
+    preset = os.environ.get("CVAT_ACCESS_TOKEN", "")
+    token = bootstrap_administrator(preset)
+    print("Administrator and connector token ready" if preset else json.dumps({"token": token}))

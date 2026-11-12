@@ -372,3 +372,27 @@ python3 -m venv .venv
 Đây là bước cho phát triển/công cụ host, không phải điều kiện để `make deploy`
 build và chạy web. Các bài kiểm tra có tạo tài nguyên thử nghiệm được mô tả tại
 [Isolated integration checks](cvat/hub-infra/README.md#isolated-integration-checks).
+
+## 9. Triển khai lên Kubernetes (cụm h200)
+
+Ngoài `make deploy`, stack được triển khai lên cụm h200 (namespace `dataset-hub`,
+pin vào node `674860b5-c133-4e93-ba7f-af1a8d12c34d`) theo luồng GitOps:
+
+1. **CI** — `Jenkinsfile` build bằng Kaniko và đẩy 4 image lên
+   `harbor.vts-ai.space/mlops/dataset-hub-{server,ui,grafana,vector}` với tag là
+   sha ngắn của commit.
+2. **Image Updater** — `gitops-config/image-updater/dataset-hub-h200.yaml` ghi tag
+   mới vào `gitops-config/environments/h200/dataset-hub-values.yaml`.
+3. **CD** — ArgoCD app `gitops-config/apps/dataset-hub-h200.yaml` render chart
+   `helm-charts/dataset-hub` lên cụm h200.
+
+Chart tái hiện `cvat/docker-compose.yml` + `cvat/hub-infra/compose.yml`: Traefik và
+gateway storage-api được thay bằng một nginx router; Service giữ đúng hostname của
+Compose (`postgres`, `nifi`, `storage-api`, `cvat-server`, ...). Bước `admin` và
+`ingest` của `make up` chạy trong Job `dataset-hub-bootstrap` sau mỗi lần sync:
+Job đăng ký đúng `CVAT_ACCESS_TOKEN` trong values vào database nếu chưa có, nên
+không cần ghi token ngược lại cấu hình.
+
+Cấu hình tương ứng `.env` nằm trong file values ở trên (`env` cho giá trị thường,
+`secret.data` cho bí mật). Thay cấu hình bằng commit vào gitops-config; pod tự tạo
+lại khi cấu hình đổi.

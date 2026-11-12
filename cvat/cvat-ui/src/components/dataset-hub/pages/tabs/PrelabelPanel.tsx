@@ -4,6 +4,7 @@ import {
 import { Button, Input, Modal } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ApiError,
   cancelPrelabelRun,
@@ -69,6 +70,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   const [actionError, setError] = useState<string | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [endpointOpen, setEndpointOpen] = useState(false);
+  const [retryRun, setRetryRun] = useState<PrelabelRunResponse | null>(null);
   const [failureRunId, setFailureRunId] = useState<string | null>(null);
   const [version, setVersion] = useState(suggestedVersion);
   const error = actionError ?? runsQuery.error?.message;
@@ -100,6 +102,13 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   }
 
   function start(): void {
+    setRetryRun(null);
+    setEndpointOpen(true);
+  }
+
+  function retry(source: PrelabelRunResponse): void {
+    setFailureRunId(null);
+    setRetryRun(source);
     setEndpointOpen(true);
   }
 
@@ -139,6 +148,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
     <div className="labeling-prelabel-heading">
       <div><h2>Prelabel</h2></div>
       <div className="hub-prelabel-actions">
+        {run && <Link className="btn" data-testid="prelabel-view-results"
+          to={`/datasets/${datasetId}?tab=viewer&prelabel=${run.run_id}`}>Xem ảnh đã Prelabel ({run.n_done})</Link>}
         {run && <Button icon={<WarningOutlined />} data-testid="prelabel-failures-open"
           onClick={() => setFailureRunId(run.run_id)}>Ảnh lỗi{run.n_failed > 0 ? ` (${run.n_failed})` : ""}</Button>}
         <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
@@ -150,10 +161,11 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
         </button>
       </div>
     </div>
-    {endpointOpen && <PrelabelEndpointDialog dataset={dataset} initial={run?.endpoint_config ?? null}
+    {endpointOpen && <PrelabelEndpointDialog dataset={dataset} initial={(retryRun ?? run)?.endpoint_config ?? null}
+      retryRunId={retryRun?.run_id ?? null}
       onClose={() => setEndpointOpen(false)} onStarted={updateRun} />}
     {failureRunId !== null && <PrelabelFailuresDialog datasetId={datasetId} runs={runsQuery.data ?? []}
-      initialRunId={failureRunId} onClose={() => setFailureRunId(null)} />}
+      initialRunId={failureRunId} onClose={() => setFailureRunId(null)} onRetry={retry} />}
     {error && <div className="annotation-prelabel-error" role="alert"><Icon name=
       "spark" /><div><strong>Không thể cập nhật Prelabel</strong><span>{error}</span></div></div>}
     {run && <div className="annotation-prelabel-status">
@@ -211,8 +223,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
           <small>Run {run.run_id.slice(0, 8)} · {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div>
         <span className="annotation-prelabel-state">Thất bại</span></div><div className=
         "annotation-prelabel-failure"><strong>Nguyên nhân</strong><p>{run.error_msg ||
-             "Server không trả về nguyên nhân cụ thể."}</p><button type="button" className="btn" onClick={start}
-          disabled={action !== null || !currentUser?.is_admin}>Chạy lại Prelabel</button></div></div>}
+             "Server không trả về nguyên nhân cụ thể."}</p><button type="button" className="btn" onClick={() => { if (run.n_failed > 0) retry(run); else start(); }}
+          disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ? "Thử lại ảnh lỗi · Chỉnh tham số" : "Chạy Prelabel mới"}</button></div></div>}
       {run.status === "cancelled" && <div className="annotation-prelabel-card cancelled"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">■</span><div className=
           "annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Tiến trình đã hủy</strong><small>Run {

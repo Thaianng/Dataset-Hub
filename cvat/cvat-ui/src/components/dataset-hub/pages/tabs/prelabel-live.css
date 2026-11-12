@@ -1,0 +1,13 @@
+.hub-prelabel-live { padding: var(--space-4, 16px); min-width: 0; }
+.hub-prelabel-live-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.hub-prelabel-live td .ant-btn-link { display: block; height: auto; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.hub-prelabel-live-preview { height: min(70vh, 900px); min-height: 320px; }
+.hub-prelabel-live-preview .infer-inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 900px) {
+  .hub-prelabel-live-preview { grid-template-rows: minmax(0, 1fr) minmax(160px, 0.6fr); }
+  .hub-prelabel-live-preview .infer-canvas { height: 100%; }
+}
+@media (max-width: 640px) {
+  .hub-prelabel-result-modal { top: 12px; }
+  .hub-prelabel-live-preview { height: 75vh; }
+}

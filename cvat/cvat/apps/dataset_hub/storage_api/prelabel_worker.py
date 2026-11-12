@@ -213,7 +213,8 @@ def _finalize_run(
             landing_key=coco_landing_key,
             created_by=run["created_by"],
             assets=[row["content_sha256"] for row in done_items],
-            metadata={"prelabel_run_id": str(run_id), "endpoint": run.get("endpoint_config")},
+            metadata={"prelabel_run_id": str(run_id), "endpoint": run.get("endpoint_config"),
+                "retry_of_run_id": str(run["retry_of_run_id"]) if run.get("retry_of_run_id") is not None else None},
         )
         commit_result = commit_annotation(
             s3, database, commit_request, settings.max_annotation_bytes, "accepted"

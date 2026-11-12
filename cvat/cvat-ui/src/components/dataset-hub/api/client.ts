@@ -33,6 +33,7 @@ import type {
   PiiScanRunResponse,
   PrelabelRunResponse,
   PrelabelFailuresResponse,
+  PrelabelResultsResponse,
   PrelabelEndpointConfig,
   PresignBatchResponse,
   PublishRequestResponse,
@@ -1056,6 +1057,33 @@ export async function getPrelabelFailures(
     throw new Error(`Invalid Prelabel failures response: run_id=${runId}, limit=${limit}, offset=${offset}; expected total and image diagnostics`);
   }
   return result;
+}
+
+export function retryEndpointPrelabel(runId: string, previewId: string): Promise<PrelabelRunResponse> {
+  return request(`/v1/prelabel/runs/${encodeURIComponent(runId)}/retry`, {
+    method: "POST", body: JSON.stringify({ preview_id: previewId }),
+  });
+}
+
+export async function getPrelabelResults(
+  runId: string, limit: number, offset: number, signal: AbortSignal,
+): Promise<PrelabelResultsResponse> {
+  const result = await request<PrelabelResultsResponse>(
+    `/v1/prelabel/runs/${encodeURIComponent(runId)}/results?limit=${limit}&offset=${offset}`, { signal },
+  );
+  if (!result || !Number.isSafeInteger(result.total) || result.total < 0 || !Array.isArray(result.items) ||
+      !result.items.every((item) => item && /^[0-9a-f]{64}$/.test(item.content_sha256) &&
+        typeof item.original_name === "string" &&
+        (item.width === null || (Number.isSafeInteger(item.width) && item.width > 0)) &&
+        (item.height === null || (Number.isSafeInteger(item.height) && item.height > 0)) &&
+        (item.completed_at === null || (typeof item.completed_at === "string" && Number.isFinite(Date.parse(item.completed_at)))))) {
+    throw new Error(`Invalid Prelabel results response: run_id=${runId}, limit=${limit}, offset=${offset}`);
+  }
+  return result;
+}
+
+export function getPrelabelResult(runId: string, hash: string, signal: AbortSignal): Promise<InferResult> {
+  return request(`/v1/prelabel/runs/${encodeURIComponent(runId)}/results/${encodeURIComponent(hash)}`, { signal });
 }
 
 export function cancelPrelabelRun(runId: string): Promise<PrelabelRunResponse> {

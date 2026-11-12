@@ -14,7 +14,10 @@ from psycopg_pool import ConnectionPool
 from pydantic import JsonValue
 
 from storage_api.errors import ConflictError
-from storage_api.models import PrelabelFailure, PrelabelFailuresResponse
+from storage_api.models import (
+    PrelabelEndpointConfig, PrelabelFailure, PrelabelFailuresResponse, PrelabelResultItem,
+    PrelabelResultsResponse, PrelabelRunResponse,
+)
 
 MAX_ITEM_RETRIES = 3
 
@@ -110,6 +113,78 @@ def active_prelabel_run_for_dataset(pool: ConnectionPool, dataset_id: UUID) -> d
             ).fetchone()
 
 
+def create_prelabel_retry(
+    pool: ConnectionPool, source_run_id: UUID, run_id: UUID, created_by: str,
+    config: PrelabelEndpointConfig, preview_id: UUID, preview_hash: str,
+) -> UUID:
+    """Retry active failed images with a reviewed config, reusing completed results and preserving the source run."""
+    with pool.connection() as connection:
+        connection.execute(
+            "SELECT dataset_id FROM datasets WHERE dataset_id=(SELECT dataset_id FROM prelabel_runs WHERE run_id=%s) FOR UPDATE",
+            (source_run_id,),
+        ).fetchone()
+        with connection.cursor(row_factory=dict_row) as cursor:
+            row = cursor.execute("SELECT * FROM prelabel_runs WHERE run_id=%s FOR UPDATE", (source_run_id,)).fetchone()
+            if row is None:
+                raise ConflictError(f"Prelabel source run no longer exists: run_id={source_run_id}")
+            source = PrelabelRunResponse.model_validate(row)
+        if source.status not in {"done", "failed"}:
+            raise ConflictError(f"Finish the source run before retrying failed images: run_id={source_run_id}, status={source.status}")
+        if source.endpoint_config is None or source.endpoint_config.task != config.task:
+            raise ConflictError(f"Retry must use the source task: run_id={source_run_id}, task={config.task}")
+        previous = connection.execute(
+            "SELECT run_id,retry_of_run_id FROM prelabel_runs WHERE preview_id=%s", (preview_id,),
+        ).fetchone()
+        if previous is not None:
+            if previous[1] != source_run_id:
+                raise ConflictError(f"Preview was used by another Prelabel run: preview_id={preview_id}")
+            return previous[0]
+        active = connection.execute(
+            "SELECT run_id FROM prelabel_runs WHERE dataset_id=%s AND status IN ('pending','running','paused','merging')",
+            (source.dataset_id,),
+        ).fetchone()
+        if active is not None:
+            raise ConflictError(f"Dataset already has an active Prelabel run: dataset_id={source.dataset_id}, run_id={active[0]}")
+        sample = connection.execute(
+            "SELECT 1 FROM prelabel_run_items WHERE run_id=%s AND content_sha256=%s AND status='failed'",
+            (source_run_id, preview_hash),
+        ).fetchone()
+        if sample is None:
+            raise ConflictError(f"Preview an image that failed in the source run: run_id={source_run_id}, content_sha256={preview_hash}")
+        connection.execute(
+            "INSERT INTO prelabel_runs(run_id,dataset_id,created_by,endpoint_config,preview_id,retry_of_run_id) "
+            "VALUES(%s,%s,%s,%s,%s,%s)",
+            (run_id, source.dataset_id, created_by, Jsonb(config.model_dump(mode="json")), preview_id, source_run_id),
+        )
+        counts = connection.execute(
+            """
+            WITH copied AS (
+                INSERT INTO prelabel_run_items
+                    (run_id,content_sha256,original_name,width,height,status,retry_count,completed_at,result_landing_key)
+                SELECT %s,item.content_sha256,item.original_name,item.width,item.height,
+                    CASE WHEN item.status='failed' THEN 'pending' ELSE 'done' END,
+                    CASE WHEN item.status='failed' THEN 0 ELSE item.retry_count END,
+                    CASE WHEN item.status='done' THEN item.completed_at END,
+                    CASE WHEN item.status='done' THEN item.result_landing_key END
+                FROM prelabel_run_items item
+                JOIN blobs b ON b.content_sha256=decode(item.content_sha256,'hex')
+                WHERE item.run_id=%s AND item.status IN ('done','failed') AND b.kind='image' AND b.status='active'
+                  AND EXISTS (
+                      SELECT 1 FROM image_aliases a WHERE a.dataset_id=%s
+                        AND a.content_sha256=b.content_sha256 AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+                  )
+                RETURNING content_sha256,status
+            )
+            SELECT count(*),count(*) FILTER (WHERE status='done'),
+                count(*) FILTER (WHERE status='pending' AND content_sha256=%s) FROM copied
+            """, (run_id, source_run_id, source.dataset_id, preview_hash),
+        ).fetchone()
+        if counts[0] == counts[1] or counts[2] != 1:
+            raise ConflictError(f"No eligible failed preview image remains in Live: run_id={source_run_id}, content_sha256={preview_hash}")
+        connection.execute("UPDATE prelabel_runs SET n_total=%s,n_done=%s WHERE run_id=%s", (counts[0], counts[1], run_id))
+    return run_id
+
+
 def prelabel_run(pool: ConnectionPool, run_id: UUID) -> dict[str, Any] | None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -142,6 +217,35 @@ def failed_prelabel_items(
                 "ORDER BY content_sha256 LIMIT %s OFFSET %s", (run_id, limit, offset),
             ).fetchall()
     return PrelabelFailuresResponse(total=total, items=[PrelabelFailure.model_validate(row) for row in rows])
+
+
+def completed_prelabel_items(
+    pool: ConnectionPool, run_id: UUID, limit: int, offset: int,
+) -> PrelabelResultsResponse:
+    """List persisted per-image results without waiting for the immutable version."""
+    with pool.connection() as connection:
+        total = connection.execute(
+            "SELECT count(*) FROM prelabel_run_items WHERE run_id=%s AND status='done'", (run_id,),
+        ).fetchone()[0]
+        with connection.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                "SELECT content_sha256,original_name,width,height,completed_at FROM prelabel_run_items "
+                "WHERE run_id=%s AND status='done' ORDER BY content_sha256 LIMIT %s OFFSET %s", (run_id, limit, offset),
+            ).fetchall()
+    return PrelabelResultsResponse(total=total, items=[PrelabelResultItem.model_validate(row) for row in rows])
+
+
+def completed_prelabel_result_key(pool: ConnectionPool, run_id: UUID, content_sha256: str) -> str | None:
+    with pool.connection() as connection:
+        row = connection.execute(
+            "SELECT result_landing_key FROM prelabel_run_items WHERE run_id=%s AND content_sha256=%s AND status='done'",
+            (run_id, content_sha256),
+        ).fetchone()
+    if row is None:
+        return None
+    if row[0] is None:
+        raise ValueError(f"Completed Prelabel image has no stored result: run_id={run_id}, content_sha256={content_sha256}")
+    return row[0]
 
 
 def claim_next_running_prelabel_run(pool: ConnectionPool) -> dict[str, Any] | None:

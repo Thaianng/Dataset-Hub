@@ -11,7 +11,9 @@ import { useCurrentUser } from "../../api/useCurrentUser";
 import { useDatasetVersions, useDatasetWorkingState } from "../../api/useDatasetQueries";
 import DocumentsView from "./DocumentsView";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
-import { getVersionMembers, searchAssets, getWorkspaceSummary } from "../../api/client";
+import {
+  getVersionMembers, searchAssets, getWorkspaceSummary, listPrelabelRuns,
+} from "../../api/client";
 import type { AliasItem, ImageSummary } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
 import type { VersionContext } from "../versionContext";
@@ -19,6 +21,7 @@ import ImageInspector from "../workspace/ImageInspector";
 import UpdateDatasetDialog from "../workspace/UpdateDatasetDialog";
 import DatasetSchemaDialog from "../workspace/DatasetSchemaDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
+import PrelabelRunViewer from "./PrelabelRunViewer";
 import "../workspace/data-workspace.css";
 import { cn } from "../../lib/utils";
 import { ListSkeleton, Skeleton } from "../../components/ui/skeleton";
@@ -141,6 +144,8 @@ export default function ViewerTab({
   onUpdated,
   synthetic,
   initialForm,
+  prelabelRunId,
+  onPrelabelRunChange,
 }: {
   datasetId: string;
   totalRows: number;
@@ -150,6 +155,8 @@ export default function ViewerTab({
   onUpdated: () => void;
   synthetic: SyntheticSummary | null;
   initialForm: string;
+  prelabelRunId: string | null;
+  onPrelabelRunChange: (runId: string) => void;
 }): React.JSX.Element {
   const [updating, setUpdating] = useState(false);
   const [schemaOpen, setSchemaOpen] = useState(false);
@@ -197,7 +204,13 @@ export default function ViewerTab({
   const [search, setSearch] = useState({
     query: "", mime: "", sourceSystem: "", attrs: syntheticAttrs(syntheticFilters),
   });
-  const isLive = versionContext.kind === "live";
+  const prelabelRuns = useQuery({
+    queryKey: ["dataset", user?.user_id, datasetId, "prelabel-runs"],
+    queryFn: ({ signal }) => listPrelabelRuns(datasetId, signal),
+    refetchInterval: (result) => (result.state.data?.some((run) => ["pending", "running", "paused", "merging"].includes(run.status)) ? 3000 : 30_000),
+  });
+  const prelabelRun = prelabelRuns.data?.find((run) => run.run_id === prelabelRunId);
+  const isLive = versionContext.kind === "live" && prelabelRunId === null;
   const versionName = versionContext.kind === "frozen" ? versionContext.dataset_version : null;
   const liveQuery = useInfiniteQuery({
     queryKey: ["dataset", user?.user_id, datasetId, "assets", search],
@@ -226,7 +239,7 @@ export default function ViewerTab({
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     maxPages: 3,
-    enabled: !isLive && view !== "documents",
+    enabled: versionContext.kind === "frozen" && prelabelRunId === null && view !== "documents",
   });
   const items = useMemo(() => (isLive ?
     uniqueAssets(liveQuery.data?.pages.flatMap((page) => page.items) ?? []) :
@@ -348,8 +361,8 @@ export default function ViewerTab({
     setSelectedHash(index === null ? null :
       filteredItems[index].content_sha256);
   }
-  useEffect(() => { setSelectedHash(null); }, [datasetId, versionName]);
-  useEffect(() => { clearImageSelection(); }, [datasetId, versionName, search, statusFilter]);
+  useEffect(() => { setSelectedHash(null); }, [datasetId, versionName, prelabelRunId]);
+  useEffect(() => { clearImageSelection(); }, [datasetId, versionName, prelabelRunId, search, statusFilter]);
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault();
@@ -365,7 +378,8 @@ export default function ViewerTab({
   const selectedVersion = versions.find(
     (version) => versionContext.kind === "frozen" && version.dataset_version === versionContext.dataset_version,
   );
-  const displayTotal = isLive ? totalRows : (frozenMemberCount ?? selectedVersion?.member_count ?? 0);
+  const displayTotal = prelabelRunId ? prelabelRun?.n_total ?? 0 :
+    isLive ? totalRows : (frozenMemberCount ?? selectedVersion?.member_count ?? 0);
 
   // Bộ lọc chuyên sâu mặc định gập; tự mở nếu đang có giá trị, để người
   // dùng không mất dấu bộ lọc mình đã đặt.
@@ -403,16 +417,23 @@ export default function ViewerTab({
             <span>Phiên bản</span>
             <select
               className="version-select" aria-label="Phiên bản dữ liệu" data-testid="viewer-version"
-              value={isLive ? "live" : versionContext.dataset_version}
+              value={prelabelRunId ? `@prelabel/${prelabelRunId}` : versionContext.kind === "live" ? "live" : versionContext.dataset_version}
               onChange={(event) => {
                 const { value } = event.target;
                 if (value !== "live" && view === "documents") setView("table");
+                if (value.startsWith("@prelabel/")) {
+                  onPrelabelRunChange(value.slice("@prelabel/".length));
+                  return;
+                }
                 onVersionContextChange(
                   value === "live" ? { kind: "live" } : { kind: "frozen", dataset_version: value },
                 );
               }}
             >
               <option value="live">Bản đang làm</option>
+              {(prelabelRuns.data ?? []).map((run) => <option key={run.run_id} value={`@prelabel/${run.run_id}`}>
+                {run.status === "paused" ? "Prelabel tạm dừng" : ["pending", "running", "merging"].includes(run.status) ? "Prelabel đang chạy" : "Prelabel"} · {run.run_id.slice(0, 8)} ({run.n_done}/{run.n_total} ảnh)
+              </option>)}
               {versions.map((version) => (
                 <option key={version.dataset_version} value={version.dataset_version}>
                   {version.dataset_version} ({version.member_count.toLocaleString()} ảnh)
@@ -423,7 +444,7 @@ export default function ViewerTab({
           </div>
         </div>
 
-        <div className="viewer-controls">
+        {prelabelRunId === null && <div className="viewer-controls">
           <div className="dh-view-switch" role="group" aria-label="Kiểu hiển thị">
             {([
               { key: "table" as const, label: "Bảng", Icon: Rows3 },
@@ -495,11 +516,17 @@ export default function ViewerTab({
                 ))}
             </div>
           </form>}
-        </div>
+        </div>}
       </div>
 
-      {view === "documents" ? <DocumentsView key={datasetId} datasetId={datasetId} versions={versions} onAssignment=
-        {onAssignment} onUpdated={onUpdated} /> : <>
+      {prelabelRunId === null && prelabelRuns.error && <div role="alert" className="error-banner">
+        Không tải được danh sách lượt Prelabel: {prelabelRuns.error.message}</div>}
+      {prelabelRunId && (prelabelRuns.error ? <div role="alert" className="error-banner">{prelabelRuns.error.message}</div> :
+        prelabelRun ? <PrelabelRunViewer key={prelabelRunId} run={prelabelRun} /> :
+          <div className="empty-state">{prelabelRuns.isPending ? "Đang tải lượt Prelabel…" : "Lượt Prelabel không thuộc dataset này hoặc không còn tồn tại."}</div>)}
+      {prelabelRunId === null && view === "documents" && <DocumentsView key={datasetId} datasetId={datasetId}
+        versions={versions} onAssignment={onAssignment} onUpdated={onUpdated} />}
+      {prelabelRunId === null && view !== "documents" && <>
         <div className="hub-data-status-filter"><label htmlFor="viewer-label-status">Trạng thái nhãn</label>
           <select id="viewer-label-status" data-testid="viewer-label-status" value={statusFilter} onChange={
             (event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
