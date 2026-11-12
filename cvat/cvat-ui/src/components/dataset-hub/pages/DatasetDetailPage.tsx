@@ -111,6 +111,7 @@ export default function DatasetDetailPage(): React.JSX.Element {
   const tabParam = searchParams.get("tab");
   const tab: TabKey = tabParam === "labeling" ? "members" : tabParam === "annotations" ? "viewer" : isTabKey(tabParam) ? tabParam : "viewer";
   const versionParam = searchParams.get("v");
+  const prelabelRunId = searchParams.get("prelabel");
   const versionContext: VersionContext = versionParam ?
     { kind: "frozen", dataset_version: versionParam } :
     { kind: "live" };
@@ -124,6 +125,7 @@ export default function DatasetDetailPage(): React.JSX.Element {
       params.set("tab", next === "labeling" ? "members" : next);
       params.delete("personnel");
       params.delete("form");
+      if (next !== "viewer") params.delete("prelabel");
       if (next === "labeling") params.set("personnel", "tasks");
       if (next !== "viewer" && next !== "annotations" && next !== "studio") {
         params.delete("v");
@@ -137,6 +139,7 @@ export default function DatasetDetailPage(): React.JSX.Element {
       const params = new URLSearchParams(previous);
       params.set("tab", "viewer");
       params.set("v", datasetVersion);
+      params.delete("prelabel");
       return params;
     });
   }
@@ -147,6 +150,7 @@ export default function DatasetDetailPage(): React.JSX.Element {
       params.set("tab", "viewer");
       params.set("form", form);
       params.delete("v");
+      params.delete("prelabel");
       return params;
     });
   }
@@ -154,11 +158,21 @@ export default function DatasetDetailPage(): React.JSX.Element {
   function setVersionContext(next: VersionContext): void {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
+      params.delete("prelabel");
       if (next.kind === "live") {
         params.delete("v");
       } else {
         params.set("v", next.dataset_version);
       }
+      return params;
+    });
+  }
+
+  function setPrelabelRun(runId: string): void {
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous);
+      params.delete("v");
+      params.set("prelabel", runId);
       return params;
     });
   }
@@ -385,6 +399,8 @@ export default function DatasetDetailPage(): React.JSX.Element {
               onVersionContextChange={setVersionContext}
               synthetic={synthetic}
               initialForm={searchParams.get("form") ?? ""}
+              prelabelRunId={prelabelRunId}
+              onPrelabelRunChange={setPrelabelRun}
             />
           )}
           {tab === "synthetic" && (synthetic ?

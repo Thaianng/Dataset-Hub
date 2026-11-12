@@ -22,11 +22,14 @@ from storage_api.models import (
     PrelabelReleaseRequest,
     PrelabelRunResponse,
     PrelabelFailuresResponse,
+    PrelabelResultsResponse,
+    Sha256Hex,
     SearchRequest,
     VersionResponse,
 )
 from storage_api.errors import ConflictError
 from storage_api.prelabel_version import release_prelabel_version
+from storage_api.ivp import InferResult
 
 router = APIRouter()
 
@@ -75,17 +78,7 @@ def start_endpoint_prelabel(dataset_id: UUID, body: EndpointPrelabelStart, reque
     user = current_user(request)
     if user is None or not user.is_admin:
         raise HTTPException(403, "Custom endpoint prelabel requires a Hub admin, as in Infer")
-    try:
-        preview = get_preview(storage.database._pool, body.preview_id, dataset_id, user.user_id)
-    except ConflictError as error:
-        raise HTTPException(409, str(error)) from error
-    if preview.status != "done" or preview.result is None:
-        raise HTTPException(409, f"Preview is not complete: preview_id={preview.preview_id}, status={preview.status}, error={preview.error_msg}")
-    try:
-        checked_preview_result(preview.result)
-    except InferError as error:
-        raise HTTPException(422, str(error)) from error
-    configured_prelabel_endpoint(preview.config)
+    preview = _approved_preview(storage, dataset_id, user.user_id, body.preview_id)
     images = _list_all_active_images(storage, dataset_id)
     if not any(image[0] == preview.content_sha256 for image in images):
         raise HTTPException(409, "The preview image was removed from Live; choose an active image and preview again")
@@ -100,6 +93,21 @@ def start_endpoint_prelabel(dataset_id: UUID, body: EndpointPrelabelStart, reque
     storage.database.record_audit(user.user_id, "prelabel.endpoint_started", dataset_id,
         {"run_id": str(run_id), "preview_id": str(preview.preview_id), "model": preview.config.model})
     return PrelabelRunResponse(**row)
+
+
+def _approved_preview(storage: StorageContext, dataset_id: UUID, actor_id: UUID, preview_id: UUID) -> PrelabelPreviewRow:
+    try:
+        preview = get_preview(storage.database._pool, preview_id, dataset_id, actor_id)
+    except ConflictError as error:
+        raise HTTPException(409, str(error)) from error
+    if preview.status != "done" or preview.result is None:
+        raise HTTPException(409, f"Preview is not complete: preview_id={preview.preview_id}, status={preview.status}, error={preview.error_msg}")
+    try:
+        checked_preview_result(preview.result)
+        configured_prelabel_endpoint(preview.config)
+    except InferError as error:
+        raise HTTPException(422, str(error)) from error
+    return preview
 
 
 def _require_prelabel_run(storage: StorageContext, run_id: UUID) -> dict:
@@ -163,6 +171,48 @@ def list_prelabel_failures(
     row = _require_prelabel_run(storage, run_id)
     require_owner(storage, request, row["dataset_id"], min_role="viewer")
     return prelabel_db.failed_prelabel_items(storage.database._pool, run_id, limit, offset)
+
+
+@router.post("/v1/prelabel/runs/{run_id}/retry", response_model=PrelabelRunResponse, status_code=201)
+def retry_failed_prelabel(run_id: UUID, body: EndpointPrelabelStart, request: Request) -> PrelabelRunResponse:
+    storage = context(request)
+    source = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, source["dataset_id"])
+    user = current_user(request)
+    if user is None or not user.is_admin:
+        raise HTTPException(403, "Retrying endpoint Prelabel requires a Hub admin")
+    preview = _approved_preview(storage, source["dataset_id"], user.user_id, body.preview_id)
+    try:
+        retried_id = prelabel_db.create_prelabel_retry(storage.database._pool, run_id, uuid4(), user.display_name,
+            preview.config, preview.preview_id, preview.content_sha256)
+    except ConflictError as error:
+        raise HTTPException(409, str(error)) from error
+    storage.database.record_audit(user.user_id, "prelabel.retried", source["dataset_id"],
+        {"run_id": str(retried_id), "retry_of_run_id": str(run_id), "max_tokens": preview.config.max_tokens})
+    return PrelabelRunResponse(**_require_prelabel_run(storage, retried_id))
+
+
+@router.get("/v1/prelabel/runs/{run_id}/results", response_model=PrelabelResultsResponse)
+def list_prelabel_results(
+    run_id: UUID, request: Request,
+    limit: Annotated[int, Query(ge=1, le=100)], offset: Annotated[int, Query(ge=0)],
+) -> PrelabelResultsResponse:
+    storage = context(request)
+    run = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, run["dataset_id"], min_role="viewer")
+    return prelabel_db.completed_prelabel_items(storage.database._pool, run_id, limit, offset)
+
+
+@router.get("/v1/prelabel/runs/{run_id}/results/{content_sha256}", response_model=InferResult)
+def get_prelabel_result(run_id: UUID, content_sha256: Sha256Hex, request: Request) -> InferResult:
+    storage = context(request)
+    run = _require_prelabel_run(storage, run_id)
+    require_owner(storage, request, run["dataset_id"], min_role="viewer")
+    key = prelabel_db.completed_prelabel_result_key(storage.database._pool, run_id, content_sha256)
+    if key is None:
+        raise HTTPException(404, f"No completed Prelabel result for image: run_id={run_id}, content_sha256={content_sha256}")
+    content = storage.s3.read_object(storage.s3.bucket, key, storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES")
+    return InferResult.model_validate_json(content)
 
 
 @router.post("/v1/prelabel/runs/{run_id}/cancel", response_model=PrelabelRunResponse)
