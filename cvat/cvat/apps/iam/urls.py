@@ -32,7 +32,7 @@ urlpatterns = [
     path("rules", RulesView.as_view(), name="rules"),
 ]
 
-if "allauth.socialaccount.providers.openid_connect" in settings.INSTALLED_APPS:
+if settings.KEYCLOAK_ENABLED:
     urlpatterns += [
         path("oidc/keycloak/login/", keycloak_login, {"provider_id": "keycloak"}, name="openid_connect_login"),
         path("oidc/keycloak/login/callback/", keycloak_callback, {"provider_id": "keycloak"}, name="openid_connect_callback"),

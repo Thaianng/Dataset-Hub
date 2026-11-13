@@ -5,11 +5,12 @@
 import Spin from 'antd/lib/spin';
 import Alert from 'antd/lib/alert';
 import React, { useEffect, useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useLocation } from 'react-router';
 
 import { saveLogsAsync } from 'actions/annotation-actions';
 import { logoutAsync } from 'actions/auth-actions';
+import { CombinedState } from 'reducers';
 
 interface EndSessionResponse {
     url: string;
@@ -35,6 +36,7 @@ async function requestEndSessionURL(mode: 'logout' | 'switch', nextPath: string)
 function LogoutComponent(): JSX.Element {
     const dispatch = useDispatch();
     const location = useLocation();
+    const keycloakEnabled = useSelector((state: CombinedState) => state.serverAPI.configuration.isKeycloakEnabled);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -45,7 +47,8 @@ function LogoutComponent(): JSX.Element {
         async function logout(): Promise<void> {
             try {
                 await dispatch(saveLogsAsync());
-                const endSessionURL = await requestEndSessionURL(mode, nextPath);
+                const endSessionURL = keycloakEnabled ? await requestEndSessionURL(mode, nextPath) :
+                    `/auth/login${mode === 'switch' ? `?next=${encodeURIComponent(nextPath)}` : ''}`;
                 await dispatch(logoutAsync());
                 window.location.assign(endSessionURL);
             } catch (logoutError) {

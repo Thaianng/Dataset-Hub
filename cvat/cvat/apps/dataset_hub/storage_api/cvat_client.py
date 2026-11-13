@@ -32,7 +32,7 @@ class CVATRequestError(CVATError):
 
 class CreatedCVATAccount(BaseModel):
     id: int = Field(gt=0)
-    keycloak_subject: str = Field(min_length=1)
+    keycloak_subject: UUID | None
 
 
 class CVATCloudBinding(BaseModel):

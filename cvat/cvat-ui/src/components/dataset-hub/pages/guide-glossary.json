@@ -26,7 +26,7 @@
   { "term": "CLI", "full_name": "Command-Line Interface", "meaning": "Công cụ dùng bằng lệnh terminal để upload, tải dataset hoặc quản lý schema; phù hợp dữ liệu lớn trên server." },
   { "term": "API", "full_name": "Application Programming Interface", "meaning": "Giao diện để phần mềm gọi chức năng của Hub hoặc model. Web và CLI giao tiếp với server qua API." },
   { "term": "API key / Token", "full_name": "Thông tin xác thực truy cập", "meaning": "Khóa dùng khi gọi API hoặc CLI. Quyền thao tác phụ thuộc tài khoản hoặc dịch vụ cấp khóa." },
-  { "term": "SSO", "full_name": "Single Sign-On", "meaning": "Đăng nhập một lần để dùng các hệ thống liên kết. Hub và CVAT sử dụng luồng đăng nhập dùng chung." },
+  { "term": "SSO", "full_name": "Single Sign-On", "meaning": "Đăng nhập một lần để dùng các hệ thống liên kết khi bật Keycloak. Khi tắt SSO, đăng nhập trực tiếp bằng tài khoản CVAT." },
   { "term": "IVP", "full_name": "Nền tảng quản lý và triển khai model", "meaning": "Dịch vụ Hub tích hợp để lưu revision model, tạo deployment và gọi thử infer." },
   { "term": "MLOps", "full_name": "Machine Learning Operations", "meaning": "Quản lý vòng đời học máy: dữ liệu, training, đánh giá, phiên bản model, triển khai và theo dõi vận hành." }
 ]

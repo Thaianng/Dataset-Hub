@@ -26,10 +26,10 @@ export default function SetupPasswordLoginModal({ user, onClose, onSaved }: {
     }
   }
 
-  return <Modal open title={`Đặt mật khẩu dùng chung: ${user.display_name}`} footer={null}
+  return <Modal open title={`Đặt mật khẩu đăng nhập: ${user.display_name}`} footer={null}
     closable={!busy} maskClosable={!busy} keyboard={!busy} onCancel={onClose}>
-    <Typography.Paragraph>Mật khẩu này dùng cho cả đăng nhập CVAT và Viettel SSO. API key, dataset và quyền truy
-      cập được giữ nguyên.</Typography.Paragraph>
+    <Typography.Paragraph>Mật khẩu này dùng để đăng nhập trực tiếp vào CVAT và Dataset Hub.
+      API key, dataset và quyền truy cập được giữ nguyên.</Typography.Paragraph>
     {error && <Alert type="error" showIcon message={error} />}
     <Form layout="vertical" initialValues={{ username: user.display_name, email: "" }} onFinish={save}>
       <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true }]}>
@@ -42,7 +42,7 @@ export default function SetupPasswordLoginModal({ user, onClose, onSaved }: {
         <Input autoComplete="off" disabled={busy} data-testid="existing-account-email" />
       </Form.Item>
       <Button type="primary" htmlType="submit" loading={busy} data-testid=
-        "existing-account-enable-login">Lưu mật khẩu dùng chung</Button>
+        "existing-account-enable-login">Lưu mật khẩu</Button>
     </Form>
   </Modal>;
 }
