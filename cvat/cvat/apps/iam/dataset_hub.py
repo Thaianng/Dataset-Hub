@@ -86,7 +86,7 @@ def proxy(request: Request, path: str) -> HttpResponse:
 @api_view(["POST"])
 @permission_classes([IsAdminUser])
 def create_account(request: Request) -> Response:
-    """Provision one Keycloak identity and link it to the CVAT account."""
+    """Create a CVAT password account and provision SSO only when enabled."""
     serializer = HubAccountSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     values = serializer.validated_data
@@ -95,6 +95,14 @@ def create_account(request: Request) -> Response:
         validate_password(values["password"], user)
     except DjangoValidationError as error:
         raise serializers.ValidationError({"password": error.messages}) from error
+    user.set_password(values["password"])
+    user.is_staff = values["is_admin"]
+    user.is_superuser = values["is_admin"]
+    if not settings.KEYCLOAK_ENABLED:
+        if User.objects.filter(username=values["username"]).exists():
+            raise serializers.ValidationError({"username": "A user with that username already exists"})
+        user.save()
+        return Response({"id": user.pk, "keycloak_subject": None}, status=201)
     role = "annotator" if values["is_annotator"] else "hub-admin" if values["is_admin"] else "hub-user"
     try:
         identity = provision_identity(values["hub_user_id"], values["username"], values["password"],
@@ -114,9 +122,6 @@ def create_account(request: Request) -> Response:
         if identity.created:
             delete_identity(identity.subject)
         raise serializers.ValidationError({"username": "A user with that username already exists"})
-    user.set_password(values["password"])
-    user.is_staff = values["is_admin"]
-    user.is_superuser = values["is_admin"]
     try:
         with transaction.atomic():
             user.save()
@@ -159,11 +164,13 @@ def update_account_password(request: Request, user_id: int) -> Response:
         validate_password(password, user)
     except DjangoValidationError as error:
         raise serializers.ValidationError({"password": error.messages}) from error
-    social_account = get_object_or_404(SocialAccount, user_id=user_id, provider="keycloak")
-    try:
-        set_identity_password(UUID(social_account.uid), password)
-    except KeycloakProvisioningError as error:
-        raise serializers.ValidationError({"keycloak": str(error)}) from error
+    if settings.KEYCLOAK_ENABLED:
+        social_account = SocialAccount.objects.filter(user_id=user_id, provider="keycloak").first()
+        if social_account is not None:
+            try:
+                set_identity_password(UUID(social_account.uid), password)
+            except KeycloakProvisioningError as error:
+                raise serializers.ValidationError({"keycloak": str(error)}) from error
     user.set_password(password)
     user.save(update_fields=["password"])
     _revoke_sessions(user_id)
@@ -238,7 +245,7 @@ def update_account(request: Request, user_id: int) -> Response:
             else:
                 user.groups.remove(admin_group)
         user.save()
-    if keycloak_subject is not None:
+    if settings.KEYCLOAK_ENABLED and keycloak_subject is not None:
         try:
             disable_identity(keycloak_subject)
         except KeycloakProvisioningError as error:

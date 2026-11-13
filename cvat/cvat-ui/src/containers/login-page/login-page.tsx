@@ -13,6 +13,7 @@ interface StateToProps {
     hasEmailVerificationBeenSent: boolean;
     renderRegistrationComponent: boolean;
     renderBasicLoginComponent: boolean;
+    renderKeycloakLoginComponent: boolean;
 }
 
 interface DispatchToProps {
@@ -25,6 +26,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         renderResetPassword: state.serverAPI.configuration.isPasswordResetEnabled,
         renderRegistrationComponent: state.serverAPI.configuration.isRegistrationEnabled,
         renderBasicLoginComponent: state.serverAPI.configuration.isBasicLoginEnabled,
+        renderKeycloakLoginComponent: state.serverAPI.configuration.isKeycloakEnabled,
         hasEmailVerificationBeenSent: state.auth.hasEmailVerificationBeenSent,
     };
 }

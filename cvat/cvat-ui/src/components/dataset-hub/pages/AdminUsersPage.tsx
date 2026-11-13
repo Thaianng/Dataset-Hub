@@ -369,7 +369,7 @@ export default function AdminUsersPage(): React.JSX.Element {
                 span></div>
               {accountSection === "annotators" ? (
                 <div><strong>{sectionUsers.filter((user) => user.has_password_login).length}</
-                  strong><span>Có Viettel SSO</span></div>
+                  strong><span>Có đăng nhập web</span></div>
               ) : <>
                 <div><strong>{adminUsers}</strong><span>Admin Hub</span></div>
                 <div><strong>{datasetGrants}</strong><span>Liên kết dataset</span></div>
@@ -409,7 +409,7 @@ export default function AdminUsersPage(): React.JSX.Element {
                         <code>{user.user_id}</code>
                         <small>Tạo {formatCreatedAt(user.created_at)}</small>
                         <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
-                          "CVAT + Viettel SSO" : "Chỉ có API token"}</Tag>
+                          "Tài khoản CVAT" : "Chỉ có API token"}</Tag>
                       </div>
 
                       <div className="user-key-status">
@@ -578,7 +578,7 @@ export default function AdminUsersPage(): React.JSX.Element {
               <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password"
                 type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete=
                   "new-password" minLength={8} required disabled={busy} /
-              ><small>Dùng ngay cho Viettel SSO; không yêu cầu đổi ở lần đăng nhập đầu.</small></label>
+              ><small>Dùng để đăng nhập trực tiếp vào CVAT và Dataset Hub.</small></label>
               <fieldset className="user-role-fieldset" disabled={busy}>
                 <legend>Quyền hệ thống</legend>
                 {[
@@ -735,7 +735,7 @@ export default function AdminUsersPage(): React.JSX.Element {
 
               }
               {created.is_annotator &&
-                 <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu tại Viettel SSO, sau đó vào CVAT ·
+                 <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu, chọn CVAT ·
                    Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
               <footer className="user-credential-footer">
                 {created.api_key && <p><Icon name="lock" /

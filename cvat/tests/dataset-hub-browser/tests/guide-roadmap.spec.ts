@@ -28,6 +28,10 @@ test("guide and roadmap are accessible from the Dataset Hub header", async ({ co
   await expect(page.getByTestId("hub-guide")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("hub-datasets")).not.toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("guide-tab")).toHaveAttribute("aria-selected", "true");
+  await page.getByTestId("guide-glossary-link").click();
+  await expect(page).toHaveURL(/#glossary$/);
+  await expect(page.getByTestId("guide-glossary")).toHaveAttribute("open", "");
+  await expect(page.getByTestId("guide-glossary").getByRole("table")).toBeVisible();
   await page.getByTestId("link-guide-schema").click();
   await expect(page.getByTestId("guide-schema")).toHaveAttribute("open", "");
   await page.getByTestId("guide-troubleshooting-link").click();
@@ -72,5 +76,9 @@ test("guide and roadmap are accessible from the Dataset Hub header", async ({ co
   expect(sectionBounds).not.toBeNull();
   if (!sectionBounds) throw new Error("CVAT guide section has no layout bounds");
   expect(sectionBounds.width).toBeLessThanOrEqual(390);
+  await page.goto("/docs/guide#glossary");
+  const glossary = page.getByTestId("guide-glossary");
+  await expect(glossary).toHaveAttribute("open", "");
+  expect(await glossary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(pageErrors).toEqual([]);
 });

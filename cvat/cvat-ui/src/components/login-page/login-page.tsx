@@ -19,6 +19,7 @@ interface LoginPageComponentProps {
     renderResetPassword: boolean;
     renderRegistrationComponent: boolean;
     renderBasicLoginComponent: boolean;
+    renderKeycloakLoginComponent: boolean;
     hasEmailVerificationBeenSent: boolean;
     onLogin: (credential: string, password: string) => void;
 }
@@ -29,7 +30,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
     const workspace = target && /^\/(jobs|tasks|projects)(\/|$)/.test(target) ? 'cvat' : 'hub';
     const {
         fetching, renderResetPassword, renderRegistrationComponent, renderBasicLoginComponent,
-        hasEmailVerificationBeenSent, onLogin,
+        hasEmailVerificationBeenSent, renderKeycloakLoginComponent, onLogin,
     } = props;
 
     if (hasEmailVerificationBeenSent) {
@@ -58,7 +59,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                                 {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' :
                                     'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
                             </Typography.Paragraph>
-                            <Button
+                            {renderKeycloakLoginComponent && <Button
                                 block
                                 size='large'
                                 data-testid='login-keycloak'
@@ -71,7 +72,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                                 }}
                             >
                                 Đăng nhập bằng Viettel SSO
-                            </Button>
+                            </Button>}
                             <LoginForm
                                 fetching={fetching}
                                 renderResetPassword={renderResetPassword}
