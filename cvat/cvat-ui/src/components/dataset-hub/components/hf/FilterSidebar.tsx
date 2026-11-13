@@ -114,12 +114,12 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
           </div>
 
           {hidden > 0 && (
-            <button type="button" className="fs-more" onClick={() => setExpanded(true)}>
+            <button type="button" className="fs-more" data-testid={`filter-expand-${group.id}`} onClick={() => setExpanded(true)}>
               Xem thêm {hidden}
             </button>
           )}
           {expanded && !q && visible.length > PREVIEW && (
-            <button type="button" className="fs-more" onClick={() => setExpanded(false)}>
+            <button type="button" className="fs-more" data-testid={`filter-collapse-${group.id}`} onClick={() => setExpanded(false)}>
               Thu gọn
             </button>
           )}
