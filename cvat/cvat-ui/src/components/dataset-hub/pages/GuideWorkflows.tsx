@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { errorHelp } from "../api/errors";
+import glossary from "./guide-glossary.json";
 
 type GuideTopic = { id: string; title: string; location: string; steps: string[]; note: string };
 
@@ -167,10 +168,21 @@ const ERROR_CASES = [
 export default function GuideWorkflows(): React.JSX.Element {
   return <section className="guide-practical" aria-labelledby="guide-practical-title">
     <header><h2 id="guide-practical-title">Bạn cần làm gì?</h2><p>Chọn một mục để xem các bước thực hiện và điều kiện cần kiểm tra.</p></header>
-    <nav className="guide-topic-nav" aria-label="Tra cứu hướng dẫn">{TOPICS.map((topic) => <Link key={topic.id}
-      to={`/docs/guide#${topic.id}`} data-testid={`link-${topic.id}`}>{topic.title}</Link>)}
-    <Link to="/docs/guide#troubleshooting" data-testid="guide-troubleshooting-link">Xử lý lỗi thường gặp</Link>
+    <nav className="guide-topic-nav" aria-label="Tra cứu hướng dẫn">
+      <Link to="/docs/guide#glossary" data-testid="guide-glossary-link">Bảng thuật ngữ</Link>
+      {TOPICS.map((topic) => <Link key={topic.id}
+        to={`/docs/guide#${topic.id}`} data-testid={`link-${topic.id}`}>{topic.title}</Link>)}
+      <Link to="/docs/guide#troubleshooting" data-testid="guide-troubleshooting-link">Xử lý lỗi thường gặp</Link>
     </nav>
+    <details id="glossary" data-testid="guide-glossary" className="guide-topic guide-glossary">
+      <summary><strong>Bảng thuật ngữ</strong><span>CVAT, KIE, OCR, QA và các khái niệm thường gặp</span></summary>
+      <p className="guide-topic-note">QA trong Hub là hỏi–đáp. Kiểm duyệt chất lượng nhãn là Review / Verify.</p>
+      <table aria-label="Thuật ngữ trong Dataset Hub">
+        <thead><tr><th scope="col">Thuật ngữ</th><th scope="col">Giải thích và cách dùng</th></tr></thead>
+        <tbody>{glossary.map((entry) => <tr key={entry.term}><th scope="row">{entry.term}</th>
+          <td><strong>{entry.full_name}</strong><p>{entry.meaning}</p></td></tr>)}</tbody>
+      </table>
+    </details>
     <div className="guide-topics">{TOPICS.map((topic) => <details key={topic.id} id={topic.id}
       data-testid={topic.id} className="guide-topic"><summary><strong>{topic.title}</strong><span>{topic.location}</span></summary>
       <ol>{topic.steps.map((step) => <li key={step}>{step}</li>)}</ol><p className="guide-topic-note">{topic.note}</p>
