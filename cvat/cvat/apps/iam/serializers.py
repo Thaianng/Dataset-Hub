@@ -34,6 +34,8 @@ from cvat.apps.iam.utils import get_dummy_or_regular_user, is_signup_email_requi
 
 
 def _update_linked_keycloak_password(user: User, password: str) -> None:
+    if not settings.KEYCLOAK_ENABLED:
+        return
     social_account = SocialAccount.objects.filter(user=user, provider="keycloak").first()
     if social_account is None:
         return

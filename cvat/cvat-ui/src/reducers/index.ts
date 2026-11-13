@@ -523,6 +523,7 @@ export interface ServerAPIState {
     configuration: {
         isRegistrationEnabled: boolean;
         isBasicLoginEnabled: boolean;
+        isKeycloakEnabled: boolean;
         isPasswordResetEnabled: boolean;
         isPasswordChangeEnabled: boolean;
     };

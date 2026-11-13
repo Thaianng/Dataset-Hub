@@ -134,10 +134,21 @@ hoặc tên template `html-layout`.
 
 ### Đăng nhập qua Keycloak, nếu sử dụng SSO
 
+Mặc định `CVAT_KEYCLOAK_ENABLED=false`: đăng nhập bằng tài khoản và mật khẩu CVAT;
+tạo tài khoản, đổi mật khẩu và đăng xuất không gọi Keycloak. Các liên kết SSO cũ
+được giữ lại. Để bật lại, đặt `CVAT_KEYCLOAK_ENABLED=true` cùng cấu hình bên dưới,
+rồi chạy `make up`. Tắt lại bằng `false` và `make up`; không cần xóa secret,
+realm, tài khoản hoặc dữ liệu.
+
+Tài khoản tạo và mật khẩu đổi trong lúc tắt chỉ được lưu ở CVAT. Khi bật lại,
+muốn dùng SSO cho các tài khoản này cần cấp danh tính hoặc đồng bộ mật khẩu
+với Keycloak; đăng nhập trực tiếp vào CVAT vẫn dùng được.
+
 Stack hiện tại không khởi chạy Keycloak. Chuẩn bị realm/client trên Keycloak
 bên ngoài rồi thêm các biến sau vào `.env`:
 
 ```dotenv
+CVAT_KEYCLOAK_ENABLED=true
 CVAT_KEYCLOAK_SERVER_URL=https://sso.example.com/realms/datasethub
 CVAT_KEYCLOAK_CLIENT_ID=dataset-hub-cvat
 CVAT_KEYCLOAK_CLIENT_SECRET=<client-secret>
