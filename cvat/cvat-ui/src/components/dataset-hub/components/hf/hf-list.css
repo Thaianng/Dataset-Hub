@@ -3528,6 +3528,10 @@
 .hf-scope .fs {
   position: sticky;
   top: 84px;
+  max-height: calc(100dvh - var(--spacing-topbar) - 84px - 16px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
   padding: 26px 0 40px;
 }
 
@@ -3766,6 +3770,9 @@
   /* Sidebar về đầu trang và bỏ sticky: dính ở màn hẹp sẽ che mất danh sách. */
   .hf-scope .fs {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+    scrollbar-gutter: auto;
     padding: 14px 0 4px;
   }
 

@@ -51,6 +51,21 @@ test("catalog task filters are visible and combine correctly for datasets with m
     await expect(page.getByTestId("filter-tasks-key-information-extraction")).toBeInViewport();
     await expect(page.getByTestId("filter-tasks-object-detection")).toBeVisible();
 
+    for (const viewport of [{ width: 1440, height: 768 }, { width: 1024, height: 600 }]) {
+      await page.setViewportSize(viewport);
+      await page.getByTestId("filter-expand-tasks").click();
+      const sidebar = page.getByRole("complementary", { name: "Bộ lọc dataset" });
+      const bounds = await sidebar.boundingBox();
+      if (!bounds) throw new Error("Catalog filter sidebar has no visible bounds");
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height);
+      await sidebar.hover();
+      await page.mouse.wheel(0, 10_000);
+      await expect.poll(() => sidebar.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await expect(page.getByTestId("filter-group-license")).toBeInViewport();
+      await page.getByTestId("filter-collapse-tasks").click();
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+
     await page.getByTestId("filter-tasks-key-information-extraction").click();
     await checkCards([fixtures[0].id, fixtures[2].id]);
     await page.getByTestId("filter-tasks-object-detection").click();
@@ -79,6 +94,8 @@ test("catalog task filters are visible and combine correctly for datasets with m
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId("filter-toggle").click();
     await page.getByTestId("filter-group-tasks").click();
+    const mobileSidebar = page.getByRole("complementary", { name: "Bộ lọc dataset" });
+    expect(await mobileSidebar.evaluate((element) => getComputedStyle(element).overflowY)).toBe("visible");
     await page.getByTestId("filter-tasks-key-information-extraction").click();
     await checkCards([fixtures[0].id, fixtures[2].id]);
     expect(errors).toEqual([]);
