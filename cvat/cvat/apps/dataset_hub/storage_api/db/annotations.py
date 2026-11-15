@@ -26,42 +26,53 @@ from storage_api.normalization_models import AnnotationArtifact
 # lặp lại ở _member_statement() (db_versioning.py), search_annotation_sets()
 # và active_sibling_annotation_set() bên dưới — rút thành 1 hằng số để sửa 1
 # chỗ không quên chỗ kia, thay vì viết SQL fragment này độc lập nhiều nơi.
-ACTIVE_ANNOTATION_SET_CONDITION = (
-    "{alias}.discarded_at IS NULL AND "
-    "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
-    "WHERE newer.supersedes = {alias}.annotation_set_id AND newer.discarded_at IS NULL) "
-    "AND ({alias}.source_system <> 'idp-prelabel' OR NOT EXISTS ("
-    "SELECT 1 FROM annotation_sets newer_prelabel "
-    "WHERE newer_prelabel.dataset_id = {alias}.dataset_id "
-    "AND newer_prelabel.task = {alias}.task "
-    "AND newer_prelabel.annotation_format = {alias}.annotation_format "
-    "AND newer_prelabel.source_system = {alias}.source_system "
-    "AND newer_prelabel.created_at > {alias}.created_at)) "
-    "AND ({alias}.source_system <> 'cvat' OR NOT ({alias}.metadata ? 'cvat_job_id') OR NOT EXISTS ("
-    "SELECT 1 FROM annotation_sets newer_cvat "
-    "WHERE newer_cvat.dataset_id = {alias}.dataset_id "
-    "AND newer_cvat.task = {alias}.task "
-    "AND newer_cvat.source_system = 'cvat' "
-    "AND newer_cvat.discarded_at IS NULL "
-    "AND newer_cvat.metadata->'cvat_job_id' = {alias}.metadata->'cvat_job_id' "
-    "AND (newer_cvat.created_at, newer_cvat.annotation_set_id) > "
-    "({alias}.created_at, {alias}.annotation_set_id)))"
-)
-# CVAT authority survives deleting task mappings. Prefer the latest complete
-# checkpoint per image/task, including an empty checkpoint that removed labels.
-EFFECTIVE_ANNOTATION_SET_CONDITION = (
-    "({alias}.metadata->>'label_scope' = 'document' OR NOT EXISTS (SELECT 1 FROM annotation_sets authority "
-    "JOIN annotation_set_assets authority_asset USING(annotation_set_id) "
-    "WHERE authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
-    "AND authority_asset.content_sha256 = {asset} AND authority.source_system = 'cvat' "
-    "AND " + ACTIVE_ANNOTATION_SET_CONDITION.format(alias="authority") +
-    " AND ({alias}.source_system <> 'cvat' OR "
-    "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id))))"
-)
+def active_annotation_set_condition(eligibility: str) -> str:
+    """Apply the same eligibility predicate to a candidate and its successors."""
+    return (
+        "{alias}.discarded_at IS NULL AND " + eligibility.format(alias="{alias}") + " AND "
+        "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
+        "WHERE newer.supersedes = {alias}.annotation_set_id AND newer.discarded_at IS NULL AND "
+        + eligibility.format(alias="newer") + ") "
+        "AND ({alias}.source_system <> 'idp-prelabel' OR NOT EXISTS ("
+        "SELECT 1 FROM annotation_sets newer_prelabel "
+        "WHERE newer_prelabel.dataset_id = {alias}.dataset_id "
+        "AND newer_prelabel.task = {alias}.task "
+        "AND newer_prelabel.annotation_format = {alias}.annotation_format "
+        "AND newer_prelabel.source_system = {alias}.source_system "
+        "AND newer_prelabel.created_at > {alias}.created_at)) "
+        "AND ({alias}.source_system <> 'cvat' OR NOT ({alias}.metadata ? 'cvat_job_id') OR NOT EXISTS ("
+        "SELECT 1 FROM annotation_sets newer_cvat "
+        "WHERE newer_cvat.dataset_id = {alias}.dataset_id "
+        "AND newer_cvat.task = {alias}.task "
+        "AND newer_cvat.source_system = 'cvat' AND newer_cvat.discarded_at IS NULL "
+        "AND " + eligibility.format(alias="newer_cvat") + " "
+        "AND newer_cvat.metadata->'cvat_job_id' = {alias}.metadata->'cvat_job_id' "
+        "AND (newer_cvat.created_at, newer_cvat.annotation_set_id) > "
+        "({alias}.created_at, {alias}.annotation_set_id)))"
+    )
 
-USABLE_ANNOTATION_SET_CONDITION = (
-    "{alias}.review_status = 'accepted' AND " + ACTIVE_ANNOTATION_SET_CONDITION
+
+def effective_annotation_set_condition(active_condition: str) -> str:
+    """Prefer the latest eligible CVAT checkpoint per image and task."""
+    return (
+        "({alias}.metadata->>'label_scope' = 'document' OR NOT EXISTS (SELECT 1 FROM annotation_sets authority "
+        "JOIN annotation_set_assets authority_asset USING(annotation_set_id) "
+        "WHERE authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
+        "AND authority_asset.content_sha256 = {asset} AND authority.source_system = 'cvat' "
+        "AND " + active_condition.format(alias="authority") +
+        " AND ({alias}.source_system <> 'cvat' OR "
+        "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id))))"
+    )
+
+
+ACTIVE_ANNOTATION_SET_CONDITION = active_annotation_set_condition("TRUE")
+EFFECTIVE_ANNOTATION_SET_CONDITION = effective_annotation_set_condition(ACTIVE_ANNOTATION_SET_CONDITION)
+USABLE_ANNOTATION_SET_CONDITION = "{alias}.review_status = 'accepted' AND " + ACTIVE_ANNOTATION_SET_CONDITION
+# Drafts remain available to workspace rebuilds and history, but never replace accepted version content.
+RELEASE_ANNOTATION_SET_CONDITION = active_annotation_set_condition(
+    "({alias}.source_system <> 'cvat' OR {alias}.review_status = 'accepted')"
 )
+EFFECTIVE_RELEASE_ANNOTATION_SET_CONDITION = effective_annotation_set_condition(RELEASE_ANNOTATION_SET_CONDITION)
 
 
 @dataclass(frozen=True)

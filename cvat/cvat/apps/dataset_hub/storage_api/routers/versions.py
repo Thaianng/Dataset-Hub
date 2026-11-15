@@ -95,7 +95,14 @@ def freeze(body: FreezeVersionRequest, request: Request) -> VersionResponse:
                     ),
                 )
             checkpoint_cvat(storage, body.dataset_id, body.created_by)
-            return freeze_version(storage.s3, storage.database, storage.iceberg, body)
+            from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
+            from cvat.apps.dataset_hub.engagement_release import assert_checkpoint_current
+            from cvat.apps.engine.models import HubDatasetEngagement
+            with capacity_transaction():
+                if HubDatasetEngagement.objects.filter(dataset_id=body.dataset_id, closed_at=None).exists():
+                    raise ConflictError("This dataset has an active partner engagement. Its version is published automatically after admin accepts every job; close the engagement before creating another version")
+                assert_checkpoint_current(storage, body.dataset_id)
+                return freeze_version(storage.s3, storage.database, storage.iceberg, body)
         except (CVATError, CVATAnnotationError) as error:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)

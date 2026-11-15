@@ -9,3 +9,5 @@ One partner owns each dataset engagement. Reviewers may annotate before submissi
 - [x] Test migrations, workforce planning and native CVAT transitions; run TypeScript, scoped ESLint, component builds and browser checks. Gitea main remains user-managed.
 
 Implementation extends existing Job stage/state transitions rather than adding a second review pipeline. Submitted labels are locked; reviews refer to current label content and assignment. Document-level labels require invalidation across affected pages. API permissions are authoritative, including native CVAT endpoints. Existing job-level approvals never become fabricated per-image decisions.
+
+Accepted partner engagements publish one immutable dataset version after every job passes admin acceptance. Live data keeps saved drafts for editing and history; version selection only takes accepted CVAT content. Manual freezing cannot bypass an active engagement. Publication retries use a deterministic name and verified checkpoint provenance to recover cross-database commits without duplicate versions.

@@ -17,6 +17,7 @@ from storage_api.settings import load_settings
 
 
 def test_workflow():
+    os.environ["S3_KEY_PREFIX"] = "partner-release-test/" + uuid4().hex
     settings = load_settings()
     assert "partner_review_metadata_test" in settings.database_url
     from django.conf import settings as django_settings
@@ -27,7 +28,7 @@ def test_workflow():
         access_key_id=settings.s3_access_key_id, secret_access_key=settings.s3_secret_access_key,
         region=settings.s3_region, addressing_style=settings.s3_addressing_style, bucket=settings.s3_bucket,
         key_prefix=settings.s3_key_prefix, presigned_url_ttl_seconds=settings.presigned_url_ttl_seconds, max_pool_connections=2)
-    iceberg = IcebergConnector(sql_catalog(database_url=settings.database_url, warehouse="s3://test/iceberg",
+    iceberg = IcebergConnector(sql_catalog(database_url=settings.database_url, warehouse=f"s3://{settings.s3_bucket}/{s3.curated_root}iceberg",
         s3_endpoint=settings.s3_internal_endpoint, access_key_id=settings.s3_access_key_id,
         secret_access_key=settings.s3_secret_access_key, region=settings.s3_region, addressing_style=settings.s3_addressing_style))
     app.state.storage = StorageContext(settings, database, s3, iceberg)
@@ -41,7 +42,7 @@ def test_workflow():
         db.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,'Partner fixture',%s)", (dataset, str(dataset), ids[0]))
     data = Data.objects.create(size=2, stop_frame=1, image_quality=100, chunk_size=2)
     Image.objects.bulk_create([Image(data=data, path=f"page-{i}.png", frame=i, width=32, height=32) for i in range(2)])
-    task = Task.objects.create(name="Partner fixture", owner=users[0], data=data, mode="annotation")
+    task = Task.objects.create(name="Partner fixture", owner=users[0], data=data, mode="annotation", media_type="image")
     job = Job.objects.create(segment=Segment.objects.create(task=task, start_frame=0, stop_frame=1),
         type="annotation", stage="annotation", state="new")
     with database.comparison_connection() as db:
@@ -139,6 +140,12 @@ def test_workflow():
     call(frame_review,0,"post",{"revision":review["revision"],"action":"approve_all","reason":"Admin acceptance"},200,job_id=job.pk,frame=0)
     transition(0,{"stage":"acceptance","state":"new"},200)
     transition(0,{"state":"completed"},200)
+    call(manage_engagement,0,"delete",{},409,engagement_id=engagement["id"])
+    from partner_release_checks import verify_release
+    def approve_extra(job_id, frame):
+        current=call(frame_review,1,"get",{},200,job_id=job_id,frame=frame)
+        call(frame_review,1,"post",{"revision":current["revision"],"action":"accepted","reason":""},200,job_id=job_id,frame=frame)
+    verify_release(app.state.storage, dataset, task, job, engagement["id"], users[0], approve_extra)
     call(manage_engagement,0,"delete",{},200,engagement_id=engagement["id"])
     closed = next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"])
     HubFrameProgress.objects.filter(job=job).update(edited_by=users[2].pk)

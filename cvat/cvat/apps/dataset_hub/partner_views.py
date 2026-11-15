@@ -114,7 +114,7 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
     if engagement.closed_at is not None:
         if engagement.summary is None:
             raise ValidationError("Closed engagement is missing its saved summary")
-        return engagement.summary
+        return {**engagement.summary, "released_version": engagement.released_version, "release_error": engagement.release_error}
     jobs = list(engagement_jobs(engagement))
     generation = database.working_state(engagement.dataset_id).generation
     job_ids = [job.pk for job in jobs]
@@ -135,7 +135,8 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         name = db.execute("SELECT pretty_name FROM datasets WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
     return {"id": engagement.pk, "dataset_id": str(engagement.dataset_id),
         "dataset_name": name[0] if name else str(engagement.dataset_id), "partner_name": engagement.partner.name,
-        "closed": engagement.closed_at is not None, "max_active_jobs": engagement.max_active_jobs,
+        "closed": engagement.closed_at is not None, "released_version": engagement.released_version,
+        "release_error": engagement.release_error, "max_active_jobs": engagement.max_active_jobs,
         "max_rejections": engagement.max_rejections,
         "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer,
             "returned": returns.get(member.user_id, 0),
@@ -210,6 +211,8 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
                 raise PermissionDenied("Only Hub administrators may close an engagement")
             if engagement_jobs(engagement).exclude(stage="acceptance", state="completed").exists():
                 raise CapacityConflict("Complete or resolve active jobs before closing this engagement")
+            if engagement.released_version is None:
+                raise CapacityConflict("Wait for the accepted dataset version to be published before closing this engagement")
             engagement.summary = {**engagement_summary(engagement), "closed": True}
             engagement.closed_at = timezone.now()
             engagement.save(update_fields=["closed_at", "summary"])

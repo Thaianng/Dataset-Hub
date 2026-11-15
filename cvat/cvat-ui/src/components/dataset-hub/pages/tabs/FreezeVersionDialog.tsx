@@ -59,7 +59,7 @@ export default function FreezeVersionDialog({
 
   const synchronized = review !== null && review.tasks.every((task) => task.state === "synced");
   const valid = datasetVersion.trim() !== "" && createdBy.trim() !== "" &&
-    !reviewError && review !== null && dataset.n_assets > 0;
+    !reviewError && review !== null && review.engagement_id === null && dataset.n_assets > 0;
 
   async function handleSubmit(): Promise<void> {
     if (!valid) return;
@@ -96,17 +96,20 @@ export default function FreezeVersionDialog({
         <DialogHeader>
           <DialogTitle>Đóng băng phiên bản mới</DialogTitle>
           <DialogDescription>
-            Lưu ảnh và nhãn hiện tại, kể cả job đang làm dở. Nhấn Save trong CVAT trước khi tạo.
+            Lưu ảnh và nhãn đã nghiệm thu. Nhãn CVAT đang làm hoặc chờ duyệt không được đưa vào phiên bản.
             Phiên bản sẽ chờ admin duyệt riêng để dùng cho train.
           </DialogDescription>
         </DialogHeader>
 
         <p role="status" aria-live="polite" data-testid="cvat-version-preview" className="mb-4 text-sm">
           {reviewError ? `Không tải được trạng thái: ${reviewError}` : !review ? "Đang kiểm tra nhãn…" :
-            review.managed ?
-              `${dataset.n_assets} ảnh sẽ được chốt, gồm cả ${review.pending_images} ảnh trong job chưa duyệt.` :
+            review.engagement_id !== null ? review.released_version ?
+              `Đợt giao đã có phiên bản ${review.released_version}. Kết thúc đợt giao trước khi tạo thêm phiên bản.` :
+              "Phiên bản sẽ tự tạo khi admin nghiệm thu hết đợt giao." : review.managed ?
+              `${dataset.n_assets} ảnh; chỉ dùng nhãn CVAT đã được admin nghiệm thu.` :
               `${dataset.n_assets} ảnh sẽ được đưa vào version.`}
-          {review && !synchronized && " Backend sẽ đồng bộ các thay đổi đã Save trước khi chốt."}
+          {review?.release_error && ` Lỗi phát hành: ${review.release_error}`}
+          {review && review.engagement_id === null && !synchronized && " Đang chờ đồng bộ CVAT."}
           {dataset.n_assets === 0 && " Cần có ảnh trong dataset trước khi tạo phiên bản."}
         </p>
 

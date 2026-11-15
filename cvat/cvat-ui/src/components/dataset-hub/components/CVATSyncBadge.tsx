@@ -30,7 +30,7 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
   const failure = error || status?.error;
   const synced = !saving && status?.state === "synced";
   const detail = failure ? `${failure} Hệ thống đang tự thử lại.` :
-    `Nhãn được tự đồng bộ về Dataset Hub sau khi Save. ${status?.approved_jobs}/${status?.total_jobs} job đã nghiệm thu. Có thể tạo phiên bản khi chưa duyệt xong; phiên bản giữ nhãn đã Save và trạng thái duyệt tại thời điểm tạo.`;
+    `Nhãn được tự đồng bộ về Dataset Hub sau khi Save. ${status?.approved_jobs}/${status?.total_jobs} job đã nghiệm thu. Bản đang làm giữ nhãn nháp. Với đợt giao đối tác, phiên bản chỉ tự tạo sau khi admin nghiệm thu hết các job.`;
   return <Tooltip title={detail} trigger={["hover", "focus"]}>
     <span role="status" aria-live="polite" tabIndex={0} data-testid={`cvat-sync-${taskId}`}
       style={{

@@ -1135,6 +1135,8 @@ class VersionSelector(BaseModel):
 
     dataset_id: UUID
     cvat_reviewed_only: bool = False
+    cvat_engagement_id: Annotated[int, Field(gt=0)] | None = None
+    cvat_review_revision: Sha256Hex | None = None
     source_system: Identifier | None = None
     mime: Annotated[str, Field(min_length=1, max_length=255)] | None = None
     min_width: Annotated[int, Field(gt=0)] | None = None

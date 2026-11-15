@@ -1988,6 +1988,9 @@ class HubDatasetEngagement(models.Model):
     created_by = models.PositiveIntegerField()
     closed_at = models.DateTimeField(null=True)
     summary = models.JSONField(null=True)
+    accepted_by = models.PositiveIntegerField(null=True)
+    released_version = models.CharField(max_length=128, null=True)
+    release_error = models.TextField(blank=True, default="")
     max_active_jobs = models.PositiveIntegerField()
     max_rejections = models.PositiveIntegerField()
 
