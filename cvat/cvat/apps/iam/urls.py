@@ -20,6 +20,8 @@ from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_
 from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
+from cvat.apps.dataset_hub.frame_review_views import frame_review
+from cvat.apps.dataset_hub.partner_views import partners, engagements, manage_engagement, person_quota
 from cvat.apps.dataset_hub.document_context import document_context
 from cvat.apps.dataset_hub.export_views import download as dataset_zip_download
 
@@ -85,6 +87,11 @@ if settings.IAM_TYPE == "BASIC":
 urlpatterns = [
     path("auth/", include(urlpatterns)),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/progress", frame_progress),
+    path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/review", frame_review),
+    path("dataset-hub/v1/partners", partners),
+    path("dataset-hub/v1/engagements", engagements),
+    path("dataset-hub/v1/engagements/<int:engagement_id>", manage_engagement),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/quota", person_quota),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/document-labels", document_context),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/exports/<uuid:export_id>/download", dataset_zip_download),
     path("dataset-hub/v1/<path:path>", dataset_hub_proxy),

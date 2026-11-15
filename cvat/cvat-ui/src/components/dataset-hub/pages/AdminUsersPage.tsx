@@ -30,7 +30,7 @@ import { useCurrentUser } from "../api/useCurrentUser";
 import { ListSkeleton } from "../components/ui/skeleton";
 import SetupPasswordLoginModal from "./SetupPasswordLoginModal";
 import AnnotatorPerformancePanel from "./AnnotatorPerformancePanel";
-import AnnotatorCapacityPanel from "./AnnotatorCapacityPanel";
+import PartnerWorkforcePanel from "./PartnerWorkforcePanel";
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError ? `${error.status}: ${error.message}` : String(error);
@@ -532,7 +532,7 @@ export default function AdminUsersPage(): React.JSX.Element {
           )}
         </section>
 
-        {accountSection === "annotators" && <><AnnotatorCapacityPanel /><AnnotatorPerformancePanel /></>}
+        {accountSection === "annotators" && <><PartnerWorkforcePanel /><AnnotatorPerformancePanel /></>}
 
         <details className="hub-account-advanced" data-testid="accounts-advanced">
           <summary data-testid="accounts-advanced-toggle">Quản trị kỹ thuật</summary>

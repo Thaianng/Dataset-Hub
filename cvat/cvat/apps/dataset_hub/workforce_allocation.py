@@ -73,18 +73,8 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
                 more_former_jobs = False
             task_ids = [row.task_id for row in database.cvat_tasks(dataset_id) if row.ready]
             dataset_jobs = Job.objects.filter(type="annotation", segment__task_id__in=task_ids)
-            from cvat.apps.dataset_hub.workforce_review import team_for_task, replacement, rejection_exclusions
+            from cvat.apps.dataset_hub.workforce_review import rejection_exclusions
             repaired = 0
-            for job in dataset_jobs.filter(stage="annotation", state="rejected", assignee_id=None).select_related("segment__task__data")[:1000]:
-                review_team = team_for_task(job.segment.task_id)
-                if review_team is None:
-                    continue
-                person = replacement(job, review_team)
-                if person is not None:
-                    serializer = JobWriteSerializer(job, data={"assignee": person}, partial=True)
-                    serializer.is_valid(raise_exception=True)
-                    serializer.save()
-                    repaired += 1
             pending = dataset_jobs.filter(stage="annotation", state="new", assignee_id=None)
             if added:
                 pending = pending | dataset_jobs.filter(stage="annotation", state="new", hub_started_at=None,

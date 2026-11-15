@@ -18,17 +18,17 @@ export default function JobReviewButtons(): JSX.Element | null {
     const user = useSelector((state: CombinedState) => state.auth.user);
     const frame = useSelector((state: CombinedState) => state.annotation.player.frame.number);
     const saving = useSelector((state: CombinedState) => state.annotation.annotations.saving.uploading);
-    const loading = useSelector((state: CombinedState) => state.annotation.historyPreview?.loading);
+    const preview = useSelector((state: CombinedState) => state.annotation.historyPreview);
     const [busy, setBusy] = useState(false);
     if (!job) return null;
     const approved = job.stage === JobStage.ACCEPTANCE && job.state === JobState.COMPLETED;
     const pending = job.stage !== JobStage.ANNOTATION && !approved;
-    const disabled = busy || saving || loading;
+    const disabled = busy || saving || !!preview;
 
     const transition = (title: string, stage: JobStage, state: JobState): void => {
         Modal.confirm({
             title,
-            content: state === JobState.REJECTED && job.twoLevelReview ? 'Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, hệ thống chuyển job cho người khác đủ quota hoặc đưa vào hàng chờ.' : 'Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.',
+            content: state === JobState.REJECTED && job.twoLevelReview ? 'Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, reviewer chọn người nhận thay thế.' : 'Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.',
             okText: 'Xác nhận',
             okButtonProps: { id: 'job-review-confirm' },
             cancelText: 'Hủy',
@@ -63,13 +63,17 @@ export default function JobReviewButtons(): JSX.Element | null {
                     Gửi duyệt
                 </Button>
             )}
-            {job.canReview && pending && (
+            {job.canReview && pending && !(job.twoLevelReview && job.stage === JobStage.VALIDATION) && (
                 <Button size='small' icon={<CheckOutlined />} disabled={disabled} data-testid='job-approve'
                     onClick={() => transition(job.stage === JobStage.VALIDATION && job.twoLevelReview ? 'Chuyển nghiệm thu' : 'Nghiệm thu job', JobStage.ACCEPTANCE, job.stage === JobStage.VALIDATION && job.twoLevelReview ? JobState.NEW : JobState.COMPLETED)}>
                     {job.stage === JobStage.VALIDATION && job.twoLevelReview ? 'Chuyển nghiệm thu' : 'Nghiệm thu'}
                 </Button>
             )}
-            {job.canReview && (pending || approved) && (
+            {job.canReview && job.twoLevelReview && job.stage === JobStage.ACCEPTANCE && (
+                <Button size='small' disabled={disabled} data-testid='job-reopen-review'
+                    onClick={() => transition('Yêu cầu review lại', JobStage.VALIDATION, JobState.NEW)}>Review lại</Button>
+            )}
+            {job.canReview && (pending || approved) && !job.twoLevelReview && (
                 <Button size='small' icon={<UndoOutlined />} disabled={disabled} data-testid='job-request-changes'
                     onClick={() => transition('Trả job về để sửa', JobStage.ANNOTATION, JobState.REJECTED)}>
                     Yêu cầu sửa

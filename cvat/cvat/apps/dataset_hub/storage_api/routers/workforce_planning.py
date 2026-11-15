@@ -22,6 +22,9 @@ router = APIRouter(prefix="/v1/datasets/{dataset_id}/workforce/planning")
 
 
 def require_manager(dataset_id: UUID, request: Request) -> None:
+    from cvat.apps.engine.models import HubDatasetEngagement
+    if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists():
+        raise HTTPException(409, "Dataset is managed by a partner engagement. Configure its team and quota in the reviewer workspace.")
     manager, _ = access(dataset_id, request)
     if not manager:
         raise HTTPException(403, "Only the dataset owner or a Hub admin can configure workforce")

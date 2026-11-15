@@ -1,0 +1,242 @@
+"""Partner engagements expose only assigned work to external reviewers."""
+
+from uuid import UUID
+from pydantic import JsonValue
+from django.contrib.auth import get_user_model
+from django.db.models import QuerySet, Q, Sum, Count, Exists, OuterRef
+from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+from storage_api.app import app as hub_application
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction, active_annotation_jobs
+from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, Job
+from cvat.apps.engine.serializers import JobWriteSerializer
+from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+
+
+class Member(serializers.Serializer):
+    user_id = serializers.IntegerField(min_value=1)
+    reviewer = serializers.BooleanField()
+
+
+class PartnerDraft(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    members = Member(many=True, allow_empty=False)
+
+
+class EngagementDraft(serializers.Serializer):
+    dataset_id = serializers.UUIDField()
+    partner_id = serializers.IntegerField(min_value=1)
+    max_active_jobs = serializers.IntegerField(min_value=1, max_value=1000)
+    max_rejections = serializers.IntegerField(min_value=1, max_value=100)
+
+
+class Quota(serializers.Serializer):
+    max_active_jobs = serializers.IntegerField(min_value=1, max_value=1000)
+    max_rejections = serializers.IntegerField(min_value=1, max_value=100)
+
+
+class PersonQuota(Quota):
+    user_id = serializers.IntegerField(min_value=1)
+
+
+class Assignment(serializers.Serializer):
+    job_id = serializers.IntegerField(min_value=1)
+    user_id = serializers.IntegerField(min_value=1)
+
+
+def administrator(request: Request) -> bool:
+    return request.user.is_superuser or is_hub_admin(request.user.pk)
+
+
+def engagement_jobs(engagement: HubDatasetEngagement) -> QuerySet[Job]:
+    database = hub_application.state.storage.database
+    tasks = [task.task_id for task in database.cvat_tasks(engagement.dataset_id)]
+    return Job.objects.filter(type="annotation", segment__task_id__in=tasks).select_related("segment__task__data", "assignee")
+
+
+def enforce_partner_capacity(dataset_id: UUID, job: Job, user_id: int) -> None:
+    engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
+    if engagement is None:
+        return
+    if not HubPartnerMember.objects.filter(partner=engagement.partner, user_id=user_id, user__is_active=True).exists():
+        raise PermissionDenied("The selected annotator does not belong to this partner")
+    quota = HubEngagementQuota.objects.filter(engagement=engagement, user_id=user_id).first()
+    maximum = quota.max_active_jobs if quota else engagement.max_active_jobs
+    if engagement_jobs(engagement).filter(active_annotation_jobs(), assignee_id=user_id).exclude(pk=job.pk).count() >= maximum:
+        raise CapacityConflict("Selected annotator has reached the active job quota for this engagement")
+
+
+def require_reviewer(request: Request, engagement: HubDatasetEngagement) -> None:
+    if not administrator(request) and hub_application.state.storage.database.resolve_cvat_user(request.user.pk) is None:
+        raise PermissionDenied("An active linked Hub account is required")
+    if not administrator(request) and not HubPartnerMember.objects.filter(partner=engagement.partner,
+            user_id=request.user.pk, reviewer=True, user__is_active=True).exists():
+        raise PermissionDenied("Only reviewers of this partner may manage its assignments")
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def partners(request: Request) -> Response:
+    if not administrator(request):
+        raise PermissionDenied("Only Hub administrators may manage partners and grant reviewer roles")
+    if request.method == "POST":
+        draft = PartnerDraft(data=request.data)
+        draft.is_valid(raise_exception=True)
+        values = draft.validated_data
+        ids = [member["user_id"] for member in values["members"]]
+        if len(set(ids)) != len(ids) or not any(member["reviewer"] for member in values["members"]):
+            raise ValidationError("Choose distinct members and at least one reviewer")
+        if get_user_model().objects.filter(pk__in=ids, is_active=True).count() != len(ids):
+            raise ValidationError("Every member must be an active CVAT account")
+        if any(hub_application.state.storage.database.resolve_cvat_user(user_id) is None for user_id in ids):
+            raise ValidationError("Every member must have an active linked Hub account")
+        with capacity_transaction():
+            if HubAnnotationPartner.objects.filter(name=values["name"]).exists():
+                raise CapacityConflict("Partner name already exists")
+            partner = HubAnnotationPartner.objects.create(name=values["name"])
+            HubPartnerMember.objects.bulk_create([HubPartnerMember(partner=partner, **member) for member in values["members"]])
+    return Response([{ "id": partner.pk, "name": partner.name,
+        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer}
+            for member in partner.hubpartnermember_set.select_related("user").all()]}
+        for partner in HubAnnotationPartner.objects.order_by("name")])
+
+
+def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]:
+    """Freeze completed engagement metrics before another partner can take ownership."""
+    database = hub_application.state.storage.database
+    if engagement.closed_at is not None:
+        if engagement.summary is None:
+            raise ValidationError("Closed engagement is missing its saved summary")
+        return engagement.summary
+    jobs = list(engagement_jobs(engagement))
+    generation = database.working_state(engagement.dataset_id).generation
+    job_ids = [job.pk for job in jobs]
+    reviews = {row["job_id"]: row for row in HubFrameReview.objects.filter(job_id__in=job_ids,
+        workspace_generation=generation).values("job_id").annotate(
+            accepted=Count("id", filter=Q(decision="accepted")), rejected=Count("id", filter=Q(decision="rejected")))}
+    progress = {row["job_id"]: row["count"] for row in HubFrameProgress.objects.filter(job_id__in=job_ids).filter(
+        Q(edited_at__isnull=False) | Q(confirmed_at__isnull=False)).values("job_id").annotate(count=Count("id"))}
+    accepted_frame = HubFrameReview.objects.filter(job_id=OuterRef("job_id"), frame=OuterRef("frame"),
+        decision="accepted", workspace_generation=generation)
+    contributions = {row["contributor"]: row for row in HubFrameProgress.objects.filter(job_id__in=job_ids)
+        .annotate(contributor=Coalesce("edited_by", "confirmed_by"), accepted_frame=Exists(accepted_frame))
+        .exclude(contributor=None).values("contributor").annotate(worked=Count("id"),
+            accepted=Count("id", filter=Q(accepted_frame=True)))}
+    returns = {row["annotator_id"]: row["count"] for row in HubRejectionCount.objects.filter(
+        dataset_id=engagement.dataset_id).values("annotator_id").annotate(count=Sum("count"))}
+    with database.comparison_connection() as db:
+        name = db.execute("SELECT pretty_name FROM datasets WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
+    return {"id": engagement.pk, "dataset_id": str(engagement.dataset_id),
+        "dataset_name": name[0] if name else str(engagement.dataset_id), "partner_name": engagement.partner.name,
+        "closed": engagement.closed_at is not None, "max_active_jobs": engagement.max_active_jobs,
+        "max_rejections": engagement.max_rejections,
+        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer,
+            "returned": returns.get(member.user_id, 0),
+            "worked": contributions.get(member.user_id, {}).get("worked", 0),
+            "accepted": contributions.get(member.user_id, {}).get("accepted", 0)}
+            for member in engagement.partner.hubpartnermember_set.select_related("user").filter(user__is_active=True)],
+        "quotas": [{"user_id": quota.user_id, "max_active_jobs": quota.max_active_jobs, "max_rejections": quota.max_rejections}
+            for quota in HubEngagementQuota.objects.filter(engagement=engagement)],
+        "jobs": [{"id": job.pk, "task_id": job.segment.task_id, "stage": job.stage, "state": job.state,
+            "assignee_id": job.assignee_id, "images": job.segment.frame_count,
+            "worked": progress.get(job.pk, 0),
+            "accepted": reviews[job.pk]["accepted"] if job.pk in reviews else 0,
+            "rejected": reviews[job.pk]["rejected"] if job.pk in reviews else 0} for job in jobs]}
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def engagements(request: Request) -> Response:
+    admin = administrator(request)
+    database = hub_application.state.storage.database
+    if not admin and database.resolve_cvat_user(request.user.pk) is None:
+        raise PermissionDenied("An active linked Hub account is required")
+    if request.method == "POST":
+        if not admin:
+            raise PermissionDenied("Only Hub administrators may assign datasets to a partner")
+        draft = EngagementDraft(data=request.data)
+        draft.is_valid(raise_exception=True)
+        values = draft.validated_data
+        get_object_or_404(HubAnnotationPartner, pk=values["partner_id"])
+        with capacity_transaction(), database.comparison_connection() as db:
+            if not db.execute("SELECT 1 FROM datasets WHERE dataset_id=%s", (values["dataset_id"],)).fetchone():
+                raise ValidationError("Dataset does not exist")
+            if HubDatasetEngagement.objects.filter(dataset_id=values["dataset_id"], closed_at=None).exists():
+                raise CapacityConflict("Close the current engagement before assigning another partner")
+            task_ids = [task.task_id for task in database.cvat_tasks(values["dataset_id"])]
+            members = HubPartnerMember.objects.filter(partner_id=values["partner_id"]).values_list("user_id", flat=True)
+            if Job.objects.filter(segment__task_id__in=task_ids, assignee_id__isnull=False).exclude(
+                    stage="acceptance", state="completed").exclude(assignee_id__in=members).exists():
+                raise CapacityConflict("Transfer or unassign existing jobs outside the selected partner before creating this engagement")
+            HubDatasetEngagement.objects.create(**values, created_by=request.user.pk, closed_at=None)
+            HubAllocation.objects.filter(dataset_id=values["dataset_id"]).delete()
+    rows = HubDatasetEngagement.objects.select_related("partner").order_by("-created_at")
+    if not admin:
+        rows = rows.filter(partner__hubpartnermember__user_id=request.user.pk,
+            partner__hubpartnermember__reviewer=True, closed_at=None)
+    result = [engagement_summary(engagement) for engagement in rows]
+    people = []
+    datasets = []
+    if admin:
+        with database.comparison_connection() as db:
+            people = [{"id": row[0], "name": row[1]} for row in db.execute(
+                "SELECT cvat_user_id,display_name FROM users WHERE disabled_at IS NULL AND cvat_user_id IS NOT NULL ORDER BY display_name").fetchall()]
+            datasets = [{"id": str(row[0]), "name": row[1]} for row in db.execute(
+                "SELECT dataset_id,pretty_name FROM datasets ORDER BY pretty_name").fetchall()]
+    return Response({"admin": admin, "items": result, "people": people, "datasets": datasets})
+
+
+@api_view(["PUT", "POST", "DELETE"])
+@permission_classes([IsAuthenticated])
+def manage_engagement(request: Request, engagement_id: int) -> Response:
+    with capacity_transaction():
+        engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
+        require_reviewer(request, engagement)
+        if request.method == "PUT":
+            draft = Quota(data=request.data)
+            draft.is_valid(raise_exception=True)
+            for key, value in draft.validated_data.items():
+                setattr(engagement, key, value)
+            engagement.save(update_fields=["max_active_jobs", "max_rejections"])
+        elif request.method == "DELETE":
+            if not administrator(request):
+                raise PermissionDenied("Only Hub administrators may close an engagement")
+            if engagement_jobs(engagement).exclude(stage="acceptance", state="completed").exists():
+                raise CapacityConflict("Complete or resolve active jobs before closing this engagement")
+            engagement.summary = {**engagement_summary(engagement), "closed": True}
+            engagement.closed_at = timezone.now()
+            engagement.save(update_fields=["closed_at", "summary"])
+        else:
+            draft = Assignment(data=request.data)
+            draft.is_valid(raise_exception=True)
+            values = draft.validated_data
+            job = get_object_or_404(engagement_jobs(engagement), pk=values["job_id"])
+            enforce_partner_capacity(engagement.dataset_id, job, values["user_id"])
+            serializer = JobWriteSerializer(job, data={"assignee": values["user_id"]}, partial=True,
+                context={"hub_actor_id": request.user.pk})
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+        return Response({"ok": True})
+
+
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def person_quota(request: Request, engagement_id: int) -> Response:
+    with capacity_transaction():
+        engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
+        require_reviewer(request, engagement)
+        body = PersonQuota(data=request.data)
+        body.is_valid(raise_exception=True)
+        values = body.validated_data
+        if not HubPartnerMember.objects.filter(partner=engagement.partner, user_id=values["user_id"]).exists():
+            raise ValidationError("Selected annotator is outside this partner")
+        HubEngagementQuota.objects.update_or_create(engagement=engagement, user_id=values["user_id"], defaults={
+            "max_active_jobs": values["max_active_jobs"], "max_rejections": values["max_rejections"]})
+        return Response({"ok": True})

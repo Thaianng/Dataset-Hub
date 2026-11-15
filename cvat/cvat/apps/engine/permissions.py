@@ -1044,8 +1044,9 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         team = team_for_task(self.obj.segment.task_id) if self.obj is not None else None
         if team is not None and self.user_id in [team.manager_id, *team.reviewers]:
             readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}
-            workflow = self.scope in {"update:state", "update:stage"} and can_review(team, self.obj, self.user_id)
-            editing = self.scope in {"update:annotations", "delete:annotations"} and self.obj.stage == "validation" and self.user_id in team.reviewers
+            workflow = self.scope in {"update:state", "update:stage"} and (can_review(team, self.obj, self.user_id)
+                or (self.obj.stage == "annotation" and self.obj.assignee_id == self.user_id))
+            editing = self.scope in {"update:annotations", "delete:annotations"} and self.obj.stage == "annotation" and self.user_id in team.reviewers
             return PermissionResult(allow=readable or workflow or editing or (self.scope == "update:assignee" and self.user_id == team.manager_id))
         if is_annotator(self.user_id) and self.obj is not None:
             return PermissionResult(allow=self.obj.assignee_id == self.user_id and self.scope in {

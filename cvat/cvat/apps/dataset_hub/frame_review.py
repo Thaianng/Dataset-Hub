@@ -1,0 +1,50 @@
+"""Frame decisions share native Save's lock and never infer approval from job state."""
+
+from hashlib import sha256
+
+from django.utils import timezone
+from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, HubJobReview, Job
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict
+from cvat.apps.dataset_hub.workforce_progress import saved_frame_hashes
+from cvat.apps.dataset_hub.job_frames import relative_frames
+
+
+def annotation_fingerprints(job: Job) -> dict[int, str]:
+    hashes = saved_frame_hashes(job)
+    empty = sha256(b"[]").hexdigest()
+    from storage_api.app import app as hub_application
+    database = hub_application.state.storage.database
+    dataset_id = database.cvat_task_dataset(job.segment.task_id)
+    generation = database.working_state(dataset_id).generation if dataset_id is not None else 0
+    return {frame: sha256(f"{generation}:{hashes.get(frame, empty)}".encode()).hexdigest()
+        for frame in relative_frames(job)}
+
+
+def record_decision(job: Job, frame: int, fingerprint: str, decision: str, reason: str, actor: int, generation: int) -> None:
+    HubFrameReview.objects.update_or_create(job=job, frame=frame, defaults={
+        "fingerprint": fingerprint, "decision": decision, "reason": reason, "workspace_generation": generation,
+        "actor_id": actor, "reviewed_at": timezone.now(),
+    })
+    HubFrameReviewEvent.objects.create(job=job, frame=frame, fingerprint=fingerprint,
+        decision=decision, reason=reason, actor_id=actor)
+
+
+def require_complete_review(job: Job) -> None:
+    fingerprints = annotation_fingerprints(job)
+    accepted = {row.frame for row in HubFrameReview.objects.filter(job=job, decision="accepted")
+        if fingerprints.get(row.frame) == row.fingerprint}
+    missing = set(fingerprints) - accepted
+    if missing:
+        raise CapacityConflict(f"Job #{job.pk}: {len(missing)}/{len(fingerprints)} images still require approval; review every image before acceptance")
+
+
+def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> None:
+    decisions = HubFrameReview.objects.filter(job=job, frame__in=frames)
+    HubFrameReviewEvent.objects.bulk_create([
+        HubFrameReviewEvent(job=job, frame=row.frame, fingerprint=row.fingerprint,
+            decision="invalidated", reason=reason, actor_id=actor) for row in decisions
+    ])
+    decisions.delete()
+    if frames:
+        HubJobReview.objects.filter(job=job).delete()
+        Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new")

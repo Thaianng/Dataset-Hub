@@ -15,7 +15,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from storage_api.settings import load_settings
 from storage_api.db import workforce_planning as store
-from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, active_annotation_jobs, capacity_task_ids, image_capacities
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict
 
 if TYPE_CHECKING:
     from cvat.apps.engine.models import Job
@@ -27,20 +27,25 @@ class ReviewTeam(BaseModel):
     manager_id: int | None
     reviewers: list[int]
     annotators: list[int]
-    rejection_limit: int
+    rejection_limit: int | None
 
 
 def team_for_task(task_id: int) -> ReviewTeam | None:
     """Resolve active role grants without blocking saved-label reads for stale teams."""
-    from cvat.apps.engine.models import HubWorkforceLimit
+    from cvat.apps.engine.models import HubWorkforceLimit, HubDatasetEngagement
 
     limit = HubWorkforceLimit.objects.filter(pk=1).first()
-    if limit is None or limit.max_rejections_per_unit is None:
-        return None
     with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
         row = db.execute("SELECT dataset_id FROM cvat_tasks WHERE task_id=%s AND NOT archived", (task_id,)).fetchone()
         if row is None:
             return None
+        engagement = HubDatasetEngagement.objects.filter(dataset_id=row[0], closed_at=None).first()
+        if engagement:
+            active = [entry[0] for entry in db.execute("SELECT cvat_user_id FROM users WHERE disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()]
+            members = engagement.partner.hubpartnermember_set.filter(user__is_active=True, user_id__in=active)
+            return ReviewTeam(dataset_id=row[0], revision=engagement.pk, manager_id=engagement.created_by,
+                reviewers=list(members.filter(reviewer=True).values_list("user_id", flat=True)),
+                annotators=list(members.values_list("user_id", flat=True)), rejection_limit=engagement.max_rejections)
         team = store.team(db, row[0])
         if team is None:
             return None
@@ -49,19 +54,23 @@ def team_for_task(task_id: int) -> ReviewTeam | None:
     people = {person: native_id for person, native_id in people.items() if native_id in active}
     return ReviewTeam(dataset_id=row[0], revision=team.revision, manager_id=people.get(team.manager_id),
         reviewers=[people[person] for person in team.reviewer_ids if person in people],
-        annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit)
+        annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit if limit else None)
 
 
 def can_review(team: ReviewTeam, job: "Job", actor: int) -> bool:
+    from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+    from django.contrib.auth import get_user_model
+    administrator = is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_superuser=True).exists()
     if job.stage == "validation":
-        return actor in team.reviewers and actor != job.assignee_id
+        return actor in team.reviewers or administrator
     if job.stage == "acceptance":
-        return actor == team.manager_id and actor != job.assignee_id
+        return administrator
     return False
 
 
 def validate_rejected_frames(job: "Job", frames: list[int]) -> None:
-    if not frames or len(set(frames)) != len(frames) or not set(frames).issubset(set(job.segment.frame_set)):
+    from cvat.apps.dataset_hub.job_frames import relative_frames
+    if not frames or len(set(frames)) != len(frames) or not set(frames).issubset(set(relative_frames(job))):
         raise ValidationError("Rejected frames must be distinct frames belonging to this job")
 
 
@@ -84,31 +93,18 @@ def record_rejection(job: "Job", team: ReviewTeam, annotator_id: int) -> int:
 def eligible_annotators(job: "Job", team: ReviewTeam) -> list[int]:
     from cvat.apps.engine.models import HubRejectionCount
 
-    blocked = set(HubRejectionCount.objects.filter(dataset_id=team.dataset_id, unit_key=rejection_key(job),
-        count__gte=team.rejection_limit).values_list("annotator_id", flat=True))
+    if team.rejection_limit is None:
+        return list(get_user_model().objects.filter(pk__in=team.annotators, is_active=True).values_list("pk", flat=True))
+    from cvat.apps.engine.models import HubEngagementQuota
+    overrides = dict(HubEngagementQuota.objects.filter(engagement__dataset_id=team.dataset_id,
+        engagement__closed_at=None).values_list("user_id", "max_rejections"))
+    blocked = {row.annotator_id for row in HubRejectionCount.objects.filter(dataset_id=team.dataset_id,
+        unit_key=rejection_key(job)) if row.count >= overrides.get(row.annotator_id, team.rejection_limit)}
     return list(get_user_model().objects.filter(pk__in=set(team.annotators) - blocked, is_active=True).values_list("pk", flat=True))
 
 
-def replacement(job: "Job", team: ReviewTeam) -> int | None:
-    from cvat.apps.engine.models import HubWorkforceLimit, Job
-
-    limit = HubWorkforceLimit.objects.get(pk=1)
-    eligible = eligible_annotators(job, team)
-    loads = {person: (0, 0) for person in eligible}
-    for active in Job.objects.filter(active_annotation_jobs(), type="annotation", assignee_id__in=eligible,
-            segment__task_id__in=capacity_task_ids()).exclude(pk=job.pk).select_related("segment__task__data"):
-        count, images = loads[active.assignee_id]
-        loads[active.assignee_id] = (count + 1, images + active.segment.frame_count)
-    image_limits = image_capacities(eligible)
-    available = [person for person in eligible if loads[person][0] < limit.max_active_jobs
-        and (person not in image_limits or loads[person][1] + job.segment.frame_count <= image_limits[person])]
-    if job.assignee_id in available:
-        return job.assignee_id
-    return min(available, key=lambda person: (loads[person][1], loads[person][0], person)) if available else None
-
-
 def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict[str, object]:
-    from cvat.apps.engine.models import HubAllocation, HubJobReview, HubRejectionCount
+    from cvat.apps.engine.models import HubJobReview
 
     team = team_for_task(job.segment.task_id)
     if team is None:
@@ -129,6 +125,9 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
                 raise ValidationError("Assignee must belong to the dataset annotator team")
             if updated["assignee"] not in eligible_annotators(job, team):
                 raise CapacityConflict("This annotator has reached the rejection limit for this job")
+        if "assignee" in updated and updated["assignee"] is not None:
+            from cvat.apps.dataset_hub.partner_views import enforce_partner_capacity
+            enforce_partner_capacity(team.dataset_id, job, updated["assignee"])
         return updated
     if actor is None:
         raise PermissionDenied("An authenticated actor is required to change the review workflow")
@@ -137,16 +136,24 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     if state == "rejected":
         if not can_review(team, job, actor) or job.assignee_id is None:
             raise PermissionDenied("Only the reviewer or acceptance manager for the current stage may reject this job")
-        selected = list(job.segment.frame_set) if frames is None else frames
+        from cvat.apps.dataset_hub.job_frames import relative_frames
+        selected = list(relative_frames(job)) if frames is None else frames
         if not isinstance(selected, list) or any(type(frame) is not int for frame in selected):
             raise ValidationError("hub_rejected_frames must be a list of frame numbers")
         validate_rejected_frames(job, selected)
+        from cvat.apps.engine.models import HubFrameReview
+        from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
+        fingerprints = annotation_fingerprints(job)
+        decisions = {row.frame: row for row in HubFrameReview.objects.filter(job=job)
+            if fingerprints.get(row.frame) == row.fingerprint}
+        reviewed = {frame for frame, row in decisions.items() if row.decision == "rejected"}
+        if set(fingerprints) != set(decisions):
+            raise CapacityConflict("Review every image before finishing this review round")
+        if not set(selected).issubset(reviewed):
+            raise CapacityConflict("Record a rejection reason for each image before returning the job")
         record_rejection(job, team, job.assignee_id)
         HubJobReview.objects.filter(job=job).delete()
-        assignee = replacement(job, team)
-        if assignee is None:
-            HubAllocation.objects.get_or_create(dataset_id=team.dataset_id, defaults={
-                "team_revision": team.revision, "annotator_ids": team.annotators, "error": ""})
+        assignee = job.assignee_id if job.assignee_id in eligible_annotators(job, team) else None
         return {**updated, "stage": "annotation", "state": "rejected", "assignee": assignee}
     if frames is not None:
         raise ValidationError("Rejected frames are only accepted with state=rejected")
@@ -157,15 +164,22 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     elif job.stage == "validation" and target == ("acceptance", "new"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only a dataset reviewer may send this job for acceptance")
+        from cvat.apps.dataset_hub.frame_review import require_complete_review
+        require_complete_review(job)
         HubJobReview.objects.update_or_create(job=job, defaults={"reviewed_by": actor})
     elif job.stage == "acceptance" and target == ("acceptance", "completed"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only the dataset manager may complete acceptance")
-        if not HubJobReview.objects.filter(job=job, reviewed_by__in=team.reviewers).exists():
+        from cvat.apps.dataset_hub.frame_review import require_complete_review
+        require_complete_review(job)
+        if not HubJobReview.objects.filter(job=job).exists():
             raise CapacityConflict("Reviewer approval is missing or its reviewer left the team; return this job for review first")
     elif job.stage == "acceptance" and target == ("validation", "new"):
-        if actor != team.manager_id:
-            raise PermissionDenied("Only the dataset manager may request another review")
+        if not can_review(team, job, actor):
+            raise PermissionDenied("Only a Hub administrator may request another review")
+        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        from cvat.apps.dataset_hub.job_frames import relative_frames
+        invalidate_reviews(job, relative_frames(job), actor, "Administrator requested another review")
         HubJobReview.objects.filter(job=job).delete()
     elif stage == job.stage and stage in {"validation", "acceptance"} and state in {"new", "in progress"}:
         if not can_review(team, job, actor) or job.state == "completed":
@@ -179,19 +193,25 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
 
 
 def review_task_ids(actor: int) -> list[int]:
-    from cvat.apps.engine.models import HubWorkforceLimit
+    from cvat.apps.engine.models import HubDatasetEngagement
+    active_datasets = list(HubDatasetEngagement.objects.filter(closed_at=None).values_list("dataset_id", flat=True))
 
-    if not HubWorkforceLimit.objects.filter(pk=1, max_rejections_per_unit__isnull=False).exists():
-        return []
     with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
+        if not db.execute("SELECT 1 FROM users WHERE cvat_user_id=%s AND disabled_at IS NULL", (actor,)).fetchone():
+            return []
         rows = db.execute("""SELECT t.task_id FROM cvat_tasks t
             JOIN workforce_team_drafts w USING(dataset_id)
             JOIN datasets d USING(dataset_id)
             JOIN users u ON u.cvat_user_id=%s AND u.disabled_at IS NULL
             WHERE NOT t.archived AND t.ready AND d.working_revert_version IS NULL
+            AND NOT (t.dataset_id=ANY(%s))
             AND (w.configuration->>'manager_id'=u.user_id::text
-                OR w.configuration->'reviewer_ids' ? u.user_id::text)""", (actor,)).fetchall()
-    return [row[0] for row in rows]
+                OR w.configuration->'reviewer_ids' ? u.user_id::text)""", (actor, active_datasets)).fetchall()
+        from cvat.apps.engine.models import HubDatasetEngagement
+        datasets = list(HubDatasetEngagement.objects.filter(closed_at=None,
+            partner__hubpartnermember__user_id=actor, partner__hubpartnermember__reviewer=True).values_list("dataset_id", flat=True))
+        partner_rows = db.execute("SELECT t.task_id FROM cvat_tasks t JOIN datasets d USING(dataset_id) WHERE t.dataset_id=ANY(%s) AND NOT t.archived AND t.ready AND d.working_revert_version IS NULL", (datasets,)).fetchall()
+    return sorted({row[0] for row in [*rows, *partner_rows]})
 
 
 def sync_project_managers() -> None:
@@ -211,11 +231,9 @@ def sync_project_managers() -> None:
 
 
 def rejection_exclusions(jobs: list["Job"]) -> dict[int, set[int]]:
-    from cvat.apps.engine.models import HubRejectionCount
-
     if not jobs:
         return {}
     team = team_for_task(jobs[0].segment.task_id)
-    if team is None or not HubRejectionCount.objects.filter(dataset_id=team.dataset_id, count__gte=team.rejection_limit).exists():
+    if team is None or team.rejection_limit is None:
         return {}
     return {job.pk: set(team.annotators) - set(eligible_annotators(job, team)) for job in jobs}

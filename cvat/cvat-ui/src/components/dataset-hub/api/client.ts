@@ -436,9 +436,10 @@ async function fetchGetWithRetry(path: string, init: RequestInit): Promise<Respo
 export type WorkforceJob = { id: number; task_id: number; task_name: string; assignee_id: number | null;
   assignee_name: string | null; images: number; stage: string; state: string; can_review: boolean;
   two_level_review: boolean };
-export type WorkforcePage = { manager: boolean; can_annotate: boolean; current_user_id: number | null; candidates: {
-  id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items:
-WorkforceJob[] };
+export type WorkforcePage = { partner_managed: boolean; manager: boolean; can_annotate: boolean;
+  current_user_id: number | null; candidates: {
+    id: number; name: string }[]; total: number; unassigned: number; pending: number; approved: number; items:
+  WorkforceJob[] };
 export type WorkforceActivity = { user_id: number; name: string; working_ms: number; changes: number; last_seen:
    string | null; assigned: number; in_progress: number; pending: number; approved: number; rejected: number;
 submitted_jobs: number; accepted_jobs: number; rejected_jobs: number; submissions: number; acceptances: number;
@@ -1655,4 +1656,70 @@ export function previewDatasetMerge(sourceIds: string[]): Promise<DatasetMergePr
 
 export function mergeDatasets(body: DatasetMergeRequest): Promise<DatasetResponse> {
   return request("/v1/datasets/merge", { method: "POST", body: JSON.stringify(body) });
+}
+
+export type FrameReview = {
+  revision: string; status: "pending" | "accepted" | "rejected"; reason: string;
+  history: { id: number; actor: string; decision: string; reason: string; at: string }[];
+  can_review: boolean; can_approve_all: boolean; accepted: number;
+  rejected: number[]; pending: number[]; total: number; actor_id: number | null; reviewed_at: string | null;
+};
+
+export function getFrameReview(job: number, frame: number, signal: AbortSignal): Promise<FrameReview | null> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, { signal });
+}
+
+export function saveFrameReview(job: number, frame: number, revision: string,
+  action: "accepted" | "rejected" | "approve_all", reason: string): Promise<FrameReview> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, {
+    method: "POST", body: JSON.stringify({ revision, action, reason }),
+  });
+}
+
+export type PartnerMember = { id: number; name: string; reviewer: boolean };
+export type AnnotationPartner = { id: number; name: string; members: PartnerMember[] };
+export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
+  images: number; worked: number; accepted: number; rejected: number };
+export type DatasetEngagement = { id: number; dataset_id: string; dataset_name: string; partner_name: string;
+  closed: boolean; max_active_jobs: number; max_rejections: number;
+  quotas: { user_id: number; max_active_jobs: number; max_rejections: number }[];
+  members: (PartnerMember & { returned: number; worked: number; accepted: number })[]; jobs: EngagementJob[] };
+export type EngagementPage = { admin: boolean; items: DatasetEngagement[];
+  people: { id: number; name: string }[]; datasets: { id: string; name: string }[] };
+export function getEngagements(signal: AbortSignal): Promise<EngagementPage> {
+  return request("/v1/engagements", { signal });
+}
+export function getAnnotationPartners(signal: AbortSignal): Promise<AnnotationPartner[]> {
+  return request("/v1/partners", { signal });
+}
+export function createAnnotationPartner(
+  name: string, members: { user_id: number; reviewer: boolean }[],
+): Promise<AnnotationPartner[]> {
+  return request("/v1/partners", { method: "POST", body: JSON.stringify({ name, members }) });
+}
+export function createEngagement(dataset_id: string, partner_id: number): Promise<EngagementPage> {
+  return request("/v1/engagements", {
+    method: "POST",
+    body: JSON.stringify({
+      dataset_id, partner_id, max_active_jobs: 3, max_rejections: 3,
+    }),
+  });
+}
+export function saveEngagementQuota(
+  id: number, max_active_jobs: number, max_rejections: number,
+): Promise<{ ok: boolean }> {
+  return request(`/v1/engagements/${id}`, { method: "PUT", body: JSON.stringify({ max_active_jobs, max_rejections }) });
+}
+export function assignEngagementJob(id: number, job_id: number, user_id: number): Promise<{ ok: boolean }> {
+  return request(`/v1/engagements/${id}`, { method: "POST", body: JSON.stringify({ job_id, user_id }) });
+}
+
+export function savePartnerPersonQuota(
+  id: number, user_id: number, max_active_jobs: number, max_rejections: number,
+): Promise<{ ok: boolean }> {
+  return request(`/v1/engagements/${id}/quota`, { method: "PUT", body: JSON.stringify({ user_id, max_active_jobs, max_rejections }) });
+}
+
+export function closeEngagement(id: number): Promise<{ ok: boolean }> {
+  return request(`/v1/engagements/${id}`, { method: "DELETE" });
 }

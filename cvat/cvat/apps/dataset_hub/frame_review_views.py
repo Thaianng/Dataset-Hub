@@ -1,0 +1,87 @@
+"""Authenticated image review API; all mutations serialize with native annotation Save."""
+
+from hashlib import sha256
+from django.shortcuts import get_object_or_404
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from storage_api.app import app as hub_application
+from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Task
+from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.dataset_hub.workforce_review import team_for_task
+from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+
+
+class Decision(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["accepted", "rejected", "approve_all"])
+    reason = serializers.CharField(max_length=4000, allow_blank=True)
+    revision = serializers.CharField(max_length=64)
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def frame_review(request: Request, job_id: int, frame: int) -> Response:
+    with capacity_transaction():
+        job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
+        Task.objects.select_for_update().get(pk=job.segment.task_id)
+        job.refresh_from_db()
+        team = team_for_task(job.segment.task_id)
+        if team is None:
+            if request.method == "POST":
+                raise ValidationError("Configure the dataset review team before reviewing images")
+            return Response(None)
+        administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
+        reviewer = request.user.pk in team.reviewers
+        if not (administrator or reviewer or request.user.pk == job.assignee_id):
+            raise PermissionDenied("This job is outside your assigned review team")
+        storage = hub_application.state.storage
+        state = storage.database.working_state(team.dataset_id)
+        if state.reverting_to is not None or storage.database.cvat_assignment_deletion(team.dataset_id) is not None:
+            raise CapacityConflict("Dataset update is pending; finish the update before reviewing images")
+        fingerprints = annotation_fingerprints(job)
+        if frame not in fingerprints:
+            raise ValidationError(f"Frame {frame} does not belong to job #{job_id}")
+        last_event = HubFrameReviewEvent.objects.filter(job=job).order_by("-id").values_list("id", flat=True).first()
+        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}".encode()).hexdigest()
+        can_review = job.stage == "validation" and (reviewer or administrator)
+        if request.method == "POST":
+            if not can_review:
+                raise PermissionDenied("Image decisions require a submitted job and a reviewer assigned to its dataset")
+            body = Decision(data=request.data)
+            body.is_valid(raise_exception=True)
+            values = body.validated_data
+            if values["revision"] != revision:
+                raise CapacityConflict("Job or labels changed after loading; refresh before reviewing")
+            action = values["action"]
+            reason = values["reason"].strip()
+            if action == "rejected" and not reason:
+                raise ValidationError("Explain why this image needs correction")
+            if action == "approve_all" and not administrator:
+                raise PermissionDenied("Only Hub administrators may approve every image at once")
+            targets = list(fingerprints) if action == "approve_all" else [frame]
+            for target in targets:
+                record_decision(job, target, fingerprints[target], "accepted" if action == "approve_all" else action, reason, request.user.pk, state.generation)
+        last_event = HubFrameReviewEvent.objects.filter(job=job).order_by("-id").values_list("id", flat=True).first()
+        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}".encode()).hexdigest()
+        decisions = {row.frame: row for row in HubFrameReview.objects.filter(job=job)
+            if fingerprints.get(row.frame) == row.fingerprint}
+        accepted = sum(row.decision == "accepted" for row in decisions.values())
+        rejected = sorted(number for number, row in decisions.items() if row.decision == "rejected")
+        pending = sorted(set(fingerprints) - set(decisions))
+        decision = decisions.get(frame)
+        events = list(HubFrameReviewEvent.objects.filter(job=job, frame=frame).order_by("-id")[:30])
+        names = dict(get_user_model().objects.filter(pk__in=[event.actor_id for event in events]).values_list("pk", "username"))
+        return Response({"history": [{"id": event.pk, "actor": names.get(event.actor_id, str(event.actor_id)),
+            "decision": event.decision, "reason": event.reason, "at": event.created_at.isoformat()} for event in events],
+            "revision": revision, "status": decision.decision if decision else "pending",
+            "reason": decision.reason if decision else "", "can_review": can_review,
+            "can_approve_all": can_review and administrator, "accepted": accepted,
+            "rejected": rejected, "pending": pending, "total": len(fingerprints),
+            "actor_id": decision.actor_id if decision else None,
+            "reviewed_at": decision.reviewed_at.isoformat() if decision else None})

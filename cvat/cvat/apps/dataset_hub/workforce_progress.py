@@ -62,6 +62,8 @@ def initialize_progress(job: Job) -> HubJobProgress:
 def record_changes(job: Job, before: dict[int, str], actor_id: int) -> None:
     after = saved_frame_hashes(job)
     changed = {frame for frame in before.keys() | after.keys() if before.get(frame) != after.get(frame)}
+    from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+    invalidate_reviews(job, changed, actor_id, "Saved annotations changed")
     now = timezone.now()
     HubFrameProgress.objects.bulk_create([
         HubFrameProgress(job=job, frame=frame, edited_at=now, edited_by=actor_id,

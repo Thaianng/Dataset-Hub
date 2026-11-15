@@ -1935,3 +1935,71 @@ class RequestSubresource(TextChoices):
     ANNOTATIONS = "annotations"
     DATASET = "dataset"
     BACKUP = "backup"
+
+
+class HubFrameReview(models.Model):
+    """Current review decision, bound to saved annotation content."""
+
+    workspace_generation = models.PositiveIntegerField(default=0)
+    job = models.ForeignKey(Job, on_delete=models.CASCADE)
+    frame = models.PositiveIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    decision = models.CharField(max_length=10, choices=[("accepted", "Accepted"), ("rejected", "Rejected")])
+    reason = models.TextField()
+    actor_id = models.PositiveIntegerField()
+    reviewed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "frame"], name="hub_frame_review_unique")]
+
+
+class HubFrameReviewEvent(models.Model):
+    """Append-only audit of review decisions and content invalidations."""
+
+    job = models.ForeignKey(Job, on_delete=models.CASCADE)
+    frame = models.PositiveIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    decision = models.CharField(max_length=12)
+    reason = models.TextField()
+    actor_id = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class HubAnnotationPartner(models.Model):
+    name = models.CharField(max_length=200, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class HubPartnerMember(models.Model):
+    partner = models.ForeignKey(HubAnnotationPartner, on_delete=models.PROTECT)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reviewer = models.BooleanField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["partner", "user"], name="hub_partner_member_unique")]
+
+
+class HubDatasetEngagement(models.Model):
+    """Only one active partner may own a dataset engagement at a time."""
+
+    dataset_id = models.UUIDField()
+    partner = models.ForeignKey(HubAnnotationPartner, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.PositiveIntegerField()
+    closed_at = models.DateTimeField(null=True)
+    summary = models.JSONField(null=True)
+    max_active_jobs = models.PositiveIntegerField()
+    max_rejections = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dataset_id"], condition=models.Q(closed_at__isnull=True), name="hub_active_engagement_unique")]
+
+
+class HubEngagementQuota(models.Model):
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    max_active_jobs = models.PositiveIntegerField()
+    max_rejections = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["engagement", "user"], name="hub_engagement_quota_unique")]
