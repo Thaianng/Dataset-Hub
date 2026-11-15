@@ -331,6 +331,8 @@ export interface IngestSourceItemSelectionResponse {
 }
 
 export interface PrelabelEndpointConfig {
+  concurrency?: number | null;
+  additional_endpoints?: { url: string; concurrency: number }[];
   preset: string | null;
   url: string;
   model: string;

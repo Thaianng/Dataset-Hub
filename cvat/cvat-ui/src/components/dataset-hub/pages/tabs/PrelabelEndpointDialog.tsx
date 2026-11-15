@@ -39,6 +39,8 @@ export default function PrelabelEndpointDialog({
     prompt: null,
     max_tokens: 8192,
     temperature: 0,
+    concurrency: 6,
+    additional_endpoints: [],
   });
   const [hash, setHash] = useState("");
   const [preview, setPreview] = useState<PrelabelPreview | null>(null);
@@ -71,7 +73,8 @@ export default function PrelabelEndpointDialog({
     staleTime: 60_000,
   });
   const prompt = config.prompt ?? defaults.data?.prompt ?? "";
-  const ready = !!image && !!config.url.trim() && !!config.model.trim() && !!prompt.trim() && !defaults.isPending;
+  const ready = !!image && !!config.url.trim() && !!config.model.trim() && !!prompt.trim() && !defaults.isPending &&
+    (config.additional_endpoints ?? []).every((endpoint) => /^https?:\/\//.test(endpoint.url.trim()));
   const fetchError = images.error?.message ?? presets.error?.message ?? defaults.error?.message ??
     imageUrl.error?.message;
 
@@ -86,6 +89,8 @@ export default function PrelabelEndpointDialog({
     try {
       setPreview(await previewPrelabel(dataset.dataset_id, {
         ...config, url: config.url.trim(), model: config.model.trim(), prompt,
+        concurrency: config.concurrency ?? 6,
+        additional_endpoints: (config.additional_endpoints ?? []).map((endpoint) => ({ ...endpoint, url: endpoint.url.trim() })),
       }, image.content_sha256, controller.signal));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(null); }
   }
@@ -151,6 +156,32 @@ export default function PrelabelEndpointDialog({
         <label htmlFor="prelabel-max-tokens">Token đầu ra tối đa<InputNumber<number> id="prelabel-max-tokens"
           data-testid="prelabel-max-tokens" value={config.max_tokens} min={1} max={32768} disabled={busy !== null}
           onChange={(value) => { if (value !== null) change({ max_tokens: value }); }} /></label>
+        <label htmlFor="prelabel-concurrency">Request song song · URL chính<InputNumber<number>
+          id="prelabel-concurrency" data-testid="prelabel-concurrency" min={1} max={16}
+          value={config.concurrency ?? 6} disabled={busy !== null}
+          onChange={(value) => { if (value !== null) change({ concurrency: value }); }} /></label>
+        <div className="hub-prelabel-prompt">
+          {(config.additional_endpoints ?? []).map((endpoint, index) => <div className="hub-prelabel-fields" key={index}>
+            <label htmlFor={`prelabel-replica-${index}`}>URL {index + 2}<Input id={`prelabel-replica-${index}`}
+              data-testid={`prelabel-replica-${index}`} value={endpoint.url} disabled={busy !== null}
+              onChange={(event) => change({ additional_endpoints: config.additional_endpoints!.map((item, i) =>
+                i === index ? { ...item, url: event.target.value } : item) })} /></label>
+            <label htmlFor={`prelabel-replica-concurrency-${index}`}>Request song song<InputNumber<number>
+              id={`prelabel-replica-concurrency-${index}`} min={1} max={16} value={endpoint.concurrency}
+              disabled={busy !== null} onChange={(value) => { if (value !== null) change({
+                additional_endpoints: config.additional_endpoints!.map((item, i) =>
+                  i === index ? { ...item, concurrency: value } : item),
+              }); }} /></label>
+            <Button disabled={busy !== null} onClick={() => change({
+              additional_endpoints: config.additional_endpoints!.filter((_, i) => i !== index),
+            })}>Xóa URL</Button>
+          </div>)}
+          <Button data-testid="prelabel-add-endpoint" disabled={busy !== null || (config.additional_endpoints?.length ?? 0) >= 3}
+            onClick={() => change({ additional_endpoints: [...(config.additional_endpoints ?? []), { url: "", concurrency: 8 }] })}>
+            + Thêm URL
+          </Button>
+          <p>Tối đa {(config.concurrency ?? 6) + (config.additional_endpoints ?? []).reduce((sum, endpoint) => sum + endpoint.concurrency, 0)} request song song. Các URL dùng chung model và prompt; mỗi URL sẽ được chạy thử.</p>
+        </div>
         <details className="hub-prelabel-prompt"><summary>Prompt và xác thực</summary>
           <label htmlFor="prelabel-prompt">Prompt<Input.TextArea id="prelabel-prompt" data-testid="prelabel-prompt"
             value={prompt} rows={5} maxLength={16000} onChange={(event) => change({
