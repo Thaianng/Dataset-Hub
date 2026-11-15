@@ -92,6 +92,11 @@ def guard_job_capacity(
             if values.get("state") in {"in progress", "completed", "rejected"} or values.get("stage") in {"validation", "acceptance"}:
                 Job.objects.filter(pk=instance.pk, hub_started_at=None).update(hub_started_at=timezone.now())
             instance.refresh_from_db()
+            from cvat.apps.dataset_hub.workforce_review import team_for_task
+            from cvat.apps.engine.models import HubDatasetEngagement
+            team = team_for_task(instance.segment.task_id)
+            if team is not None and HubDatasetEngagement.objects.filter(dataset_id=team.dataset_id, closed_at=None).exists():
+                return handler(serializer, instance, values)
             limit = HubWorkforceLimit.objects.filter(pk=1).first()
             if limit is None:
                 return handler(serializer, instance, values)

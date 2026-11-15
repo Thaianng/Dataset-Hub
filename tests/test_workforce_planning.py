@@ -54,7 +54,7 @@ def test_persistence() -> None:
             connection.execute("CREATE TABLE datasets(dataset_id uuid PRIMARY KEY, owner_id uuid)")
             connection.execute("CREATE TABLE dataset_members(dataset_id uuid, user_id uuid, role text, added_by uuid, workforce_grant bool, PRIMARY KEY(dataset_id,user_id))")
             schema_text = Path(store.__file__).parents[1].joinpath("schema.sql").read_text()
-            connection.execute(schema_text[schema_text.index("-- Preparation only: drafts"):])
+            connection.execute(schema_text[schema_text.index("-- Preparation only: drafts"):schema_text.index("CREATE TABLE IF NOT EXISTS cvat_provision_runs")])
             manager, reviewer, annotator, dataset = [uuid4() for _ in range(4)]
             for index, person in enumerate([manager, reviewer, annotator]):
                 connection.execute("INSERT INTO users VALUES(%s,%s,%s,%s,false,NULL)", (person, str(person), index + 1, index == 2))

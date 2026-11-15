@@ -5,8 +5,10 @@
 import React from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
-import Icon from '@ant-design/icons';
+import Icon, { CheckSquareOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
+import { Popover, Space } from 'antd';
+import CVATFrameReview from 'components/dataset-hub/components/CVATFrameReview';
 
 import { CombinedState } from 'reducers';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -36,6 +38,7 @@ registerComponentShortcuts(componentShortcuts);
 function SaveAnnotationsButton(): React.JSX.Element {
     const dispatch = useDispatch();
     const cacheSession = useSelector((state: CombinedState) => `${state.auth.user?.id}:${state.annotation.job.instance?.id}`);
+    const frame = useSelector((state: CombinedState) => state.annotation.player.frame.number);
     const annotator = useSelector((state: CombinedState) => state.auth.user?.accountType === 'annotator');
     const {
         isSaving, keyMap, normKeyMap, taskId, filename,
@@ -70,13 +73,29 @@ function SaveAnnotationsButton(): React.JSX.Element {
                     {isSaving ? 'Saving...' : 'Save'}
                 </Button>
             </CVATTooltip>
-            <JobReviewButtons />
-            <HubQueryProvider key={`progress:${cacheSession}`}><CVATFrameProgress /></HubQueryProvider>
-            {!annotator && taskId !== undefined && (
-                <HubQueryProvider key={cacheSession}>
-                    <CVATSyncBadge taskId={taskId} saving={isSaving} />
-                    <CVATImageHistory key={filename} taskId={taskId} filename={filename} saving={isSaving} />
+            <Popover trigger='click' placement='bottomLeft' title='Gán nhãn & duyệt ảnh' content={
+                <HubQueryProvider key={`review:${cacheSession}`}>
+                    <Space direction='vertical' size={12}>
+                        <JobReviewButtons />
+                        <CVATFrameProgress />
+                        <CVATFrameReview key={frame} />
+                    </Space>
                 </HubQueryProvider>
+            }>
+                <Button size='small' icon={<CheckSquareOutlined />} data-testid='cvat-review-menu'>Duyệt</Button>
+            </Popover>
+            {!annotator && taskId !== undefined && (
+                <Popover trigger='click' placement='bottomLeft' title='Đồng bộ & lịch sử' content={
+                    <HubQueryProvider key={cacheSession}>
+                        <Space direction='vertical'>
+                            <CVATSyncBadge taskId={taskId} saving={isSaving} />
+                            <CVATImageHistory key={filename} taskId={taskId} filename={filename} saving={isSaving} />
+                        </Space>
+                    </HubQueryProvider>
+                }>
+                    <Button size='small' icon={<InfoCircleOutlined />} aria-label='Đồng bộ và lịch sử nhãn'
+                        data-testid='cvat-label-info-menu' />
+                </Popover>
             )}
         </>
     );

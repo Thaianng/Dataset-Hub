@@ -50,6 +50,7 @@ class JobItem(BaseModel):
 
 
 class JobPage(BaseModel):
+    partner_managed: bool
     manager: bool
     can_annotate: bool
     current_user_id: int | None
@@ -128,7 +129,8 @@ def jobs(dataset_id: UUID, request: Request, page: Annotated[int, Query(ge=1)], 
     can_annotate = manager or context(request).database.dataset_member_role(dataset_id, current_user(request).user_id) == "editor"
     from cvat.apps.iam.dataset_hub_permissions import can_review_job
     from cvat.apps.dataset_hub.workforce_review import team_for_task
-    return JobPage(manager=manager, can_annotate=can_annotate, current_user_id=user_id, candidates=candidates(dataset_id, request) if manager else [],
+    from cvat.apps.engine.models import HubDatasetEngagement
+    return JobPage(partner_managed=HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists(), manager=manager, can_annotate=can_annotate, current_user_id=user_id, candidates=candidates(dataset_id, request) if manager else [],
         **totals, items=[JobItem(id=job.id, task_id=job.segment.task_id, task_name=job.segment.task.name,
             assignee_id=job.assignee_id, assignee_name=job.assignee.username if job.assignee else None,
             images=job.segment.frame_count, stage=job.stage, state=job.state,

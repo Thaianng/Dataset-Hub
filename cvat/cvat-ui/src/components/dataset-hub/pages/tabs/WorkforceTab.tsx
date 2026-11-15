@@ -220,17 +220,13 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
                 disabled={busy !== null}
                 data-testid={`workforce-transfer-${job.id}`} onClick={() => setTransferJob(job)}>Chuyển phần chưa
                 làm</Button>}
-              {job.can_review && job.two_level_review && <>
-                {job.state !== "completed" && <Button disabled={busy !== null} data-testid={
-                  `workforce-review-${job.id}`} onClick={() => review(job, job.stage === "validation" ? "review" :
-                  "accept")}>{job.stage === "validation" ? "Chuyển nghiệm thu" : "Nghiệm thu"}</Button>}
-                <Button disabled={busy !== null} data-testid={`workforce-reject-${job.id}`} onClick={() => review(
-                  job, "reject")}>Trả lại</Button>
-              </>}</div>,
+              {job.can_review && job.two_level_review && job.stage === "acceptance" && job.state !== "completed" &&
+                <Button disabled={busy !== null} data-testid={`workforce-review-${job.id}`}
+                  onClick={() => review(job, "accept")}>Nghiệm thu</Button>}</div>,
             },
           ]} />
       </Tabs.TabPane>
-      {manager && <Tabs.TabPane key="planning" tab={<span data-testid=
+      {manager && !data?.partner_managed && <Tabs.TabPane key="planning" tab={<span data-testid=
         "workforce-planning-tab"><TeamOutlined /> Đội ngũ & quota</span>}><WorkforcePlanningTab datasetId={
           datasetId} onShowJobs={() => setTab("jobs")} /></Tabs.TabPane>}
       {manager && <Tabs.TabPane key="tasks" tab={<span data-testid=

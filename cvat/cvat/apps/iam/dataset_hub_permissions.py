@@ -109,8 +109,7 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                     for job in checked:
                         if administrator:
                             continue
-                        allowed = (job.stage == "annotation" and job.assignee_id == request.user.pk)
-                        allowed = allowed or (job.stage == "validation" and request.user.pk in team.reviewers)
+                        allowed = job.stage == "annotation" and (job.assignee_id == request.user.pk or request.user.pk in team.reviewers)
                         initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
                         if not allowed and not (initial and request.user.is_superuser):
                             raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")
