@@ -53,6 +53,15 @@ class EndpointPrelabelStart(BaseModel):
     preview_id: UUID
 
 
+def prelabel_slots(config: PrelabelEndpointConfig, legacy_concurrency: int) -> list[PrelabelEndpointConfig]:
+    primary = config.model_copy(update={"additional_endpoints": []})
+    slots = [primary] * (config.concurrency or legacy_concurrency)
+    for replica in config.additional_endpoints:
+        slots.extend([primary.model_copy(update={"preset": None, "url": replica.url,
+                                                "concurrency": replica.concurrency})] * replica.concurrency)
+    return slots
+
+
 def configured_prelabel_endpoint(config: PrelabelEndpointConfig) -> Endpoint:
     if config.preset is None:
         return Endpoint(name="custom", url=config.url, model=config.model)

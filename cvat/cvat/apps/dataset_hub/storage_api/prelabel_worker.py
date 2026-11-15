@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 from pydantic import JsonValue
 
+from storage_api.prelabel_endpoint import prelabel_slots
 from storage_api.annotation import commit_annotation
 from storage_api.database import DatabaseConnector
 from storage_api.models import AnnotationCommitRequest
@@ -92,6 +93,11 @@ def _tick(
     if preview is not None:
         try:
             result = infer_dataset_image(database, s3, settings, preview.config, preview.content_sha256)
+            for replica in preview.config.additional_endpoints:
+                replica_config = preview.config.model_copy(update={"preset": None, "url": replica.url,
+                                                                   "additional_endpoints": []})
+                replica_result = infer_dataset_image(database, s3, settings, replica_config, preview.content_sha256)
+                checked_preview_result(replica_result)
             if preview.claimed_at is None:
                 raise RuntimeError(f"Claimed preview has no claim timestamp: preview_id={preview.preview_id}")
             queue_ms = max(0, round((preview.claimed_at - preview.created_at).total_seconds() * 1000))
@@ -120,7 +126,8 @@ def _tick(
     endpoint_config = PrelabelEndpointConfig.model_validate(run["endpoint_config"])
     # Claim no more than the executor can start. Pause then has a strict,
     # understandable boundary: only requests already running may complete.
-    items = database.claim_prelabel_items(run_id, settings.prelabel_concurrency, CLAIM_TIMEOUT_SECONDS)
+    slots = prelabel_slots(endpoint_config, settings.prelabel_concurrency)
+    items = database.claim_prelabel_items(run_id, len(slots), CLAIM_TIMEOUT_SECONDS)
     if not items:
         if database.prelabel_run_fully_resolved(run_id):
             _finalize_run(database, s3, settings, run_id, iceberg)
@@ -128,10 +135,10 @@ def _tick(
             time.sleep(POLL_ITEMS_EMPTY_SECONDS)
         return
 
-    with ThreadPoolExecutor(max_workers=settings.prelabel_concurrency) as executor:
+    with ThreadPoolExecutor(max_workers=len(slots)) as executor:
         futures = {
-            executor.submit(_process_endpoint_item, database, s3, settings, endpoint_config, run_id, item): item
-            for item in items
+            executor.submit(_process_endpoint_item, database, s3, settings, slot, run_id, item): item
+            for slot, item in zip(slots, items)
         }
         for future in as_completed(futures):
             item = futures[future]
