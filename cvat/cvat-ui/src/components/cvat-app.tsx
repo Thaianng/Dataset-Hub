@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import PartnerPortal from 'components/dataset-hub/pages/PartnerPortal';
 import React from 'react';
 import DatasetHub from 'components/dataset-hub/App';
 import { Redirect, Route, Switch } from 'react-router';
@@ -552,9 +553,10 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                 <Layout.Content style={{ height: '100%', position: 'relative' }}>
                                     <ShortcutsDialog />
                                     <Switch>
-                                        {user.accountType === 'annotator' && !/^\/(jobs|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) &&
+                                        {user.partner && !/^\/(partner|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) && <Redirect to='/partner' />}
+                                        {user.accountType === 'annotator' && !user.partner && !/^\/(jobs|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) &&
                                             <Redirect to='/jobs' />}
-                                        <Route path={['/datasets', '/admin/users', '/docs/data-dictionary', '/docs/guide', '/training', '/infer']} component={DatasetHub} />
+                                        <Route path={['/datasets', '/admin/users', '/admin/partners', '/docs/data-dictionary', '/docs/guide', '/training', '/infer']} component={DatasetHub} />
                                         <Route exact path='/auth/logout' component={LogoutComponent} />
                                         <Route exact path='/projects' component={ProjectsPageComponent} />
                                         <Route exact path='/projects/create' component={CreateProjectPageComponent} />
@@ -573,6 +575,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Route exact path='/tasks/:id/guide' component={AnnotationGuidePage} />
                                         <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
                                         <Route exact path='/tasks/:tid/jobs/:jid/analytics' component={AnalyticsReportPage} />
+                                        <Route exact path='/partner' component={PartnerPortal} />
                                         <Route exact path='/jobs' component={JobsPageComponent} />
                                         <Route
                                             exact
@@ -597,7 +600,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Redirect
                                             push
                                             to={{
-                                                pathname: user.accountType === 'annotator' ? '/jobs' : queryParams.get('next') ?? '/datasets',
+                                                pathname: user.partner ? '/partner' : (user.accountType === 'annotator' && '/jobs') || queryParams.get('next') || '/datasets',
                                                 search: authParams ? new URLSearchParams(authParams).toString() : '',
                                             }}
                                         />

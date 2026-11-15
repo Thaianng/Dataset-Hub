@@ -50,6 +50,10 @@ def release_engagement(storage: StorageContext, engagement_id: int) -> None:
     if lock is None:
         return
     try:
+        with storage.database.comparison_connection() as db:
+            pending = db.execute("SELECT state FROM cvat_provision_runs WHERE dataset_id=%s AND state <> 'completed'", (engagement.dataset_id,)).fetchone()
+        if pending:
+            raise ConflictError(f"Job creation is {pending[0]}; finish it before publishing the accepted version")
         if storage.database.active_prelabel_run_for_dataset(engagement.dataset_id) is not None:
             raise ConflictError("Prelabel is still running; accepted version will publish when it finishes")
         if storage.database.working_state(engagement.dataset_id).reverting_to is not None:

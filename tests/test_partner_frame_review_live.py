@@ -32,7 +32,7 @@ def test_workflow():
         s3_endpoint=settings.s3_internal_endpoint, access_key_id=settings.s3_access_key_id,
         secret_access_key=settings.s3_secret_access_key, region=settings.s3_region, addressing_style=settings.s3_addressing_style))
     app.state.storage = StorageContext(settings, database, s3, iceberg)
-    users = [get_user_model().objects.create_user(username=f"partner-check-{uuid4().hex}", is_superuser=i == 0) for i in range(4)]
+    users = [get_user_model().objects.create_user(username=f"partner-check-{uuid4().hex}", is_superuser=i == 0, is_staff=i == 0) for i in range(4)]
     ids = [uuid4() for user in users]
     dataset = uuid4()
     with database.comparison_connection() as db:
@@ -152,6 +152,8 @@ def test_workflow():
     assert next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"]) == closed
     assert not call(engagements,3,"get",{},200)["items"]
     print("PASS: partner isolation, assignment, review gates, per-image reasons, stale decision, self-review, manual reassignment, admin acceptance, audit invalidation")
+    from partner_portal_checks import verify_portal
+    verify_portal(app.state.storage, users[0], users[1], task)
     database.close()
 
 

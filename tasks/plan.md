@@ -1,13 +1,15 @@
-# Partner annotation workflow
+# Partner labeling portal
 
-One partner owns each dataset engagement. Reviewers may annotate before submission and approve their own edits with audit history. Each image requires a review decision. Only Hub administrators accept complete jobs or approve in bulk. A rejection round counts once per job; at the limit, reviewers explicitly select a replacement. Existing annotations and assignments are preserved.
+The internal Hub owns partners, their initial administrator accounts, dataset engagements and final acceptance. The shared `labeling.vts-ai.space` portal owns partner member creation, job provisioning, assignment, quotas and frame review. Partners share storage and CVAT services, with server-side membership and active-engagement boundaries; no datasets are copied. Existing job IDs and annotations are preserved.
 
-- [x] Persist frame review decisions and append-only audit history; invalidate decisions after annotation changes. Verify revision conflicts and submission/acceptance gates through live integration tests.
-- [x] Scope partner engagements, membership and quotas; expose reviewer queue and controlled reassignment. Verify cross-team access and rejection-round accounting.
-- [x] Add frame review actions and compact responsive CVAT toolbar. Verify button authorization, review transitions and toolbar overflow in browser.
-- [x] Add engagement management and reviewer workforce UI; make admin annotator statistics read-only. Verify dataset ownership and member filtering.
-- [x] Test migrations, workforce planning and native CVAT transitions; run TypeScript, scoped ESLint, component builds and browser checks. Gitea main remains user-managed.
+Reviewer approval remains per image. Only internal administrators accept completed jobs; one version is published after all jobs and provisioning in an engagement finish. Partner administrators are restricted annotator accounts, never CVAT staff or Hub administrators. New accounts belong to one partner. Legacy internal administrators retain internal privileges.
 
-Implementation extends existing Job stage/state transitions rather than adding a second review pipeline. Submitted labels are locked; reviews refer to current label content and assignment. Document-level labels require invalidation across affected pages. API permissions are authoritative, including native CVAT endpoints. Existing job-level approvals never become fabricated per-image decisions.
+- [x] Add partner administrator membership and bounded account/provisioning APIs. Verify role escalation, cross-partner access, closed engagements and failed requests.
+- [x] Scope native CVAT resources to active partner engagements, preserving normal internal use and prior reviewer gates. Verify forged IDs and direct API requests.
+- [x] Separate internal partner management from the partner work queue and team page; remove embedded management panels from CVAT Jobs. Verify task creation with zero existing jobs and accessible responsive layouts.
+- [x] Configure the shared portal hostname, local preview and host-scoped cookies. Preserve existing login and annotation links.
+- [x] Test real database/CVAT workflows, migrations, packaged images, TypeScript, lint and browser journeys on the current server. Publish the verified branch to GitHub and push the Gitea feature branch for the user to merge, as required by AGENTS.md.
 
-Accepted partner engagements publish one immutable dataset version after every job passes admin acceptance. Live data keeps saved drafts for editing and history; version selection only takes accepted CVAT content. Manual freezing cannot bypass an active engagement. Publication retries use a deterministic name and verified checkpoint provenance to recover cross-database commits without duplicate versions.
+The portal uses the existing red/cream theme, compact tables, one primary action per view and a dedicated work/team navigation. No nested full-page scroll panel or unrelated CVAT management navigation is shown to partner accounts. DNS/TLS must cover the shared portal hostname.
+
+Local Docker deployment includes migrations through engine.0122. Real PostgreSQL/S3/Iceberg and native CVAT import-worker checks pass, including cross-partner denials and accepted-version gates. The Kubernetes ingress and TLS certificate are ready; public Cloudflare routing must point the labeling hostname to the same origin as datahub. Kubernetes application rollout follows the user’s Gitea main merge.

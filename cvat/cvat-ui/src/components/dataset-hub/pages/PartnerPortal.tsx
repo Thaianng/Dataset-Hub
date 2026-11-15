@@ -1,0 +1,128 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Table, Tabs, Tag,
+} from "antd";
+import HubQueryProvider from "../api/HubQueryProvider";
+import {
+  getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount, type PartnerMember,
+} from "../api/client";
+import EngagementWork from "./EngagementWork";
+import PartnerAccountFields from "./PartnerAccountFields";
+import "../styles/theme.css";
+import "../index.css";
+import "./partner-portal.css";
+
+type AccountForm = PartnerAccount & { role: "annotator" | "reviewer" };
+type ProvisionForm = { task: string; labels: string[]; target_jobs: number };
+
+function Portal(): JSX.Element {
+  const team = useQuery({ queryKey: ["partner-team"], queryFn: ({ signal }) => getPartnerTeam(signal) });
+  const work = useQuery({
+    queryKey: ["partner-engagements"],
+    queryFn: ({ signal }) => getEngagements(signal),
+    refetchInterval: (query) => (query.state.data?.items.some((item) => item.provision?.state === "queued") ? 5000 : false),
+  });
+  const [selected, setSelected] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<"member" | "provision" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [accountForm] = Form.useForm<AccountForm>();
+  const [provisionForm] = Form.useForm<ProvisionForm>();
+  const item = work.data?.items.find((entry) => entry.id === selected) ?? work.data?.items[0];
+  const manage = !!team.data && team.data.role !== "annotator";
+  async function refresh(): Promise<void> { await Promise.all([work.refetch(), team.refetch()]); }
+  async function addMember(values: AccountForm): Promise<void> {
+    setBusy(true); setError(null);
+    try {
+      await createPartnerMember({
+        display_name: values.display_name, username: values.username, password: values.password, email: values.email || "",
+      }, values.role === "reviewer");
+      setDialog(null); accountForm.resetFields(); await refresh();
+    } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
+  }
+  async function provision(values: ProvisionForm): Promise<void> {
+    if (!item) return;
+    setBusy(true); setError(null);
+    try {
+      await provisionEngagement(item.id, values.task, values.labels, values.target_jobs);
+      setDialog(null); await refresh();
+    } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
+  }
+  const taskNames: Record<string, string> = {
+    "object-detection": "Detection",
+    "key-information-extraction": "KIE",
+    "image-text-to-text": "Image → Text",
+    "visual-question-answering": "QA",
+    ocr: "OCR",
+  };
+  return <main className="partner-portal" data-testid="partner-portal">
+    <header className="partner-portal-heading"><div><span className="partner-portal-eyebrow">CỔNG GÁN NHÃN</span>
+      <h1>{team.data?.name ?? "Không gian đối tác"}</h1></div>
+    <Button data-testid="partner-refresh" onClick={() => { void refresh(); }} loading={work.isFetching || team.isFetching}>Làm mới</Button>
+    </header>
+    {(team.error || work.error) && <Alert type="error" showIcon message={String(team.error ?? work.error)} />}
+    <Tabs destroyInactiveTabPane items={[
+      {
+        key: "work",
+        label: `Công việc (${work.data?.items.length ?? 0})`,
+        children: <>
+          {!item ? <Empty description={work.isLoading ? "Đang tải công việc" : "Chưa có dataset được giao"} /> : <>
+            <div className="partner-work-heading"><Form.Item label="Dataset được giao" style={{ marginBottom: 0 }}>
+              <Select data-testid="partner-engagement-select" value={item.id} style={{ minWidth: 240, maxWidth: "100%" }}
+                onChange={setSelected} options={work.data?.items.map((entry) => ({ value: entry.id, label: `${entry.dataset_name} · #${entry.id}` }))} />
+            </Form.Item>
+            {manage && !item.released_version && <Button type="primary" data-testid="partner-provision" disabled={item.provision?.state === "queued"}
+              onClick={() => { setError(null); provisionForm.setFieldsValue(item.provision?.configuration ?? { target_jobs: Math.max(1, item.members.length), labels: [] }); setDialog("provision"); }}>Chia job</Button>}
+            </div>
+            <EngagementWork key={item.id} item={item} refresh={refresh} admin={false} canManage={manage} />
+          </>}
+        </>,
+      },
+      ...(manage ? [{
+        key: "team",
+        label: `Đội ngũ (${team.data?.members.length ?? 0})`,
+        children: <>
+          {team.data?.role === "administrator" && <div className="partner-work-heading"><h2>Thành viên</h2>
+            <Button type="primary" data-testid="partner-add-member" onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
+          <Table rowKey="id" dataSource={team.data?.members} pagination={{ pageSize: 15 }} columns={[
+            { title: "Tên đăng nhập", dataIndex: "name" },
+            { title: "Vai trò", render: (_: string, row: PartnerMember) => <Tag>{row.administrator ? "Quản trị đối tác" : row.reviewer ? "Reviewer" : "Annotator"}</Tag> },
+          ]} />
+        </>,
+      }] : []),
+    ]} />
+    <Modal open={dialog === "member"} title="Tạo thành viên" onCancel={() => { setDialog(null); accountForm.resetFields(); }}
+      onOk={() => accountForm.submit()} confirmLoading={busy} destroyOnClose>
+      {error && <Alert type="error" showIcon message={error} />}
+      <Form form={accountForm} layout="vertical" initialValues={{ role: "annotator" }} onFinish={(values: AccountForm) => { void addMember(values); }}>
+        <PartnerAccountFields /><Form.Item name="role" label="Vai trò" rules={[{ required: true }]}>
+          <Select data-testid="partner-member-role" options={[{ value: "annotator", label: "Annotator" }, { value: "reviewer", label: "Reviewer · có thể gán nhãn" }]} /></Form.Item>
+      </Form>
+    </Modal>
+    <Modal open={dialog === "provision"} title={`Chia job · ${item?.dataset_name ?? ""}`} onCancel={() => setDialog(null)}
+      onOk={() => provisionForm.submit()} confirmLoading={busy} destroyOnClose>
+      {error && <Alert type="error" showIcon message={error} />}
+      <Form form={provisionForm} layout="vertical" onFinish={(values: ProvisionForm) => { void provision(values); }}>
+        <Form.Item name="task" label="Bài toán" rules={[{ required: true }]}><Select data-testid="partner-provision-task"
+          options={team.data?.tasks.map((task) => ({ value: task, label: taskNames[task] ?? task }))} /></Form.Item>
+        <Form.Item name="labels" label="Nhãn bổ sung"><Select mode="tags" data-testid="partner-provision-labels" tokenSeparators={[","]} /></Form.Item>
+        <Form.Item name="target_jobs" label="Số job mới" rules={[{ required: true }]} extra="Các trang cùng tài liệu được giữ chung một job.">
+          <InputNumber data-testid="partner-provision-count" min={1} max={1000} /></Form.Item>
+      </Form>
+    </Modal>
+  </main>;
+}
+
+export default function PartnerPortal(): JSX.Element {
+  return <ConfigProvider theme={{
+    token: {
+      colorPrimary: "#e60028",
+      colorBgBase: "#fffdf8",
+      colorTextBase: "#1f1e19",
+      fontFamily: '"Be Vietnam Pro", Inter, ui-sans-serif, system-ui, sans-serif',
+    },
+  }}>
+    <div className="dataset-hub-page partner-portal-scroll"><HubQueryProvider><Portal /></HubQueryProvider></div>
+  </ConfigProvider>;
+}

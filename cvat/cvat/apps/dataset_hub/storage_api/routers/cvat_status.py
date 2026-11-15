@@ -63,12 +63,22 @@ def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
     if user is None:
         raise HTTPException(403, "An authenticated Hub account is required")
     native_id = storage.database.cvat_user_id(user.user_id)
-    if storage.database.is_annotator(user.user_id) and (native_id is None or job.assignee_id != native_id):
+    from cvat.apps.dataset_hub.partner_scope import require_partner_task
+    from cvat.apps.dataset_hub.workforce_review import team_for_task
+    from rest_framework.exceptions import PermissionDenied
+    if native_id is not None:
+        try:
+            require_partner_task(native_id, job.segment.task_id)
+        except PermissionDenied as error:
+            raise HTTPException(403, str(error)) from error
+    team = team_for_task(job.segment.task_id)
+    reviewer = team is not None and native_id in team.reviewers
+    if storage.database.is_annotator(user.user_id) and (native_id is None or (job.assignee_id != native_id and not reviewer)):
         raise HTTPException(403, f"Only the assigned annotator can prepare CVAT objects: job_id={job_id}")
     dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
     if dataset_id is None:
         return ObjectPreparation(migrated=0, task_categories=[])
-    if native_id is None or job.assignee_id != native_id:
+    if native_id is None or (job.assignee_id != native_id and not reviewer):
         require_owner(storage, request, dataset_id, min_role="viewer")
     dataset = storage.database.dataset(dataset_id)
     if dataset is None:

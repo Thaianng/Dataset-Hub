@@ -1,3 +1,4 @@
+from cvat.apps.dataset_hub.partner_portal import create_partner_account, create_partner_administrator, portal_team, provision_engagement
 # Copyright (C) 2021-2022 Intel Corporation
 # Copyright (C) CVAT.ai Corporation
 #
@@ -89,6 +90,10 @@ urlpatterns = [
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/progress", frame_progress),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/review", frame_review),
     path("dataset-hub/v1/partners", partners),
+    path("dataset-hub/v1/partners/create-account", create_partner_account),
+    path("dataset-hub/v1/partners/<int:partner_id>/administrator", create_partner_administrator),
+    path("dataset-hub/v1/partner-portal/team", portal_team),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/provision", provision_engagement),
     path("dataset-hub/v1/engagements", engagements),
     path("dataset-hub/v1/engagements/<int:engagement_id>", manage_engagement),
     path("dataset-hub/v1/engagements/<int:engagement_id>/quota", person_quota),

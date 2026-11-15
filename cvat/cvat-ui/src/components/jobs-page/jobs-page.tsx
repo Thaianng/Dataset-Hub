@@ -21,8 +21,6 @@ import { anySearch } from 'utils/any-search';
 import { useResourceQuery } from 'utils/hooks';
 import { selectionActions } from 'actions/selection-actions';
 
-import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
-import PartnerWorkforcePanel from 'components/dataset-hub/pages/PartnerWorkforcePanel';
 import TopBarComponent from './top-bar';
 import JobsContentComponent from './jobs-content';
 import EmptyListComponent from './empty-list';
@@ -125,7 +123,6 @@ function JobsPageComponent(): JSX.Element {
 
     return (
         <div className='cvat-jobs-page'>
-            <HubQueryProvider><PartnerWorkforcePanel /></HubQueryProvider>
             <TopBarComponent
                 query={updatedQuery}
                 selectedCount={selectedCount}

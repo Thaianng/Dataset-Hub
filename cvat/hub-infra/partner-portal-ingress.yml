@@ -1,0 +1,29 @@
+# Apply alongside the main Hub ingress; both hosts use the same authenticated API.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dataset-hub-labeling
+  namespace: dataset-hub
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [labeling.vts-ai.space]
+      secretName: labeling-vts-ai-tls
+  rules:
+    - host: labeling.vts-ai.space
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dataset-hub-router
+                port:
+                  name: http

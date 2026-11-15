@@ -23,6 +23,7 @@ from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 class Member(serializers.Serializer):
     user_id = serializers.IntegerField(min_value=1)
     reviewer = serializers.BooleanField()
+    administrator = serializers.BooleanField(required=False, default=False)
 
 
 class PartnerDraft(serializers.Serializer):
@@ -97,13 +98,19 @@ def partners(request: Request) -> Response:
             raise ValidationError("Every member must be an active CVAT account")
         if any(hub_application.state.storage.database.resolve_cvat_user(user_id) is None for user_id in ids):
             raise ValidationError("Every member must have an active linked Hub account")
+        from cvat.apps.iam.dataset_hub_permissions import is_annotator
+        for member in values["members"]:
+            if member["administrator"] and (not member["reviewer"] or not is_annotator(member["user_id"])):
+                raise ValidationError("Partner administrators must be restricted annotator accounts with reviewer access")
+            if is_annotator(member["user_id"]) and HubPartnerMember.objects.filter(user_id=member["user_id"]).exists():
+                raise ValidationError("An external account can belong to only one partner")
         with capacity_transaction():
             if HubAnnotationPartner.objects.filter(name=values["name"]).exists():
                 raise CapacityConflict("Partner name already exists")
             partner = HubAnnotationPartner.objects.create(name=values["name"])
             HubPartnerMember.objects.bulk_create([HubPartnerMember(partner=partner, **member) for member in values["members"]])
     return Response([{ "id": partner.pk, "name": partner.name,
-        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer}
+        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator}
             for member in partner.hubpartnermember_set.select_related("user").all()]}
         for partner in HubAnnotationPartner.objects.order_by("name")])
 
@@ -132,13 +139,15 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
     returns = {row["annotator_id"]: row["count"] for row in HubRejectionCount.objects.filter(
         dataset_id=engagement.dataset_id).values("annotator_id").annotate(count=Sum("count"))}
     with database.comparison_connection() as db:
+        provision = db.execute("SELECT state,error,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
         name = db.execute("SELECT pretty_name FROM datasets WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
     return {"id": engagement.pk, "dataset_id": str(engagement.dataset_id),
         "dataset_name": name[0] if name else str(engagement.dataset_id), "partner_name": engagement.partner.name,
+        "provision": {"state": provision[0], "error": provision[1], "configuration": provision[2]} if provision else None,
         "closed": engagement.closed_at is not None, "released_version": engagement.released_version,
         "release_error": engagement.release_error, "max_active_jobs": engagement.max_active_jobs,
         "max_rejections": engagement.max_rejections,
-        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer,
+        "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator,
             "returned": returns.get(member.user_id, 0),
             "worked": contributions.get(member.user_id, {}).get("worked", 0),
             "accepted": contributions.get(member.user_id, {}).get("accepted", 0)}
@@ -181,8 +190,13 @@ def engagements(request: Request) -> Response:
     rows = HubDatasetEngagement.objects.select_related("partner").order_by("-created_at")
     if not admin:
         rows = rows.filter(partner__hubpartnermember__user_id=request.user.pk,
-            partner__hubpartnermember__reviewer=True, closed_at=None)
+            closed_at=None)
     result = [engagement_summary(engagement) for engagement in rows]
+    from cvat.apps.dataset_hub.partner_scope import partner_membership
+    member = partner_membership(request.user.pk)
+    if member is not None and not member.reviewer:
+        result = [{**item, "jobs": [job for job in item["jobs"] if job["assignee_id"] == request.user.pk],
+            "members": [person for person in item["members"] if person["id"] == request.user.pk], "quotas": []} for item in result]
     people = []
     datasets = []
     if admin:

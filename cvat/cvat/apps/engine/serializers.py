@@ -334,6 +334,21 @@ class BasicUserSerializer(serializers.ModelSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    partner = serializers.SerializerMethodField()
+    partner_portal_url = serializers.SerializerMethodField()
+
+    def get_partner_portal_url(self, obj: User) -> str:
+        return os.environ.get("HUB_LABELING_URL", "")
+
+
+    def get_partner(self, obj: User) -> dict[str, str | int] | None:
+        from cvat.apps.dataset_hub.partner_scope import partner_membership
+        member = partner_membership(obj.pk)
+        if member is None:
+            return None
+        return {"id": member.partner_id, "name": member.partner.name,
+            "role": "administrator" if member.administrator else "reviewer" if member.reviewer else "annotator"}
+
     account_type = serializers.SerializerMethodField()
 
     def get_account_type(self, obj: User) -> str | None:
@@ -366,6 +381,8 @@ class UserSerializer(serializers.ModelSerializer):
             "date_joined",
             "has_analytics_access",
             "account_type",
+            "partner",
+            "partner_portal_url",
         )
         read_only_fields = ("last_login", "date_joined", "has_analytics_access")
         write_only_fields = ("password",)

@@ -1676,11 +1676,14 @@ export function saveFrameReview(job: number, frame: number, revision: string,
   });
 }
 
-export type PartnerMember = { id: number; name: string; reviewer: boolean };
+export type PartnerMember = { id: number; name: string; reviewer: boolean; administrator: boolean };
 export type AnnotationPartner = { id: number; name: string; members: PartnerMember[] };
 export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
   images: number; worked: number; accepted: number; rejected: number };
-export type DatasetEngagement = { released_version: string | null; release_error: string;
+export type DatasetEngagement = {
+  provision: { state: string; error: string | null;
+    configuration: { task: string; labels: string[]; target_jobs: number } } | null;
+  released_version: string | null; release_error: string;
   id: number; dataset_id: string; dataset_name: string; partner_name: string;
   closed: boolean; max_active_jobs: number; max_rejections: number;
   quotas: { user_id: number; max_active_jobs: number; max_rejections: number }[];
@@ -1723,4 +1726,26 @@ export function savePartnerPersonQuota(
 
 export function closeEngagement(id: number): Promise<{ ok: boolean }> {
   return request(`/v1/engagements/${id}`, { method: "DELETE" });
+}
+
+export type PartnerAccount = { display_name: string; username: string; password: string; email: string };
+export type PartnerTeam = { id: number; name: string; role: "administrator" | "reviewer" | "annotator";
+  members: (PartnerMember & { active: boolean })[]; tasks: string[] };
+export function getPartnerTeam(signal: AbortSignal): Promise<PartnerTeam> {
+  return request("/v1/partner-portal/team", { signal });
+}
+export function createPartnerAccount(name: string, account: PartnerAccount): Promise<AnnotationPartner> {
+  return request("/v1/partners/create-account", { method: "POST", body: JSON.stringify({ name, account }) });
+}
+export function createPartnerMember(account: PartnerAccount, reviewer: boolean): Promise<PartnerTeam> {
+  return request("/v1/partner-portal/team", { method: "POST", body: JSON.stringify({ ...account, reviewer }) });
+}
+export function provisionEngagement(
+  id: number, task: string, labels: string[], target_jobs: number,
+): Promise<{ state: string }> {
+  return request(`/v1/engagements/${id}/provision`, { method: "POST", body: JSON.stringify({ task, labels, target_jobs }) });
+}
+
+export function createPartnerAdministrator(id: number, account: PartnerAccount): Promise<AnnotationPartner> {
+  return request(`/v1/partners/${id}/administrator`, { method: "POST", body: JSON.stringify(account) });
 }

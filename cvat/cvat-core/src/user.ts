@@ -23,6 +23,8 @@ export default class User {
     public readonly isActive: boolean;
     public readonly isVerified: boolean;
     public readonly hasAnalyticsAccess: boolean;
+    public readonly partnerPortalUrl: string;
+    public readonly partner: SerializedUser['partner'];
     public readonly accountType: 'annotator' | 'admin_hub' | 'user_hub' | null;
 
     constructor(initialData: SerializedUser) {
@@ -41,6 +43,8 @@ export default class User {
             email_verification_required: null,
             has_analytics_access: null,
             account_type: null,
+            partner: null,
+            partner_portal_url: '',
         };
 
         for (const property in data) {
@@ -88,6 +92,8 @@ export default class User {
                 isVerified: {
                     get: () => !data.email_verification_required,
                 },
+                partnerPortalUrl: { get: () => data.partner_portal_url },
+                partner: { get: () => data.partner },
                 accountType: { get: () => data.account_type },
                 hasAnalyticsAccess: {
                     get: () => data.has_analytics_access,
@@ -112,6 +118,8 @@ export default class User {
             email_verification_required: this.isVerified,
             has_analytics_access: this.hasAnalyticsAccess,
             account_type: this.accountType,
+            partner: this.partner,
+            partner_portal_url: this.partnerPortalUrl,
         };
     }
 

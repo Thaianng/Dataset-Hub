@@ -93,6 +93,19 @@ def verify_release(storage, dataset, task, job, engagement_id, admin, review_fra
         response=client.patch(f"/api/jobs/{extra.pk}", {"state":"completed"},format="json")
         assert response.status_code == 200, response.content
         storage.iceberg.ensure_table()
+        from psycopg.types.json import Jsonb
+        from storage_api.errors import ConflictError
+        with storage.database.comparison_connection() as db:
+            db.execute("INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state) VALUES(%s,%s,%s,'test','queued')",
+                (dataset, Jsonb({"task": "object-detection", "labels": [], "target_jobs": 2,
+                    "initial_task_count": 0, "engagement_id": engagement_id}), admin.pk))
+        try:
+            release_engagement(storage, engagement_id)
+            raise AssertionError("Queued provisioning must block accepted publication")
+        except ConflictError as error:
+            assert "Job creation is queued" in str(error), error
+        with storage.database.comparison_connection() as db:
+            db.execute("UPDATE cvat_provision_runs SET state='completed' WHERE dataset_id=%s", (dataset,))
         release_engagement(storage, engagement_id)
         state=HubDatasetEngagement.objects.get(pk=engagement_id)
         assert state.released_version == f"cvat-engagement-{engagement_id}"
