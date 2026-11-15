@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Alert, Button, Drawer, Input, InputNumber, Segmented, Select, Spin,
 } from "antd";
-import { ExperimentOutlined, PlayCircleOutlined } from "@ant-design/icons";
+import { DeleteOutlined, ExperimentOutlined, PlayCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   getImageUrl, getInferEndpoints, getPrelabelDefaults, previewPrelabel, searchAssets, startEndpointPrelabel,
   getPrelabelFailures, retryEndpointPrelabel,
@@ -114,16 +114,17 @@ export default function PrelabelEndpointDialog({
       <Button onClick={onClose} disabled={busy === "start"}>Đóng</Button>
       <Button type="primary" icon={<PlayCircleOutlined />} data-testid="prelabel-endpoint-start" loading={busy === "start"}
         disabled={busy !== null || !preview || preview.result.truncated} onClick={() => { void start(); }}>
-        {retryRunId ? "Kết quả ổn · Thử lại các ảnh lỗi" : "Kết quả ổn · Prelabel toàn bộ"}
+        {retryRunId ? "Thử lại ảnh lỗi" : "Prelabel toàn bộ"}
       </Button>
     </div>}>
     <div className="hub-prelabel-setup" data-testid="prelabel-endpoint-dialog">
       <div className="hub-prelabel-intro"><h3>{dataset.pretty_name}</h3>
         <p>{retryRunId ? "Chỉnh tham số và thử một ảnh lỗi. Các ảnh đã thành công được giữ lại." :
-          "Thử một ảnh từ dataset, duyệt kết quả rồi chạy cùng cấu hình cho toàn bộ ảnh."}</p></div>
+          "Cấu hình → Chạy thử → Prelabel dataset"}</p></div>
       {(error || fetchError) && <Alert type="error" showIcon data-testid="prelabel-endpoint-error" message={error ?? fetchError} />}
+      <div className="hub-prelabel-config-grid">
       <fieldset className="hub-prelabel-fields" disabled={busy !== null}>
-        <legend>Model và đầu vào</legend>
+        <legend>Cấu hình</legend>
         <label htmlFor="prelabel-preset">Preset<Select id="prelabel-preset" data-testid="prelabel-preset"
           value={config.preset ?? ""} disabled={busy !== null} loading={presets.isPending}
           options={[{ value: "", label: "Custom endpoint" }, ...(presets.data ?? []).map((item) => ({ value: item.name, label: item.name }))]}
@@ -142,9 +143,6 @@ export default function PrelabelEndpointDialog({
             { value: "object-detection", label: "Detection · Box" }, { value: "text-detection", label: "Text detection · Box" },
             { value: "document-layout", label: "Document layout · Box" },
           ]} onChange={(value: PrelabelEndpointConfig["task"]) => change({ task: value })} /></label>
-        <label htmlFor="prelabel-url">URL<Input id="prelabel-url" data-testid="prelabel-url" value={config.url}
-          disabled={busy !== null || !!config.preset} maxLength={2000} placeholder="https://host hoặc https://host/v1"
-          onChange={(event) => change({ url: event.target.value })} /></label>
         <label htmlFor="prelabel-model">Model<Input id="prelabel-model" data-testid="prelabel-model" value={config.model}
           disabled={busy !== null || !!config.preset} maxLength={200} placeholder="Tên model, ví dụ chandra"
           onChange={(event) => change({ model: event.target.value })} /></label>
@@ -156,32 +154,47 @@ export default function PrelabelEndpointDialog({
         <label htmlFor="prelabel-max-tokens">Token đầu ra tối đa<InputNumber<number> id="prelabel-max-tokens"
           data-testid="prelabel-max-tokens" value={config.max_tokens} min={1} max={32768} disabled={busy !== null}
           onChange={(value) => { if (value !== null) change({ max_tokens: value }); }} /></label>
-        <label htmlFor="prelabel-concurrency">Request song song · URL chính<InputNumber<number>
-          id="prelabel-concurrency" data-testid="prelabel-concurrency" min={1} max={16}
-          value={config.concurrency ?? 6} disabled={busy !== null}
-          onChange={(value) => { if (value !== null) change({ concurrency: value }); }} /></label>
-        <div className="hub-prelabel-prompt">
-          {(config.additional_endpoints ?? []).map((endpoint, index) => <div className="hub-prelabel-fields" key={index}>
-            <label htmlFor={`prelabel-replica-${index}`}>URL {index + 2}<Input id={`prelabel-replica-${index}`}
-              data-testid={`prelabel-replica-${index}`} value={endpoint.url} disabled={busy !== null}
-              onChange={(event) => change({ additional_endpoints: config.additional_endpoints!.map((item, i) =>
-                i === index ? { ...item, url: event.target.value } : item) })} /></label>
-            <label htmlFor={`prelabel-replica-concurrency-${index}`}>Request song song<InputNumber<number>
-              id={`prelabel-replica-concurrency-${index}`} min={1} max={16} value={endpoint.concurrency}
-              disabled={busy !== null} onChange={(value) => { if (value !== null) change({
-                additional_endpoints: config.additional_endpoints!.map((item, i) =>
-                  i === index ? { ...item, concurrency: value } : item),
-              }); }} /></label>
-            <Button disabled={busy !== null} onClick={() => change({
-              additional_endpoints: config.additional_endpoints!.filter((_, i) => i !== index),
-            })}>Xóa URL</Button>
-          </div>)}
-          <Button data-testid="prelabel-add-endpoint" disabled={busy !== null || (config.additional_endpoints?.length ?? 0) >= 3}
+      </fieldset>
+      <fieldset className="hub-prelabel-endpoints" disabled={busy !== null}>
+        <legend>Endpoint</legend>
+        <div className="hub-prelabel-endpoint-summary">
+          <span>{1 + (config.additional_endpoints?.length ?? 0)} URL · <strong>{(config.concurrency ?? 6) +
+            (config.additional_endpoints ?? []).reduce((sum, endpoint) => sum + endpoint.concurrency, 0)} request song song</strong></span>
+          <Button icon={<PlusOutlined />} data-testid="prelabel-add-endpoint"
+            disabled={busy !== null || (config.additional_endpoints?.length ?? 0) >= 3}
             onClick={() => change({ additional_endpoints: [...(config.additional_endpoints ?? []), { url: "", concurrency: 8 }] })}>
-            + Thêm URL
+            Thêm URL
           </Button>
-          <p>Tối đa {(config.concurrency ?? 6) + (config.additional_endpoints ?? []).reduce((sum, endpoint) => sum + endpoint.concurrency, 0)} request song song. Các URL dùng chung model và prompt; mỗi URL sẽ được chạy thử.</p>
         </div>
+        <div className="hub-prelabel-endpoint-row">
+          <span className="hub-prelabel-endpoint-number" aria-hidden="true">01</span>
+        <label htmlFor="prelabel-url">URL<Input id="prelabel-url" data-testid="prelabel-url" value={config.url}
+          disabled={busy !== null || !!config.preset} maxLength={2000} placeholder="https://host hoặc https://host/v1"
+          onChange={(event) => change({ url: event.target.value })} /></label>
+          <label htmlFor="prelabel-concurrency">Song song<InputNumber<number>
+            id="prelabel-concurrency" data-testid="prelabel-concurrency" min={1} max={16}
+            value={config.concurrency ?? 6} disabled={busy !== null}
+            onChange={(value) => { if (value !== null) change({ concurrency: value }); }} /></label>
+        </div>
+        {(config.additional_endpoints ?? []).map((endpoint, index) => <div className="hub-prelabel-endpoint-row" key={index}>
+          <span className="hub-prelabel-endpoint-number" aria-hidden="true">0{index + 2}</span>
+          <label htmlFor={`prelabel-replica-${index}`}>URL {index + 2}<Input id={`prelabel-replica-${index}`}
+            data-testid={`prelabel-replica-${index}`} value={endpoint.url} disabled={busy !== null}
+            placeholder="https://host/v1" maxLength={2000}
+            onChange={(event) => change({ additional_endpoints: config.additional_endpoints!.map((item, i) =>
+              i === index ? { ...item, url: event.target.value } : item) })} /></label>
+          <label htmlFor={`prelabel-replica-concurrency-${index}`}>Song song<InputNumber<number>
+            id={`prelabel-replica-concurrency-${index}`} min={1} max={16} value={endpoint.concurrency}
+            disabled={busy !== null} onChange={(value) => { if (value !== null) change({
+              additional_endpoints: config.additional_endpoints!.map((item, i) =>
+                i === index ? { ...item, concurrency: value } : item),
+            }); }} /></label>
+          <Button type="text" icon={<DeleteOutlined />} aria-label={`Xóa URL ${index + 2}`}
+            data-testid={`prelabel-remove-endpoint-${index}`} disabled={busy !== null} onClick={() => change({
+              additional_endpoints: config.additional_endpoints!.filter((_, i) => i !== index),
+            })} />
+        </div>)}
+        <span className="hub-prelabel-endpoint-hint">Dùng chung model và prompt · Chạy thử từng URL</span>
         <details className="hub-prelabel-prompt"><summary>Prompt và xác thực</summary>
           <label htmlFor="prelabel-prompt">Prompt<Input.TextArea id="prelabel-prompt" data-testid="prelabel-prompt"
             value={prompt} rows={5} maxLength={16000} onChange={(event) => change({
@@ -190,8 +203,9 @@ export default function PrelabelEndpointDialog({
           <p>Endpoint cần API key: chọn preset đã được cấu hình trên server.</p>
         </details>
       </fieldset>
+      </div>
       <div className="hub-prelabel-test-heading"><div><h3>Kết quả thử</h3>
-        <p>{preview ? `${preview.result.regions.length} box · Kết quả thử chưa được lưu vào nhãn dataset.` : "Ảnh được đọc trực tiếp từ S3 trên server."}</p></div>
+        <p>{preview ? `${preview.result.regions.length} box · Kết quả thử chưa được lưu vào nhãn dataset.` : "Chọn ảnh và chạy thử để kiểm tra nhãn."}</p></div>
       <Button icon={<ExperimentOutlined />} data-testid="prelabel-preview" type="primary" disabled={!ready || busy !== null}
         loading={busy === "preview"} onClick={() => { void testImage(); }}>{preview ? "Chạy thử lại" : "Chạy thử 1 ảnh"}</Button></div>
       {preview?.result.truncated && <Alert type="warning" showIcon data-testid="prelabel-preview-truncated"
