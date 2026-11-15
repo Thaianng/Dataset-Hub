@@ -30,14 +30,7 @@ COPY --chown=django:django cvat/cvat/apps/engine/admin.py /opt/cvat/cvat/apps/en
 COPY --chown=django:django cvat/cvat/apps/dataset_manager/task.py /opt/cvat/cvat/apps/dataset_manager/task.py
 COPY --chown=django:django cvat/cvat/apps/engine/serializers.py /opt/cvat/cvat/apps/engine/serializers.py
 COPY --chown=django:django cvat/cvat/apps/engine/models.py /opt/cvat/cvat/apps/engine/models.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0108_hub_workforce_limit.py /opt/cvat/cvat/apps/engine/migrations/0108_hub_workforce_limit.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0109_hub_allocation.py /opt/cvat/cvat/apps/engine/migrations/0109_hub_allocation.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0110_hub_review.py /opt/cvat/cvat/apps/engine/migrations/0110_hub_review.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0111_expand_annotation_attribute_value.py /opt/cvat/cvat/apps/engine/migrations/0111_expand_annotation_attribute_value.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py /opt/cvat/cvat/apps/engine/migrations/0112_hub_annotator_capacity.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py /opt/cvat/cvat/apps/engine/migrations/0113_hub_frame_progress.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py /opt/cvat/cvat/apps/engine/migrations/0114_hub_assignment_revision.py
-COPY --chown=django:django cvat/cvat/apps/engine/migrations/0115_expand_field_identity.py /opt/cvat/cvat/apps/engine/migrations/0115_expand_field_identity.py
+COPY --chown=django:django cvat/cvat/apps/engine/migrations/ /opt/cvat/cvat/apps/engine/migrations/
 
 COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py
