@@ -710,6 +710,13 @@ class SourceWorkItem(BaseModel):
     created_by: str
 
 
+class PrelabelReplica(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    url: str = Field(pattern=r"^https?://", max_length=2000)
+    concurrency: int = Field(ge=1, le=16)
+
+
 class PrelabelEndpointConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -720,6 +727,8 @@ class PrelabelEndpointConfig(BaseModel):
     prompt: str = Field(min_length=1, max_length=16000, pattern=r"\S")
     max_tokens: int = Field(ge=1, le=32768)
     temperature: float = Field(ge=0, le=2)
+    concurrency: int | None = Field(default=None, ge=1, le=16)
+    additional_endpoints: list[PrelabelReplica] = Field(default_factory=list, max_length=3)
 
 
 class PrelabelReleaseRequest(BaseModel):
