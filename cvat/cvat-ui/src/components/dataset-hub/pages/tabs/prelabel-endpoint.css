@@ -28,3 +28,27 @@
   .hub-prelabel-preview .infer-canvas { min-height: 400px; }
   .hub-prelabel-preview .infer-side { min-height: 240px; }
 }
+
+.hub-prelabel-config-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.hub-prelabel-config-grid fieldset { min-width: 0; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; padding: 16px 0 0; }
+.hub-prelabel-config-grid legend { width: auto; padding: 0 12px 0 0; margin: 0; font-size: 14px; font-weight: 600; }
+.hub-prelabel-endpoints { display: flex; flex-direction: column; gap: 12px; }
+.hub-prelabel-endpoint-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.hub-prelabel-endpoint-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 100px 32px; gap: 12px; align-items: end; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); }
+.hub-prelabel-endpoint-row label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; }
+.hub-prelabel-endpoint-row .ant-input-number { width: 100%; }
+.hub-prelabel-endpoint-number { align-self: center; color: var(--color-muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.hub-prelabel-endpoint-hint { color: var(--color-muted-foreground); font-size: 12px; }
+.hub-prelabel-endpoints .hub-prelabel-prompt { border-top: 1px solid var(--color-border); padding-top: 8px; }
+.hub-prelabel-intro { padding-bottom: 8px; }
+.hub-prelabel-test-heading { border-top: 1px solid var(--color-border); padding-top: 20px; }
+.hub-prelabel-preview.infer-playground { height: clamp(480px, 65vh, 760px); }
+@media (max-width: 1000px) {
+  .hub-prelabel-config-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .hub-prelabel-endpoint-row { grid-template-columns: minmax(0, 1fr) 80px 32px; gap: 8px; padding: 10px; }
+  .hub-prelabel-endpoint-number { display: none; }
+  .hub-prelabel-endpoint-row .ant-btn { min-height: 44px; }
+  .hub-prelabel-preview.infer-playground { height: auto; }
+}
