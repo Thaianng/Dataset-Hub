@@ -102,6 +102,8 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                 if former_jobs.exists():
                     raise PermissionDenied("This annotator has been removed from the dataset team. Transfer the job before opening or saving annotations.")
             if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                if models.HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None, released_version__isnull=False).exists():
+                    raise WorkspaceConflict("This engagement has been published. Close it and create a new engagement before editing accepted labels")
                 if team is not None:
                     checked = models.Job.objects.filter(segment__task_id=task_id, type="annotation")
                     if isinstance(resource, models.Job):

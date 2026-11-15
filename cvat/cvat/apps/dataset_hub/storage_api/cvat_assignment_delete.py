@@ -17,6 +17,9 @@ from storage_api.deps import StorageContext
 def delete_saved_assignment(storage: StorageContext, dataset_id: UUID, actor: str) -> tuple[int, bool]:
     # Wait for in-flight native saves before making the write barrier visible.
     with capacity_transaction(), storage.database.comparison_connection() as connection:
+        from cvat.apps.engine.models import HubDatasetEngagement
+        if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists():
+            raise CVATError("Complete acceptance and close the partner engagement before removing its CVAT assignment")
         connection.execute("INSERT INTO cvat_assignment_deletions(dataset_id,phase) VALUES(%s,'saving') ON CONFLICT DO NOTHING", (dataset_id,))
     client = configured_cvat()
     if storage.database.cvat_assignment_deletion(dataset_id) == "saving":

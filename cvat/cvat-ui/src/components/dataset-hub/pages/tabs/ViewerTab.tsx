@@ -532,7 +532,7 @@ export default function ViewerTab({
             (event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
             <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value,
               label]) => <option key={value} value={value}>{label}</option>)}
-          </select><span>{versionName ? "Phiên bản chỉ xem" : "Lưu trong CVAT → đồng bộ bản đang làm"}</span></div>
+          </select><span>{versionName ? "Phiên bản chỉ xem" : "Bản đang làm · có thể gồm nhãn chưa nghiệm thu"}</span></div>
         {canSelect && items.length > 0 && <div className={cn("hub-image-selection", checkedHashes.size > 0 &&
           "has-selection")} data-testid="viewer-selection-bar">
           <div className="hub-image-selection-bar">

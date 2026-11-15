@@ -86,7 +86,7 @@ const GUIDE_STEPS: GuideStep[] = [
     icon: ListChecks,
     title: "Gán nhãn và duyệt",
     description:
-       "Annotator làm việc trong CVAT rồi gửi duyệt. Reviewer chấp nhận hoặc trả lại; người phụ trách dataset nghiệm thu kết quả cuối cùng trước khi phát hành.",
+       "Annotator làm việc trong CVAT rồi gửi duyệt. Reviewer chấp nhận hoặc trả lại; admin nghiệm thu kết quả cuối cùng trước khi phát hành.",
     actions: ["Mở job CVAT", "Gửi reviewer", "Nghiệm thu dataset"],
     screenshots: [{
       src: labelingScreenshot,
@@ -225,7 +225,7 @@ const DEEP_DIVES: DeepDive[] = [
     eyebrow: "REVIEWER · ADMIN",
     title: "Duyệt, trả lại và nghiệm thu phiên bản",
     description:
-       "Reviewer đối chiếu nhãn, mở issue hoặc trả lại job khi cần sửa. Khi toàn bộ job đạt yêu cầu, người phụ trách chuyển nghiệm thu và admin duyệt phiên bản.",
+       "Reviewer duyệt hoặc từ chối từng ảnh. Khi admin nghiệm thu hết job của đợt giao, Hub tự tạo một phiên bản đã duyệt; lỗi phát hành được hiển thị và tự thử lại.",
     note:
        "Lịch sử nhãn cho biết chính xác object nào được thêm, xóa hoặc sửa; dùng dữ liệu này thay vì chỉ nhìn trạng thái tổng.",
     screenshots: [
@@ -297,11 +297,11 @@ const JOB_STATES = [
   },
   {
     label: "Chờ nghiệm thu",
-    actor: "Phụ trách",
+    actor: "Admin",
     description:
-     "Reviewer đã đạt; người phụ trách kiểm tra vòng cuối với luồng hai cấp.",
+     "Reviewer đã duyệt đủ ảnh; admin kiểm tra và nghiệm thu job.",
   },
-  { label: "Đã nghiệm thu", actor: "Hoàn tất", description: "Job đã đạt kiểm duyệt và có thể dùng để chốt phiên bản." },
+  { label: "Đã nghiệm thu", actor: "Hoàn tất", description: "Job đã được admin nghiệm thu. Hub tự tạo phiên bản khi toàn bộ job của đợt giao đạt trạng thái này." },
 ] as const;
 
 const ROADMAP_GROUPS = [

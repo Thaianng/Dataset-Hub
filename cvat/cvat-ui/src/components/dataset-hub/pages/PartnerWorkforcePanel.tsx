@@ -21,8 +21,12 @@ function Engagement({ item, refresh, admin }: EngagementProps): JSX.Element {
   }
   const rows = item.jobs.filter((job) => filter === "all" || job.stage === filter);
   return <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    {item.release_error && <Alert type="error" showIcon message="Chưa phát hành được phiên bản" description={item.release_error} />}
+    {item.released_version ? <Tag color="green">Phiên bản: {item.released_version}</Tag> :
+      item.jobs.length > 0 && item.jobs.every((job) => job.stage === "acceptance" && job.state === "completed") &&
+        <Tag color="processing">Đã nghiệm thu · đang tạo phiên bản</Tag>}
     {error && <Alert type="error" message={error} showIcon />}
-    {admin && !item.closed && <Button data-testid={`engagement-close-${item.id}`} disabled={busy} onClick={() => Modal.confirm({
+    {admin && !item.closed && <Button data-testid={`engagement-close-${item.id}`} disabled={busy || !item.released_version} onClick={() => Modal.confirm({
       title: "Kết thúc đợt giao dataset?",
       content: "Các job phải được nghiệm thu trước khi đóng đợt giao. Lịch sử được giữ lại.",
       onOk: () => perform(() => closeEngagement(item.id)),
@@ -111,8 +115,14 @@ export default function PartnerWorkforcePanel(): JSX.Element | null {
   if (query.data && !query.data.admin && !query.data.items.length) return null;
   const people = query.data?.people.map((person) => ({ value: person.id, label: person.name })) ?? [];
   return <section data-testid="partner-workforce" style={{
-    padding: 24, margin: "16px 0", border: "1px solid var(--color-border)", borderRadius: 8,
-    minWidth: 0, flexShrink: 0, maxHeight: "55vh", overflow: "auto",
+    padding: 24,
+    margin: "16px 0",
+    border: "1px solid var(--color-border)",
+    borderRadius: 8,
+    minWidth: 0,
+    flexShrink: 0,
+    maxHeight: "55vh",
+    overflow: "auto",
   }}>
     <Space wrap style={{ marginBottom: 16 }}><h3 style={{ margin: 0 }}>Đối tác & công việc</h3>
       <Button onClick={() => { void refresh(); }}>Làm mới</Button>

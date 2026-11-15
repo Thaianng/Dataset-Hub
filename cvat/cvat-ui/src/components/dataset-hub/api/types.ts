@@ -867,6 +867,9 @@ export interface CVATSyncStatus {
 }
 
 export interface CVATReviewSummary {
+  engagement_id: number | null;
+  released_version: string | null;
+  release_error: string | null;
   managed: boolean;
   total_images: number;
   reviewed_images: number;

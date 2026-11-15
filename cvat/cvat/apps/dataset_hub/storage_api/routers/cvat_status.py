@@ -160,6 +160,9 @@ class ReviewSummary(BaseModel):
     reviewed_images: int
     pending_images: int
     tasks: list[SyncStatus]
+    engagement_id: int | None
+    released_version: str | None
+    release_error: str | None
 
 
 def status(row: CVATTaskRow) -> SyncStatus:
@@ -191,8 +194,12 @@ def review_summary(dataset_id: UUID, request: Request) -> ReviewSummary:
     require_owner(storage, request, dataset_id, min_role="viewer")
     rows = storage.database.cvat_tasks(dataset_id)
     total, reviewed = storage.database.cvat_review_counts(dataset_id)
+    from cvat.apps.engine.models import HubDatasetEngagement
+    engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
     return ReviewSummary(managed=bool(rows), total_images=total, reviewed_images=reviewed,
-        pending_images=total-reviewed, tasks=[status(row) for row in rows if row.ready])
+        pending_images=total-reviewed, tasks=[status(row) for row in rows if row.ready],
+        engagement_id=engagement.pk if engagement else None, released_version=engagement.released_version if engagement else None,
+        release_error=engagement.release_error if engagement else None)
 
 
 @router.post("/v1/cvat/tasks/{task_id}/document-labels")

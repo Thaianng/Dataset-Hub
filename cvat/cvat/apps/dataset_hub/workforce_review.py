@@ -115,6 +115,10 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     state = str(updated.get("state", "new" if stage != job.stage else job.state))
     target = (stage, state)
     previous = (job.stage, job.state)
+    from cvat.apps.engine.models import HubDatasetEngagement
+    if (target != previous or updated.get("assignee", job.assignee_id) != job.assignee_id) and HubDatasetEngagement.objects.filter(
+            dataset_id=team.dataset_id, closed_at=None, released_version__isnull=False).exists():
+        raise CapacityConflict("This engagement has been published. Close it and create a new engagement before changing accepted jobs")
     if target == previous:
         if frames is not None:
             raise CapacityConflict("This rejection has already been applied; refresh the job")
@@ -172,6 +176,8 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
             raise PermissionDenied("Only the dataset manager may complete acceptance")
         from cvat.apps.dataset_hub.frame_review import require_complete_review
         require_complete_review(job)
+        from cvat.apps.engine.models import HubDatasetEngagement
+        HubDatasetEngagement.objects.filter(dataset_id=team.dataset_id, closed_at=None).update(accepted_by=actor)
         if not HubJobReview.objects.filter(job=job).exists():
             raise CapacityConflict("Reviewer approval is missing or its reviewer left the team; return this job for review first")
     elif job.stage == "acceptance" and target == ("validation", "new"):

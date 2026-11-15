@@ -14,7 +14,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION, USABLE_ANNOTATION_SET_CONDITION, EFFECTIVE_ANNOTATION_SET_CONDITION
+from storage_api.db.annotations import RELEASE_ANNOTATION_SET_CONDITION, EFFECTIVE_RELEASE_ANNOTATION_SET_CONDITION
 from storage_api.errors import ConflictError, NotFoundError
 from storage_api.models import VersionSelector, VersionReviewRequest, PendingVersionReview, PendingVersionReviews
 
@@ -91,21 +91,13 @@ def _member_statement(
         + " AND ".join(alias_conditions)
         + ")"
     )
-    # Annotation set ACTIVE (chưa bị supersede) phủ ảnh này — pin TẤT CẢ,
-    # không chỉ set đã approved: version phải ghi đúng sự thật ("nhãn nào
-    # đang gắn"), không tự ý lọc bớt. Nếu selector giới hạn dataset_id thì
-    # chỉ tính annotation set của đúng dataset đó; nếu selector rộng hơn
-    # (không giới hạn dataset), gộp annotation set active của MỌI dataset
-    # chứa ảnh — thà thừa còn hơn bỏ sót khi không biết chọn dataset nào.
-    # select_parameters phải đứng TRƯỚC parameters trong list cuối: %s được
-    # psycopg gán theo thứ tự XUẤT HIỆN TRONG CHUỖI SQL, không theo thứ tự
-    # .append() — subquery này nằm trong SELECT, tức là trước WHERE
-    # {conditions} về mặt text, nên tham số của nó cũng phải đứng trước.
+    # CVAT drafts cannot supersede accepted release content. Other upload sources
+    # retain their review status. SELECT placeholders precede WHERE parameters.
     select_parameters: list[object] = [selector.dataset_id, selector.dataset_id]
     reviewed_annotations = ""
-    annotation_condition = "s.review_status IN ('accepted', 'pending') AND " + ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")
+    annotation_condition = "s.review_status IN ('accepted', 'pending') AND " + RELEASE_ANNOTATION_SET_CONDITION.format(alias="s")
     if selector.cvat_reviewed_only:
-        annotation_condition = USABLE_ANNOTATION_SET_CONDITION.format(alias="s")
+        annotation_condition = "s.review_status = 'accepted' AND " + RELEASE_ANNOTATION_SET_CONDITION.format(alias="s")
         reviewed_annotations = """AND EXISTS (SELECT 1 FROM cvat_job_sync js
             JOIN annotation_sets anchor ON anchor.annotation_set_id=js.annotation_set_id
             WHERE js.approved AND anchor.dataset_id=s.dataset_id AND (
@@ -139,7 +131,7 @@ def _member_statement(
                        WHERE sa.content_sha256 = b.content_sha256
                          AND {annotation_condition}
                          AND s.dataset_id = %s
-                         AND {EFFECTIVE_ANNOTATION_SET_CONDITION.format(alias='s', asset='b.content_sha256')}
+                         AND {EFFECTIVE_RELEASE_ANNOTATION_SET_CONDITION.format(alias='s', asset='b.content_sha256')}
                          {reviewed_annotations}
                    ),
                    ARRAY[]::uuid[]

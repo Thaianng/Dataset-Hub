@@ -54,7 +54,7 @@ const TOPICS: GuideTopic[] = [
       "Chờ task chuyển Sẵn sàng rồi mở CVAT. Bạn có thể rời trang trong lúc tạo: tiến trình được lưu trên server.",
       "Nếu Tạo job đã dừng, mở Chi tiết lỗi, xử lý nguyên nhân rồi bấm Thử lại tạo job. Kiểm tra các task đã tạo vì một số task có thể đã thành công trước khi tiến trình dừng.",
     ],
-    note: "Xóa phân công lưu các nhãn đã Save rồi xóa project/task/job CVAT, giữ dữ liệu và phiên bản trên Hub. Hãy Save và chờ đồng bộ ở mọi job đang mở trước khi thực hiện.",
+    note: "Cần nghiệm thu, phát hành phiên bản và kết thúc đợt giao đối tác trước khi xóa phân công CVAT. Thao tác xóa giữ dữ liệu và phiên bản trên Hub. Hãy Save và chờ đồng bộ ở mọi job đang mở trước khi thực hiện.",
   },
   {
     id: "guide-label",
@@ -66,7 +66,7 @@ const TOPICS: GuideTopic[] = [
       "OCR lưu phần chữ; QA nhập câu hỏi và câu trả lời. Thêm một task cho dataset không tự chuyển nhãn KIE thành Detection hoặc tự sinh nhãn OCR.",
       "Dùng Hiển thị để đọc nội dung HTML/bảng và Raw để đối chiếu dữ liệu gốc. Với bảng, sửa ô rồi bấm Áp dụng; sau đó vẫn phải Save job.",
       "Thực hiện Save → chờ Đã đồng bộ → Gửi duyệt. Nếu đồng bộ lỗi, giữ job, mở chi tiết và xử lý trước khi gửi duyệt.",
-      "Reviewer kiểm tra, chấp nhận hoặc trả lại. Khi job bị trả lại, sửa nhãn, Save, chờ đồng bộ rồi gửi lại; người phụ trách nghiệm thu nếu dùng kiểm duyệt hai cấp.",
+      "Reviewer duyệt hoặc từ chối từng ảnh kèm lý do. Annotator sửa và gửi lại; admin nghiệm thu sau khi reviewer duyệt đủ ảnh.",
     ],
     note: "Những thay đổi chưa Save chỉ nằm trong trình duyệt. Chuyển tác vụ là đổi nhóm nhãn đang xem/làm, không tạo dataset mới và không thay task khác một cách tự động.",
   },
@@ -87,7 +87,7 @@ const TOPICS: GuideTopic[] = [
     title: "Tạo phiên bản, khôi phục và tải dataset",
     location: "Dataset → Phiên bản / Tải dataset",
     steps: [
-      "Chờ các job cần dùng Save và đồng bộ xong. Trong Phiên bản, tạo mốc với tên dễ nhận biết; xem số ảnh, nhãn và trạng thái kiểm duyệt.",
+      "Với đợt giao đối tác, Hub tự tạo một phiên bản khi admin nghiệm thu hết các job. Bản đang làm vẫn giữ nhãn nháp; nhãn CVAT chưa nghiệm thu không được đưa vào version.",
       "Dùng So sánh để kiểm tra ảnh/nhãn thêm, xóa hoặc thay đổi giữa hai mốc. Nếu có lỗi so sánh, mở lỗi để kiểm tra nguồn nhãn thay vì kết luận hai bản giống nhau.",
       "Muốn quay lại bản cũ, chọn Khôi phục và xác nhận tác động lên Bản đang làm cùng task CVAT. Nếu thao tác bị dừng, hoàn tất thao tác đang dở trước khi tạo thêm thay đổi.",
       "Bấm Tải dataset, chọn Bản đang làm hoặc phiên bản đã chốt. Chọn ZIP để server đóng gói và tải trực tiếp, hoặc sao chép lệnh CLI cho dữ liệu lớn.",

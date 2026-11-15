@@ -121,8 +121,8 @@ def freeze_version(
     (xem manifest.py::resolve_split) — người gọi POST /v1/versions đã tự khai
     tỷ lệ nên chia là đúng ý định.
 
-    Call this only from a route that owns the dataset-version lock, checkpoints
-    CVAT, and rejects active prelabel runs. Prelabel release uses the separate
+    Call this only from the version route or accepted-engagement publisher; both
+    own the dataset-version lock, checkpoint CVAT and reject active prelabel runs. Prelabel release uses the separate
     exact-annotation-set path below.
     """
     watermark = database.sequence_watermark()

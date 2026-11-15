@@ -12,13 +12,23 @@ logger = logging.getLogger(__name__)
 
 def run_allocation(storage: StorageContext, stopped: Event) -> None:
     from cvat.apps.dataset_hub.workforce_allocation import allocate_pending
-    from cvat.apps.engine.models import HubAllocation
+    from cvat.apps.engine.models import HubAllocation, HubDatasetEngagement
+    from cvat.apps.dataset_hub.engagement_release import release_engagement
 
     while not stopped.wait(5):
         try:
             close_old_connections()
             from cvat.apps.dataset_hub.workforce_review import sync_project_managers
             sync_project_managers()
+            for engagement_id in HubDatasetEngagement.objects.filter(closed_at=None, released_version=None).values_list("pk", flat=True):
+                if stopped.is_set():
+                    return
+                try:
+                    release_engagement(storage, engagement_id)
+                except Exception as error:
+                    # Persist publication failures and retry without losing admin acceptance.
+                    HubDatasetEngagement.objects.filter(pk=engagement_id).update(release_error=f"{type(error).__name__}: {error}")
+                    logger.exception("Accepted version publication failed; retrying", extra={"engagement_id": engagement_id})
             for dataset_id in HubAllocation.objects.order_by("dataset_id").values_list("dataset_id", flat=True).iterator(chunk_size=100):
                 if stopped.is_set():
                     return
