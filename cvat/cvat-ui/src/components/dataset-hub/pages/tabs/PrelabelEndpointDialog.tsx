@@ -167,8 +167,7 @@ export default function PrelabelEndpointDialog({
           </Button>
         </div>
         <div className="hub-prelabel-endpoint-row">
-          <span className="hub-prelabel-endpoint-number" aria-hidden="true">01</span>
-        <label htmlFor="prelabel-url">URL<Input id="prelabel-url" data-testid="prelabel-url" value={config.url}
+        <label htmlFor="prelabel-url">URL 1<Input id="prelabel-url" data-testid="prelabel-url" value={config.url}
           disabled={busy !== null || !!config.preset} maxLength={2000} placeholder="https://host hoặc https://host/v1"
           onChange={(event) => change({ url: event.target.value })} /></label>
           <label htmlFor="prelabel-concurrency">Song song<InputNumber<number>
@@ -177,7 +176,6 @@ export default function PrelabelEndpointDialog({
             onChange={(value) => { if (value !== null) change({ concurrency: value }); }} /></label>
         </div>
         {(config.additional_endpoints ?? []).map((endpoint, index) => <div className="hub-prelabel-endpoint-row" key={index}>
-          <span className="hub-prelabel-endpoint-number" aria-hidden="true">0{index + 2}</span>
           <label htmlFor={`prelabel-replica-${index}`}>URL {index + 2}<Input id={`prelabel-replica-${index}`}
             data-testid={`prelabel-replica-${index}`} value={endpoint.url} disabled={busy !== null}
             placeholder="https://host/v1" maxLength={2000}
