@@ -172,7 +172,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
       {open && <div className={`annotation-prelabel-card running${run.status === "paused" ? " paused" : ""}`}>
         <div className="annotation-prelabel-card-header">
           <span className="annotation-prelabel-icon"><Icon name="spark" /></span>
-          <div className="annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>{STATUS_LABEL[run.status]}
+          <div className="annotation-prelabel-copy"><span>Prelabel</span><strong>{STATUS_LABEL[run.status]}
           </strong><small>Run {run.run_id.slice(0, 8)} · bắt đầu {
             new Date(run.created_at).toLocaleString("vi-VN")}</small></div>
           <div className="annotation-prelabel-header-actions">
@@ -203,14 +203,14 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
       </div>}
       {run.status === "done" && <div className="annotation-prelabel-card done">
         <div className="annotation-prelabel-card-header"><span className="annotation-prelabel-icon"><Icon name=
-          "check" /></span><div className="annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>{
-          run.dataset_version ? `Đã phát hành phiên bản ${run.dataset_version}` : "Nhãn đã sẵn sàng để phát hành"}
+          "check" /></span><div className="annotation-prelabel-copy"><span>Prelabel</span><strong>{
+          run.dataset_version ? "Đã tạo phiên bản Prelabel" : "Nhãn đã sẵn sàng để phát hành"}
         </strong><small>Hoàn thành lúc {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div><span
           className="annotation-prelabel-state"><Icon name="check" />Hoàn tất</span></div>
-        <div className="annotation-prelabel-complete-body"><div><span>Annotation set</span><strong>{
+        <div className="annotation-prelabel-complete-body"><div><span>Bộ nhãn</span><strong>{
           run.annotation_set_id?.slice(0, 8) ?? "—"}</strong><small>{run.n_done.toLocaleString()} ảnh thành công{
           run.n_failed > 0 && ` · ${run.n_failed} ảnh lỗi`}</small></div>{run.dataset_version ? <span className=
-          "annotation-prelabel-released"><Icon name="check" /> Phiên bản mới nhất · chờ admin duyệt</span> :
+          "annotation-prelabel-released"><Link to={`/datasets/${datasetId}?tab=versions`}>Xem phiên bản</Link></span> :
           <button type="button" className="annotation-prelabel-release" onClick={() => {
             setVersion(suggestedVersion()); setReleaseOpen(true);
           }} data-testid=
@@ -219,7 +219,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
       </div>}
       {run.status === "failed" && <div className="annotation-prelabel-card failed"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">!</span><div className=
-          "annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Không thể hoàn tất Prelabel</strong>
+          "annotation-prelabel-copy"><span>Prelabel</span><strong>Không thể hoàn tất Prelabel</strong>
           <small>Run {run.run_id.slice(0, 8)} · {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div>
         <span className="annotation-prelabel-state">Thất bại</span></div><div className=
         "annotation-prelabel-failure"><strong>Nguyên nhân</strong><p>{run.error_msg ||
@@ -227,7 +227,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
           disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ? "Thử lại ảnh lỗi · Chỉnh tham số" : "Chạy Prelabel mới"}</button></div></div>}
       {run.status === "cancelled" && <div className="annotation-prelabel-card cancelled"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">■</span><div className=
-          "annotation-prelabel-copy"><span>Prelabel pipeline</span><strong>Tiến trình đã hủy</strong><small>Run {
+          "annotation-prelabel-copy"><span>Prelabel</span><strong>Tiến trình đã hủy</strong><small>Run {
             run.run_id.slice(0, 8)} · hủy lúc {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div><span
           className="annotation-prelabel-state">Đã hủy</span></div><div className=
         "annotation-prelabel-failure"><strong>Kết quả</strong><p>{
