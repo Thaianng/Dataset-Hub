@@ -31,6 +31,13 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
         if database.cvat_assignment_deletion(dataset_id) is not None or database.working_state(dataset_id).reverting_to is not None:
             raise ConflictError("Dataset is being deleted or restored. Finish that operation and restart job creation.")
         plan = ProvisionRunConfig.model_validate(row[0])
+        if plan.engagement_id is not None:
+            from cvat.apps.engine.models import HubDatasetEngagement
+            if not HubDatasetEngagement.objects.filter(pk=plan.engagement_id, dataset_id=dataset_id,
+                    closed_at=None, released_version=None).exists():
+                raise ConflictError("The partner engagement ended; job creation cannot continue")
+            from storage_api.cvat_projects import ensure_project
+            ensure_project(storage, dataset_id, row[3], plan.labels)
         tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         processed = False

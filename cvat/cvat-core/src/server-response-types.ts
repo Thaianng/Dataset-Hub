@@ -42,6 +42,8 @@ export interface SerializedUser {
     email_verification_required: boolean;
     has_analytics_access: boolean;
     account_type?: 'annotator' | 'admin_hub' | 'user_hub' | null;
+    partner_portal_url?: string;
+    partner?: { id: number; name: string; role: 'administrator' | 'reviewer' | 'annotator' } | null;
 }
 
 export interface SerializedUserGrowthData {

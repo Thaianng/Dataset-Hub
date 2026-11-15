@@ -1,0 +1,18 @@
+.partner-portal { max-width: 1400px; margin: 0 auto; padding: 28px 32px; min-width: 0; }
+.partner-portal-heading, .partner-work-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+.partner-portal-heading h1 { margin: 0; font-size: 26px; line-height: 1.4; font-weight: 650; }
+.partner-portal-heading p { margin: 6px 0 0; color: #68665e; }
+.partner-portal-eyebrow { display: block; font-size: 11px; letter-spacing: .08em; color: #68665e; margin-bottom: 6px; }
+.partner-work-heading { margin-top: 12px; margin-bottom: 20px; }
+.partner-work-heading h2 { margin: 0; font-size: 18px; }
+.partner-provision-status { margin-bottom: 20px; }
+.partner-portal .ant-alert-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.partner-portal .ant-tabs-content { min-width: 0; }
+@media (max-width: 640px) {
+  .partner-portal { padding: 20px 12px; }
+  .partner-portal-heading h1 { font-size: 22px; }
+  .partner-portal-heading { align-items: flex-start; }
+}
+.partner-portal-heading > div { min-width: 0; }
+.partner-portal-heading h1 { overflow-wrap: anywhere; }
+.partner-portal .ant-table-cell { overflow-wrap: anywhere; }

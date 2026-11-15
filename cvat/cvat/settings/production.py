@@ -10,6 +10,8 @@ DEBUG = False
 TEMPLATES[0]["DIRS"] = [BASE_DIR / "templates"]
 
 CSRF_TRUSTED_ORIGINS = os.environ.get("CVAT_CSRF_TRUSTED_ORIGINS", "").split()
+if os.environ.get("HUB_LABELING_URL"):
+    CSRF_TRUSTED_ORIGINS.append(os.environ["HUB_LABELING_URL"].rstrip("/"))
 
 NUCLIO["HOST"] = os.getenv("CVAT_NUCLIO_HOST", "nuclio")
 

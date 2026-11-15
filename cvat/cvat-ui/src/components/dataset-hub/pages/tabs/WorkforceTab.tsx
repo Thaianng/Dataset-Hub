@@ -10,7 +10,7 @@ import {
 import { useCurrentUser } from "../../api/useCurrentUser";
 import DatasetTabHeader from "../../components/DatasetTabHeader";
 import {
-  assignWorkforceJob, getWorkforce, submitWorkforceJob, reviewWorkforceJob,
+  getCVATReviewSummary, assignWorkforceJob, getWorkforce, submitWorkforceJob, reviewWorkforceJob,
 } from "../../api/client";
 import type { WorkforceJob } from "../../api/client";
 import MembersTab from "./MembersTab";
@@ -55,9 +55,11 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
   const currentUser = useCurrentUser();
   const client = useQueryClient();
   const scope = ["dataset", currentUser?.user_id, datasetId];
+  const reviewSummary = useQuery({ queryKey: [...scope, "review-summary"], queryFn: () => getCVATReviewSummary(datasetId) });
   const jobsQuery = useQuery({
     queryKey: [...scope, "workforce", page, mine, person, status],
     queryFn: () => getWorkforce(datasetId, page, mine, person, status),
+    enabled: !!reviewSummary.data && !reviewSummary.data.engagement_id,
     refetchInterval: 30_000,
   });
   const { data } = jobsQuery;
@@ -109,6 +111,14 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
     });
   }
 
+  if (reviewSummary.isLoading) return <div role="status">Đang tải phân công…</div>;
+  if (reviewSummary.error) return <Alert type="error" showIcon message={String(reviewSummary.error)} />;
+  if (reviewSummary.data?.engagement_id) {
+    return <div className="hub-workforce">
+      <DatasetTabHeader title="Đợt giao đối tác" description={`Đợt #${reviewSummary.data.engagement_id}`} actions={null} />
+      <Button type="primary" data-testid="dataset-partner-work" onClick={() => history.push("/admin/partners")}>Theo dõi và nghiệm thu</Button>
+    </div>;
+  }
   const manager = data?.manager === true;
   return <div className="hub-workforce" data-testid="workforce-panel">
     <DatasetTabHeader title="Nhân sự" description="Phân công gán nhãn, theo dõi tiến độ và kiểm duyệt."

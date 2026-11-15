@@ -407,3 +407,37 @@ không cần ghi token ngược lại cấu hình.
 Cấu hình tương ứng `.env` nằm trong file values ở trên (`env` cho giá trị thường,
 `secret.data` cho bí mật). Thay cấu hình bằng commit vào gitops-config; pod tự tạo
 lại khi cấu hình đổi.
+
+## Cổng đối tác gán nhãn
+
+Hub nội bộ quản lý đối tác tại `/admin/partners`: tạo tài khoản quản trị đối tác,
+giao dataset và nghiệm thu. Cổng `https://labeling.vts-ai.space` đưa tài khoản đối tác
+vào `/partner` sau đăng nhập. Quản trị đối tác tạo annotator/reviewer; reviewer chia
+job, phân công và quản lý quota. Tài khoản đối tác không phải admin Hub hoặc staff
+CVAT. API giới hạn quyền theo đối tác và đợt giao đang mở; hostname không cấp quyền.
+
+Hai hostname dùng chung backend, PostgreSQL và S3; không nhân bản ảnh/nhãn. Giữ cookie
+đăng nhập ở phạm vi hostname (không đặt `SESSION_COOKIE_DOMAIN=.vts-ai.space`). DNS của
+`labeling.vts-ai.space` cần trỏ tới cùng origin/đường hầm Cloudflare đang phục vụ
+`datahub.vts-ai.space`; chỉ tạo ingress/chứng chỉ không thay đổi cấu hình Cloudflare. Đặt
+`HUB_LABELING_URL=https://labeling.vts-ai.space` trong môi trường backend, chạy migration
+Django (bao gồm `engine.0122_hub_partner_administrator`), rồi áp dụng ingress:
+
+```bash
+kubectl apply -f cvat/hub-infra/partner-portal-ingress.yml
+kubectl -n dataset-hub get ingress dataset-hub-labeling
+kubectl -n dataset-hub get certificate labeling-vts-ai-tls
+```
+
+Manifest dùng router `dataset-hub-router`, ingress class `nginx` và cluster issuer
+`letsencrypt-prod` của cụm hiện tại; đưa manifest cùng biến môi trường vào GitOps của
+cụm để duy trì cấu hình. Với Compose, dùng cùng cổng web hiện có và reverse proxy
+hostname thứ hai tới cổng đó. Có thể kiểm thử `/partner` trên localhost bằng tài khoản
+đối tác trước khi cấu hình DNS/TLS.
+
+Đối tác đã tạo trước đây cần được cấp tài khoản quản trị tại tab **Đối tác**; không tự
+nâng quyền reviewer cũ. Những job đã có giữ nguyên ID. Nhãn đang sửa vẫn nằm trong
+workspace; reviewer duyệt từng ảnh, admin Hub nghiệm thu các job. Hệ thống chỉ phát
+hành một version sau khi toàn bộ job được nghiệm thu và hàng đợi tạo job đã hoàn tất.
+Job trả sửa giữ lịch sử và giới hạn số lần trả theo từng người; reviewer chọn người
+nhận mới khi vượt ngưỡng.

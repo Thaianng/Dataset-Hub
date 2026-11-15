@@ -1971,6 +1971,7 @@ class HubAnnotationPartner(models.Model):
 
 
 class HubPartnerMember(models.Model):
+    administrator = models.BooleanField(default=False)
     partner = models.ForeignKey(HubAnnotationPartner, on_delete=models.PROTECT)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     reviewer = models.BooleanField()

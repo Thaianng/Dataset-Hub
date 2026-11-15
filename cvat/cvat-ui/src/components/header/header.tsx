@@ -285,11 +285,12 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const plugins = usePlugins((state: CombinedState) => state.plugins.components.header.userMenu.items, props);
 
-    const annotator = user.accountType === 'annotator';
+    const annotator = user.accountType === 'annotator' || !!user.partner;
     const isDatasetHub = !annotator &&
-         /^\/(datasets|admin\/users|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
+         /^\/(datasets|admin\/(users|partners)|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
     let workspaceHome = '/projects';
-    if (annotator) workspaceHome = '/jobs';
+    if (user.partner) workspaceHome = '/partner';
+    else if (annotator) workspaceHome = '/jobs';
     else if (isDatasetHub) workspaceHome = '/datasets';
     const menuItems: [NonNullable<MenuProps['items']>[0], number][] = [];
     menuItems.push([{
@@ -420,6 +421,7 @@ function HeaderComponent(props: Props): JSX.Element {
             <Button type='link' className={getHubButtonClassName('/docs/guide')} data-testid='hub-guide'
                 aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
                 onClick={() => history.push('/docs/guide')}>Hướng dẫn</Button>
+            {(user.isSuperuser || user.accountType === 'admin_hub') && <Button type='link' className={getHubButtonClassName('/admin/partners')} data-testid='hub-partners' onClick={() => history.push('/admin/partners')}>Đối tác</Button>}
             {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')}
                 data-testid='hub-training'
                 aria-current={location.pathname === '/training' ? 'page' : undefined}
@@ -518,7 +520,7 @@ function HeaderComponent(props: Props): JSX.Element {
                     onChange={(checked: boolean): void => history.push(checked ? '/projects' : '/datasets')}
                 />}
                 {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs'
-                    onClick={() => history.push('/jobs')}>Việc của tôi</Button> : workspaceNavigation}
+                    onClick={() => history.push(workspaceHome)}>{user.partner ? 'Không gian đối tác' : 'Việc của tôi'}</Button> : workspaceNavigation}
                 {user.isStaff && <Button type='link' className={isDatasetHub ?
                     getHubButtonClassName('/admin/users') : 'cvat-header-button'}
                 aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'

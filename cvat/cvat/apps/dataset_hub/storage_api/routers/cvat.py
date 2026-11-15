@@ -154,6 +154,9 @@ def delete_assignment(dataset_id: UUID, request: Request) -> DeleteCVATAssignmen
 def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) -> list[CVATTaskRow]:
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id)
+    from cvat.apps.engine.models import HubDatasetEngagement
+    if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists():
+        raise HTTPException(409, "Create jobs from the partner portal for this active engagement")
     user = current_user(request)
     if user is None:
         raise HTTPException(status_code=403, detail="A user identity is required")

@@ -725,6 +725,9 @@ class TaskPermission(
         self.url = settings.IAM_OPA_DATA_URL + "/tasks/allow"
 
     def check_access(self) -> PermissionResult:
+        from cvat.apps.dataset_hub.partner_scope import require_partner_task
+        if self.obj is not None:
+            require_partner_task(self.user_id, self.obj.pk)
         from cvat.apps.dataset_hub.workforce_review import review_task_ids
         from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
         if self.obj is not None and is_hub_admin(self.user_id):
@@ -740,6 +743,10 @@ class TaskPermission(
         return super().check_access()
 
     def filter(self, queryset):
+        from cvat.apps.dataset_hub.partner_scope import partner_task_ids
+        partner_tasks = partner_task_ids(self.user_id)
+        if partner_tasks is not None:
+            queryset = queryset.filter(pk__in=partner_tasks)
         from cvat.apps.dataset_hub.workforce_review import review_task_ids
         if is_annotator(self.user_id):
             return self.add_org_filter_proof(queryset.filter(Q(segment__job__assignee_id=self.user_id) | Q(pk__in=review_task_ids(self.user_id))).distinct())
@@ -1037,6 +1044,9 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         self.url = settings.IAM_OPA_DATA_URL + "/jobs/allow"
 
     def check_access(self) -> PermissionResult:
+        from cvat.apps.dataset_hub.partner_scope import require_partner_task
+        if self.obj is not None:
+            require_partner_task(self.user_id, self.obj.segment.task_id)
         from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
         from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
         if self.obj is not None and is_hub_admin(self.user_id):
@@ -1061,6 +1071,10 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         return super().check_access()
 
     def filter(self, queryset):
+        from cvat.apps.dataset_hub.partner_scope import partner_task_ids
+        partner_tasks = partner_task_ids(self.user_id)
+        if partner_tasks is not None:
+            queryset = queryset.filter(segment__task_id__in=partner_tasks)
         from cvat.apps.dataset_hub.workforce_review import review_task_ids
         if is_annotator(self.user_id):
             return self.add_org_filter_proof(queryset.filter(Q(assignee_id=self.user_id) | Q(segment__task_id__in=review_task_ids(self.user_id))))

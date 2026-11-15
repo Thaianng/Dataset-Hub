@@ -29,6 +29,7 @@ class ProvisionAllRequest(BaseModel):
 
 
 class ProvisionRunConfig(ProvisionAllRequest):
+    engagement_id: int | None = None
     target_jobs: int = Field(ge=1)
     initial_task_count: int = Field(ge=0)
 

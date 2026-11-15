@@ -29,6 +29,8 @@ class Decision(serializers.Serializer):
 def frame_review(request: Request, job_id: int, frame: int) -> Response:
     with capacity_transaction():
         job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
+        from cvat.apps.dataset_hub.partner_scope import require_partner_task
+        require_partner_task(request.user.pk, job.segment.task_id)
         Task.objects.select_for_update().get(pk=job.segment.task_id)
         job.refresh_from_db()
         team = team_for_task(job.segment.task_id)
