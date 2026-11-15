@@ -68,7 +68,7 @@ services:
     labels:
       traefik.http.routers.cvat.rule: (PathPrefix(`/api/`) || PathPrefix(`/v1/`) ||
         Path(`/health`) || Path(`/openapi.json`) || PathPrefix(`/static/`) || (PathPrefix(`/admin`)
-        && !PathPrefix(`/admin/users`) && !PathPrefix(`/admin/prelabel`)) || PathPrefix(`/django-rq`))
+        && !PathPrefix(`/admin/users`) && !PathPrefix(`/admin/prelabel`) && !PathPrefix(`/admin/partners`)) || PathPrefix(`/django-rq`))
       traefik.http.routers.cvat.middlewares: hub-forwarded-https
       traefik.http.middlewares.hub-forwarded-https.headers.customrequestheaders.X-Forwarded-Proto: ${CVAT_FORWARDED_PROTO:?Run make setup}
     networks:
