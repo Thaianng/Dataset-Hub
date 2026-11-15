@@ -306,7 +306,7 @@ def activity(dataset_id: UUID, request: Request, days: Annotated[int, Query(ge=1
             countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
             countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
             sum(accepted) AS acceptances, sum(rejected) AS rejections,
-            sumIf(frames,accepted > 0) AS accepted_images
+            coalesce(sumIf(frames,accepted > 0),0) AS accepted_images
             FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
                 argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
                 max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
@@ -373,7 +373,7 @@ def annotator_performance(request: Request, days: Annotated[int, Query(ge=1, le=
             countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
             countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
             sum(accepted) AS acceptances, sum(rejected) AS rejections,
-            sumIf(frames,accepted > 0) AS accepted_images
+            coalesce(sumIf(frames,accepted > 0),0) AS accepted_images
             FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
                 argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
                 max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
