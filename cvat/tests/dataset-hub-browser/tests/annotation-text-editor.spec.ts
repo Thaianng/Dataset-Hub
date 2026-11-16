@@ -19,7 +19,9 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         if (entry.url().includes('unsafe-editor-image')) unsafeRequests.push(entry.url());
     });
     const table = '<table><thead><tr><th colspan="2">Bảng kê</th></tr></thead><tbody>' +
-        '<tr><td rowspan="2">Nhóm A</td><td><strong>Tổng</strong></td></tr><tr><td>300</td></tr></tbody></table>';
+        '<tr><td rowspan="2">Nhóm A</td><td><strong>Tổng</strong></td></tr><tr><td>300</td></tr>' +
+        Array.from({ length: 24 }, (_, index) => `<tr><td>Dòng ${index + 1}</td><td>${index}</td></tr>`).join('') +
+        '</tbody></table>';
     const created = await page.request.post('/api/tasks', { data: {
         name: `visual-editor-${randomUUID()}`, labels: [
             { name: 'Table', type: 'rectangle', attributes: [{ name: 'content', input_type: 'text', mutable: true, default_value: '', values: [] }] },
@@ -76,6 +78,18 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
             await expect(page.locator('.cvat-modal-unsupported-platform-warning')).toHaveCount(0);
         }
         await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
+        const tablePanel = page.locator(`[data-testid^="object-attribute-panel-"][data-testid$="-${tableLabel.attribute}"]`);
+        const tableViewport = tablePanel.locator('.cvat-object-item-value-preview');
+        const tableContent = tableViewport.getByTestId('annotation-content-preview');
+        expect(await tableViewport.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+        expect(await tableContent.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+        await tableViewport.hover();
+        const scrollDistance = await tableViewport.evaluate((element) => element.scrollHeight - element.clientHeight);
+        await page.mouse.wheel(0, scrollDistance);
+        await expect.poll(() => tableViewport.evaluate((element) =>
+            element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
+        await expect(tableContent.locator('tbody tr').last()).toBeInViewport();
+        await tablePanel.screenshot({ path: '../../../.state/table-scroll-preview.png', animations: 'disabled' });
         const text = page.locator(`[data-testid^="object-attribute-editor-"][data-testid$="-${textLabel.attribute}"]`);
         const undo = page.locator('.cvat-annotation-header-undo-button');
         const redo = page.locator('.cvat-annotation-header-redo-button');
@@ -273,7 +287,6 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         await expect(text.locator('u')).toHaveCount(1);
         await expect(text).toHaveText('Văn bản & <ghi chú> số 42');
         await page.screenshot({ path: '../../../.state/visual-editor-text.png', animations: 'disabled' });
-        const tablePanel = page.locator(`[data-testid^="object-attribute-panel-"][data-testid$="-${tableLabel.attribute}"]`);
         await tablePanel.locator('[data-testid^="attribute-view-raw-"]').click();
         await tablePanel.locator('textarea[data-testid^="object-attribute-"]').fill('');
         await tablePanel.locator('[data-testid^="attribute-view-rendered-"]').click();

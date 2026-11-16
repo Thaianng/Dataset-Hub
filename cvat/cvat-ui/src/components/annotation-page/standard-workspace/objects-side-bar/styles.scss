@@ -822,6 +822,8 @@
     overflow: auto;
 
     .cvat-annotation-content {
+        max-height: none;
+        overflow: visible;
         font-size: 13px;
     }
 }
