@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from storage_api.app import app as hub_application
 from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Task
-from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
+from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision, require_resolved_issues
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_task
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
@@ -20,7 +20,6 @@ from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 
 class Decision(serializers.Serializer):
     action = serializers.ChoiceField(choices=["accepted", "rejected", "approve_all"])
-    reason = serializers.CharField(max_length=4000, allow_blank=True)
     revision = serializers.CharField(max_length=64)
 
 
@@ -50,7 +49,8 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
         if frame not in fingerprints:
             raise ValidationError(f"Frame {frame} does not belong to job #{job_id}")
         last_event = HubFrameReviewEvent.objects.filter(job=job).order_by("-id").values_list("id", flat=True).first()
-        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}".encode()).hexdigest()
+        issues_revision = list(job.issues.order_by("id").values_list("id", "resolved", "updated_date"))
+        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}:{issues_revision}".encode()).hexdigest()
         can_review = job.stage == "validation" and (reviewer or administrator)
         if request.method == "POST":
             if not can_review:
@@ -61,18 +61,26 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
             if values["revision"] != revision:
                 raise CapacityConflict("Job or labels changed after loading; refresh before reviewing")
             action = values["action"]
-            reason = values["reason"].strip()
-            if action == "rejected" and not reason:
-                raise ValidationError("Explain why this image needs correction")
+            reason = ""
+            if action == "rejected":
+                issue_ids = list(job.issues.filter(frame=frame, resolved=False).values_list("id", flat=True))
+                if not issue_ids:
+                    raise ValidationError("Report an open issue on this image before rejecting it. Describe the correction in the Issues tab")
+                reason = "Open issues: " + ", ".join(f"#{identifier}" for identifier in issue_ids)
             if action == "approve_all" and not administrator:
                 raise PermissionDenied("Only Hub administrators may approve every image at once")
             targets = list(fingerprints) if action == "approve_all" else [frame]
+            if action in {"accepted", "approve_all"}:
+                require_resolved_issues(job, set(targets))
             for target in targets:
                 record_decision(job, target, fingerprints[target], "accepted" if action == "approve_all" else action, reason, request.user.pk, state.generation)
         last_event = HubFrameReviewEvent.objects.filter(job=job).order_by("-id").values_list("id", flat=True).first()
-        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}".encode()).hexdigest()
+        revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}:{issues_revision}".encode()).hexdigest()
+        open_issues = list(job.issues.filter(resolved=False, frame__in=fingerprints).values("id", "frame"))
+        blocked_frames = {issue["frame"] for issue in open_issues}
         decisions = {row.frame: row for row in HubFrameReview.objects.filter(job=job)
-            if fingerprints.get(row.frame) == row.fingerprint}
+            if fingerprints.get(row.frame) == row.fingerprint and
+                (row.decision != "accepted" or row.frame not in blocked_frames)}
         accepted = sum(row.decision == "accepted" for row in decisions.values())
         rejected = sorted(number for number, row in decisions.items() if row.decision == "rejected")
         pending = sorted(set(fingerprints) - set(decisions))
@@ -85,5 +93,7 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
             "reason": decision.reason if decision else "", "can_review": can_review,
             "can_approve_all": can_review and administrator, "accepted": accepted,
             "rejected": rejected, "pending": pending, "total": len(fingerprints),
+            "open_issues": open_issues,
+            "job_stage": job.stage, "job_state": job.state,
             "actor_id": decision.actor_id if decision else None,
             "reviewed_at": decision.reviewed_at.isoformat() if decision else None})

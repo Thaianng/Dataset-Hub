@@ -95,6 +95,8 @@ def test_workflow():
     transition(1, {"stage": "validation", "state": "new"}, 403)
     transition(3, {"state": "in progress"}, 403)
     transition(2,{"stage":"validation","state":"new"},200)
+    from partner_issue_checks import verify_issues
+    verify_issues(app.state.storage, dataset, task, users)
     from job_loading_checks import verify_job_loading
     verify_job_loading(task, users[0], users[1], users[2], partner["id"])
     response = client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[],"tracks":[]}, format="json")
@@ -111,6 +113,10 @@ def test_workflow():
         return frame_review(request, job_id=job.pk, frame=0).status_code
     with ThreadPoolExecutor(max_workers=2) as executor:
         assert sorted(executor.map(simultaneous_review, range(2))) == [200, 409]
+    issue_response = client.post("/api/issues", {"job": job.pk, "frame": 0,
+        "position": [1, 1, 10, 10], "message": "Wrong box"}, format="json")
+    assert issue_response.status_code == 201, issue_response.content
+    issue_id = issue_response.data["id"]
     review=get(0,1)
     call(frame_review,1,"post",{"revision":review["revision"],"action":"rejected","reason":"Wrong box"},200,job_id=job.pk,frame=0)
     call(frame_review,1,"post",{"revision":review["revision"],"action":"accepted","reason":""},409,job_id=job.pk,frame=0)
@@ -122,6 +128,8 @@ def test_workflow():
     call(manage_engagement,1,"post",{"job_id":job.pk,"user_id":users[1].pk},200,engagement_id=engagement["id"])
     job.refresh_from_db()
     transition(1,{"stage":"validation","state":"new"},200)
+    resolved = client.patch(f"/api/issues/{issue_id}", {"resolved": True}, format="json")
+    assert resolved.status_code == 200, resolved.content
     review=get(0,1)
     call(frame_review,1,"post",{"revision":review["revision"],"action":"accepted","reason":""},200,job_id=job.pk,frame=0)
     totals = next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"])
@@ -133,13 +141,13 @@ def test_workflow():
     transition(1,{"stage":"acceptance","state":"new"},200)
     transition(1,{"state":"completed"},403)
     transition(0,{"state":"completed"},200)
-    assert HubFrameReviewEvent.objects.filter(job=job).count()==4
+    assert HubFrameReviewEvent.objects.filter(job=job).count()==5
     from cvat.apps.dataset_hub.frame_review import invalidate_reviews
     invalidate_reviews(job,{0},users[0].pk,"Saved annotations changed")
     job.refresh_from_db()
     assert job.stage=="validation"
     assert get(0,1)["accepted"]==1
-    assert HubFrameReviewEvent.objects.filter(job=job,decision="invalidated").count()==1
+    assert HubFrameReviewEvent.objects.filter(job=job,decision="invalidated").count()==2
     with database.comparison_connection() as db:
         db.execute("UPDATE datasets SET working_generation=working_generation+1 WHERE dataset_id=%s", (dataset,))
     assert get(0,1)["accepted"] == 0, "Workspace changes must invalidate old reviews, including shared document labels"

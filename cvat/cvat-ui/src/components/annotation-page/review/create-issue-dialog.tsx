@@ -75,9 +75,10 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
             >
                 <Form.Item
                     name='issue_description'
-                    rules={[{ required: true, message: 'Please, fill out the field' }]}
+                    rules={[{ required: true, message: 'Nhập nội dung lỗi cần sửa' }]}
                 >
-                    <Input ref={inputRef} autoComplete='off' placeholder='Please, describe the issue' />
+                    <Input ref={inputRef} autoComplete='off' placeholder='Mô tả lỗi cần sửa'
+                        data-testid='issue-create-message' />
                 </Form.Item>
                 <Row justify='space-between'>
                     <Col>
@@ -86,7 +87,7 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
                             disabled={fetching}
                             className='cvat-create-issue-dialog-cancel-button'
                         >
-                            Cancel
+                            Hủy
                         </Button>
                     </Col>
                     <Col>
@@ -95,9 +96,10 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
                             disabled={fetching}
                             type='primary'
                             htmlType='submit'
+                            data-testid='issue-create-submit'
                             className='cvat-create-issue-dialog-submit-button'
                         >
-                            Submit
+                            Báo lỗi
                         </Button>
                     </Col>
                 </Row>

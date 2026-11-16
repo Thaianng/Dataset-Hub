@@ -2962,7 +2962,49 @@ class IssueViewSet(
             return IssueWriteSerializer
 
     def perform_create(self, serializer, **kwargs):
-        serializer.save(owner=self.request.user)
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        from cvat.apps.dataset_hub.job_frames import relative_frames
+        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        with issue_transaction(serializer.validated_data["job"].pk, self.request.user.pk) as (job, role):
+            if serializer.validated_data["frame"] not in relative_frames(job):
+                raise ValidationError("The issue frame must belong to this job")
+            self.validate_review_assignee(serializer, job, role)
+            issue = serializer.save(owner=self.request.user)
+            if role is not None and not issue.resolved:
+                invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Opened issue #{issue.pk}")
+
+    def validate_review_assignee(self, serializer, job: Job, role: str | None) -> None:
+        if role is None:
+            return
+        from cvat.apps.dataset_hub.workforce_review import team_for_task
+        assignee = serializer.validated_data.get("assignee")
+        if assignee is not None:
+            team = team_for_task(job.segment.task_id)
+            if team is None:
+                raise ValidationError("The dataset review team changed; reload the job before assigning this issue")
+            if assignee.pk not in {*team.annotators, *team.reviewers}:
+                raise ValidationError("Assign review issues to a member of this dataset's annotation team")
+
+    def perform_update(self, serializer):
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        with issue_transaction(serializer.instance.job_id, self.request.user.pk) as (job, role):
+            serializer.instance.refresh_from_db()
+            if role == "annotator" and serializer.instance.owner_id != self.request.user.pk and set(serializer.validated_data) - {"resolved"}:
+                raise PermissionDenied("Annotators may resolve or reopen issues; only reviewers can change their region or assignee")
+            self.validate_review_assignee(serializer, job, role)
+            was_resolved = serializer.instance.resolved
+            issue = serializer.save()
+            if role is not None and was_resolved and not issue.resolved:
+                invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Reopened issue #{issue.pk}")
+
+    def perform_destroy(self, instance):
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        with issue_transaction(instance.job_id, self.request.user.pk) as (job, role):
+            if role is not None:
+                invalidate_reviews(job, {instance.frame}, self.request.user.pk, f"Removed issue #{instance.pk}")
+            instance.delete()
 
 
 @extend_schema(tags=["comments"])
@@ -3041,7 +3083,19 @@ class CommentViewSet(
             return CommentWriteSerializer
 
     def perform_create(self, serializer, **kwargs):
-        serializer.save(owner=self.request.user)
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        with issue_transaction(serializer.validated_data["issue"].job_id, self.request.user.pk):
+            serializer.save(owner=self.request.user)
+
+    def perform_update(self, serializer):
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        with issue_transaction(serializer.instance.issue.job_id, self.request.user.pk):
+            serializer.save()
+
+    def perform_destroy(self, instance):
+        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        with issue_transaction(instance.issue.job_id, self.request.user.pk):
+            instance.delete()
 
 
 @extend_schema(tags=["labels"])

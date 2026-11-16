@@ -1,0 +1,49 @@
+"""Keep native issues within the same team, task lock and acceptance boundary as labels."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Literal
+
+from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied
+
+from cvat.apps.dataset_hub.partner_scope import require_partner_task
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.dataset_hub.workforce_review import team_for_task
+from cvat.apps.engine.models import HubDatasetEngagement, Job, Task
+from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+from storage_api.app import app as hub_application
+
+IssueRole = Literal["admin", "reviewer", "annotator"]
+
+
+def issue_role(job: Job, actor: int) -> IssueRole | None:
+    require_partner_task(actor, job.segment.task_id)
+    team = team_for_task(job.segment.task_id)
+    if team is None:
+        return None
+    if is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_active=True, is_superuser=True).exists():
+        return "admin"
+    if actor in team.reviewers:
+        return "reviewer"
+    if actor == job.assignee_id and actor in team.annotators:
+        return "annotator"
+    raise PermissionDenied("Only this job's annotator, dataset reviewers and Hub administrators may access its issues")
+
+
+@contextmanager
+def issue_transaction(job_id: int, actor: int) -> Iterator[tuple[Job, IssueRole | None]]:
+    with capacity_transaction():
+        job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id)
+        Task.objects.select_for_update().get(pk=job.segment.task_id)
+        job.refresh_from_db()
+        role = issue_role(job, actor)
+        if role is not None:
+            dataset_id = hub_application.state.storage.database.cvat_task_dataset(job.segment.task_id)
+            state = hub_application.state.storage.database.working_state(dataset_id)
+            if state.reverting_to is not None or hub_application.state.storage.database.cvat_assignment_deletion(dataset_id) is not None:
+                raise CapacityConflict("Dataset update is pending; finish it before changing review issues")
+            if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None, released_version__isnull=False).exists():
+                raise CapacityConflict("This engagement has been published; its review issues are read-only")
+        yield job, role

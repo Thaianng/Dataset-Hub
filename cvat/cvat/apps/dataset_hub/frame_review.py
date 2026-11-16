@@ -31,11 +31,19 @@ def record_decision(job: Job, frame: int, fingerprint: str, decision: str, reaso
 
 def require_complete_review(job: Job) -> None:
     fingerprints = annotation_fingerprints(job)
+    require_resolved_issues(job, set(fingerprints))
     accepted = {row.frame for row in HubFrameReview.objects.filter(job=job, decision="accepted")
         if fingerprints.get(row.frame) == row.fingerprint}
     missing = set(fingerprints) - accepted
     if missing:
         raise CapacityConflict(f"Job #{job.pk}: {len(missing)}/{len(fingerprints)} images still require approval; review every image before acceptance")
+
+
+def require_resolved_issues(job: Job, frames: set[int]) -> None:
+    issues = list(job.issues.filter(frame__in=frames, resolved=False).values_list("id", "frame"))
+    if issues:
+        raise CapacityConflict(f"Job #{job.pk}: resolve open issues before approving images: " +
+            ", ".join(f"issue #{identifier} (frame {frame})" for identifier, frame in issues))
 
 
 def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> None:

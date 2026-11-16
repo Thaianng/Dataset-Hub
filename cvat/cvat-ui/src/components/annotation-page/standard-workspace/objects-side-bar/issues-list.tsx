@@ -13,9 +13,11 @@ import Icon, {
 } from '@ant-design/icons';
 import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
+import Button from 'antd/lib/button';
+import { Canvas } from 'cvat-canvas-wrapper';
 
 import {
-    activateObject, fetchAnnotationsAsync, changeFrameAsync, highlightConflict,
+    activateObject, fetchAnnotationsAsync, changeFrameAsync, highlightConflict, updateActiveControl,
 } from 'actions/annotation-actions';
 import { reviewActions } from 'actions/review-actions';
 import CVATTooltip from 'components/common/cvat-tooltip';
@@ -27,6 +29,9 @@ import { ShowGroundTruthIcon } from 'icons';
 
 export default function IssuesListComponent(): JSX.Element {
     const dispatch = useDispatch();
+    const canvas = useSelector((state: CombinedState) => state.annotation.canvas.instance);
+    const saving = useSelector((state: CombinedState) => state.annotation.annotations.saving.uploading);
+    const historyPreview = useSelector((state: CombinedState) => state.annotation.historyPreview);
     const {
         frame,
         frameIssues,
@@ -100,8 +105,16 @@ export default function IssuesListComponent(): JSX.Element {
         <>
             <div className='cvat-objects-sidebar-issues-list-header'>
                 <Row justify='space-between' align='middle'>
-                    <Col span={24}>
-                        <Text>{`Items: ${frameIssues.length}`}</Text>
+                    <Col span={24} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text>{`${frameIssues.filter((issue) => !issue.resolved).length} lỗi chưa xử lý`}</Text>
+                        <Button size='small' data-testid='issue-report' disabled={!ready || saving || !!historyPreview || !(canvas instanceof Canvas)}
+                            onClick={() => {
+                                if (!(canvas instanceof Canvas)) return;
+                                dispatch(reviewActions.switchIssuesHiddenFlag(false));
+                                canvas.cancel();
+                                canvas.selectRegion(true);
+                                dispatch(updateActiveControl(ActiveControl.OPEN_ISSUE));
+                            }}>Báo lỗi</Button>
                     </Col>
                     <Col span={24}>
                         <Row className='cvat-objects-sidebar-issues-toolbar' justify='space-around' align='middle'>
