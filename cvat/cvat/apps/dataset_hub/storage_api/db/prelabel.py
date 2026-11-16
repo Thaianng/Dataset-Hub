@@ -308,7 +308,7 @@ def claim_prelabel_items(
                 FROM claimed
                 WHERE target.run_id = %s AND target.content_sha256 = claimed.content_sha256
                 RETURNING target.run_id, target.content_sha256, target.original_name,
-                          target.width, target.height, target.retry_count
+                          target.width, target.height, target.retry_count, target.error_msg
                 """,
                 (run_id, claim_timeout_seconds, limit, run_id),
             ).fetchall()
@@ -399,7 +399,7 @@ def mark_prelabel_item_done(
             """
             UPDATE prelabel_run_items item
             SET status = 'done', completed_at = clock_timestamp(),
-                result_landing_key = %s
+                result_landing_key = %s, error_msg = NULL
             WHERE item.run_id = %s AND item.content_sha256 = %s AND item.status = 'claimed'
               AND EXISTS (
                   SELECT 1 FROM prelabel_runs run
