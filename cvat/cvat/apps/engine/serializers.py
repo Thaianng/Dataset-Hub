@@ -1035,6 +1035,9 @@ class JobReadListSerializer(serializers.ListSerializer):
                 job.issue__count = issue_counts.get(job.id, 0)
                 job.child_jobs__count = children_counts.get(job.id, 0)
 
+            from cvat.apps.iam.dataset_hub_permissions import job_review_access
+            self.context["hub_review_access"] = job_review_access(request.user.pk, page)
+
             prefetch_related_objects(
                 page,
                 "segment__task__data",
@@ -1051,6 +1054,8 @@ class JobReadSerializer(serializers.ModelSerializer):
     two_level_review = serializers.SerializerMethodField()
 
     def get_two_level_review(self, obj: models.Job) -> bool:
+        if "hub_review_access" in self.context:
+            return self.context["hub_review_access"][obj.pk].two_level_review
         from cvat.apps.dataset_hub.workforce_review import team_for_task
         return team_for_task(obj.segment.task_id) is not None
 
@@ -1060,6 +1065,8 @@ class JobReadSerializer(serializers.ModelSerializer):
         # Webhook snapshots have no acting user and carry no UI permissions.
         if request is None:
             return False
+        if "hub_review_access" in self.context:
+            return self.context["hub_review_access"][obj.pk].can_review
         return can_review_job(request.user.pk, obj)
 
     task_id = serializers.ReadOnlyField(source="get_task_id")

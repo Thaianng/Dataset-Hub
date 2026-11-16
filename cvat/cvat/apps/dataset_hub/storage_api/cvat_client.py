@@ -244,7 +244,8 @@ class CVATConnector:
     def attach_cloud_image_jobs(self, task_id: int, storage_id: int, keys: list[str], jobs: list[list[str]]) -> str:
         response = self.request("POST", f"tasks/{task_id}/data", {
             "image_quality": 100, "server_files": keys, "cloud_storage_id": storage_id,
-            "use_cache": True, "sorting_method": "lexicographical",
+            # Keep the first image usable without downloading dozens of document pages.
+            "chunk_size": 8, "use_cache": True, "sorting_method": "lexicographical",
             "job_file_mapping": jobs,
         })
         return CVATRequestID.model_validate_json(response.content).rq_id

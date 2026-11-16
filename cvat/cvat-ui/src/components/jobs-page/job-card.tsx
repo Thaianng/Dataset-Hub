@@ -77,6 +77,7 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
             ref={itemRef}
             style={{ ...style, height }}
             className={cardClassName}
+            data-testid={`job-card-${job.id}`}
             cover={(
                 <>
                     <Preview

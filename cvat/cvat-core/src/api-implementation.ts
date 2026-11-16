@@ -236,11 +236,12 @@ export default function implementAPI(cvat: CVATCore): CVATCore {
 
         checkExclusiveFields(query, ['jobID', 'filter', 'search'], ['page', 'pageSize', 'sort']);
         if ('jobID' in query) {
-            const results = await serverProxy.jobs.get({ id: query.jobID });
+            const [results, labels] = await Promise.all([
+                serverProxy.jobs.get({ id: query.jobID }),
+                serverProxy.labels.get({ job_id: query.jobID }),
+            ]);
             const [job] = results;
             if (job) {
-                // When request job by ID we also need to add labels to work with them
-                const labels = await serverProxy.labels.get({ job_id: job.id });
                 return Object.assign([new Job({ ...job, labels: labels.results })], { count: 1 });
             }
 

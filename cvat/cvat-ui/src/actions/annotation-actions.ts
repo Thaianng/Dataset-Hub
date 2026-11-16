@@ -1062,15 +1062,20 @@ export function getJobAsync({
             getCore().config.globalObjectsCounter = 0;
             const { task_categories: taskCategories } = await prepareCVATObjects(jobID);
             const [job] = await cvat.jobs.get({ jobID });
-            let gtJob: Job | null = null;
-            if (job.type === JobType.ANNOTATION || job.type === JobType.CONSENSUS_REPLICA) {
-                try {
-                    [gtJob] = await cvat.jobs.get({ taskID, type: JobType.GROUND_TRUTH });
-                } catch (_e) {
-                    // gtJob is not available for workers
-                    // do nothing
-                }
-            }
+            const [groundTruthResult, metadataResult] = await Promise.allSettled([
+                job.type === JobType.ANNOTATION || job.type === JobType.CONSENSUS_REPLICA ?
+                    cvat.jobs.get({ taskID, type: JobType.GROUND_TRUTH }) : Promise.resolve([]),
+                cvat.frames.getMeta('job', job.id),
+            ]);
+            // Workers cannot read the task's ground-truth job; other failures must remain visible.
+            if (groundTruthResult.status === 'rejected' && (
+                !(groundTruthResult.reason instanceof cvat.exceptions.ServerError) ||
+                groundTruthResult.reason.code !== 403
+            )) throw groundTruthResult.reason;
+            if (metadataResult.status === 'rejected') throw metadataResult.reason;
+            const gtJob: Job | null = groundTruthResult.status === 'fulfilled' ?
+                groundTruthResult.value[0] || null : null;
+            const jobMeta = metadataResult.value;
 
             // frame query parameter does not work for GT job
             const frameNumber = Number.isInteger(initialFrame) && gtJob?.id !== job.id ?
@@ -1081,7 +1086,6 @@ export function getJobAsync({
 
             const isAudio = job.dimension === DimensionType.DIMENSION_1D;
             const frameData = isAudio ? null : await job.frames.get(frameNumber);
-            const jobMeta = await cvat.frames.getMeta('job', job.id);
             const frameNumbers = await job.frames.frameNumbers();
             // These requests share frame metadata, but do not depend on decoded pixels.
             // Settle every request before failing so a late annotation load cannot race a retry.

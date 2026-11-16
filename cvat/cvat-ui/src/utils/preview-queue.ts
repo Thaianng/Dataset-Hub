@@ -38,12 +38,11 @@ interface PreviewRequest {
 
 class PreviewQueue {
     private queue: PreviewRequest[] = [];
-    private isProcessing: boolean = false;
-    private currentRequest: PreviewRequest | null = null;
+    private activeRequests: Set<string> = new Set();
 
     public addRequest(request: PreviewRequest): void {
         const isDuplicate = this.queue.some((req) => req.id === request.id) ||
-                           (this.currentRequest && this.currentRequest.id === request.id);
+                           this.activeRequests.has(request.id);
 
         if (!isDuplicate) {
             this.queue.push(request);
@@ -55,22 +54,16 @@ class PreviewQueue {
         this.queue = this.queue.filter((req) => req.id !== id);
     }
 
-    private async processQueue(): Promise<void> {
-        if (this.isProcessing || this.queue.length === 0) {
-            return;
-        }
-
-        this.isProcessing = true;
-
-        while (this.queue.length > 0) {
+    private processQueue(): void {
+        // Leave browser connections available for job data and foreground actions.
+        while (this.queue.length > 0 && this.activeRequests.size < 4) {
             const request = this.queue.shift()!;
-            this.currentRequest = request;
-
-            await this.executeRequest(request);
+            this.activeRequests.add(request.id);
+            void this.executeRequest(request).finally(() => {
+                this.activeRequests.delete(request.id);
+                this.processQueue();
+            });
         }
-
-        this.currentRequest = null;
-        this.isProcessing = false;
     }
 
     private async executeRequest(request: PreviewRequest): Promise<void> {
