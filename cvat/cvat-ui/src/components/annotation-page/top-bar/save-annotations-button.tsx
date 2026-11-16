@@ -2,10 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
-import Icon, { CheckSquareOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import Icon, { CheckSquareOutlined, CloseOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
 import { Popover, Space } from 'antd';
 import CVATFrameReview from 'components/dataset-hub/components/CVATFrameReview';
@@ -38,6 +38,9 @@ registerComponentShortcuts(componentShortcuts);
 function SaveAnnotationsButton(): React.JSX.Element {
     const dispatch = useDispatch();
     const cacheSession = useSelector((state: CombinedState) => `${state.auth.user?.id}:${state.annotation.job.instance?.id}`);
+    const [reviewOpen, setReviewOpen] = useState(false);
+    const reviewButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => { setReviewOpen(false); }, [cacheSession]);
     const frame = useSelector((state: CombinedState) => state.annotation.player.frame.number);
     const annotator = useSelector((state: CombinedState) => state.auth.user?.accountType === 'annotator');
     const {
@@ -73,16 +76,27 @@ function SaveAnnotationsButton(): React.JSX.Element {
                     {isSaving ? 'Saving...' : 'Save'}
                 </Button>
             </CVATTooltip>
-            <Popover trigger='click' placement='bottomLeft' title='Gán nhãn & duyệt ảnh' content={
+            <Popover trigger={[]} open={reviewOpen} placement='bottomLeft' title={
+                <Space style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Gán nhãn & duyệt ảnh</span>
+                    <Button type='text' size='small' icon={<CloseOutlined />} data-testid='cvat-review-close'
+                        aria-label='Đóng bảng gán nhãn và duyệt ảnh' onClick={() => {
+                            setReviewOpen(false);
+                            reviewButton.current?.focus();
+                        }} />
+                </Space>
+            } content={
                 <HubQueryProvider key={`review:${cacheSession}`}>
-                    <Space direction='vertical' size={12}>
+                    <Space direction='vertical' size={12} id='cvat-review-panel' data-testid='cvat-review-panel'>
                         <JobReviewButtons />
                         <CVATFrameProgress />
                         <CVATFrameReview key={frame} />
                     </Space>
                 </HubQueryProvider>
             }>
-                <Button size='small' icon={<CheckSquareOutlined />} data-testid='cvat-review-menu'>Duyệt</Button>
+                <Button ref={reviewButton} size='small' icon={<CheckSquareOutlined />} data-testid='cvat-review-menu'
+                    type={reviewOpen ? 'primary' : 'default'} aria-expanded={reviewOpen} aria-controls='cvat-review-panel'
+                    onClick={() => setReviewOpen(!reviewOpen)}>Duyệt</Button>
             </Popover>
             {!annotator && taskId !== undefined && (
                 <Popover trigger='click' placement='bottomLeft' title='Đồng bộ & lịch sử' content={
