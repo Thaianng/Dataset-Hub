@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 
-test('visual text and cropped table editing persist formatting through native CVAT Save', async ({ page, browserName }) => {
+test('visual text undo/redo and cropped table edits persist through native CVAT Save', async ({ page, browserName }) => {
     test.skip(process.env.CVAT_EDITOR_TEST !== '1', 'Creates and removes a disposable native CVAT task');
     test.setTimeout(180_000);
     page.setDefaultTimeout(20_000);
@@ -76,6 +76,43 @@ test('visual text and cropped table editing persist formatting through native CV
         }
         await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
         const text = page.locator(`[data-testid^="object-attribute-editor-"][data-testid$="-${textLabel.attribute}"]`);
+        const undo = page.locator('.cvat-annotation-header-undo-button');
+        const redo = page.locator('.cvat-annotation-header-redo-button');
+        await text.press('ControlOrMeta+a');
+        await text.press('x');
+        await undo.click();
+        await expect(text).toHaveText('Văn bản thường');
+        await redo.click();
+        await expect(text).toHaveText('x');
+        await text.focus();
+        await text.press('ControlOrMeta+z');
+        await expect(text).toHaveText('Văn bản thường');
+        await text.press('ControlOrMeta+Shift+z');
+        await expect(text).toHaveText('x');
+        await text.press('ControlOrMeta+End');
+        await text.press('y');
+        await expect(text).toHaveText('xy');
+        await text.press('ControlOrMeta+z');
+        await expect(text).toHaveText('x');
+        await text.press('ControlOrMeta+z');
+        await expect(text).toHaveText('Văn bản thường');
+        await text.press('ControlOrMeta+Shift+z');
+        await expect(text).toHaveText('x');
+        await text.press('ControlOrMeta+Shift+z');
+        await expect(text).toHaveText('xy');
+        const textPanel = page.locator(`[data-testid^="object-attribute-panel-"][data-testid$="-${textLabel.attribute}"]`);
+        await textPanel.locator('[data-testid^="attribute-view-raw-"]').click();
+        const rawText = textPanel.locator('textarea[data-testid^="object-attribute-"]');
+        await rawText.press('ControlOrMeta+a');
+        await rawText.press('r');
+        await rawText.press('ControlOrMeta+z');
+        await expect(rawText).toHaveValue('xy');
+        await rawText.press('ControlOrMeta+y');
+        await expect(rawText).toHaveValue('r');
+        await undo.click();
+        await expect(rawText).toHaveValue('xy');
+        await textPanel.locator('[data-testid^="attribute-view-rendered-"]').click();
+        await expect(text).toHaveText('xy');
         if (browserName === 'chromium') {
             await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
             await text.focus();
@@ -158,6 +195,10 @@ test('visual text and cropped table editing persist formatting through native CV
         await answer.press('ControlOrMeta+b');
         await expect(answer.locator('b, strong')).toHaveCount(1);
         await page.getByTestId('document-apply').click();
+        await undo.click();
+        await expect(page.locator('.cvat-document-value')).toHaveText('Đơn vị A');
+        await redo.click();
+        await expect(page.getByTestId('document-html-preview')).toContainText('Đơn vị B');
         const saving = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) &&
             ['PATCH', 'PUT'].includes(response.request().method()));
         await page.locator('.cvat-annotation-header-save-button').click();

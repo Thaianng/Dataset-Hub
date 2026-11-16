@@ -179,10 +179,12 @@ export class AnnotationBase extends AnnotationContext {
 
     protected saveAttributes(attributes: Record<number, string>, frame: number | null): void {
         const undoAttributes = new Map(this.attributes);
-        for (const [id, value] of Object.entries(attributes)) {
-            this.attributes.set(+id, value);
-        }
         const redoAttributes = new Map(this.attributes);
+        for (const [id, value] of Object.entries(attributes)) {
+            redoAttributes.set(+id, value);
+        }
+        // Editing after undo/redo must not mutate a previous history snapshot.
+        this.attributes = redoAttributes;
 
         this.history.do(
             HistoryActions.CHANGED_ATTRIBUTES,
