@@ -8,11 +8,10 @@ import Text from 'antd/lib/typography/Text';
 import Checkbox, { CheckboxChangeEvent } from 'antd/lib/checkbox';
 import Select, { SelectValue } from 'antd/lib/select';
 import Radio, { RadioChangeEvent } from 'antd/lib/radio';
-import Input from 'antd/lib/input';
-import { TextAreaRef } from 'antd/lib/input/TextArea';
 import InputNumber from 'antd/lib/input-number';
 import GlobalHotKeys, { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
-import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
+import AnnotationContent from 'components/common/annotation-content';
+import AnnotationTextEditor from 'components/common/annotation-text-editor';
 import config from 'config';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
@@ -26,6 +25,7 @@ import TableAttributeEditor from '../../table-attribute-editor/table-attribute-e
 
 interface InputElementParameters {
     clientID: number;
+    attributeName: string;
     attrID: number;
     inputType: string;
     values: string[];
@@ -51,20 +51,14 @@ registerComponentShortcuts(componentShortcuts);
 
 function renderInputElement(parameters: InputElementParameters): JSX.Element {
     const {
-        inputType, attrID, clientID, values, currentValue, onChange,
+        inputType, attrID, clientID, attributeName, values, currentValue, onChange,
     } = parameters;
 
-    const ref = useRef<TextAreaRef>(null);
-    const [selectionStart, setSelectionStart] = useState<number>(currentValue.length);
     const [localAttrValue, setAttributeValue] = useState(currentValue);
-
+    const editor = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        const textArea = ref?.current?.resizableTextArea?.textArea;
-        if (textArea instanceof HTMLTextAreaElement) {
-            textArea.selectionStart = selectionStart;
-            textArea.selectionEnd = selectionStart;
-        }
-    }, [currentValue]);
+        editor.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
+    }, [clientID, attrID]);
 
     useEffect(() => {
         // attribute value updated from inside the app (for example undo/redo)
@@ -172,29 +166,13 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
     const renderText = (): JSX.Element => (
         <>
             <Text strong>Text: </Text>
-            <div className='attribute-annotation-sidebar-attr-elem-wrapper'>
-                <Input.TextArea
-                    autoFocus
-                    ref={ref}
-                    key={`${clientID}:${attrID}`}
-                    value={localAttrValue}
-                    onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => {
-                        const { value } = event.target;
-                        if (ref.current?.resizableTextArea?.textArea) {
-                            setSelectionStart(ref.current.resizableTextArea.textArea.selectionStart);
-                        }
-                        setAttributeValue(value);
-                    }}
-                    onKeyDown={handleKeydown}
-                />
-                {hasAnnotationHtml(localAttrValue) && (
-                    <details open className='cvat-annotation-html-preview' data-testid='attribute-html-preview'>
-                        <summary>Xem nội dung</summary>
-                        <AnnotationContent content={localAttrValue} />
-                    </details>
-                )}
-                <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={false} onChange={
-                    setAttributeValue} />
+            <div ref={editor} className='attribute-annotation-sidebar-attr-elem-wrapper'>
+                {/<table[\s>]/i.test(localAttrValue) ? <AnnotationContent content={localAttrValue} /> :
+                    <AnnotationTextEditor key={`${clientID}:${attrID}`} value={localAttrValue} disabled={false}
+                        label='Nội dung' testId={`aam-attribute-editor-${clientID}-${attrID}`}
+                        onChange={setAttributeValue} />}
+                <TableAttributeEditor clientID={clientID} attributeName={attributeName} value={localAttrValue}
+                    disabled={false} onChange={setAttributeValue} />
             </div>
         </>
     );
@@ -382,6 +360,7 @@ function AttributeEditor(props: Props): JSX.Element {
             <hr />
             {renderInputElement({
                 clientID,
+                attributeName: attribute.name,
                 attrID,
                 inputType,
                 currentValue,

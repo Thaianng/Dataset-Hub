@@ -16,6 +16,8 @@
     .cvat-table-reference-zoom .ant-slider { flex: 1; }
     .cvat-table-editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--table-border); }
     .cvat-table-editor-tools .ant-btn { border-radius: 6px; }
+    .cvat-text-format-tools { border-right: 1px solid var(--table-border); padding-right: 8px; margin-right: 2px; }
+    .cvat-text-editor-input { min-height: 38px; max-height: 260px; padding: 7px 8px; background: transparent; border: 0; border-radius: 0; font-size: 13px; }
     .cvat-table-selection-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f8f9fb; color: #596273; font-size: 12px; }
     .cvat-table-selection-bar .ant-checkbox-wrapper { font-size: 12px; }
     .cvat-table-editor-scroll { flex: 1; min-height: 0; overflow: auto; }

@@ -13,6 +13,7 @@ import InputNumber from 'antd/lib/input-number';
 import Text from 'antd/lib/typography/Text';
 
 import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
+import AnnotationTextEditor from 'components/common/annotation-text-editor';
 import config from 'config';
 import { clamp } from 'utils/math';
 import TextArea, { TextAreaRef } from 'antd/lib/input/TextArea';
@@ -185,7 +186,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
     }
 
     return (
-        <Col span={24}>
+        <Col span={24} data-testid={`object-attribute-panel-${clientID}-${attrID}`}>
             <div className='cvat-object-item-content-heading'>
                 <span className='cvat-object-item-text-attribute-label' id={`attribute-label-${clientID}-${attrID}`}>
                     {attrName === 'content' ? 'Nội dung' : attrName}
@@ -206,7 +207,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                 ]}
                 onChange={(value) => setView(value as 'rendered' | 'raw')} />
             </div>
-            {view === 'raw' ? <TextArea
+            {view === 'raw' && <TextArea
                 id={`object-attribute-${clientID}-${attrID}`}
                 data-testid={`object-attribute-${clientID}-${attrID}`}
                 aria-labelledby={`attribute-label-${clientID}-${attrID}`}
@@ -221,15 +222,22 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                 }}
                 value={localAttrValue}
                 className='cvat-object-item-text-attribute'
-            /> : <div className='cvat-object-item-value-preview' role='region' aria-labelledby={
-                `attribute-label-${clientID}-${attrID}`}
-            data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' :
-                `attribute-value-preview-${clientID}-${attrID}`}>
+            />}
+            {view === 'rendered' && !readonly && !/<table[\s>]/i.test(localAttrValue) && <AnnotationTextEditor
+                key={`${clientID}-${attrID}`} value={localAttrValue} disabled={readonly}
+                label={attrName === 'content' ? 'Nội dung' : attrName}
+                testId={`object-attribute-editor-${clientID}-${attrID}`} onChange={setAttributeValue}
+            />}
+            {view === 'rendered' && (readonly || /<table[\s>]/i.test(localAttrValue)) && <div
+                className='cvat-object-item-value-preview' role='region' aria-labelledby={
+                    `attribute-label-${clientID}-${attrID}`}
+                data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' :
+                    `attribute-value-preview-${clientID}-${attrID}`}>
                 {localAttrValue ? <AnnotationContent content={localAttrValue} /> : <span className=
                     'cvat-object-item-value-empty'>Chưa có nội dung</span>}
             </div>}
-            <TableAttributeEditor clientID={clientID} value={localAttrValue} disabled={readonly} onChange={
-                setAttributeValue} />
+            <TableAttributeEditor clientID={clientID} attributeName={attrName} value={localAttrValue}
+                disabled={readonly} onChange={setAttributeValue} />
         </Col>
     );
 }

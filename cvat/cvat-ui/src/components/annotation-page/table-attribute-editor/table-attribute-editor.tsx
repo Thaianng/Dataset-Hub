@@ -1,13 +1,18 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
+import { CombinedState } from 'reducers';
+import { ObjectState } from 'cvat-core-wrapper';
 import {
-    Alert, Button, Checkbox, Dropdown, Input, Modal, Select, Tooltip,
+    Alert, Button, Checkbox, Dropdown, Modal, Select, Tooltip,
 } from 'antd';
 import {
     TableOutlined, PlusOutlined, DeleteOutlined, MergeCellsOutlined, SplitCellsOutlined, UndoOutlined,
 } from '@ant-design/icons';
+import { AnnotationTextInput, AnnotationTextToolbar } from 'components/common/annotation-text-editor';
+import { annotationHtml, annotationTextHtml, hasAnnotationHtml } from 'components/common/annotation-html';
 import { readTables, updateTableCells, validateTableAttribute } from './table-model';
 import {
     tableGrid, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
@@ -18,6 +23,7 @@ import './styles.scss';
 
 interface Props {
     clientID: number;
+    attributeName: string;
     value: string;
     disabled: boolean;
     onChange(value: string): void;
@@ -25,8 +31,10 @@ interface Props {
 interface Draft { html: string; changes: Record<number, string> }
 
 export default function TableAttributeEditor({
-    clientID, value, disabled, onChange,
+    clientID, attributeName, value, disabled, onChange,
 }: Props): JSX.Element | null {
+    const labelName = useSelector((state: CombinedState) => (state.annotation.annotations.states as ObjectState[])
+        .flatMap((entry) => [entry, ...entry.elements]).find((entry) => entry.clientID === clientID)?.label.name);
     const [source, setSource] = useState<string | null>(null);
     const [draft, setDraft] = useState<Draft>({ html: '', changes: {} });
     const [past, setPast] = useState<Draft[]>([]);
@@ -34,6 +42,8 @@ export default function TableAttributeEditor({
     const [selection, setSelection] = useState<number[]>([]);
     const [selecting, setSelecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const editor = useRef<HTMLDivElement>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
     const parsed = useMemo(() => {
         if (!draft.html) return { tables: [], grid: null, problem: null };
         try {
@@ -43,7 +53,9 @@ export default function TableAttributeEditor({
             return { tables: [], grid: null, problem: reason.message };
         }
     }, [draft.html, tableIndex]);
-    if (!/<table[\s>]/i.test(value)) return null;
+    const hasTable = /<table[\s>]/i.test(value);
+    const tableLabel = ['table', 'bảng', 'bang'].includes(labelName?.split('/').pop()?.trim().toLowerCase() || '');
+    if (!hasTable && !(tableLabel && attributeName === 'content')) return null;
     const stale = source !== null && source !== value;
     const locked = disabled || stale;
     const active = parsed.grid?.cells.find((cell) => cell.index === selection[0]);
@@ -60,13 +72,19 @@ export default function TableAttributeEditor({
     const totalWidth = columnWidths.reduce((sum, width) => sum + width, 0);
 
     const open = (): void => {
-        setSource(value); setDraft({ html: value, changes: {} }); setPast([]);
+        const html = hasTable ? value : `<table><tbody><tr><td>${hasAnnotationHtml(value) ? annotationHtml(value) :
+            annotationTextHtml(value)}</td><td></td></tr><tr><td></td><td></td></tr></tbody></table>`;
+        setSource(value); setDraft({ html, changes: {} }); setPast([]);
         setTableIndex(0); setSelection([]); setSelecting(false); setError(null);
+    };
+    const close = (): void => {
+        setSource(null);
+        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
     };
     const apply = (): void => {
         if (source === null || locked) return;
         try {
-            onChange(validateTableAttribute(updateTableCells(draft.html, draft.changes))); setSource(null);
+            onChange(validateTableAttribute(updateTableCells(draft.html, draft.changes))); close();
         } catch (reason) { if (!(reason instanceof Error)) throw reason; setError(reason.message); }
     };
     const transform = (operation: (html: string) => string): void => {
@@ -129,13 +147,15 @@ export default function TableAttributeEditor({
     ] : [];
 
     return <>
-        <Button size='small' icon={<TableOutlined />} disabled={disabled} onClick={open}
-            data-testid='cvat-table-edit-open'>Sửa bảng</Button>
-        <Modal open={source !== null} title='Chỉnh sửa bảng' width='96vw' style={{ top: 20 }}
-            className='cvat-table-editor' onCancel={() => setSource(null)} maskClosable={false}
+        <Button ref={trigger} size='small' icon={<TableOutlined />} disabled={disabled} onClick={open}
+            data-testid='cvat-table-edit-open'>{hasTable ? 'Sửa bảng' : 'Tạo bảng'}</Button>
+        {/* Keep hit targets stable during rapid edits and release the portal immediately on close. */}
+        {source !== null && <Modal open title='Chỉnh sửa bảng' width='96vw' style={{ top: 20 }}
+            transitionName='' maskTransitionName=''
+            className='cvat-table-editor' onCancel={close} maskClosable={false}
             footer={<div className='cvat-table-editor-footer'><span>Áp dụng rồi nhấn Save của CVAT để lưu nhãn.</
                 span><div>
-                <Button data-testid='cvat-table-edit-cancel' onClick={() => setSource(null)}>Hủy</Button>
+                <Button data-testid='cvat-table-edit-cancel' onClick={close}>Hủy</Button>
                 <Button type='primary' data-testid='cvat-table-edit-apply' disabled={locked || !table}
                     onClick={apply}>Áp dụng</Button>
             </div></div>}>
@@ -143,7 +163,7 @@ export default function TableAttributeEditor({
             {parsed.problem && <Alert type='error' showIcon message={parsed.problem} />}
             {stale && <Alert type='error' showIcon message=
                 'Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.' />}
-            {source !== null && <div className='cvat-table-editor-layout'>
+            <div className='cvat-table-editor-layout'>
                 <TableReferenceImage clientID={clientID} />
                 <section className='cvat-table-editor-data' aria-label='Bảng chỉnh sửa'>
                     <div className='cvat-table-pane-heading'><strong>Bảng chỉnh sửa</strong>
@@ -157,6 +177,7 @@ export default function TableAttributeEditor({
                         <span>{parsed.grid?.rows || 0} hàng · {parsed.grid?.columns || 0} cột</span>
                     </div>
                     <div className='cvat-table-editor-tools'>
+                        <AnnotationTextToolbar target={editor} disabled={locked || selecting} />
                         <Dropdown trigger={['click']} menu={{ items: insertItems }} disabled={locked || !active}>
                             <Button icon={<PlusOutlined />} disabled={locked || !active} data-testid=
                                 'table-insert'>Chèn</Button>
@@ -189,7 +210,7 @@ export default function TableAttributeEditor({
                         <span>{selection.length ? `${selection.length} ô được chọn` :
                             'Chọn ô để sửa · Shift + bấm để chọn vùng'}</span>
                     </div>
-                    <div className='cvat-table-editor-scroll'>
+                    <div ref={editor} className='cvat-table-editor-scroll'>
                         {table && <table data-testid={`cvat-table-editor-table-${tableIndex}`} style={{
                             minWidth:
                              columnWidths.length * 72,
@@ -202,32 +223,31 @@ export default function TableAttributeEditor({
                             <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell) => {
                                 const Cell = cell.header ? 'th' : 'td';
                                 return <Cell key={cell.index} rowSpan={cell.rowSpan} colSpan={cell.colSpan}
-                                    className={selection.includes(cell.index) ? 'is-selected' : ''}>
-                                    <Input.TextArea autoSize={{ minRows: 1, maxRows: 12 }}
-                                        aria-label={`Bảng ${tableIndex + 1}, hàng ${rowIndex + 1}, ô ${cell.index + 1}`}
-                                        data-testid={`cvat-table-editor-cell-${cell.index}`} disabled={locked}
-                                        readOnly={selecting}
-                                        value={draft.changes[cell.index] ?? cell.text}
-                                        onMouseDown={(event) => choose(cell.index, event)}
-                                        onFocus={() => {
-                                            if (!selection.includes(cell.index)) setSelection([cell.index]);
-                                        }}
-                                        onKeyDown={(event) => {
-                                            event.stopPropagation();
-                                            if (selecting && event.key === ' ') {
-                                                event.preventDefault();
-                                                setSelection(selection.includes(cell.index) ?
-                                                    selection.filter((index) => index !== cell.index) :
-                                                    [...selection, cell.index]);
-                                            }
-                                        }}
-                                        onChange={(event) => {
+                                    className={selection.includes(cell.index) ? 'is-selected' : ''}
+                                    tabIndex={selecting ? 0 : undefined}
+                                    onMouseDown={(event) => choose(cell.index, event)}
+                                    onFocus={() => {
+                                        if (!selection.includes(cell.index)) setSelection([cell.index]);
+                                    }} onKeyDown={(event) => {
+                                        event.stopPropagation();
+                                        if (selecting && event.key === ' ') {
+                                            event.preventDefault();
+                                            setSelection(selection.includes(cell.index) ?
+                                                selection.filter((index) => index !== cell.index) :
+                                                [...selection, cell.index]);
+                                        }
+                                    }}>
+                                    <AnnotationTextInput
+                                        label={`Bảng ${tableIndex + 1}, hàng ${rowIndex + 1}, ô ${cell.index + 1}`}
+                                        testId={`cvat-table-editor-cell-${cell.index}`} disabled={locked || selecting}
+                                        value={draft.changes[cell.index] ?? `<span>${cell.html}</span>`}
+                                        onChange={(html) => {
                                             setPast([...past.slice(-49), draft]); setDraft({
                                                 ...draft,
                                                 changes: {
                                                     ...draft.changes,
                                                     [cell.index]:
-                                             event.target.value,
+                                             html,
                                                 },
                                             }); setError(null);
                                         }} />
@@ -236,7 +256,7 @@ export default function TableAttributeEditor({
                         </table>}
                     </div>
                 </section>
-            </div>}
-        </Modal>
+            </div>
+        </Modal>}
     </>;
 }
