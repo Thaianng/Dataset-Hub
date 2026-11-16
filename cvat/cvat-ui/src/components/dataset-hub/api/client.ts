@@ -1522,6 +1522,76 @@ export interface PendingVersionReview {
   member_count: number;
 }
 
+export const workNotificationTitles = {
+  assigned: "Job mới được giao",
+  submitted: "Job chờ review",
+  returned: "Job bị trả sửa",
+  reviewed: "Job chờ admin nghiệm thu",
+  accepted: "Job đã nghiệm thu",
+  frame_rejected: "Ảnh cần sửa",
+  issue_opened: "Issue mới",
+  help_requested: "Cần hỗ trợ",
+  issue_commented: "Trao đổi mới",
+  issue_resolved: "Issue đã xử lý",
+  issue_reopened: "Issue được mở lại",
+};
+
+export interface WorkNotification {
+  id: number;
+  kind: keyof typeof workNotificationTitles;
+  task_id: number;
+  task_name: string;
+  dataset_name: string;
+  job_id: number;
+  frame: number | null;
+  issue_id: number | null;
+  issue_resolved: boolean | null;
+  stage: "annotation" | "validation" | "acceptance";
+  state: "new" | "in progress" | "completed" | "rejected";
+  actor: string | null;
+  message: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface WorkInbox {
+  items: WorkNotification[];
+  total: number;
+  unread: number;
+  latest_id: number | null;
+}
+
+export async function getWorkNotifications(offset: number, unread: boolean): Promise<WorkInbox> {
+  const response = await request<WorkInbox>(`/v1/work-notifications?offset=${offset}&unread=${unread}`);
+  if (!Number.isInteger(response.total) || response.total < 0 || !Number.isInteger(response.unread) ||
+    response.unread < 0 || !(response.latest_id === null ||
+      (Number.isInteger(response.latest_id) && response.latest_id > 0)) ||
+    !Array.isArray(response.items) || response.items.some((item) => !item || !Number.isInteger(item.id) ||
+    item.id < 1 || !Object.hasOwn(workNotificationTitles, item.kind) ||
+    !Number.isInteger(item.job_id) || item.job_id < 1 ||
+    !Number.isInteger(item.task_id) || item.task_id < 1 || typeof item.task_name !== "string" ||
+    typeof item.dataset_name !== "string" ||
+    !(item.frame === null || (Number.isInteger(item.frame) && item.frame >= 0)) ||
+    !(item.issue_id === null || (Number.isInteger(item.issue_id) && item.issue_id > 0)) ||
+    !(item.issue_resolved === null || typeof item.issue_resolved === "boolean") ||
+    !["annotation", "validation", "acceptance"].includes(item.stage) ||
+    !["new", "in progress", "completed", "rejected"].includes(item.state) ||
+    !(item.actor === null || typeof item.actor === "string") || typeof item.message !== "string" ||
+    typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
+    !(item.read_at === null || (typeof item.read_at === "string" && Number.isFinite(Date.parse(item.read_at)))))) {
+    throw new Error("Thông báo công việc: dữ liệu API không hợp lệ.");
+  }
+  return response;
+}
+
+export function readWorkNotification(id: number): Promise<{ read: boolean }> {
+  return request(`/v1/work-notifications/${id}/read`, { method: "PUT" });
+}
+
+export function readWorkInbox(throughId: number): Promise<{ read: boolean }> {
+  return request("/v1/work-notifications/read", { method: "PUT", body: JSON.stringify({ through_id: throughId }) });
+}
+
 export async function getPendingVersionReviews(offset: number): Promise<{ total: number; items:
 PendingVersionReview[] }> {
   const response = await request<{ total: number; items: PendingVersionReview[] }

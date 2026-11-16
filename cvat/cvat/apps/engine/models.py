@@ -1965,6 +1965,36 @@ class HubFrameReviewEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class HubWorkNotification(models.Model):
+    """Recipient-specific work events; opening a notification never changes review state."""
+
+    class Kind(models.TextChoices):
+        ASSIGNED = "assigned"
+        SUBMITTED = "submitted"
+        RETURNED = "returned"
+        REVIEWED = "reviewed"
+        ACCEPTED = "accepted"
+        FRAME_REJECTED = "frame_rejected"
+        ISSUE_OPENED = "issue_opened"
+        HELP_REQUESTED = "help_requested"
+        ISSUE_COMMENTED = "issue_commented"
+        ISSUE_RESOLVED = "issue_resolved"
+        ISSUE_REOPENED = "issue_reopened"
+
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hub_work_notifications")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="hub_work_events")
+    job = models.ForeignKey(Job, on_delete=models.CASCADE)
+    issue = models.ForeignKey(Issue, on_delete=models.CASCADE, null=True)
+    frame = models.PositiveIntegerField(null=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    message = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["recipient", "-id"], name="hub_work_recipient_idx")]
+
+
 class HubAnnotationPartner(models.Model):
     name = models.CharField(max_length=200, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)

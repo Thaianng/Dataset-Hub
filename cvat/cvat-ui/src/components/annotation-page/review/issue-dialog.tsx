@@ -159,7 +159,8 @@ export default function IssueDialog(props: Props): JSX.Element {
                 </Col>
                 <Col>
                     <CVATTooltip title='Collapse the chat'>
-                        <CloseOutlined onClick={collapse} />
+                        <Button type='text' size='small' icon={<CloseOutlined />} aria-label='Đóng Issue'
+                            data-testid={`issue-collapse-${id}`} onClick={collapse} />
                     </CVATTooltip>
                 </Col>
             </Row>

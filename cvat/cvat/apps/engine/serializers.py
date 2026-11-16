@@ -1494,6 +1494,7 @@ class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
 
     @guard_job_capacity
     def update(self, instance: models.Job, validated_data: dict[str, Any]):
+        previous = (instance.assignee_id, instance.stage, instance.state)
         stage = validated_data.get("stage", instance.stage)
         state = validated_data.get(
             "state", models.StateChoice.NEW if stage != instance.stage else instance.state
@@ -1518,6 +1519,12 @@ class JobWriteSerializer(WriteOnceMixin, serializers.ModelSerializer):
             instance.update_assignee(assignee_id)
 
         instance = super().update(instance, validated_data)
+        if self.context.get("hub_version_restore") is not True:
+            from cvat.apps.dataset_hub.work_notifications import notify_job_change
+            request = self.context.get("request")
+            actor = request.user.pk if request is not None else self.context.get("hub_actor_id")
+            if actor is not None:
+                notify_job_change(instance, actor, *previous)
         return instance
 
 
