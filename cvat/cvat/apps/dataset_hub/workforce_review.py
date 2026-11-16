@@ -18,7 +18,7 @@ from storage_api.db import workforce_planning as store
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict
 
 if TYPE_CHECKING:
-    from cvat.apps.engine.models import Job
+    from cvat.apps.engine.models import Job, HubWorkforceLimit, HubDatasetEngagement
 
 
 class ReviewTeam(BaseModel):
@@ -32,27 +32,45 @@ class ReviewTeam(BaseModel):
 
 def team_for_task(task_id: int) -> ReviewTeam | None:
     """Resolve active role grants without blocking saved-label reads for stale teams."""
+    return teams_for_tasks([task_id]).get(task_id)
+
+
+def teams_for_tasks(task_ids: list[int]) -> dict[int, ReviewTeam | None]:
+    """Share a metadata connection and dataset lookup within one job page only."""
     from cvat.apps.engine.models import HubWorkforceLimit, HubDatasetEngagement
 
+    if not task_ids:
+        return {}
     limit = HubWorkforceLimit.objects.filter(pk=1).first()
     with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
-        row = db.execute("SELECT dataset_id FROM cvat_tasks WHERE task_id=%s AND NOT archived", (task_id,)).fetchone()
-        if row is None:
-            return None
-        engagement = HubDatasetEngagement.objects.filter(dataset_id=row[0], closed_at=None).first()
-        if engagement:
-            active = [entry[0] for entry in db.execute("SELECT cvat_user_id FROM users WHERE disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()]
-            members = engagement.partner.hubpartnermember_set.filter(user__is_active=True, user_id__in=active)
-            return ReviewTeam(dataset_id=row[0], revision=engagement.pk, manager_id=engagement.created_by,
-                reviewers=list(members.filter(reviewer=True).values_list("user_id", flat=True)),
-                annotators=list(members.values_list("user_id", flat=True)), rejection_limit=engagement.max_rejections)
-        team = store.team(db, row[0])
-        if team is None:
-            return None
-        people = {person.id: person.cvat_id for person in store.people(db)}
+        rows = db.execute("""SELECT t.task_id, t.dataset_id, d.configuration FROM cvat_tasks t
+            LEFT JOIN workforce_team_drafts d USING(dataset_id)
+            WHERE t.task_id=ANY(%s) AND NOT t.archived""", (task_ids,)).fetchall()
+        dataset_ids = {dataset_id for _, dataset_id, _ in rows}
+        engagements = {entry.dataset_id: entry for entry in HubDatasetEngagement.objects.filter(
+            dataset_id__in=dataset_ids, closed_at=None).select_related("partner")}
+        drafts = {dataset_id: store.TeamDraft.model_validate(configuration)
+            if dataset_id not in engagements and configuration is not None else None
+            for _, dataset_id, configuration in rows}
+        teams = {dataset_id: _team_for_dataset(db, dataset_id, limit, engagements.get(dataset_id), draft)
+            for dataset_id, draft in drafts.items()}
+    return {task_id: teams[dataset_id] for task_id, dataset_id, _ in rows}
+
+
+def _team_for_dataset(db: psycopg.Connection, dataset_id: UUID, limit: "HubWorkforceLimit | None",
+    engagement: "HubDatasetEngagement | None", team: store.TeamDraft | None) -> ReviewTeam | None:
+    if engagement:
+        active = [entry[0] for entry in db.execute("SELECT cvat_user_id FROM users WHERE disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()]
+        members = engagement.partner.hubpartnermember_set.filter(user__is_active=True, user_id__in=active)
+        return ReviewTeam(dataset_id=dataset_id, revision=engagement.pk, manager_id=engagement.created_by,
+            reviewers=list(members.filter(reviewer=True).values_list("user_id", flat=True)),
+            annotators=list(members.values_list("user_id", flat=True)), rejection_limit=engagement.max_rejections)
+    if team is None:
+        return None
+    people = {person.id: person.cvat_id for person in store.people(db)}
     active = set(get_user_model().objects.filter(pk__in=people.values(), is_active=True).values_list("pk", flat=True))
     people = {person: native_id for person, native_id in people.items() if native_id in active}
-    return ReviewTeam(dataset_id=row[0], revision=team.revision, manager_id=people.get(team.manager_id),
+    return ReviewTeam(dataset_id=dataset_id, revision=team.revision, manager_id=people.get(team.manager_id),
         reviewers=[people[person] for person in team.reviewer_ids if person in people],
         annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit if limit else None)
 
@@ -61,6 +79,10 @@ def can_review(team: ReviewTeam, job: "Job", actor: int) -> bool:
     from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
     from django.contrib.auth import get_user_model
     administrator = is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_superuser=True).exists()
+    return review_stage_allowed(team, job, actor, administrator)
+
+
+def review_stage_allowed(team: ReviewTeam, job: "Job", actor: int, administrator: bool) -> bool:
     if job.stage == "validation":
         return actor in team.reviewers or administrator
     if job.stage == "acceptance":
