@@ -111,7 +111,8 @@ export const AnnotationTextInput = React.forwardRef<HTMLDivElement, InputProps>(
         const html = annotationHtml(ref.current.innerHTML).replace(/\n/g, '<br>');
         const text = ref.current.textContent || '';
         let next = html;
-        if (!hasAnnotationHtml(html)) next = hasAnnotationHtml(text) ? `<span>${html}</span>` : text;
+        if (!text && !ref.current.querySelector('table, hr')) next = '';
+        else if (!hasAnnotationHtml(html)) next = hasAnnotationHtml(text) ? `<span>${html}</span>` : text;
         setError(Array.from(next).length > 65535 ? 'Nội dung vượt giới hạn 65.535 ký tự của CVAT.' : '');
         if (next !== emitted.current) { emitted.current = next; onChange(next); }
     };
@@ -132,6 +133,11 @@ export const AnnotationTextInput = React.forwardRef<HTMLDivElement, InputProps>(
                 composing.current = false; publish();
             }} onKeyDown={(event) => {
                 event.stopPropagation();
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.altKey) {
+                    event.preventDefault();
+                    setError('Nhấn Áp dụng trước, rồi Save để lưu nhãn.');
+                    return;
+                }
                 const format = formats.find((entry) => entry.key.toLowerCase() === event.key.toLowerCase());
                 if (format && (event.ctrlKey || event.metaKey) && !event.altKey && !disabled) {
                     event.preventDefault();
