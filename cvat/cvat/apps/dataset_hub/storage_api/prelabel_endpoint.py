@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -51,6 +51,20 @@ class EndpointPrelabelStart(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     preview_id: UUID
+
+
+class PrelabelRetryState(BaseModel):
+    retry_count: int = Field(ge=0, strict=True)
+    error_msg: str | None
+
+
+def prelabel_correction_config(config: PrelabelEndpointConfig, error_msg: str, attempt: int) -> PrelabelEndpointConfig:
+    """Regenerate invalid HTML with model feedback without changing the saved run configuration."""
+    prompt = (f"{config.prompt}\n\nCorrection attempt {attempt}. The previous response failed validation: {error_msg}\n"
+        "Re-read the image and return the full corrected HTML layout. Every data-bbox must contain four finite "
+        "numbers between 0 and 1000 with x0 < x1 and y0 < y1. Every layout block must have a non-empty "
+        "data-label. Return only the complete corrected HTML, without explanations.\n")
+    return PrelabelEndpointConfig.model_validate({**config.model_dump(), "prompt": prompt})
 
 
 def prelabel_slots(config: PrelabelEndpointConfig, legacy_concurrency: int) -> list[PrelabelEndpointConfig]:

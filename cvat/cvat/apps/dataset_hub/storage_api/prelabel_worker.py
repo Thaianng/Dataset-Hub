@@ -22,9 +22,11 @@ from storage_api.models import AnnotationCommitRequest
 from storage_api.deps import StorageContext
 from storage_api.iceberg import IcebergConnector
 from storage_api.infer_worker import build_coco as build_endpoint_coco
+from storage_api.inference_geometry import LAYOUT_ERROR_PREFIX
 from storage_api.ivp import InferResult
 from storage_api.prelabel_endpoint import (
-    PrelabelEndpointConfig, checked_preview_result, claim_preview, fail_preview, finish_preview, infer_dataset_image,
+    PrelabelEndpointConfig, PrelabelRetryState, checked_preview_result, claim_preview, fail_preview, finish_preview,
+    infer_dataset_image, prelabel_correction_config,
 )
 from storage_api.prelabel_version import release_prelabel_version
 from storage_api.s3 import S3Connector, landing_key
@@ -157,6 +159,12 @@ def _process_endpoint_item(
     config: PrelabelEndpointConfig, run_id: UUID, item: dict[str, JsonValue],
 ) -> None:
     content_sha256 = str(item["content_sha256"])
+    retry = PrelabelRetryState.model_validate(item)
+    if retry.retry_count > 0 and retry.error_msg is not None and retry.error_msg.startswith(LAYOUT_ERROR_PREFIX):
+        config = prelabel_correction_config(config, retry.error_msg, retry.retry_count + 1)
+        logger.warning("prelabel.validation_retry", extra={"run_id": str(run_id),
+            "content_sha256": content_sha256, "attempt": retry.retry_count + 1,
+            "validation_error": retry.error_msg})
     result = infer_dataset_image(database, s3, settings, config, content_sha256)
     checked_preview_result(result)
     current = database.prelabel_run(run_id)
