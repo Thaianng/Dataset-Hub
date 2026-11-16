@@ -5,12 +5,17 @@ import json
 import re
 from typing import Annotated
 
-from pydantic import BaseModel, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
 
 Coordinate = Annotated[float, Field(ge=0, le=1000, strict=True, allow_inf_nan=False)]
 FENCE = re.compile(r"```[A-Za-z]*\n(.*?)\n?```", re.S)
 DIV_TAG = re.compile(r"<(/?)div\b([^>]*)>", re.I)
 ATTRIBUTE = re.compile(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+LAYOUT_ERROR_PREFIX = "Invalid HTML layout: "
+
+
+class LayoutPredictionError(ValueError):
+    """Invalid model HTML, identified by a stable prefix in persisted Prelabel failures."""
 
 
 # Where a normalized (x, y) of the EXIF-upright image lies in the stored (raw) pixels, per EXIF orientation.
@@ -57,7 +62,10 @@ def parse_regions(content: str, truncated: bool = False) -> list[PredictedRegion
     if fenced:
         value = fenced.group(1).strip()
     if value.startswith("<") or "data-bbox=" in value:
-        return parse_html_regions(value, truncated)
+        try:
+            return parse_html_regions(value, truncated)
+        except ValueError as error:
+            raise LayoutPredictionError(f"{LAYOUT_ERROR_PREFIX}{error}") from error
     return TypeAdapter(list[PredictedRegion]).validate_python(json.loads(value))
 
 
@@ -75,11 +83,6 @@ def parse_html_regions(value: str, truncated: bool = False) -> list[PredictedReg
                       for name, double, single in ATTRIBUTE.findall(tag.group(2))}
         if "data-bbox" not in attributes:
             continue
-        numbers = [part for part in re.split(r"[\s,]+", attributes["data-bbox"].strip()) if part]
-        if len(numbers) != 4:
-            raise ValueError(f"data-bbox needs four numbers, received {attributes['data-bbox']!r}")
-        if not attributes.get("data-label", "").strip():
-            raise ValueError(f"Layout block at data-bbox={attributes['data-bbox']!r} has no data-label")
         depth = 1
         while index < len(tags) and depth:
             depth += -1 if tags[index].group(1) else 1
@@ -89,6 +92,21 @@ def parse_html_regions(value: str, truncated: bool = False) -> list[PredictedReg
         if depth:
             raise ValueError(f"Layout block at data-bbox={attributes['data-bbox']!r} is not closed")
         inner = value[tag.end():tags[index - 1].start()].strip()
-        regions.append(PredictedRegion(label=attributes["data-label"].strip(),
-            bbox_2d=tuple(float(number) for number in numbers), text=inner or None))
+        context = inner if len(inner) <= 600 else inner[:300] + "..." + inner[-300:]
+        numbers = [part for part in re.split(r"[\s,]+", attributes["data-bbox"].strip()) if part]
+        if len(numbers) != 4:
+            raise ValueError(f"data-bbox needs four numbers, received {attributes['data-bbox']!r}; block={context!r}")
+        if not attributes.get("data-label", "").strip():
+            raise ValueError(f"Layout block at data-bbox={attributes['data-bbox']!r} has no data-label; block={context!r}")
+        try:
+            region = PredictedRegion(label=attributes["data-label"].strip(),
+                bbox_2d=tuple(float(number) for number in numbers), text=inner or None)
+        except ValidationError as error:
+            detail = "; ".join(item["msg"] for item in error.errors())
+            raise ValueError(f"Layout block label={attributes['data-label']!r}, "
+                f"data-bbox={attributes['data-bbox']!r}: {detail}; block={context!r}") from error
+        except ValueError as error:
+            raise ValueError(f"Layout block label={attributes['data-label']!r}, "
+                f"data-bbox={attributes['data-bbox']!r}: coordinates must be numbers; block={context!r}") from error
+        regions.append(region)
     return regions

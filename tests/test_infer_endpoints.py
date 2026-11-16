@@ -51,6 +51,10 @@ def test_truncated_output_keeps_finished_blocks() -> None:
     assert [r.label for r in parse_regions(cut, truncated=True)] == ["Title"]
     with pytest.raises(ValueError, match="not closed"):
         parse_regions(cut)
+    partial_box = '<div data-bbox="0 0 100 100" data-label="Title">A</div><div data-bbox="66 69 " data-label="Table">'
+    assert [region.label for region in parse_regions(partial_box, truncated=True)] == ["Title"]
+    with pytest.raises(ValueError, match="not closed"):
+        parse_regions(partial_box)
 
 
 def test_json_regions_still_parse() -> None:
