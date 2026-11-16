@@ -226,7 +226,7 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                     children: <DocumentLabelEditor key={jobInstance?.id} />,
                 }, {
                     key: 'issues',
-                    label: 'Issues',
+                    label: <span data-testid='annotation-issues-tab'>Issues</span>,
                     children: <IssuesListComponent />,
                 }] : [])]}
             />

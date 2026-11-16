@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -1224,6 +1224,12 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         return data
 
 
+def readable_issue_jobs(permission: OpenPolicyAgentPermission) -> QuerySet[Job]:
+    return JobPermission(scope="list", user_id=permission.user_id, group_name=permission.group_name,
+        org_id=permission.org_id, org_specified=permission.org_specified,
+        org_owner_id=permission.org_owner_id, org_role=permission.org_role).filter(Job.objects.all())
+
+
 class CommentPermission(OpenPolicyAgentPermission):
     obj: Comment | None
 
@@ -1236,6 +1242,17 @@ class CommentPermission(OpenPolicyAgentPermission):
         VIEW = "view"
 
     def check_access(self) -> PermissionResult:
+        issue = None
+        if self.obj is not None:
+            issue = self.obj.issue
+        elif self.scope.startswith("create@"):
+            issue = get_object_or_404(Issue, pk=self.issue_id)
+        if issue is not None:
+            from cvat.apps.dataset_hub.issue_review import issue_role
+            role = issue_role(issue.job, self.user_id)
+            if role is not None:
+                return PermissionResult(allow=self.scope in {"view", "create@issue"} or
+                    (self.obj is not None and (role == "admin" or self.obj.owner_id == self.user_id)))
         if is_annotator(self.user_id):
             if self.scope == "list":
                 return PermissionResult(allow=True)
@@ -1246,9 +1263,7 @@ class CommentPermission(OpenPolicyAgentPermission):
         return super().check_access()
 
     def filter(self, queryset):
-        if is_annotator(self.user_id):
-            return self.add_org_filter_proof(queryset.filter(issue__job__assignee_id=self.user_id))
-        return super().filter(queryset)
+        return self.add_org_filter_proof(queryset.filter(issue__job_id__in=readable_issue_jobs(self).values("pk")))
 
     @classmethod
     def create(
@@ -1343,6 +1358,18 @@ class IssuePermission(OpenPolicyAgentPermission):
         VIEW = "view"
 
     def check_access(self) -> PermissionResult:
+        job = None
+        if self.obj is not None:
+            job = self.obj.job
+        elif self.scope.startswith("create@"):
+            job = get_object_or_404(Job, pk=self.job_id)
+        if job is not None:
+            from cvat.apps.dataset_hub.issue_review import issue_role
+            role = issue_role(job, self.user_id)
+            if role is not None:
+                return PermissionResult(allow=self.scope in {"view", "create@job", "update"} or
+                    (self.scope == "delete" and (role == "admin" or
+                        (self.obj is not None and self.obj.owner_id == self.user_id))))
         if is_annotator(self.user_id):
             if self.scope == "list":
                 return PermissionResult(allow=True)
@@ -1353,9 +1380,7 @@ class IssuePermission(OpenPolicyAgentPermission):
         return super().check_access()
 
     def filter(self, queryset):
-        if is_annotator(self.user_id):
-            return self.add_org_filter_proof(queryset.filter(job__assignee_id=self.user_id))
-        return super().filter(queryset)
+        return self.add_org_filter_proof(queryset.filter(job_id__in=readable_issue_jobs(self).values("pk")))
 
     @classmethod
     def create(
