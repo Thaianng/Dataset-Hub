@@ -247,7 +247,7 @@ def upright(content: bytes) -> tuple[bytes, str, int]:
 
 
 def user_content(body: InferRequest) -> JsonValue:
-    """OpenAI chat user content: the prompt, plus the image after checking it is a real PNG/JPEG/WebP."""
+    """Validate the image, then send it before the newline-terminated prompt as in multimodal training."""
     if not body.image:
         return body.prompt
     import base64
@@ -266,7 +266,8 @@ def user_content(body: InferRequest) -> JsonValue:
         image.verify()
     image_bytes, kind, orientation = upright(image_bytes)
     url = body.image if orientation == 1 else f"data:image/{kind.lower()};base64,{base64.b64encode(image_bytes).decode('ascii')}"
-    return [{"type": "text", "text": body.prompt}, {"type": "image_url", "image_url": {"url": url}}]
+    return [{"type": "image_url", "image_url": {"url": url}},
+        {"type": "text", "text": body.prompt.removesuffix("\n") + "\n"}]
 
 
 class IvpConnector:
@@ -412,7 +413,7 @@ class IvpConnector:
         started = time.monotonic()
         result = self.request("POST", f"/deployments/{quote(deployment.id, safe='')}/test-endpoint",
             {"model": "/models", "messages": [{"role": "user", "content": content}],
-             "max_tokens": body.max_tokens, "temperature": body.temperature, "stream": False}, ChatResponse)
+             "max_tokens": body.max_tokens, "temperature": body.temperature, "top_p": 0.1, "stream": False}, ChatResponse)
         text = result.choices[0].message.content
         if not text.strip():
             raise IvpError(f"Deployment {deployment.id} returned an empty completion")
