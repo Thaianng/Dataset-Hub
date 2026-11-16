@@ -109,7 +109,9 @@ def test_infer_endpoint_posts_openai_chat(monkeypatch: pytest.MonkeyPatch) -> No
     url, kwargs = calls[0]
     assert url == "https://h/v1/chat/completions" and kwargs["headers"] == {}
     assert kwargs["json"]["model"] == "chandra" and kwargs["json"]["stream"] is False
-    assert kwargs["json"]["messages"][0]["content"][1]["type"] == "image_url"
+    assert kwargs["json"]["messages"][0]["content"][0]["type"] == "image_url"
+    assert kwargs["json"]["messages"][0]["content"][1] == {"type": "text", "text": "ocr\n"}
+    assert kwargs["json"]["top_p"] == 0.1
     assert [region.label for region in result.regions] == ["Title", "Table", "Paragraph"]
     assert not result.truncated
     cut = infer_endpoint(Endpoint(name="x", url="https://h", model="chandra"), body.model_copy(update={"max_tokens": 8}))
