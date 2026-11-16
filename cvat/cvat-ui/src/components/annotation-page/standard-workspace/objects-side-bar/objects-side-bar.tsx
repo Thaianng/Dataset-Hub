@@ -8,6 +8,7 @@ import React, {
     TransitionEvent, useEffect, useState,
 } from 'react';
 import { connect } from 'react-redux';
+import { useLocation } from 'react-router';
 import {
     AppstoreOutlined, BorderOutlined, FontSizeOutlined, FormOutlined, MenuFoldOutlined,
     MenuUnfoldOutlined, MessageOutlined, PartitionOutlined, TagsOutlined,
@@ -108,7 +109,8 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
         taskSwitchBlocked, changeTask, workspace, states, taskCategories, annotator,
     } = props;
     const [activeTab, setActiveTab] = useState('objects');
-    useEffect(() => { setActiveTab('objects'); }, [jobInstance?.id, workspace]);
+    const linkedIssue = new URLSearchParams(useLocation().search).get('issue');
+    useEffect(() => { setActiveTab(linkedIssue ? 'issues' : 'objects'); }, [jobInstance?.id, workspace, linkedIssue]);
     useEffect((): () => void => {
         const onOpenZLayer = (): void => {
             setActiveTab('objects');

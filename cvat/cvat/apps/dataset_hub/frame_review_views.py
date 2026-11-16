@@ -74,6 +74,11 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
                 require_resolved_issues(job, set(targets))
             for target in targets:
                 record_decision(job, target, fingerprints[target], "accepted" if action == "approve_all" else action, reason, request.user.pk, state.generation)
+            if action == "rejected" and job.assignee_id is not None:
+                from cvat.apps.dataset_hub.work_notifications import notify_people
+                from cvat.apps.engine.models import HubWorkNotification
+                notify_people(job, request.user.pk, {job.assignee_id}, HubWorkNotification.Kind.FRAME_REJECTED,
+                    frame, None, reason)
         last_event = HubFrameReviewEvent.objects.filter(job=job).order_by("-id").values_list("id", flat=True).first()
         revision = sha256(f"{job.updated_date.isoformat()}:{job.hub_assignment_revision}:{state.generation}:{job.stage}:{job.state}:{last_event}:{issues_revision}".encode()).hexdigest()
         open_issues = list(job.issues.filter(resolved=False, frame__in=fingerprints).values("id", "frame"))

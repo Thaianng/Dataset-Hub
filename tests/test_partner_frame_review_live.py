@@ -97,6 +97,8 @@ def test_workflow():
     transition(2,{"stage":"validation","state":"new"},200)
     from partner_issue_checks import verify_issues
     verify_issues(app.state.storage, dataset, task, users)
+    from partner_notification_checks import verify_notifications
+    verify_notifications(app.state.storage, dataset, task, users)
     from job_loading_checks import verify_job_loading
     verify_job_loading(task, users[0], users[1], users[2], partner["id"])
     response = client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[],"tracks":[]}, format="json")

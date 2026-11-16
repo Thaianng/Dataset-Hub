@@ -4,14 +4,19 @@
 // SPDX-License-Identifier: MIT
 
 import './styles.scss';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, {
+    useState, useEffect, useCallback, useRef,
+} from 'react';
+import { useLocation } from 'react-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 
 import { ActiveControl, CombinedState, NewIssueSource } from 'reducers';
 
-import { commentIssueAsync, resolveIssueAsync, reopenIssueAsync } from 'actions/review-actions';
+import {
+    commentIssueAsync, resolveIssueAsync, reopenIssueAsync, reviewActions,
+} from 'actions/review-actions';
 import {
     AnnotationConflict, ConflictSeverity, ObjectState, ObjectType, QualityConflict,
 } from 'cvat-core-wrapper';
@@ -71,6 +76,17 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
     const [geometry, setGeometry] = useState<Canvas['geometry'] | null>(null);
     const [canvasRect, setCanvasRect] = useState<DOMRect | null>(null);
     const canvasReady = canvasInstance instanceof Canvas && canvasIsReady;
+    const requestedIssue = new URLSearchParams(useLocation().search).get('issue');
+    const linkedIssue = frameIssues.find((issue: { id: number }) => String(issue.id) === requestedIssue);
+    const focusedIssue = useRef<string | null>(null);
+    useEffect(() => {
+        if (canvasReady && linkedIssue && focusedIssue.current !== requestedIssue) {
+            focusedIssue.current = requestedIssue;
+            dispatch(reviewActions.switchIssuesHiddenFlag(false));
+            dispatch(reviewActions.switchIssuesHiddenResolvedFlag(false));
+            setExpandedIssue(linkedIssue.id);
+        }
+    }, [canvasReady, linkedIssue, requestedIssue]);
 
     const onEnter = useCallback((conflict: QualityConflict) => {
         if (canvasReady && activeControl === ActiveControl.CURSOR) {
