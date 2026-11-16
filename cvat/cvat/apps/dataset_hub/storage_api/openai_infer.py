@@ -30,7 +30,8 @@ HTML_LAYOUT_PROMPT = """OCR this image to HTML, arranged as layout blocks. Each 
 - Stamp: an ink or digital stamp/seal
 - Image: any other image, figure, photo, chart, or diagram
 
-Preserve the natural reading order. Preserve all visible text accurately. Use HTML inside each block; tables must remain HTML tables. Use the simplest HTML structure that accurately represents the content. Return only the HTML layout blocks, without Markdown fences, explanations, JSON, or a surrounding html/body tag."""
+Preserve the natural reading order. Preserve all visible text accurately. Use HTML inside each block; tables must remain HTML tables. Use the simplest HTML structure that accurately represents the content. Return only the HTML layout blocks, without Markdown fences, explanations, JSON, or a surrounding html/body tag.
+"""
 # A preset's "prompt" may name one of these instead of carrying the full text in the environment.
 PROMPT_TEMPLATES = {"html-layout": HTML_LAYOUT_PROMPT}
 
@@ -83,7 +84,7 @@ def infer_endpoint(endpoint: Endpoint, body: InferRequest) -> InferResult:
     prepared = time.monotonic()
     try:
         response = httpx.post(target, json={"model": endpoint.model, "messages": [{"role": "user", "content": content}],
-            "max_tokens": body.max_tokens, "temperature": body.temperature, "stream": False},
+            "max_tokens": body.max_tokens, "temperature": body.temperature, "top_p": 0.1, "stream": False},
             headers={"Authorization": f"Bearer {key}"} if key else {}, timeout=600, follow_redirects=False)
         response.raise_for_status()
         received = time.monotonic()
