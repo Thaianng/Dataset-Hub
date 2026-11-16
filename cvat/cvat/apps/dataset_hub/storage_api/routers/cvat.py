@@ -18,8 +18,19 @@ from storage_api.cvat_projects import ensure_project
 from storage_api.cvat_assignment_delete import delete_saved_assignment
 from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner
 from storage_api.errors import ConflictError
+from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels
 
 router = APIRouter()
+
+
+@router.get("/v1/datasets/{dataset_id}/cvat/label-options", response_model=ProvisionLabelOptions)
+def provision_label_options(dataset_id: UUID, request: Request) -> ProvisionLabelOptions:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    try:
+        return label_options(storage, dataset_id)
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
 
 
 @router.get("/v1/cvat/access", response_model=list[CVATTaskAccess])
@@ -177,6 +188,7 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
             raise HTTPException(409, "Full-dataset job creation is already running")
         from storage_api.cvat_projects import reconcile_missing_tasks
         reconcile_missing_tasks(storage, dataset_id)
+        validate_label_names(storage, dataset_id, body.task, body.labels)
         ensure_project(storage, dataset_id, dataset["slug"], body.labels)
         hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
         provision_batch(storage, dataset_id, dataset["slug"], body.task, body.labels, hashes, cvat_user_id, actor_name(request))
@@ -203,7 +215,10 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
     else:
         if hashes:
             documents, references, label_tasks = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
-            labels = sorted(({"OCR"} if task_type == "text-recognition" else {"KIE", "QA"} if task_type in {"key-information-extraction", "visual-question-answering"} else set()) | set(labels_requested) | {category.name for document in documents for category in document.categories})
+            project = storage.database.cvat_project(dataset_id)
+            configured = configured_cvat().project_labels(project.project_id) if project is not None else []
+            labels = sorted(set(builtin_labels(task_type)) | set(labels_requested) |
+                {label.name for label in configured} | {category.name for document in documents for category in document.categories})
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
             # Validate geometry before creating any remote resource.

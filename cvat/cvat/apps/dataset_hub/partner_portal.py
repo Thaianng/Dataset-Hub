@@ -15,6 +15,8 @@ from storage_api.cvat_client import CVATError, CVATRequestError
 from storage_api.errors import ConflictError
 from storage_api.task_contracts import CVAT_FORMATS
 from storage_api.routers.cvat_provision import ProvisionRunConfig
+from storage_api.cvat_provision_labels import label_options, validate_label_names
+from storage_api.cvat_annotations import CVATAnnotationError
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.dataset_hub.partner_views import administrator, require_reviewer
@@ -120,6 +122,19 @@ def portal_team(request: Request) -> Response:
         "members": member_rows(member.partner) if member.reviewer else [], "tasks": sorted(CVAT_FORMATS)})
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def engagement_label_options(request: Request, engagement_id: int) -> Response:
+    engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
+    require_reviewer(request, engagement)
+    try:
+        return Response(label_options(hub_application.state.storage, engagement.dataset_id).model_dump())
+    except CVATAnnotationError as error:
+        raise ValidationError(str(error)) from error
+    except CVATError as error:
+        raise APIException(str(error)) from error
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def provision_engagement(request: Request, engagement_id: int) -> Response:
@@ -142,6 +157,12 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
             dataset = storage.database.dataset(engagement.dataset_id)
             if dataset is None:
                 raise ValidationError("Assigned dataset no longer exists")
+            try:
+                validate_label_names(storage, engagement.dataset_id, values["task"], values["labels"])
+            except CVATAnnotationError as error:
+                raise ValidationError({"labels": str(error)}) from error
+            except CVATError as error:
+                raise APIException(str(error)) from error
             with storage.database.comparison_connection() as db:
                 previous = db.execute("SELECT state,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
                 if previous and previous[0] == "queued":
