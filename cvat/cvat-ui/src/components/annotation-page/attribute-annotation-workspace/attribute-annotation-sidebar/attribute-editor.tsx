@@ -22,7 +22,7 @@ import { useSelector } from 'react-redux';
 import { useResetShortcutsOnUnmount } from 'utils/hooks';
 import { shallowEqual } from 'utils/redux';
 import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
-import useAttributeHistory from '../../use-attribute-history';
+import useAttributeShortcuts from '../../use-attribute-shortcuts';
 
 interface InputElementParameters {
     clientID: number;
@@ -57,7 +57,7 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
 
     const [localAttrValue, setAttributeValue] = useState(currentValue);
     const editor = useRef<HTMLDivElement>(null);
-    const historyKeydown = useAttributeHistory();
+    const attributeKeydown = useAttributeShortcuts();
     useEffect(() => {
         editor.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
     }, [clientID, attrID]);
@@ -169,7 +169,7 @@ function renderInputElement(parameters: InputElementParameters): JSX.Element {
         <>
             <Text strong>Text: </Text>
             <div ref={editor} className='attribute-annotation-sidebar-attr-elem-wrapper'
-                onKeyDownCapture={historyKeydown}>
+                onKeyDownCapture={attributeKeydown}>
                 {/<table[\s>]/i.test(localAttrValue) ? <AnnotationContent content={localAttrValue} /> :
                     <AnnotationTextEditor key={`${clientID}:${attrID}`} value={localAttrValue} disabled={false}
                         label='Nội dung' testId={`aam-attribute-editor-${clientID}-${attrID}`}

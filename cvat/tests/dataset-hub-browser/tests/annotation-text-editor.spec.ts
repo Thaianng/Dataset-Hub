@@ -33,6 +33,7 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAIAAAB+RarbAAAAY0lEQVR4nO3PQRHAIADAMOCNR5yhdS62uy5R0M597viT9XXA2wzXGa4zXGe4znCd4TrDdYbrDNcZrjNcZ7jOcJ3hOsN1husM1xmuM1xnuM5wneE6w3WG6wzXGa4zXGe4znDdA+9tAYGV1vKTAAAAAElFTkSuQmCC', 'base64');
         const uploaded = await page.request.post(`/api/tasks/${task.id}/data`, { multipart: {
             image_quality: '100', 'client_files[0]': { name: 'page.png', mimeType: 'image/png', buffer: png },
+            'client_files[1]': { name: 'page2.png', mimeType: 'image/png', buffer: png },
         } });
         expect(uploaded.status(), await uploaded.text()).toBe(202);
         const operation: { rq_id: string } = await uploaded.json();
@@ -113,6 +114,48 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         await expect(rawText).toHaveValue('xy');
         await textPanel.locator('[data-testid^="attribute-view-rendered-"]').click();
         await expect(text).toHaveText('xy');
+        const multiline = 'Dòng một & <mẫu>\nĐặng Thị Hồng – 42 🚀\n\nDòng bốn';
+        await text.fill(multiline);
+        const multilineSave = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) &&
+            ['PATCH', 'PUT'].includes(response.request().method()));
+        await page.locator('.cvat-annotation-header-save-button').click();
+        expect((await multilineSave).ok()).toBe(true);
+        await page.reload();
+        await expect(page.locator('#cvat_canvas_content')).toBeVisible();
+        await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
+        await expect(text).toHaveText(multiline, { useInnerText: true });
+        await text.press('ControlOrMeta+a');
+        await text.press('Backspace');
+        const emptySave = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) &&
+            ['PATCH', 'PUT'].includes(response.request().method()));
+        await page.locator('.cvat-annotation-header-save-button').click();
+        expect((await emptySave).ok()).toBe(true);
+        const cleared = await page.request.get(`/api/jobs/${job.id}/annotations`);
+        expect(cleared.ok()).toBe(true);
+        const clearedAnnotations: { shapes: { label_id: number; attributes: { value: string }[] }[] } = await cleared.json();
+        expect(clearedAnnotations.shapes.find((shape) => shape.label_id === textLabel.id)?.attributes[0].value).toBe('');
+        await expect(page.locator('.cvat-annotation-header-save-button')).toHaveText('Save');
+        await text.fill('Lưu bằng bàn phím');
+        const shortcutSave = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) &&
+            ['PATCH', 'PUT'].includes(response.request().method()), { timeout: 10_000 });
+        await text.press('ControlOrMeta+s');
+        expect((await shortcutSave).ok()).toBe(true);
+        await textPanel.locator('[data-testid^="attribute-view-raw-"]').click();
+        await rawText.fill('Giá trị Raw & <ký hiệu>');
+        const rawSave = page.waitForResponse((response) => response.url().includes(`/jobs/${job.id}/annotations`) &&
+            ['PATCH', 'PUT'].includes(response.request().method()));
+        await rawText.press('ControlOrMeta+s');
+        expect((await rawSave).ok()).toBe(true);
+        await expect(page.locator('.cvat-annotation-header-save-button')).toHaveText('Save');
+        await textPanel.locator('[data-testid^="attribute-view-rendered-"]').click();
+        const frame = page.locator('.cvat-player-frame-selector input');
+        await frame.fill('1');
+        await frame.press('Enter');
+        await expect(page.locator('.cvat-player-filename-wrapper')).toContainText('page2.png');
+        await expect(text).toHaveCount(0);
+        await frame.fill('0');
+        await frame.press('Enter');
+        await expect(text).toHaveText('Giá trị Raw & <ký hiệu>');
         if (browserName === 'chromium') {
             await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
             await text.focus();
@@ -164,6 +207,12 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         await page.getByTestId('table-reference-whole').click();
         await expect.poll(() => reference.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(croppedWidth);
         const cell = page.getByTestId('cvat-table-editor-cell-1');
+        await cell.fill('100 & <ghi chú>');
+        await cell.press('ControlOrMeta+s');
+        await expect(cell.locator('..').locator('.ant-alert-error')).toBeVisible();
+        await page.getByTestId('cvat-table-edit-apply').click();
+        await page.getByTestId('cvat-table-edit-open').click();
+        await expect(cell).toHaveText('100 & <ghi chú>');
         await cell.fill('Nhóm B & <ghi chú>');
         await cell.press('ControlOrMeta+a');
         const dialog = page.locator('.cvat-table-editor');
@@ -191,6 +240,8 @@ test('visual text undo/redo and cropped table edits persist through native CVAT 
         await page.getByTestId('document-edit').click();
         const answer = page.getByTestId('document-value');
         await answer.fill('Đơn vị B');
+        await answer.press('ControlOrMeta+s');
+        await expect(answer.locator('..').locator('.ant-alert-error')).toBeVisible();
         await answer.press('ControlOrMeta+a');
         await answer.press('ControlOrMeta+b');
         await expect(answer.locator('b, strong')).toHaveCount(1);
