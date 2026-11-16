@@ -135,12 +135,14 @@ export default function IssueDialog(props: Props): JSX.Element {
     );
 
     const resolveButton = resolved ? (
-        <Button loading={isFetching} className='cvat-issue-dialog-reopen-button' type='primary' onClick={reopen}>
-            Reopen
+        <Button loading={isFetching} className='cvat-issue-dialog-reopen-button' type='primary' onClick={reopen}
+            data-testid={`issue-reopen-${id}`}>
+            Mở lại
         </Button>
     ) : (
-        <Button loading={isFetching} className='cvat-issue-dialog-resolve-button' type='primary' onClick={resolve}>
-            Resolve
+        <Button loading={isFetching} className='cvat-issue-dialog-resolve-button' type='primary' onClick={resolve}
+            data-testid={`issue-resolve-${id}`}>
+            Đã xử lý
         </Button>
     );
 
@@ -149,6 +151,7 @@ export default function IssueDialog(props: Props): JSX.Element {
             style={{ top: position.top, left: position.left, transform: `scale(${scale}) rotate(${angle}deg)` }}
             ref={ref}
             className='cvat-issue-dialog'
+            data-testid={`issue-dialog-${id}`}
         >
             <Row className='cvat-issue-dialog-header' justify='space-between'>
                 <Col>
@@ -170,7 +173,8 @@ export default function IssueDialog(props: Props): JSX.Element {
             <Row className='cvat-issue-dialog-input' justify='start'>
                 <Col span={24}>
                     <Input
-                        placeholder='Type a comment here..'
+                        placeholder='Nhập phản hồi…'
+                        data-testid='issue-comment-message'
                         value={currentText}
                         onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
                             setCurrentText(event.target.value);
@@ -202,7 +206,7 @@ export default function IssueDialog(props: Props): JSX.Element {
                                 setCurrentText('');
                             }}
                         >
-                            Comment
+                            Trả lời
                         </Button>
                     ) : (
                         resolveButton

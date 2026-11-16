@@ -1663,16 +1663,26 @@ export type FrameReview = {
   history: { id: number; actor: string; decision: string; reason: string; at: string }[];
   can_review: boolean; can_approve_all: boolean; accepted: number;
   rejected: number[]; pending: number[]; total: number; actor_id: number | null; reviewed_at: string | null;
+  open_issues: { id: number; frame: number }[];
+  job_stage: "annotation" | "validation" | "acceptance";
+  job_state: "new" | "in progress" | "rejected" | "completed";
 };
 
-export function getFrameReview(job: number, frame: number, signal: AbortSignal): Promise<FrameReview | null> {
-  return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, { signal });
+export async function getFrameReview(job: number, frame: number, signal: AbortSignal): Promise<FrameReview | null> {
+  const review = await request<FrameReview | null>(`/v1/cvat/jobs/${job}/frames/${frame}/review`, { signal });
+  if (review !== null && (!Array.isArray(review.open_issues) || review.open_issues.some((issue) => (
+    !issue || !Number.isInteger(issue.id) || !Number.isInteger(issue.frame))) ||
+    !["annotation", "validation", "acceptance"].includes(review.job_stage) ||
+    !["new", "in progress", "rejected", "completed"].includes(review.job_state))) {
+    throw new Error(`Phản hồi duyệt ảnh không có danh sách issue hợp lệ: job=${job}, frame=${frame}. Cập nhật backend và UI cùng phiên bản.`);
+  }
+  return review;
 }
 
 export function saveFrameReview(job: number, frame: number, revision: string,
-  action: "accepted" | "rejected" | "approve_all", reason: string): Promise<FrameReview> {
+  action: "accepted" | "rejected" | "approve_all"): Promise<FrameReview> {
   return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, {
-    method: "POST", body: JSON.stringify({ revision, action, reason }),
+    method: "POST", body: JSON.stringify({ revision, action }),
   });
 }
 
