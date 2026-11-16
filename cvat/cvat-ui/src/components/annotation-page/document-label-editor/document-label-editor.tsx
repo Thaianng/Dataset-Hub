@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import 'components/common/annotation-view-switch.scss';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-    Alert, Button, Empty, Input, Popconfirm, Segmented,
+    Alert, Button, Empty, Popconfirm, Segmented,
 } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { CombinedState } from 'reducers';
@@ -10,6 +10,8 @@ import { getCore, ObjectState, ObjectType } from 'cvat-core-wrapper';
 import { createAnnotationsAsync, updateAnnotationsAsync, removeObject } from 'actions/annotation-actions';
 import { enableDocumentLabels } from 'components/dataset-hub/api/client';
 import AnnotationContent, { hasAnnotationHtml } from 'components/common/annotation-content';
+import AnnotationTextEditor from 'components/common/annotation-text-editor';
+import { annotationFragment } from 'components/common/annotation-html';
 import './styles.scss';
 
 type Value = { kind: 'qa'; key: string; value: string };
@@ -34,25 +36,25 @@ function ValueForm({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const oversized = JSON.stringify({ kind: 'qa', key: key.trim(), value }).length > 65535;
+    const invalidQuestion = !annotationFragment(key).textContent?.trim() || key.length > 4096;
     const apply = async (): Promise<void> => {
         setBusy(true);
         setError('');
         try { await onApply({ kind: 'qa', key: key.trim(), value }); } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
     };
     return <div className='cvat-document-form'>
-        <label htmlFor='document-question'>Câu hỏi</label>
-        <Input.TextArea id='document-question' data-testid='document-key' value={key} maxLength={4096}
-            autoSize={{ minRows: 1, maxRows: 4 }} disabled={disabled || busy}
-            onChange={(event) => setKey(event.target.value)} />
-        <label htmlFor='document-answer'>Câu trả lời</label>
-        <Input.TextArea id='document-answer' data-testid='document-value' value={value} maxLength={60000}
-            autoSize={{ minRows: 2, maxRows: 8 }} disabled={disabled || busy}
-            onChange={(event) => setValue(event.target.value)} />
+        <span>Câu hỏi</span>
+        <AnnotationTextEditor testId='document-key' label='Câu hỏi' value={key} disabled={disabled || busy}
+            onChange={setKey} />
+        <span>Câu trả lời</span>
+        <AnnotationTextEditor testId='document-value' label='Câu trả lời' value={value} disabled={disabled || busy}
+            onChange={setValue} />
         {(error || oversized) && <Alert type='error' message={error ||
              'Nội dung vượt giới hạn 65.535 ký tự mã hóa của CVAT.'} />}
+        {key.length > 4096 && <Alert type='error' message='Câu hỏi vượt giới hạn 4.096 ký tự.' />}
         <div className='cvat-document-form-actions'>
             <Button disabled={busy} onClick={onCancel}>Hủy</Button>
-            <Button data-testid='document-apply' disabled={disabled || !key.trim() || oversized} loading={busy}
+            <Button data-testid='document-apply' disabled={disabled || invalidQuestion || oversized} loading={busy}
                 onClick={() => { apply(); }}>Áp dụng</Button>
         </div>
     </div>;
