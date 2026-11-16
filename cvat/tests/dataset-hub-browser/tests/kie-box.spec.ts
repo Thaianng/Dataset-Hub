@@ -70,7 +70,7 @@ test('named KIE fields use Objects and the native box controls beside QA', async
     const state = shapeId.slice('cvat_canvas_shape_'.length);
     const card = page.locator(`#cvat-objects-sidebar-state-item-${state}`);
     await card.locator('[data-testid^="attribute-view-raw-"]').click();
-    const content = card.locator('[data-testid^="object-attribute-"]');
+    const content = card.locator('textarea[data-testid^="object-attribute-"]');
     await expect(content).toHaveCount(1);
     await content.fill('Corrected field value');
     const saved = page.waitForResponse((response) => response.url().includes(`/jobs/${fixture.job}/annotations`) &&

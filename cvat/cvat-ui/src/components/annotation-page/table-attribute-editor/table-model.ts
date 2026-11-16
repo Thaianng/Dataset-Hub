@@ -1,7 +1,7 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
-import { annotationHtml } from 'components/common/annotation-html';
+import { annotationFragment } from 'components/common/annotation-html';
 
 export interface TableCell {
     index: number;
@@ -66,12 +66,12 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
         const cell = cells[index];
         if (!cell || !original.has(index)) throw new Error(`Ô bảng không tồn tại: ${key}. Mở lại trình sửa bảng.`);
         if (value === original.get(index)?.html) continue;
-        const content = parseHtml(annotationHtml(value));
-        if (content.content.querySelector('table, tr, th, td')) {
+        const content = annotationFragment(value);
+        if (content.querySelector('table, tr, th, td')) {
             throw new Error('Không thể dán bảng lồng vào một ô. Chỉ dán nội dung văn bản của ô.');
         }
         // Only edited cell contents change; table structure and untouched HTML remain intact.
-        cell.replaceChildren(content.content);
+        cell.replaceChildren(content);
         changed = true;
     }
     return changed ? template.innerHTML : html;

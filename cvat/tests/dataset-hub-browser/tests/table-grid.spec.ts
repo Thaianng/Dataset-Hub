@@ -58,8 +58,11 @@ test('cell editing preserves identity when footer markup precedes body markup', 
     const html = '<table><tfoot><tr><td>Footer</td></tr></tfoot><tbody><tr><td>Body</td></tr></tbody></table>';
     const first = model.readTables(html)[0].rows[0][0];
     const edited = model.updateTableCells(html, { [first.index]: 'Updated body' });
+    const literal = model.updateTableCells('<table><tr><td>Original</td></tr></table>', { 0: '100 & <ghi chú>' });
+    const literalTemplate = document.createElement('template'); literalTemplate.innerHTML = literal;
     const template = document.createElement('template'); template.innerHTML = edited;
-    return { first: first.text, body: template.content.querySelector('tbody')?.textContent, footer: template.content.querySelector('tfoot')?.textContent };
+    return { first: first.text, body: template.content.querySelector('tbody')?.textContent,
+      footer: template.content.querySelector('tfoot')?.textContent, literal: literalTemplate.content.querySelector('td')?.textContent };
   }, { code: source, htmlCode: htmlSource });
-  expect(result).toEqual({ first: 'Body', body: 'Updated body', footer: 'Footer' });
+  expect(result).toEqual({ first: 'Body', body: 'Updated body', footer: 'Footer', literal: '100 & <ghi chú>' });
 });
