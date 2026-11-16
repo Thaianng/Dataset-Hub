@@ -429,6 +429,9 @@ kubectl -n dataset-hub get ingress dataset-hub-labeling
 kubectl -n dataset-hub get certificate labeling-vts-ai-tls
 ```
 
+Manifest cũng định tuyến `/admin/partners` trên `datahub.vts-ai.space` thẳng tới UI,
+để đường dẫn `/admin` của Django không bắt nhầm trang quản lý đối tác.
+
 Manifest dùng router `dataset-hub-router`, ingress class `nginx` và cluster issuer
 `letsencrypt-prod` của cụm hiện tại; đưa manifest cùng biến môi trường vào GitOps của
 cụm để duy trì cấu hình. Với Compose, dùng cùng cổng web hiện có và reverse proxy

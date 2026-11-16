@@ -27,3 +27,28 @@ spec:
                 name: dataset-hub-router
                 port:
                   name: http
+---
+# Keep the Hub partner page ahead of the backend's /admin route.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dataset-hub-partner-management
+  namespace: dataset-hub
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [datahub.vts-ai.space]
+      secretName: datahub-vts-ai-tls
+  rules:
+    - host: datahub.vts-ai.space
+      http:
+        paths:
+          - path: /admin/partners
+            pathType: Prefix
+            backend:
+              service:
+                name: cvat-ui
+                port:
+                  number: 8000
