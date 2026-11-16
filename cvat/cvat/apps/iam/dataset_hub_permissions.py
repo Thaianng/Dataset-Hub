@@ -1,6 +1,8 @@
 """Apply current Hub membership to managed tasks, including native CVAT jobs."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.db.models import QuerySet
 from rest_framework.request import Request
@@ -9,6 +11,15 @@ from rest_framework.viewsets import GenericViewSet
 from rest_framework.exceptions import PermissionDenied
 from storage_api.app import app as hub_application
 from storage_api.deps import StorageContext
+
+if TYPE_CHECKING:
+    from cvat.apps.engine.models import Job
+
+
+@dataclass(frozen=True)
+class JobReviewAccess:
+    two_level_review: bool
+    can_review: bool
 
 
 def task_roles(user_id: int) -> dict[int, str | None]:
@@ -176,20 +187,35 @@ def annotator_scope(permission_name: str, scope: str, user_id: int, object_id: i
     return False
 
 
-def can_review_job(user_id: int, job) -> bool:
+def can_review_job(user_id: int, job: "Job") -> bool:
     """Use dataset ownership for managed jobs and native ownership for other jobs."""
-    from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
-    team = team_for_task(job.segment.task_id)
-    if team is not None:
-        return can_review(team, job, user_id)
-    if is_annotator(user_id):
-        return False
-    roles = task_roles(user_id)
-    task = job.segment.task
-    if task.id in roles:
-        return roles[task.id] == "admin"
+    return job_review_access(user_id, [job])[job.pk].can_review
+
+
+def job_review_access(user_id: int, jobs: list["Job"]) -> dict[int, JobReviewAccess]:
+    """Read current grants once per serialization, never cache across requests."""
+    from cvat.apps.dataset_hub.workforce_review import teams_for_tasks, review_stage_allowed
     from django.contrib.auth import get_user_model
-    user = get_user_model().objects.get(pk=user_id)
-    return user.is_superuser or task.owner_id == user_id or (
-        task.project_id is not None and task.project.owner_id == user_id
-    )
+
+    if not jobs:
+        return {}
+    teams = teams_for_tasks(list({job.segment.task_id for job in jobs}))
+    kind = account_type(user_id)
+    native_admin = get_user_model().objects.filter(pk=user_id, is_superuser=True).exists()
+    administrator = kind == "admin_hub" or native_admin
+    roles = task_roles(user_id) if kind != "annotator" and any(teams.get(job.segment.task_id) is None for job in jobs) else {}
+    result: dict[int, JobReviewAccess] = {}
+    for job in jobs:
+        task = job.segment.task
+        team = teams.get(task.pk)
+        if team is not None:
+            allowed = review_stage_allowed(team, job, user_id, administrator)
+        elif kind == "annotator":
+            allowed = False
+        elif task.pk in roles:
+            allowed = roles[task.pk] == "admin"
+        else:
+            allowed = native_admin or task.owner_id == user_id or (
+                task.project_id is not None and task.project.owner_id == user_id)
+        result[job.pk] = JobReviewAccess(two_level_review=team is not None, can_review=allowed)
+    return result
