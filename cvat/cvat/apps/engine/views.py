@@ -2972,6 +2972,10 @@ class IssueViewSet(
             issue = serializer.save(owner=self.request.user)
             if role is not None and not issue.resolved:
                 invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Opened issue #{issue.pk}")
+                from cvat.apps.dataset_hub.work_notifications import notify_issue
+                from cvat.apps.engine.models import HubWorkNotification
+                notify_issue(issue, self.request.user.pk, HubWorkNotification.Kind.ISSUE_OPENED,
+                    serializer.validated_data["message"])
 
     def validate_review_assignee(self, serializer, job: Job, role: str | None) -> None:
         if role is None:
@@ -2997,6 +3001,11 @@ class IssueViewSet(
             issue = serializer.save()
             if role is not None and was_resolved and not issue.resolved:
                 invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Reopened issue #{issue.pk}")
+            if role is not None and was_resolved != issue.resolved:
+                from cvat.apps.dataset_hub.work_notifications import notify_issue
+                from cvat.apps.engine.models import HubWorkNotification
+                notify_issue(issue, self.request.user.pk, HubWorkNotification.Kind.ISSUE_RESOLVED if issue.resolved
+                    else HubWorkNotification.Kind.ISSUE_REOPENED, "")
 
     def perform_destroy(self, instance):
         from cvat.apps.dataset_hub.issue_review import issue_transaction
@@ -3084,8 +3093,12 @@ class CommentViewSet(
 
     def perform_create(self, serializer, **kwargs):
         from cvat.apps.dataset_hub.issue_review import issue_transaction
-        with issue_transaction(serializer.validated_data["issue"].job_id, self.request.user.pk):
-            serializer.save(owner=self.request.user)
+        with issue_transaction(serializer.validated_data["issue"].job_id, self.request.user.pk) as (job, role):
+            comment = serializer.save(owner=self.request.user)
+            if role is not None:
+                from cvat.apps.dataset_hub.work_notifications import notify_issue
+                from cvat.apps.engine.models import HubWorkNotification
+                notify_issue(comment.issue, self.request.user.pk, HubWorkNotification.Kind.ISSUE_COMMENTED, comment.message)
 
     def perform_update(self, serializer):
         from cvat.apps.dataset_hub.issue_review import issue_transaction

@@ -527,7 +527,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 onClick={() => history.push('/admin/users')}>Tài khoản</Button>}
             </div>
             <div className='cvat-right-header'>
-                {isDatasetHub && user.isStaff && <ReviewNotifications />}
+                <ReviewNotifications key={user.id} administrator={!!user.isStaff} />
                 <Dropdown
                     trigger={['click']}
                     destroyPopupOnHide

@@ -19,6 +19,9 @@ test('partner issue correction requires explicit image review before administrat
     try {
         await page.goto(url);
         await expect(page.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });
+        await page.getByTestId('hub-notifications-bell').click();
+        await expect(page.getByTestId('hub-notifications-panel').locator('[data-kind="submitted"]')).toBeVisible();
+        await page.getByTestId('hub-notifications-bell').click();
         await page.getByTestId('cvat-review-menu').click();
         await expect(page.getByTestId('frame-review-accept')).toBeEnabled();
         await expect(page.getByTestId('frame-review-reject')).toBeDisabled();
@@ -51,8 +54,24 @@ test('partner issue correction requires explicit image review before administrat
         expect((await returned).ok()).toBe(true);
         await expect(page.getByTestId('job-submit-review')).toHaveCount(0);
 
-        await annotator.goto(url);
+        await annotator.goto(`${url}?frame=1`);
         await expect(annotator.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });
+        await annotator.getByTestId('hub-notifications-bell').click();
+        const notification = annotator.getByTestId('hub-notifications-panel').locator('[data-kind="issue_opened"]');
+        await expect(notification).toHaveAttribute('data-frame', '0');
+        await expect(notification).toHaveAttribute('data-read', 'false');
+        const notificationId = (await notification.getAttribute('data-testid'))!.replace('work-notification-', '');
+        await annotator.screenshot({ path: '../../../.state/issues-review-browser/notifications.png', animations: 'disabled' });
+        await notification.click();
+        await expect(annotator.getByTestId(`issue-dialog-${issue.id}`)).toBeVisible({ timeout: 30_000 });
+        await expect(annotator.locator('.ant-tabs-tab-active').getByTestId('annotation-issues-tab')).toBeVisible();
+        await annotator.getByTestId('hub-notifications-bell').click();
+        await expect(annotator.getByTestId(`work-notification-${notificationId}`)).toHaveAttribute('data-read', 'true');
+        await expect(annotator.getByTestId('hub-notifications-panel').locator('[data-kind="returned"]')).toBeVisible();
+        await annotator.getByTestId('work-notifications-read-all').click();
+        await expect(annotator.getByTestId('work-notifications-read-all')).toBeDisabled();
+        await annotator.getByTestId('hub-notifications-bell').click();
+        await annotator.getByTestId(`issue-collapse-${issue.id}`).click();
         await annotator.getByTestId('cvat-review-menu').click();
         await annotator.getByTestId('annotation-issues-tab').click();
         await annotator.keyboard.press('n');
@@ -90,6 +109,7 @@ test('partner issue correction requires explicit image review before administrat
 
         await admin.goto(url);
         await expect(admin.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });
+        await expect(admin.getByTestId('hub-notifications-bell')).toBeVisible();
         await admin.getByTestId('cvat-review-menu').click();
         await expect(admin.getByTestId('job-approve')).toBeEnabled();
         await admin.getByTestId('job-approve').click();
@@ -127,6 +147,18 @@ test('partner issue correction requires explicit image review before administrat
         expect((await bulkReviewed).ok()).toBe(true);
         await expect(admin.getByTestId('job-approve')).toBeEnabled();
         await expect(admin.getByTestId('frame-review-approve-all')).toHaveCount(0);
+        const inboxResponse = await annotator.request.get('/api/dataset-hub/v1/work-notifications');
+        expect(inboxResponse.ok()).toBe(true);
+        const inbox: { items: { kind: string }[] } = await inboxResponse.json();
+        expect(inbox.items.map((entry) => entry.kind)).toEqual(expect.arrayContaining([
+            'assigned', 'issue_opened', 'frame_rejected', 'returned', 'reviewed', 'accepted',
+        ]));
+        const reviewerInboxResponse = await page.request.get('/api/dataset-hub/v1/work-notifications');
+        expect(reviewerInboxResponse.ok()).toBe(true);
+        const reviewerInbox: { items: { kind: string }[] } = await reviewerInboxResponse.json();
+        expect(reviewerInbox.items.map((entry) => entry.kind)).toEqual(expect.arrayContaining([
+            'submitted', 'issue_commented', 'issue_resolved', 'issue_reopened', 'accepted',
+        ]));
         expect(errors).toEqual([]);
     } finally {
         await reviewerContext.close();
