@@ -89,6 +89,11 @@ def test_workflow():
     response = client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[shape],"tracks":[]}, format="json")
     assert response.status_code == 200, (response.status_code, response.content)
     assert HubFrameProgress.objects.get(job=job,frame=0).edited_by == users[1].pk
+    # The native Save button updates a new job's state after saving its annotations.
+    transition(1, {"state": "in progress"}, 200)
+    assert job.assignee_id == users[2].pk
+    transition(1, {"stage": "validation", "state": "new"}, 403)
+    transition(3, {"state": "in progress"}, 403)
     transition(2,{"stage":"validation","state":"new"},200)
     response = client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[],"tracks":[]}, format="json")
     assert response.status_code == 403, (response.status_code, response.content)
