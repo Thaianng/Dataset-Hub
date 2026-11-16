@@ -1,9 +1,12 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
+import { annotationHtml } from 'components/common/annotation-html';
+
 export interface TableCell {
     index: number;
     text: string;
+    html: string;
     header: boolean;
     rowSpan: number;
     colSpan: number;
@@ -44,6 +47,7 @@ export function readTables(html: string): EditableTable[] {
         rows: Array.from(table.rows, (row) => Array.from(row.cells, (cell) => ({
             index: indexes.get(cell) as number,
             text: cellText(cell),
+            html: cell.innerHTML,
             header: cell.localName === 'th',
             rowSpan: cell.rowSpan,
             colSpan: cell.colSpan,
@@ -61,13 +65,13 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
         const index = Number(key);
         const cell = cells[index];
         if (!cell || !original.has(index)) throw new Error(`Ô bảng không tồn tại: ${key}. Mở lại trình sửa bảng.`);
-        if (value === original.get(index)?.text) continue;
-        // Only edited cells are replaced with text/line breaks; other cells and
-        // all existing table attributes remain intact in the serialized source.
-        const lines = value.split('\n');
-        cell.replaceChildren(...lines.flatMap((line, position) => (
-            position === 0 ? [document.createTextNode(line)] : [document.createElement('br'), document.createTextNode(line)]
-        )));
+        if (value === original.get(index)?.html) continue;
+        const content = parseHtml(annotationHtml(value));
+        if (content.content.querySelector('table, tr, th, td')) {
+            throw new Error('Không thể dán bảng lồng vào một ô. Chỉ dán nội dung văn bản của ô.');
+        }
+        // Only edited cell contents change; table structure and untouched HTML remain intact.
+        cell.replaceChildren(content.content);
         changed = true;
     }
     return changed ? template.innerHTML : html;

@@ -1,0 +1,38 @@
+@import '../../base';
+
+.cvat-text-editor {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid $border-color-1;
+    border-radius: 8px;
+    background: $background-color-1;
+
+    > .cvat-text-format-tools { border-bottom: 1px solid $border-color-1; padding: 4px 6px; }
+    .cvat-text-editor-input { border: 0; border-radius: 0; }
+    &:focus-within { border-color: $border-color-hover; }
+}
+
+.cvat-text-format-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+
+    .ant-btn { min-width: 30px; height: 30px; border-radius: 5px; }
+    .ant-btn[aria-pressed='true'] { color: $danger-icon-color; background: $background-color-2; }
+    .ant-btn:focus-visible { outline: 2px solid $border-color-hover; outline-offset: 1px; }
+}
+
+.cvat-text-editor-input {
+    min-height: 64px;
+    max-height: 320px;
+    padding: 10px 12px;
+    font-weight: normal;
+    border: 1px solid $border-color-1;
+    border-radius: 6px;
+    background: $background-color-1;
+
+    &:focus-visible { outline: 2px solid $border-color-hover; outline-offset: -2px; }
+    &[aria-disabled='true'] { cursor: default; }
+    &:empty::before { content: 'Nhập nội dung…'; color: $text-color-secondary; pointer-events: none; }
+}

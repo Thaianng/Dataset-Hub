@@ -48,15 +48,18 @@ test('table structure operations preserve a rectangular grid, spans and content'
 
 test('cell editing preserves identity when footer markup precedes body markup', async ({ page }) => {
   const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model.ts', import.meta.url), 'utf8'));
-  const result = await page.evaluate(async (code) => {
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const htmlSource = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/common/annotation-html.ts', import.meta.url), 'utf8'));
+  const result = await page.evaluate(async ({ code, htmlCode }) => {
+    const htmlUrl = URL.createObjectURL(new Blob([htmlCode], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([code.replace('components/common/annotation-html', htmlUrl)], { type: 'text/javascript' }));
     const model = await import(url) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model');
     URL.revokeObjectURL(url);
+    URL.revokeObjectURL(htmlUrl);
     const html = '<table><tfoot><tr><td>Footer</td></tr></tfoot><tbody><tr><td>Body</td></tr></tbody></table>';
     const first = model.readTables(html)[0].rows[0][0];
     const edited = model.updateTableCells(html, { [first.index]: 'Updated body' });
     const template = document.createElement('template'); template.innerHTML = edited;
     return { first: first.text, body: template.content.querySelector('tbody')?.textContent, footer: template.content.querySelector('tfoot')?.textContent };
-  }, source);
+  }, { code: source, htmlCode: htmlSource });
   expect(result).toEqual({ first: 'Body', body: 'Updated body', footer: 'Footer' });
 });

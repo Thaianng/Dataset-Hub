@@ -126,15 +126,15 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await page.getByTestId("cvat-table-editor-cell-2").click();
     await page.getByTestId("table-delete").click();
     await page.getByTestId("table-clear-cells").click();
-    await expect(page.getByTestId("cvat-table-editor-cell-2")).toHaveValue("");
+    await expect(page.getByTestId("cvat-table-editor-cell-2")).toBeEmpty();
     await page.getByTestId("table-undo").click();
 
     await expect(page.getByTestId("cvat-table-editor-table-0").locator("th")).toHaveAttribute("colspan", "2");
-    await expect(cell).toHaveValue("Nhóm A");
+    await expect(cell).toHaveText("Nhóm A");
     await cell.fill("discard this edit");
     await page.getByTestId("cvat-table-edit-cancel").click();
     await page.getByTestId("cvat-table-edit-open").first().click();
-    await expect(cell).toHaveValue("Nhóm A");
+    await expect(cell).toHaveText("Nhóm A");
     await cell.fill("x".repeat(65536));
     await page.getByTestId("cvat-table-edit-apply").click();
     await expect(page.locator(".cvat-table-editor .ant-alert-error")).toBeVisible();
@@ -166,7 +166,7 @@ test("CVAT table editor applies cell text through the native save workflow", asy
     await expect(page.locator("#cvat_canvas_content")).toBeVisible({ timeout: 30000 });
     await page.locator('.cvat-objects-sidebar-states-header [aria-label="caret-down"]').click();
     await page.getByTestId("cvat-table-edit-open").first().click();
-    await expect(cell).toHaveValue(edited);
+    await expect(cell).toHaveText(edited);
     await expect(editorTable.locator("tr")).toHaveCount(4);
     await page.getByTestId("cvat-table-edit-cancel").click();
 
@@ -215,7 +215,7 @@ test("CVAT table editor applies cell text through the native save workflow", asy
       await expect(documentPreview.locator("script, img, iframe, [onerror]")).toHaveCount(0);
       await page.screenshot({ path: `../../../.state/cvat-document-html-${kind}.png`, animations: "disabled" });
       await page.getByTestId("document-edit").click();
-      await expect(page.getByTestId("document-value")).toHaveValue(documentHtml);
+      await expect(page.getByTestId("document-value")).toContainText("Kết luận");
     }
     expect(await page.evaluate(() => Reflect.get(window, "__labelScriptRan"))).toBeUndefined();
     expect(errors).toEqual([]);

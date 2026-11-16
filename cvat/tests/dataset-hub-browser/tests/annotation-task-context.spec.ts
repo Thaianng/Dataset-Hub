@@ -141,7 +141,7 @@ test('task context isolates tools and views while preserving one shared unsaved 
         .toHaveText('KIE edited before switching tasks');
     expect(await card('Document number').evaluate(element => getComputedStyle(element).backgroundColor)).toBe(color);
     await selectTask(page, 'qa');
-    await expect(page.getByTestId('document-value')).toHaveValue('QA draft survives a task switch');
+    await expect(page.getByTestId('document-value')).toHaveText('QA draft survives a task switch');
     await page.getByTestId('document-apply').click();
 
     await selectTask(page, 'segmentation');
