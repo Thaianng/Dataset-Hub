@@ -191,8 +191,8 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         if not can_review(team, job, actor) or job.state == "completed":
             raise PermissionDenied("Only the reviewer for this stage may change review progress")
     elif job.stage == "annotation" and stage == "annotation" and state in {"new", "in progress"}:
-        if actor != job.assignee_id or actor not in team.annotators:
-            raise PermissionDenied("Only the assigned annotator may change annotation progress")
+        if actor not in team.reviewers and (actor != job.assignee_id or actor not in team.annotators):
+            raise PermissionDenied("Only the assigned annotator or a dataset reviewer may change annotation progress")
     else:
         raise CapacityConflict("Required workflow: annotation → validation/new → acceptance/new → acceptance/completed. Reject to return for corrections.")
     return updated
