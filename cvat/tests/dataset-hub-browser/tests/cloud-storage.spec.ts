@@ -126,6 +126,7 @@ test("fixed S3 storage serves the native annotation canvas", async ({ page }) =>
     await expect(card).toContainText("Chờ duyệt");
     await expect(page.getByTestId(`version-train-${version}`)).toBeDisabled();
     await page.getByTestId("hub-notifications-bell").click();
+    await page.getByTestId("hub-notifications-versions-tab").click();
     const notification = page.getByTestId(`hub-notification-${datasetId}-${version}`);
     await expect(notification).toBeVisible();
     await expect(page.getByTestId("hub-notifications-panel")).toHaveCSS("width", "400px");

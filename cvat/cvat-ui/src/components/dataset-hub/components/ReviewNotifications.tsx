@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Badge, Button, Empty, Pagination, Popover, Segmented, Spin, Tabs, Tag,
+  Alert, Badge, Button, ConfigProvider, Empty, Pagination, Popover, Segmented, Spin, Tabs, Tag,
 } from "antd";
 import {
-  BellOutlined, CheckOutlined, FileProtectOutlined, MessageOutlined, ReloadOutlined, RightOutlined,
+  AuditOutlined, BellOutlined, CheckCircleOutlined, CheckOutlined, CloseOutlined, CommentOutlined,
+  ExclamationCircleOutlined, FileAddOutlined, FileProtectOutlined, MessageOutlined, QuestionCircleOutlined,
+  RedoOutlined, ReloadOutlined, RightOutlined, SendOutlined,
 } from "@ant-design/icons";
 import { useHistory } from "react-router";
 import {
@@ -13,6 +15,27 @@ import {
 import "../../header/review-notifications.scss";
 
 const stages = { annotation: "Đang gán nhãn", validation: "Chờ review", acceptance: "Chờ nghiệm thu" };
+const appearance: Record<WorkNotification["kind"], {
+  icon: React.JSX.Element; tone: "neutral" | "brand" | "attention" | "success";
+}> = {
+  assigned: { icon: <FileAddOutlined />, tone: "neutral" },
+  submitted: { icon: <SendOutlined />, tone: "brand" },
+  returned: { icon: <RedoOutlined />, tone: "attention" },
+  reviewed: { icon: <AuditOutlined />, tone: "brand" },
+  accepted: { icon: <CheckCircleOutlined />, tone: "success" },
+  frame_rejected: { icon: <ExclamationCircleOutlined />, tone: "attention" },
+  issue_opened: { icon: <MessageOutlined />, tone: "brand" },
+  help_requested: { icon: <QuestionCircleOutlined />, tone: "attention" },
+  issue_commented: { icon: <CommentOutlined />, tone: "neutral" },
+  issue_resolved: { icon: <CheckCircleOutlined />, tone: "success" },
+  issue_reopened: { icon: <RedoOutlined />, tone: "attention" },
+};
+
+function notificationTime(value: string): string {
+  return new Date(value).toLocaleString("vi-VN", {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+}
 
 export default function ReviewNotifications({ administrator }: { administrator: boolean }): React.JSX.Element {
   const history = useHistory();
@@ -99,24 +122,36 @@ export default function ReviewNotifications({ administrator }: { administrator: 
         disabled={busy || !work?.unread} onClick={() => { void markAll(); }}>Đọc tất cả</Button>
     </div>
     {work === null ? <Spin /> : <>
-      {work.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có thông báo công việc" />}
+      {work.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={unreadOnly ? "Bạn đã đọc hết thông báo" : "Chưa có thông báo công việc"} />}
       <div className="hub-review-notifications-list">{work.items.map((item) => <button type="button"
         className={`hub-review-notification${item.read_at === null ? " is-unread" : ""}`} key={item.id}
         data-testid={`work-notification-${item.id}`} data-kind={item.kind} data-frame={item.frame}
-        data-read={item.read_at !== null} disabled={busy} onClick={() => { void openWork(item); }}>
-        <span className="hub-review-notification-icon">{item.issue_id === null ? <FileProtectOutlined /> : <MessageOutlined />}</span>
+        data-read={item.read_at !== null} data-tone={appearance[item.kind].tone}
+        disabled={busy} onClick={() => { void openWork(item); }}>
+        <span className="hub-review-notification-icon" aria-hidden="true">{appearance[item.kind].icon}</span>
         <span className="hub-review-notification-copy">
-          <strong>{workNotificationTitles[item.kind]}</strong>
-          <span title={item.task_name}>{item.dataset_name}</span>
-          <small>Job #{item.job_id}{item.frame === null ? "" : ` · Frame ${item.frame}`}
-            {item.issue_id === null ? "" : ` · Issue #${item.issue_id}`}</small>
+          <span className="hub-notification-kind">{workNotificationTitles[item.kind]}</span>
+          <strong title={item.dataset_name}>{item.dataset_name}</strong>
+          <span className="hub-notification-context" title={item.task_name}>
+            Job #{item.job_id}{item.frame === null ? "" : ` · Frame ${item.frame}`}
+            {item.issue_id === null ? "" : ` · Issue #${item.issue_id}`}</span>
           {item.message && <span className="hub-notification-message">{item.message}</span>}
-          <span className="hub-notification-status"><Tag>{item.state === "completed" ? "Đã nghiệm thu" :
-            item.state === "rejected" ? "Cần sửa" : stages[item.stage]}</Tag>
-          {item.issue_resolved !== null && <Tag>{item.issue_resolved ? "Issue đã đóng" : "Issue đang mở"}</Tag>}</span>
-          <small>{item.actor && `${item.actor} · `}{new Date(item.created_at).toLocaleString("vi-VN")}</small>
+          <span className="hub-notification-status">
+            {item.issue_resolved === null ? <Tag title="Trạng thái hiện tại của job"
+              data-state={item.state === "completed" ? "success" : item.state === "rejected" ? "attention" : "neutral"}>
+              {item.state === "completed" ? "Đã nghiệm thu" : item.state === "rejected" ? "Cần sửa" : stages[item.stage]}</Tag> :
+              <Tag data-state={item.issue_resolved ? "success" : "attention"}>
+                {item.issue_resolved ? "Issue đã đóng" : "Issue đang mở"}</Tag>}
+          </span>
+          <span className="hub-notification-footer"><span title={item.actor ?? undefined}>{item.actor}</span>
+            <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString("vi-VN")}>
+              {notificationTime(item.created_at)}</time></span>
         </span>
-        <RightOutlined />
+        <span className="hub-notification-trailing">
+          {item.read_at === null && <span className="hub-notification-unread" role="img" aria-label="Chưa đọc" />}
+          <RightOutlined aria-hidden="true" />
+        </span>
       </button>)}</div>
       {work.total > 20 && <Pagination simple current={page} pageSize={20} total={work.total} onChange={setPage} />}
     </>}
@@ -124,37 +159,66 @@ export default function ReviewNotifications({ administrator }: { administrator: 
   const versionList = versions === null ? <Spin /> : <>
     {versions.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có phiên bản chờ duyệt" />}
     <div className="hub-review-notifications-list">{versions.items.map((item) => <button type="button"
-      className="hub-review-notification" key={`${item.dataset_id}/${item.dataset_version}`}
+      className="hub-review-notification" data-tone="brand" key={`${item.dataset_id}/${item.dataset_version}`}
       data-testid={`hub-notification-${item.dataset_id}-${item.dataset_version}`} onClick={() => {
         setOpen(false);
         history.push(`/datasets/${item.dataset_id}?tab=versions&review=${encodeURIComponent(item.dataset_version)}`);
       }}>
-      <span className="hub-review-notification-icon"><FileProtectOutlined /></span>
-      <span className="hub-review-notification-copy"><strong>{item.dataset_name}</strong>
-        <span>{item.dataset_version} · {item.member_count.toLocaleString()} ảnh</span>
-        <small>{item.created_by} · {new Date(item.created_at).toLocaleString("vi-VN")}</small></span><RightOutlined />
+      <span className="hub-review-notification-icon" aria-hidden="true"><FileProtectOutlined /></span>
+      <span className="hub-review-notification-copy">
+        <span className="hub-notification-kind">Phiên bản chờ duyệt</span>
+        <strong title={item.dataset_name}>{item.dataset_name}</strong>
+        <span className="hub-notification-message" title={item.dataset_version}>{item.dataset_version}</span>
+        <span className="hub-notification-status"><Tag>{item.member_count.toLocaleString()} ảnh</Tag></span>
+        <span className="hub-notification-footer"><span title={item.created_by}>{item.created_by}</span>
+          <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString("vi-VN")}>
+            {notificationTime(item.created_at)}</time></span>
+      </span><RightOutlined aria-hidden="true" />
     </button>)}</div>
     {versions.total > 20 && <Pagination simple current={page} pageSize={20}
       total={versions.total} onChange={setPage} />}
   </>;
   const count = (work?.unread ?? 0) + (versions?.total ?? 0);
   const loadError = tab === "work" ? workError : versionError;
-  return <Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
-    overlayClassName="hub-review-popover" content={<div className="hub-review-notifications" data-testid="hub-notifications-panel">
-      <div className="hub-review-notifications-heading"><strong>Thông báo</strong>
-        <Button type="text" icon={<ReloadOutlined />} aria-label="Làm mới thông báo" data-testid="hub-notifications-refresh"
-          onClick={() => setRefresh((value) => value + 1)} /></div>
-      {(loadError || actionError) && <Alert type="error" showIcon message="Không hoàn tất thao tác thông báo"
-        description={actionError ?? loadError} />}
-      {administrator ? <Tabs activeKey={tab} onChange={(value) => { setTab(value); setPage(1); }} items={[
-        { key: "work", label: `Công việc (${work?.unread ?? 0})`, children: workList },
-        { key: "versions", label: `Phiên bản (${versions?.total ?? 0})`, children: versionList },
-      ]} /> : workList}
-    </div>}>
-    <Button type="text" className="hub-notifications-bell" data-testid="hub-notifications-bell"
-      aria-label={workError || versionError ? "Thông báo: lỗi tải danh sách" : `Thông báo: ${count} mục chưa đọc hoặc chờ duyệt`}
-      aria-expanded={open}>
-      <Badge count={workError || versionError ? "!" : count} size="small" overflowCount={99}><BellOutlined /></Badge>
-    </Button>
-  </Popover>;
+  return <ConfigProvider theme={{
+    token: {
+      colorPrimary: "#e60028",
+      colorBgBase: "#fffdf8",
+      colorTextBase: "#1f1e19",
+      fontFamily: '"Be Vietnam Pro", Inter, ui-sans-serif, system-ui, sans-serif',
+    },
+  }}><Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
+      overlayClassName="hub-review-popover" content={<div className="hub-review-notifications" data-testid="hub-notifications-panel">
+        <div className="hub-review-notifications-heading">
+          <h2>Thông báo{count > 0 && <span className="hub-notification-count">{count}</span>}</h2>
+          <div className="hub-notification-actions">
+            <Button type="text" icon={<ReloadOutlined />} aria-label="Làm mới thông báo" data-testid="hub-notifications-refresh"
+              onClick={() => setRefresh((value) => value + 1)} />
+            <Button type="text" icon={<CloseOutlined />} aria-label="Đóng thông báo" data-testid="hub-notifications-close"
+              onClick={() => setOpen(false)} />
+          </div>
+        </div>
+        {(loadError || actionError) && <Alert type="error" showIcon message="Không hoàn tất thao tác thông báo"
+          description={actionError ?? loadError} />}
+        {administrator ? <Tabs activeKey={tab} onChange={(value) => { setTab(value); setPage(1); }} items={[
+          {
+            key: "work",
+            label: <span data-testid="hub-notifications-work-tab">Công việc
+              <span className="hub-notification-tab-count">{work?.unread ?? 0}</span></span>,
+            children: workList,
+          },
+          {
+            key: "versions",
+            label: <span data-testid="hub-notifications-versions-tab">Phiên bản
+              <span className="hub-notification-tab-count">{versions?.total ?? 0}</span></span>,
+            children: versionList,
+          },
+        ]} /> : workList}
+      </div>}>
+      <Button type="text" className="hub-notifications-bell" data-testid="hub-notifications-bell"
+        aria-label={workError || versionError ? "Thông báo: lỗi tải danh sách" : `Thông báo: ${count} mục chưa đọc hoặc chờ duyệt`}
+        aria-expanded={open}>
+        <Badge count={workError || versionError ? "!" : count} size="small" overflowCount={99}><BellOutlined /></Badge>
+      </Button>
+    </Popover></ConfigProvider>;
 }
