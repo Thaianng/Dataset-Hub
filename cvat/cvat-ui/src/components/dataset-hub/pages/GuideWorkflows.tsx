@@ -50,7 +50,7 @@ const TOPICS: GuideTopic[] = [
       "Chủ dataset hoặc Admin Hub vào Đội ngũ & quota, chọn người phụ trách, reviewer và annotator, rồi bấm Lưu đội ngũ. Tài khoản được chọn phải còn hoạt động và liên kết CVAT.",
       "Admin Hub vào Tài khoản để lưu và áp dụng quota chung. User Hub được chọn làm annotator cần quyền editor của dataset; tài khoản Annotator nhận job theo phân công.",
       "Tính phương án, kiểm tra rồi áp dụng phân công. Job đang làm hoặc đang duyệt được giữ; job vượt quota chờ người đủ điều kiện nhận.",
-      "Vào Tạo & quản lý job, bấm Tạo job, chọn tác vụ. Hub lấy nhãn hiện có; nếu chưa có lớp nhãn, nhập Lớp nhãn bổ sung. Các trang của một tài liệu được giữ trong cùng job.",
+      "Vào Tạo & quản lý job, bấm Tạo job, chọn tác vụ. Nếu chưa có bộ lớp, khai báo trong ô Lớp nhãn, ví dụ Table, Paragraph. Ảnh chưa được gán nhãn vẫn tạo job được. Các trang của một tài liệu được giữ trong cùng job.",
       "Chờ task chuyển Sẵn sàng rồi mở CVAT. Bạn có thể rời trang trong lúc tạo: tiến trình được lưu trên server.",
       "Nếu Tạo job đã dừng, mở Chi tiết lỗi, xử lý nguyên nhân rồi bấm Thử lại tạo job. Kiểm tra các task đã tạo vì một số task có thể đã thành công trước khi tiến trình dừng.",
     ],

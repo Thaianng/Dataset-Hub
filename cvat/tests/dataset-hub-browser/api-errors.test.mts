@@ -38,7 +38,7 @@ test('durable provisioning failures explain page identity and retain partial-tas
     assert.match(errorHelp(duplicate, null).action, /document_id\/page_index/);
     assert.match(errorHelp('CVAT request abc did not finish within 600s', null).action, /Requests/);
     assert.match(errorHelp('Document is already partially assigned', null).action, /Save/);
-    assert.match(errorHelp('Specify non-empty label names', null).action, /Lớp nhãn bổ sung/);
+    assert.match(errorHelp('Specify non-empty label names', null).action, /Lớp nhãn/);
     assert.match(errorHelp('CVATAnnotationError: Reserved category KIE requires document_annotation.kind and key: annotation_id=25', null).action, /document_scope/);
     assert.match(errorHelp('Dataset is being updated or versioned', 409).action, /Phiên bản/);
     assert.match(errorHelp('Unrecognized upstream failure', 504).action, /vẫn đang xử lý/);

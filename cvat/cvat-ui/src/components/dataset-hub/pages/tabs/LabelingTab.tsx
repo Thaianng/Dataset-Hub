@@ -10,7 +10,9 @@ import {
 import { useCurrentUser } from "../../api/useCurrentUser";
 import {
   listTasks, deleteCVATAssignment, getCVATProvisionStatus, getWorkforcePlanning, listCVATTasks, provisionAllCVAT,
+  getProvisionLabelOptions,
 } from "../../api/client";
+import ProvisionLabelField from "../../components/ProvisionLabelField";
 import type { CVATTask, DatasetResponse } from "../../api/types";
 import PrelabelPanel from "./PrelabelPanel";
 import CVATSyncBadge from "../../components/CVATSyncBadge";
@@ -41,6 +43,13 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
   const editableTasks = (definitions.data ?? []).filter((entry) => entry.annotation_contract.cvat_formats.length > 0);
   const preferredTask = dataset.task_categories.find((task) => editableTasks.some((entry) => entry.task === task)) ?? "object-detection";
   const [configure, setConfigure] = useState(false);
+  const [form] = Form.useForm<{ task: string; labels: string[] }>();
+  const provisionTask: string | undefined = Form.useWatch("task", form);
+  const labelOptions = useQuery({
+    queryKey: ["dataset", user?.user_id, dataset.dataset_id, "cvat-label-options"],
+    queryFn: ({ signal }) => getProvisionLabelOptions(dataset.dataset_id, signal),
+    enabled: configure,
+  });
   const planningQuery = useQuery({
     queryKey: ["workforce-planning", user?.user_id, dataset.dataset_id],
     queryFn: () => getWorkforcePlanning(dataset.dataset_id),
@@ -158,14 +167,13 @@ export default function LabelingTab({ dataset }: { dataset: DatasetResponse }): 
       {planningQuery.data && (!planningQuery.data.team || !planningQuery.data.quota || planningQuery.data.active_max_jobs === null) && <Alert type="warning" showIcon message="Cần lưu đội ngũ và áp dụng quota chung trước"
         description={<Button type="link" data-testid="cvat-open-planning" onClick={() => history.push(`${history.location.pathname}?tab=members&personnel=planning`)}>Mở thiết lập nhân sự</Button>} />}
       <p data-testid="cvat-label-scope">Tự lấy toàn bộ nhãn hiện tại của dataset: vùng ảnh, nội dung bảng, OCR toàn ảnh, KIE và QA.</p>
-      <Form layout="vertical" onFinish={provision} initialValues={{ task: preferredTask, labels: [] }}>
+      {labelOptions.error && <OperationError title="Chưa đọc được bộ lớp nhãn" error={labelOptions.error} context={`Dataset: ${dataset.dataset_id}`} testId="cvat-label-options-error" />}
+      <Form form={form} layout="vertical" onFinish={provision} initialValues={{ task: preferredTask, labels: [] }}>
         <Form.Item name="task" label="Tác vụ gán nhãn"><Select data-testid="cvat-task-type" options={editableTasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></Form.Item>
-        <Form.Item name="labels" label="Lớp nhãn bổ sung" tooltip="Tự lấy các lớp nhãn đã nhập. Chỉ điền khi cần thêm lớp mới.">
-          <Select mode="tags" data-testid="cvat-labels" placeholder="Tự lấy từ nhãn đã nhập" />
-        </Form.Item>
+        {labelOptions.data && <ProvisionLabelField task={provisionTask} options={labelOptions.data} testId="cvat-labels" />}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button data-testid="cvat-provision-cancel" onClick={() => setConfigure(false)} disabled={busy}>Hủy</Button>
-          <Button type="primary" htmlType="submit" loading={busy} disabled={creating || definitions.isPending || definitions.isError || planningQuery.isError || !planningQuery.data?.team || !planningQuery.data.quota || planningQuery.data.active_max_jobs === null} data-testid="cvat-provision">Tạo job</Button>
+          <Button type="primary" htmlType="submit" loading={busy} disabled={creating || !labelOptions.data || labelOptions.isFetching || labelOptions.isError || definitions.isPending || definitions.isError || planningQuery.isError || !planningQuery.data?.team || !planningQuery.data.quota || planningQuery.data.active_max_jobs === null} data-testid="cvat-provision">Tạo job</Button>
         </div>
       </Form>
     </Modal>

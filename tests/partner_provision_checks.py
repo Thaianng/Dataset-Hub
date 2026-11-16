@@ -10,6 +10,7 @@ from storage_api.cvat_provision_worker import advance
 from storage_api.deps import StorageContext
 from storage_api.ingest import run_batch
 from storage_api.models import CommitItem, IngestCommitRequest
+from storage_api.cvat_client import configured_cvat
 
 
 def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, engagement_id: int, annotator_id: int) -> None:
@@ -43,6 +44,28 @@ def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, enga
         assert response.status_code == 200, response.content
         jobs[0].refresh_from_db()
         assert jobs[0].assignee_id == annotator_id
+        options = reviewer.get(f"/api/dataset-hub/v1/engagements/{engagement_id}/label-options")
+        assert options.status_code == 200, options.content
+        assert "paragraph" in options.data["configured_labels"] and not options.data["has_annotation_sources"]
+        output = io.BytesIO()
+        Image.new("RGB", (48, 48), (0, 0, 255)).save(output, format="PNG")
+        key = f"{storage.s3.raw_root}portal/{uuid4().hex}.png"
+        storage.s3.put_landing(key, output.getvalue(), "image/png")
+        report = run_batch(storage.s3, storage.database, IngestCommitRequest(batch_id=uuid4().hex,
+            dataset_id=dataset, source_system="test", items=[CommitItem(landing_key=key, original_name="new-page.png")]),
+            1, 1000000)
+        assert all(item.content_sha256 is not None for item in report.items), report
+        response = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
+            {"task": "object-detection", "labels": [], "target_jobs": 1}, format="json")
+        assert response.status_code == 202, response.content
+        advance(storage, dataset)
+        tasks = storage.database.cvat_tasks(dataset)
+        assert len(tasks) == 3 and all(task.ready for task in tasks), tasks
+        for task in tasks:
+            annotations = configured_cvat().request("GET", f"tasks/{task.task_id}/annotations", None).json()
+            assert not annotations["shapes"] and not annotations["tags"] and not annotations["tracks"]
+            assert "paragraph" in {label.name for label in configured_cvat().labels(task.task_id)}
         print("PASS: real S3 images -> durable partner queue -> two ready CVAT jobs -> reviewer assignment")
+        print("PASS: new unlabeled image reuses existing project classes without creating image annotations")
     finally:
         os.environ["S3_KEY_PREFIX"] = original_prefix

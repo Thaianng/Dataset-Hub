@@ -167,18 +167,11 @@ def test_provision_all() -> None:
         manager_headers = {"Authorization": "Token " + Token.objects.create(user=users[4]).key}
         for _ in range(2):
             check(requests.delete(root + f"/members/{identities[3]}", headers=headers, timeout=30), 204)
-        enqueue(root, manager_headers, {"task": "object-detection", "labels": []})
-        deadline = time.monotonic() + 90
-        while True:
-            failure = check(requests.get(root + "/cvat/provision-all", headers=headers, timeout=30), 200).json()
-            if failure["state"] == "failed":
-                break
-            assert time.monotonic() < deadline, failure
-            time.sleep(2)
-        assert str(dataset) in failure["error"] and "Bước:" in failure["error"], failure
-        assert "Specify non-empty label names" in failure["error"], failure
+        failure = check(requests.post(root + "/cvat/provision-all", headers=manager_headers,
+            json={"task": "object-detection", "labels": []}, timeout=30), 422).json()
+        assert "Specify non-empty label names" in failure["detail"], failure
         assert check(requests.get(root + "/cvat/tasks", headers=headers, timeout=30), 200).json() == []
-        print("PASS: missing labels stop visibly with stage, dataset and cause; no task was created", flush=True)
+        print("PASS: missing classes are rejected before queueing; unlabeled images can use explicit classes", flush=True)
         started = time.monotonic()
         enqueue(root, manager_headers, body)
         assert time.monotonic() - started < 15, "Enqueue waited for image processing"
