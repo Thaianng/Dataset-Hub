@@ -69,7 +69,7 @@ test("header pages support account creation, trash restore and dataset setup wit
       await standardPage.locator("#password").fill(password);
       await standardPage.locator('button[type="submit"]').click();
       await expect(standardPage.getByTestId("hub-create-dataset")).toBeVisible();
-      await expect(standardPage.getByTestId("hub-notifications-bell")).toHaveCount(0);
+      await expect(standardPage.getByTestId("hub-notifications-bell")).toBeVisible();
       await expect(standardPage.getByTestId("hub-accounts")).toHaveCount(0);
       await standardPage.goto(new URL("/profile#security", page.url()).href);
       await expect(standardPage.getByTestId("profile-hub-api-key")).toBeVisible();
