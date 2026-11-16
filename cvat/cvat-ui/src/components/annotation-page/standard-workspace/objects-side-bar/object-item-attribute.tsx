@@ -18,6 +18,7 @@ import config from 'config';
 import { clamp } from 'utils/math';
 import TextArea, { TextAreaRef } from 'antd/lib/input/TextArea';
 import TableAttributeEditor from '../../table-attribute-editor/table-attribute-editor';
+import useAttributeHistory from '../../use-attribute-history';
 
 interface Props {
     clientID: number;
@@ -55,6 +56,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
     const [selectionStart, setSelectionStart] = useState<number>(attrValue.length);
     const [localAttrValue, setAttributeValue] = useState(attrValue);
     const [view, setView] = useState<'rendered' | 'raw'>('rendered');
+    const historyKeydown = useAttributeHistory();
 
     useEffect(() => {
         // attribute value updated from inside the app (for example undo/redo)
@@ -186,7 +188,8 @@ function ItemAttributeComponent(props: Props): JSX.Element {
     }
 
     return (
-        <Col span={24} data-testid={`object-attribute-panel-${clientID}-${attrID}`}>
+        <Col span={24} data-testid={`object-attribute-panel-${clientID}-${attrID}`}
+            onKeyDownCapture={historyKeydown}>
             <div className='cvat-object-item-content-heading'>
                 <span className='cvat-object-item-text-attribute-label' id={`attribute-label-${clientID}-${attrID}`}>
                     {attrName === 'content' ? 'Nội dung' : attrName}
