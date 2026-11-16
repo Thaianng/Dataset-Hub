@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import {
   Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Table, Tabs, Tag,
@@ -6,7 +7,9 @@ import {
 import HubQueryProvider from "../api/HubQueryProvider";
 import {
   getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount, type PartnerMember,
+  getEngagementLabelOptions,
 } from "../api/client";
+import ProvisionLabelField from "../components/ProvisionLabelField";
 import EngagementWork from "./EngagementWork";
 import PartnerAccountFields from "./PartnerAccountFields";
 import "../styles/theme.css";
@@ -15,6 +18,7 @@ import "./partner-portal.css";
 
 type AccountForm = PartnerAccount & { role: "annotator" | "reviewer" };
 type ProvisionForm = { task: string; labels: string[]; target_jobs: number };
+const provisionSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "partner-provision-submit" };
 
 function Portal(): JSX.Element {
   const team = useQuery({ queryKey: ["partner-team"], queryFn: ({ signal }) => getPartnerTeam(signal) });
@@ -29,8 +33,14 @@ function Portal(): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [accountForm] = Form.useForm<AccountForm>();
   const [provisionForm] = Form.useForm<ProvisionForm>();
+  const provisionTask: string | undefined = Form.useWatch("task", provisionForm);
   const item = work.data?.items.find((entry) => entry.id === selected) ?? work.data?.items[0];
   const manage = !!team.data && team.data.role !== "annotator";
+  const labels = useQuery({
+    queryKey: ["engagement-label-options", item?.id, dialog === "provision", item?.provision?.state],
+    queryFn: ({ signal }) => getEngagementLabelOptions(item!.id, signal),
+    enabled: !!item && manage,
+  });
   async function refresh(): Promise<void> { await Promise.all([work.refetch(), team.refetch()]); }
   async function addMember(values: AccountForm): Promise<void> {
     setBusy(true); setError(null);
@@ -54,7 +64,7 @@ function Portal(): JSX.Element {
     "key-information-extraction": "KIE",
     "image-text-to-text": "Image → Text",
     "visual-question-answering": "QA",
-    ocr: "OCR",
+    "text-recognition": "OCR",
   };
   return <main className="partner-portal" data-testid="partner-portal">
     <header className="partner-portal-heading"><div><span className="partner-portal-eyebrow">CỔNG GÁN NHÃN</span>
@@ -72,8 +82,16 @@ function Portal(): JSX.Element {
               <Select data-testid="partner-engagement-select" value={item.id} style={{ minWidth: 240, maxWidth: "100%" }}
                 onChange={setSelected} options={work.data?.items.map((entry) => ({ value: entry.id, label: `${entry.dataset_name} · #${entry.id}` }))} />
             </Form.Item>
-            {manage && !item.released_version && <Button type="primary" data-testid="partner-provision" disabled={item.provision?.state === "queued"}
-              onClick={() => { setError(null); provisionForm.setFieldsValue(item.provision?.configuration ?? { target_jobs: Math.max(1, item.members.length), labels: [] }); setDialog("provision"); }}>Chia job</Button>}
+            {labels.error && <Alert type="error" showIcon message={String(labels.error)} />}
+            {manage && !item.released_version && <Button type="primary" data-testid="partner-provision" disabled={item.provision?.state === "queued" || !labels.data || labels.isFetching || labels.isError}
+              onClick={() => {
+                setError(null); provisionForm.resetFields();
+                provisionForm.setFieldsValue(item.provision?.configuration ?? {
+                  task: labels.data?.task_categories.find((task) => team.data?.tasks.includes(task)),
+                  target_jobs: Math.max(1, item.members.length),
+                  labels: [],
+                }); setDialog("provision");
+              }}>Chia job</Button>}
             </div>
             <EngagementWork key={item.id} item={item} refresh={refresh} admin={false} canManage={manage} />
           </>}
@@ -101,12 +119,14 @@ function Portal(): JSX.Element {
       </Form>
     </Modal>
     <Modal open={dialog === "provision"} title={`Chia job · ${item?.dataset_name ?? ""}`} onCancel={() => setDialog(null)}
-      onOk={() => provisionForm.submit()} confirmLoading={busy} destroyOnClose>
+      onOk={() => provisionForm.submit()} confirmLoading={busy} destroyOnClose okText="Tạo job" cancelText="Hủy"
+      okButtonProps={{ ...provisionSubmit, disabled: !labels.data || labels.isFetching || labels.isError }}>
       {error && <Alert type="error" showIcon message={error} />}
+      {labels.error && <Alert type="error" showIcon message={String(labels.error)} />}
       <Form form={provisionForm} layout="vertical" onFinish={(values: ProvisionForm) => { void provision(values); }}>
         <Form.Item name="task" label="Bài toán" rules={[{ required: true }]}><Select data-testid="partner-provision-task"
           options={team.data?.tasks.map((task) => ({ value: task, label: taskNames[task] ?? task }))} /></Form.Item>
-        <Form.Item name="labels" label="Nhãn bổ sung"><Select mode="tags" data-testid="partner-provision-labels" tokenSeparators={[","]} /></Form.Item>
+        {labels.data && <ProvisionLabelField task={provisionTask} options={labels.data} testId="partner-provision-labels" />}
         <Form.Item name="target_jobs" label="Số job mới" rules={[{ required: true }]} extra="Các trang cùng tài liệu được giữ chung một job.">
           <InputNumber data-testid="partner-provision-count" min={1} max={1000} /></Form.Item>
       </Form>

@@ -65,6 +65,16 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         assert result.status_code == 200, result.content
         engagement = next(item for item in result.data["items"] if item["dataset_id"] == str(dataset))
         url = f'/api/dataset-hub/v1/engagements/{engagement["id"]}'
+        options = first.get(url + "/label-options")
+        assert options.status_code == 200, options.content
+        assert options.data["configured_labels"] == [] and not options.data["has_annotation_sources"]
+        assert options.data["builtin_labels"]["key-information-extraction"] == ["KIE", "QA"]
+        assert second.get(url + "/label-options").status_code == 403
+        assert annotator.get(url + "/label-options").status_code == 403
+        missing = first.post(url + "/provision", {"task": "object-detection", "labels": [], "target_jobs": 2}, format="json")
+        assert missing.status_code == 400 and "labels" in missing.data, missing.content
+        with storage.database.comparison_connection() as db:
+            assert db.execute("SELECT 1 FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone() is None
         plan = {"task": "object-detection", "labels": ["paragraph"], "target_jobs": 2}
         assert second.post(url + "/provision", plan, format="json").status_code == 403
         assert annotator.post(url + "/provision", plan, format="json").status_code == 403

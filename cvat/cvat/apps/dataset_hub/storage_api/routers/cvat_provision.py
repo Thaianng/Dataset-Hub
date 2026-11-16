@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from storage_api.deps import actor_name, context, current_user, require_owner
 from storage_api.routers.workforce_planning import apply_allocation, settings
 from storage_api.workforce_planning import AllocationApply
+from storage_api.cvat_provision_labels import validate_label_names
+from storage_api.cvat_annotations import CVATAnnotationError
 
 router = APIRouter(prefix="/v1/datasets/{dataset_id}/cvat/provision-all")
 
@@ -56,6 +58,13 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
     native_id = storage.database.cvat_user_id(user.user_id)
     if native_id is None:
         raise HTTPException(409, "Tài khoản chưa được liên kết với CVAT.")
+    from storage_api.cvat_client import CVATError
+    try:
+        validate_label_names(storage, dataset_id, body.task, body.labels)
+    except CVATAnnotationError as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
     # Reuse the allocation endpoint's membership, capacity and revision validation.
     apply_allocation(dataset_id, AllocationApply(
         team_revision=planning.team.revision, quota_revision=planning.quota.revision), request)
@@ -66,7 +75,6 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
         if storage.database.cvat_assignment_deletion(dataset_id) is not None:
             raise HTTPException(409, "Hoàn tất xóa phân công trước khi tạo job.")
         from storage_api.cvat_projects import ensure_project
-        from storage_api.cvat_client import CVATError
         try:
             ensure_project(storage, dataset_id, dataset["slug"], body.labels)
         except CVATError as error:

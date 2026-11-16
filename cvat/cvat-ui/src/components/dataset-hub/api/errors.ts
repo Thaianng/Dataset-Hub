@@ -37,7 +37,7 @@ export function errorHelp(detail: string, status: number | null): ErrorHelp {
   if (/Specify non-empty label names|upload COCO categories/i.test(detail)) {
     return {
       title: "Chưa có lớp nhãn để tạo task CVAT",
-      action: "Nhập ít nhất một lớp trong Lớp nhãn bổ sung, hoặc tải bộ nhãn có categories rồi tạo job lại.",
+      action: "Khai báo tên lớp trong ô Lớp nhãn khi tạo job, ví dụ Table, Paragraph. Ảnh chưa có annotation vẫn tạo được job; không cần gán nhãn ảnh trước.",
     };
   }
   if (/COCO dimensions differ|image dimensions.*mismatch/i.test(detail)) {

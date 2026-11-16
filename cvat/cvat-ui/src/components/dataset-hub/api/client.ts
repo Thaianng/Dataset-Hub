@@ -1677,6 +1677,31 @@ export function saveFrameReview(job: number, frame: number, revision: string,
 }
 
 export type PartnerMember = { id: number; name: string; reviewer: boolean; administrator: boolean };
+export type ProvisionLabelOptions = {
+  task_categories: string[]; configured_labels: string[]; has_annotation_sources: boolean;
+  builtin_labels: Record<string, string[]>;
+};
+
+function validateProvisionLabels(value: ProvisionLabelOptions): ProvisionLabelOptions {
+  const strings = (items: string[]): boolean => Array.isArray(items) && items.every((item) => typeof item === "string");
+  if (!value || !strings(value.task_categories) || !strings(value.configured_labels) ||
+    typeof value.has_annotation_sources !== "boolean" || !value.builtin_labels ||
+    typeof value.builtin_labels !== "object" || Array.isArray(value.builtin_labels) || !Object.values(value.builtin_labels).every(strings)) {
+    throw new Error("Invalid CVAT label options: expected task categories, class names, source status and built-in classes");
+  }
+  return value;
+}
+
+export async function getProvisionLabelOptions(dataset: string, signal: AbortSignal): Promise<ProvisionLabelOptions> {
+  return validateProvisionLabels(await request(`/v1/datasets/${dataset}/cvat/label-options`, { signal }));
+}
+
+export async function getEngagementLabelOptions(
+  engagement: number, signal: AbortSignal,
+): Promise<ProvisionLabelOptions> {
+  return validateProvisionLabels(await request(`/v1/engagements/${engagement}/label-options`, { signal }));
+}
+
 export type AnnotationPartner = { id: number; name: string; members: PartnerMember[] };
 export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
   images: number; worked: number; accepted: number; rejected: number };
