@@ -96,7 +96,10 @@ export default function Engagement({
         ]} />
       </>,
     }, ...((admin || canManage) ? [{
-      key: "performance", label: "Hiệu suất", children: <PartnerAnnotatorStatistics items={[item]} members={item.members} renderActions={null} />,
+      key: "performance",
+      label: <span data-testid={`engagement-performance-tab-${item.id}`}>Hiệu suất</span>,
+      children: <PartnerAnnotatorStatistics partnerName={item.partner_name}
+        items={[item]} members={item.members} renderActions={null} />,
     }, {
       key: "activity", label: "Thời gian", children: <EngagementActivity item={item} />,
     }] : [])]} />

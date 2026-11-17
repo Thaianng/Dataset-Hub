@@ -146,7 +146,8 @@ export default function PartnerManagementPage(): JSX.Element {
           key: "performance",
           label: "Hiệu suất",
           children:
-          <PartnerAnnotatorStatistics items={partnerItems(partner.id)} members={partner.members}
+          <PartnerAnnotatorStatistics partnerName={partner.name} items={partnerItems(partner.id)}
+            members={partner.members}
             renderActions={null} />,
         },
         {
