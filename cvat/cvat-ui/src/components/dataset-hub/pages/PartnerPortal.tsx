@@ -1,12 +1,13 @@
 import { useState } from "react";
+import { ReloadOutlined, UserAddOutlined } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Table, Tabs, Tag,
+  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Tabs,
 } from "antd";
 import HubQueryProvider from "../api/HubQueryProvider";
 import {
-  getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount, type PartnerMember,
+  getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount,
   getEngagementLabelOptions,
 } from "../api/client";
 import ProvisionLabelField from "../components/ProvisionLabelField";
@@ -71,10 +72,10 @@ function Portal(): JSX.Element {
   return <main className="partner-portal" data-testid="partner-portal">
     <header className="partner-portal-heading"><div><span className="partner-portal-eyebrow">CỔNG GÁN NHÃN</span>
       <h1>{team.data?.name ?? "Không gian đối tác"}</h1></div>
-    <Button data-testid="partner-refresh" onClick={() => { void refresh(); }} loading={work.isFetching || team.isFetching}>Làm mới</Button>
+    <Button icon={<ReloadOutlined />} data-testid="partner-refresh" onClick={() => { void refresh(); }} loading={work.isFetching || team.isFetching}>Làm mới</Button>
     </header>
     {(team.error || work.error) && <Alert type="error" showIcon message={String(team.error ?? work.error)} />}
-    <Tabs destroyInactiveTabPane items={[
+    <Tabs className="partner-main-tabs" destroyInactiveTabPane items={[
       {
         key: "work",
         label: `Công việc (${activeItems.length})`,
@@ -103,16 +104,13 @@ function Portal(): JSX.Element {
         key: "team",
         label: `Đội ngũ (${team.data?.members.length ?? 0})`,
         children: <>
+          {team.data?.role === "administrator" && <div className="partner-team-actions">
+            <Button type="primary" icon={<UserAddOutlined />} data-testid="partner-add-member"
+              onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
           {work.data && team.data && <>
             <PartnerImageOverview items={work.data.items} />
             <PartnerAnnotatorStatistics items={work.data.items} members={team.data.members} />
           </>}
-          {team.data?.role === "administrator" && <div className="partner-work-heading"><h2>Thành viên</h2>
-            <Button type="primary" data-testid="partner-add-member" onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
-          <Table rowKey="id" dataSource={team.data?.members} pagination={{ pageSize: 15 }} columns={[
-            { title: "Tên đăng nhập", dataIndex: "name" },
-            { title: "Vai trò", render: (_: string, row: PartnerMember) => <Tag>{row.administrator ? "Quản trị đối tác" : row.reviewer ? "Reviewer" : "Annotator"}</Tag> },
-          ]} />
         </>,
       }] : []),
     ]} />
