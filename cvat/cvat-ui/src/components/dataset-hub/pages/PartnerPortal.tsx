@@ -112,7 +112,7 @@ function Portal(): JSX.Element {
               onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
           {work.data && team.data && <>
             <PartnerImageOverview items={work.data.items} />
-            <PartnerAnnotatorStatistics items={work.data.items} members={team.data.members}
+            <PartnerAnnotatorStatistics partnerName={team.data.name} items={work.data.items} members={team.data.members}
               renderActions={team.data.role === "administrator" ? (member) => {
                 const person = team.data?.members.find((entry) => entry.id === member.id);
                 if (!person) return null;

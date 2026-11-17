@@ -53,6 +53,15 @@
 .partner-image-performance { width: 100%; min-width: 0; }
 .partner-section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .partner-section-heading h2 { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 650; }
+.partner-performance-heading { flex-wrap: wrap; }
+.partner-report-export { margin-left: auto; max-width: 100%; }
+.partner-report-label { font-size: 12px; color: var(--color-muted-foreground); }
+.partner-report-export .ant-alert { margin-top: 10px; }
+@media (max-width: 600px) {
+  .partner-report-export { width: 100%; margin-left: 0; }
+  .partner-report-export .ant-btn { min-height: 44px; }
+  .partner-report-export .ant-select { height: 44px; }
+}
 .partner-performance-table .ant-table { border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
 .partner-image-performance .ant-table-cell { font-variant-numeric: tabular-nums; }
 .partner-performance-table .ant-table-thead > tr > th { color: var(--color-muted-foreground); font-size: 12px; }
