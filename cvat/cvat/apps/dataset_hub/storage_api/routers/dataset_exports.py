@@ -3,6 +3,7 @@
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,7 @@ from storage_api.dataset_exports import ExportStatus, get_export
 from storage_api.dataset_download import download_chunks, download_headers
 from storage_api.deps import context, current_user, require_owner
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class ExportRequest(BaseModel):

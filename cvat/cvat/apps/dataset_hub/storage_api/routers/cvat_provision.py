@@ -5,6 +5,7 @@ from storage_api.task_contracts import CVAT_FORMATS
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,7 +16,7 @@ from storage_api.workforce_planning import AllocationApply
 from storage_api.cvat_provision_labels import validate_label_names
 from storage_api.cvat_annotations import CVATAnnotationError
 
-router = APIRouter(prefix="/v1/datasets/{dataset_id}/cvat/provision-all")
+router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/datasets/{dataset_id}/cvat/provision-all")
 
 
 class ProvisionStatus(BaseModel):

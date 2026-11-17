@@ -5,18 +5,19 @@ from contextlib import contextmanager, ExitStack
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.errors import UniqueViolation
 from pydantic import ValidationError
 
 from storage_api.cvat_annotations import CVATAnnotationError
-from storage_api.cvat_client import CVATError, configured_cvat
-from storage_api.cvat_sync import checkpoint_cvat, task_revision
+from storage_api.cvat_client import CVATError
+from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
 from storage_api.dataset_merge import MergePreview, MergeRequest, MergeSources, prepare_merge, write_merge
 from storage_api.deps import StorageContext, context, current_user, describe_dataset, require_owner
 from storage_api.errors import ConflictError
 from storage_api.models import DatasetResponse
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @contextmanager
@@ -76,9 +77,8 @@ def merge(body: MergeRequest, request: Request) -> DatasetResponse:
             tasks = [row for identifier in body.source_ids for row in storage.database.cvat_tasks(identifier)]
             with transaction.atomic():
                 list(models.Task.objects.select_for_update().filter(pk__in=[row.task_id for row in tasks]).order_by("pk"))
-                client = configured_cvat() if tasks else None
                 for row in tasks:
-                    if row.sync_revision != task_revision(client.task(row.task_id), client.jobs(row.task_id)):
+                    if row.sync_revision != native_task_revision(row.task_id):
                         raise ConflictError(f"Saved CVAT annotations changed; preview again: task_id={row.task_id}")
                 with storage.database.comparison_connection() as connection:
                     snapshot = prepare_merge(connection, body.source_ids)

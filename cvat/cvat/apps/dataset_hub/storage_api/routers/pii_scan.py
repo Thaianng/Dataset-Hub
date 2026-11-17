@@ -1,11 +1,12 @@
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 
 from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.models import PiiScanItemResponse, PiiScanRunResponse, SearchRequest
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 # ── PII scan runs: quét toàn bộ ảnh dataset qua vision LLM tìm PII (SEC-07) ──

@@ -5,6 +5,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction
@@ -15,7 +16,7 @@ from storage_api.routers.workforce import require_hub_admin
 from storage_api.routers.workforce_planning import apply_saved_capacity
 from storage_api.workforce_planning import CapacityActivation, QuotaDraft
 
-router = APIRouter(prefix="/v1/admin/workforce")
+router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/admin/workforce")
 
 
 class AnnotatorCapacityDraft(BaseModel):

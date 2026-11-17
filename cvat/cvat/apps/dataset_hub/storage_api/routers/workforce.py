@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q, QuerySet
 from fastapi import APIRouter, HTTPException, Query, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import AfterValidator, BaseModel
 
 if TYPE_CHECKING:
@@ -20,8 +21,8 @@ if TYPE_CHECKING:
 from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import context, current_user, require_owner
 
-router = APIRouter(prefix="/v1/datasets/{dataset_id}/workforce")
-admin_router = APIRouter(prefix="/v1/admin/annotators")
+router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/datasets/{dataset_id}/workforce")
+admin_router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/admin/annotators")
 
 
 def utc_timestamp(value: datetime) -> datetime:

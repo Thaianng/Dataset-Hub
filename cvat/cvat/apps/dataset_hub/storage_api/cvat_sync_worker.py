@@ -6,6 +6,7 @@ from threading import Event, Thread
 from storage_api.cvat_sync import sync_task, task_revision
 from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import StorageContext
+from storage_api.native_database import close_native_connections
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ def remove_missing_remote_task(storage: StorageContext, task_id: int, error: CVA
 def synchronize(storage: StorageContext, stopped: Event) -> None:
     while not stopped.wait(3):
         try:
+            close_native_connections()
             for dataset_id in storage.database.cvat_sync_datasets():
                 if storage.database.cvat_assignment_deletion(dataset_id) is not None:
                     continue
@@ -81,6 +83,8 @@ def synchronize(storage: StorageContext, stopped: Event) -> None:
         except Exception:
             # A database outage must not permanently stop the synchronization service.
             logger.exception("CVAT synchronization poll failed; retrying")
+        finally:
+            close_native_connections()
 
 
 def start_sync_worker(storage: StorageContext, stopped: Event) -> Thread:

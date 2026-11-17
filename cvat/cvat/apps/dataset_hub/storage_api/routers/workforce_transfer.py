@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 from rest_framework.exceptions import APIException
 
@@ -15,7 +16,7 @@ from storage_api.deps import context, current_user
 from storage_api.routers.workforce import dataset_jobs
 from storage_api.routers.workforce_planning import require_manager
 
-router = APIRouter(prefix="/v1/datasets/{dataset_id}/workforce/jobs/{job_id}/transfer")
+router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/datasets/{dataset_id}/workforce/jobs/{job_id}/transfer")
 
 
 class TransferDraft(BaseModel):

@@ -7,6 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from storage_api.deps import StorageContext, context, require_owner
@@ -18,7 +19,7 @@ from storage_api.routers.versions import _require_version_by_dataset
 from storage_api.workspace_models import ImageLabels
 from storage_api.workspace_state import WorkspaceMember
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class VersionDiffRequest(BaseModel):

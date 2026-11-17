@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from storage_api.native_database import NativeDatabaseRoute
 
 from storage_api.auth import CurrentUser, hash_api_key
 from storage_api.deps import context, current_user
@@ -20,7 +21,7 @@ from storage_api.models import (
 )
 from storage_api.cvat_client import CVATError, CVATRequestError
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @router.post("/v1/admin/users/{user_id}/api-key", response_model=UserCreateResponse)

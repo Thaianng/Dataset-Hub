@@ -3,11 +3,12 @@
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import FileResponse
 
 from storage_api.deps import current_user
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 WHEEL_DIRECTORY = Path(__file__).resolve().parents[1] / "client_dist"
 
 

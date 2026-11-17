@@ -71,6 +71,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.database_pool_max_size,
     )
     database.open()
+    from cvat.apps.dataset_hub.workforce_metadata import workforce_metadata_pool
+    workforce_database = workforce_metadata_pool()
+    workforce_database.wait(timeout=30)
     s3 = S3Connector(
         internal_endpoint=settings.s3_internal_endpoint,
         public_endpoint=settings.s3_public_endpoint,
@@ -132,6 +135,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         provision_worker.join(timeout=65)
         publication_worker.join(timeout=65)
         export_worker.join(timeout=65)
+        workforce_database.close()
+        workforce_metadata_pool.cache_clear()
         database.close()
 
 

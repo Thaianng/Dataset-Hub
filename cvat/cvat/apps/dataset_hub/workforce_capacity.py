@@ -44,6 +44,15 @@ def capacity_transaction() -> Iterator[None]:
         yield
 
 
+@contextmanager
+def annotation_transaction() -> Iterator[None]:
+    """Allow independent task edits while excluding assignment, restore and release."""
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock_shared(%s)", [708634921])
+        yield
+
+
 def active_annotation_jobs() -> Q:
     return (Q(stage="annotation") & ~Q(state="completed")) | Q(state="rejected")
 

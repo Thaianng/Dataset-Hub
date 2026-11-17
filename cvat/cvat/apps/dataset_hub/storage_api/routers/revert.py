@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import ValidationError
 
 from storage_api.cvat_annotations import CVATAnnotationError
@@ -18,7 +19,7 @@ from storage_api.workspace_models import ImageLabels, WorkspaceSelection
 from storage_api.version_content import read_manifest
 from storage_client.kie_schema import DatasetKieSchemas
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class WorkingAccess(WorkingState):

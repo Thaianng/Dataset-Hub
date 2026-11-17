@@ -13,7 +13,8 @@ from rest_framework.authtoken.models import Token
 
 from cvat.apps.dataset_hub.engagement_release import release_engagement
 from cvat.apps.engine.models import HubDatasetEngagement, Image, Job, Segment
-from storage_api.cvat_sync import checkpoint_cvat
+from storage_api.cvat_sync import checkpoint_cvat, native_task_revision, task_revision
+from storage_api.cvat_client import configured_cvat
 from storage_api.ingest import run_batch
 from storage_api.models import CommitItem, IngestCommitRequest, VersionSelector
 from storage_api.version_content import read_manifest
@@ -58,6 +59,8 @@ def verify_release(storage, dataset, task, job, engagement_id, admin, review_fra
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
+        client = configured_cvat()
+        assert native_task_revision(task.pk) == task_revision(client.task(task.pk), client.jobs(task.pk))
         release_engagement(storage, engagement_id)
         assert HubDatasetEngagement.objects.get(pk=engagement_id).released_version is None
         # The additional job is not accepted; its draft must not enter any version selection.

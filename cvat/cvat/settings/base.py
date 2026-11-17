@@ -847,6 +847,14 @@ DATABASES = {
     }
 }
 
+# ASGI threads share a bounded pool; RQ workers open connections after forking.
+if os.getenv("CVAT_POSTGRES_APPLICATION_NAME") == "cvat:server":
+    DATABASES["default"]["OPTIONS"]["pool"] = {
+        "min_size": 1,
+        "max_size": int(os.getenv("CVAT_POSTGRES_POOL_MAX_SIZE", "8")),
+        "timeout": 30,
+    }
+
 BUCKET_CONTENT_MAX_PAGE_SIZE = 500
 
 IMPORT_CACHE_FAILED_TTL = timedelta(days=30)

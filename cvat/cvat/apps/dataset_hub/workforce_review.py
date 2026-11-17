@@ -13,9 +13,9 @@ from django.db.models import F
 from pydantic import BaseModel
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from storage_api.settings import load_settings
 from storage_api.db import workforce_planning as store
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict
+from cvat.apps.dataset_hub.workforce_metadata import metadata_connection
 
 if TYPE_CHECKING:
     from cvat.apps.engine.models import Job, HubWorkforceLimit, HubDatasetEngagement
@@ -42,7 +42,7 @@ def teams_for_tasks(task_ids: list[int]) -> dict[int, ReviewTeam | None]:
     if not task_ids:
         return {}
     limit = HubWorkforceLimit.objects.filter(pk=1).first()
-    with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
+    with metadata_connection() as db:
         rows = db.execute("""SELECT t.task_id, t.dataset_id, d.configuration FROM cvat_tasks t
             LEFT JOIN workforce_team_drafts d USING(dataset_id)
             WHERE t.task_id=ANY(%s) AND NOT t.archived""", (task_ids,)).fetchall()
@@ -225,7 +225,7 @@ def review_task_ids(actor: int) -> list[int]:
     from cvat.apps.engine.models import HubDatasetEngagement
     active_datasets = list(HubDatasetEngagement.objects.filter(closed_at=None).values_list("dataset_id", flat=True))
 
-    with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
+    with metadata_connection() as db:
         if not db.execute("SELECT 1 FROM users WHERE cvat_user_id=%s AND disabled_at IS NULL", (actor,)).fetchone():
             return []
         rows = db.execute("""SELECT t.task_id FROM cvat_tasks t
@@ -249,7 +249,7 @@ def sync_project_managers() -> None:
 
     if not HubWorkforceLimit.objects.filter(pk=1, max_rejections_per_unit__isnull=False).exists():
         return
-    with psycopg.connect(load_settings().database_url, connect_timeout=5) as db:
+    with metadata_connection() as db:
         rows = db.execute("""SELECT p.project_id,u.cvat_user_id FROM cvat_projects p
             JOIN workforce_team_drafts w USING(dataset_id)
             JOIN users u ON u.user_id::text=w.configuration->>'manager_id'

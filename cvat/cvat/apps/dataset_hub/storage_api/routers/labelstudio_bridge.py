@@ -31,6 +31,7 @@ from xml.etree import ElementTree
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import RedirectResponse
 from pydantic import JsonValue
 
@@ -81,7 +82,7 @@ from storage_api.models import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 # Một lượt provision mở tối đa ngần này phần. Bộ 500k ảnh với capacity mặc
 # định 10.000 là 50 project — tạo hết trong MỘT request HTTP nghĩa là giữ kết

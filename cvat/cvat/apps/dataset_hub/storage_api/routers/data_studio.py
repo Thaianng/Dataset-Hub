@@ -9,6 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.errors import DataError, LockNotAvailable, ProgrammingError, QueryCanceled, UndefinedColumn
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,7 +21,7 @@ from storage_api.routers.version_diff import select_index, member_image
 from storage_api.workspace_state import WorkspaceMember
 from storage_api.studio_sql import SCOPED_DATA, compile_query
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 Scalar = str | int | float | bool | None
 STUDIO_COLUMNS = ("image", "file_name", "path", "split", "width", "height", "category", "text")
 

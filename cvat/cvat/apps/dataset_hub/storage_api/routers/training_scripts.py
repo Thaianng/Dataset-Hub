@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 from psycopg.types.json import Jsonb
 
@@ -20,7 +21,7 @@ from storage_api.training_prepare import hub_url_for_workspace, WORKSPACE_ROOT
 from storage_api.training_scripts import ScriptTrainingRequest, issue_sync_token, launch_script, sync_runner, write_file
 from storage_api.training_script_inspection import InspectedPath, ScriptInspection, ScriptInspectionRequest, inspect_script
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class RawDirectoryCheck(BaseModel):

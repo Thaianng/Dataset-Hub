@@ -4,6 +4,7 @@ from uuid import UUID
 from pathlib import PurePosixPath
 import mimetypes
 from fastapi import APIRouter, HTTPException, Request, Query
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 from storage_api.deps import context, require_owner, actor_name
@@ -12,7 +13,7 @@ from storage_api.archive_review_store import queue_review, review_entries
 from storage_api.archive_review_format import detect_label_format
 from storage_api.archive_review_extract import member_path
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class FolderEntry(BaseModel):

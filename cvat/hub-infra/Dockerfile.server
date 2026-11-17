@@ -32,7 +32,7 @@ COPY --chown=django:django cvat/cvat/apps/engine/serializers.py /opt/cvat/cvat/a
 COPY --chown=django:django cvat/cvat/apps/engine/models.py /opt/cvat/cvat/apps/engine/models.py
 COPY --chown=django:django cvat/cvat/apps/engine/migrations/ /opt/cvat/cvat/apps/engine/migrations/
 
-COPY --chown=django:django cvat/cvat/apps/events/handlers.py /opt/cvat/cvat/apps/events/handlers.py
+COPY --chown=django:django cvat/cvat/apps/events/ /opt/cvat/cvat/apps/events/
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py
 COPY --chown=django:django cvat/cvat/apps/iam/admin.py /opt/cvat/cvat/apps/iam/admin.py
 # Kubernetes bootstrap Job runs these from the image; Compose pipes them from the host instead.
