@@ -3,6 +3,7 @@
 from uuid import uuid4
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from rest_framework.authtoken.models import Token
 from psycopg.types.json import Jsonb
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -17,7 +18,7 @@ from storage_api.task_contracts import CVAT_FORMATS
 from storage_api.routers.cvat_provision import ProvisionRunConfig
 from storage_api.cvat_provision_labels import label_options, validate_label_names
 from storage_api.cvat_annotations import CVATAnnotationError
-from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement
+from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, Job
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.dataset_hub.partner_views import administrator, require_reviewer
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
@@ -120,6 +121,51 @@ def portal_team(request: Request) -> Response:
     return Response({"id": member.partner_id, "name": member.partner.name,
         "role": "administrator" if member.administrator else "reviewer" if member.reviewer else "annotator",
         "members": member_rows(member.partner) if member.reviewer else [], "tasks": sorted(CVAT_FORMATS)})
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_portal_member(request: Request, user_id: int) -> Response:
+    """Retire an external team account while retaining annotation and review attribution."""
+    from cvat.apps.iam.dataset_hub import revoke_sessions
+
+    database = hub_application.state.storage.database
+    with capacity_transaction(), database.comparison_connection() as db:
+        actor = partner_membership(request.user.pk)
+        if actor is None or not actor.administrator:
+            raise PermissionDenied("Chỉ quản trị đối tác được xóa thành viên trong đội ngũ của mình.")
+        owner = database.resolve_cvat_user(request.user.pk)
+        if owner is None:
+            raise PermissionDenied("Tài khoản quản trị đối tác đã bị thu hồi quyền truy cập.")
+        target = get_object_or_404(HubPartnerMember.objects.select_for_update().select_related("user"),
+            partner_id=actor.partner_id, user_id=user_id)
+        if target.administrator or target.user.is_staff or target.user.is_superuser or user_id == request.user.pk:
+            raise CapacityConflict("Không thể xóa tài khoản quản trị đối tác hoặc quản trị hệ thống.")
+        if HubPartnerMember.objects.filter(user_id=user_id).exclude(pk=target.pk).exists():
+            raise CapacityConflict("Tài khoản thuộc nhiều đối tác. Nhờ quản trị Hub xử lý liên kết trước khi xóa.")
+        unfinished = list(Job.objects.filter(assignee_id=user_id).exclude(stage="acceptance", state="completed")
+            .order_by("pk").values_list("pk", flat=True)[:10])
+        if unfinished:
+            jobs = ", ".join(f"#{identifier}" for identifier in unfinished)
+            raise CapacityConflict(f"Chưa thể xóa {target.user.username}: còn job chưa hoàn thành ({jobs}). "
+                "Hãy bàn giao job cho thành viên khác trong tab Công việc rồi xóa lại.")
+        account = db.execute("SELECT user_id,is_admin,is_annotator FROM users WHERE cvat_user_id=%s FOR UPDATE",
+            (user_id,)).fetchone()
+        if account is None or account[1] or not account[2]:
+            raise CapacityConflict("Tài khoản chưa có liên kết annotator hợp lệ. Nhờ quản trị Hub kiểm tra trước khi xóa.")
+        if db.execute("SELECT 1 FROM datasets WHERE owner_id=%s AND deleted_at IS NULL LIMIT 1", (account[0],)).fetchone():
+            raise CapacityConflict("Tài khoản còn sở hữu dataset. Nhờ quản trị Hub bàn giao dataset trước khi xóa.")
+        target.user.is_active = False
+        target.user.save(update_fields=["is_active"])
+        target.user.groups.clear()
+        Token.objects.filter(user_id=user_id).delete()
+        revoke_sessions(user_id)
+        # Commit metadata revocation before the enclosing native transaction releases its capacity lock.
+        db.execute("""UPDATE users SET disabled_at=coalesce(disabled_at,clock_timestamp()),api_key_hash=NULL,
+            cvat_disabled_at=clock_timestamp() WHERE user_id=%s""", (account[0],))
+    database.record_audit(owner.user_id, "partner.member_removed", None,
+        {"partner_id": actor.partner_id, "cvat_user_id": user_id, "username": target.user.username})
+    return Response(status=204)
 
 
 @api_view(["GET"])

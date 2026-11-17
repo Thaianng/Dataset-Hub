@@ -1895,6 +1895,15 @@ export function createPartnerAccount(name: string, account: PartnerAccount): Pro
 export function createPartnerMember(account: PartnerAccount, reviewer: boolean): Promise<PartnerTeam> {
   return request("/v1/partner-portal/team", { method: "POST", body: JSON.stringify({ ...account, reviewer }) });
 }
+export async function deletePartnerMember(id: number): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch(`/v1/partner-portal/team/${id}`, {
+    method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, await responseErrorMessage(response));
+  }
+}
 export function provisionEngagement(
   id: number, task: string, labels: string[], target_jobs: number,
 ): Promise<{ state: string }> {

@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { ReloadOutlined, UserAddOutlined } from "@ant-design/icons";
+import { DeleteOutlined, ReloadOutlined, UserAddOutlined } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Tabs,
+  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Tabs, Tag, Tooltip,
 } from "antd";
 import HubQueryProvider from "../api/HubQueryProvider";
 import {
-  getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount,
+  getPartnerTeam, getEngagements, createPartnerMember, provisionEngagement, type PartnerAccount, type PartnerMember,
   getEngagementLabelOptions,
 } from "../api/client";
 import ProvisionLabelField from "../components/ProvisionLabelField";
 import EngagementWork from "./EngagementWork";
 import PartnerAccountFields from "./PartnerAccountFields";
+import DeletePartnerMemberDialog from "./DeletePartnerMemberDialog";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
 import "../styles/theme.css";
 import "../index.css";
@@ -21,6 +22,7 @@ import "./partner-portal.css";
 type AccountForm = PartnerAccount & { role: "annotator" | "reviewer" };
 type ProvisionForm = { task: string; labels: string[]; target_jobs: number };
 const provisionSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "partner-provision-submit" };
+const memberSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "partner-member-submit" };
 
 function Portal(): JSX.Element {
   const team = useQuery({ queryKey: ["partner-team"], queryFn: ({ signal }) => getPartnerTeam(signal) });
@@ -33,6 +35,7 @@ function Portal(): JSX.Element {
   const [dialog, setDialog] = useState<"member" | "provision" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<PartnerMember | null>(null);
   const [accountForm] = Form.useForm<AccountForm>();
   const [provisionForm] = Form.useForm<ProvisionForm>();
   const provisionTask: string | undefined = Form.useWatch("task", provisionForm);
@@ -102,20 +105,31 @@ function Portal(): JSX.Element {
       },
       ...(manage ? [{
         key: "team",
-        label: `Đội ngũ (${team.data?.members.length ?? 0})`,
+        label: <span data-testid="partner-team-tab">Đội ngũ ({team.data?.members.filter((member) => member.active).length ?? 0})</span>,
         children: <>
           {team.data?.role === "administrator" && <div className="partner-team-actions">
             <Button type="primary" icon={<UserAddOutlined />} data-testid="partner-add-member"
               onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
           {work.data && team.data && <>
             <PartnerImageOverview items={work.data.items} />
-            <PartnerAnnotatorStatistics items={work.data.items} members={team.data.members} />
+            <PartnerAnnotatorStatistics items={work.data.items} members={team.data.members}
+              renderActions={team.data.role === "administrator" ? (member) => {
+                const person = team.data?.members.find((entry) => entry.id === member.id);
+                if (!person) return null;
+                if (!person.active) return <Tag>Đã xóa</Tag>;
+                if (person.administrator) return null;
+                return <Tooltip title="Xóa tài khoản"><Button type="text" danger icon={<DeleteOutlined />}
+                  aria-label={`Xóa tài khoản ${person.name}`} data-testid={`partner-delete-member-${person.id}`}
+                  onClick={() => setDeleteTarget(person)} /></Tooltip>;
+              } : null} />
           </>}
         </>,
       }] : []),
     ]} />
+    <DeletePartnerMemberDialog key={deleteTarget?.id ?? "closed"} member={deleteTarget}
+      onClose={() => setDeleteTarget(null)} refresh={refresh} />
     <Modal open={dialog === "member"} title="Tạo thành viên" onCancel={() => { setDialog(null); accountForm.resetFields(); }}
-      onOk={() => accountForm.submit()} confirmLoading={busy} destroyOnClose>
+      onOk={() => accountForm.submit()} okButtonProps={memberSubmit} confirmLoading={busy} destroyOnClose>
       {error && <Alert type="error" showIcon message={error} />}
       <Form form={accountForm} layout="vertical" initialValues={{ role: "annotator" }} onFinish={(values: AccountForm) => { void addMember(values); }}>
         <PartnerAccountFields /><Form.Item name="role" label="Vai trò" rules={[{ required: true }]}>
