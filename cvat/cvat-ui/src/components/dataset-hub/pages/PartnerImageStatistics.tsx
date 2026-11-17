@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Alert, Progress, Table, Tooltip,
 } from "antd";
@@ -60,8 +61,10 @@ const personMetrics = [
 type PerformanceRow = PartnerMember & { statistics: AnnotatorImageStatistics | null };
 
 export function PartnerAnnotatorStatistics({
-  items, members,
-}: { items: DatasetEngagement[]; members: PartnerMember[] }): JSX.Element {
+  items, members, renderActions,
+}: {
+  items: DatasetEngagement[]; members: PartnerMember[]; renderActions: ((member: PartnerMember) => ReactNode) | null;
+}): JSX.Element {
   const people = [...new Map([...items.flatMap((item) => item.members), ...members]
     .map((member) => [member.id, member])).values()];
   const rows: PerformanceRow[] = people.map((member) => {
@@ -97,6 +100,12 @@ export function PartnerAnnotatorStatistics({
               data-empty={row.statistics === null || row.statistics[key] === 0} data-testid={`partner-image-${row.id}-${key}`}>
               {imageValue(row.statistics, key)}</span>,
           })),
+          ...(renderActions ? [{
+            title: "",
+            key: "actions",
+            width: 80,
+            render: (_: object, row: PerformanceRow) => renderActions(row),
+          }] : []),
         ]} />
     </div>
     <ul className="partner-performance-cards" data-testid="partner-performance-cards">
@@ -107,6 +116,7 @@ export function PartnerAnnotatorStatistics({
           <dt>{title}</dt><dd data-kind={key} data-empty={row.statistics === null || row.statistics[key] === 0}
             data-testid={`partner-image-card-${row.id}-${key}`}>{imageValue(row.statistics, key)}</dd>
         </div>)}</dl>
+        {renderActions && <footer>{renderActions(row)}</footer>}
       </li>)}
     </ul>
   </section>;
