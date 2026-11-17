@@ -52,7 +52,8 @@ The existing workforce transfer implementation moves untouched document units th
 - [x] Check migrations and real PostgreSQL/S3/CVAT flows against the built image without application source mounts.
 - [x] Run TypeScript, focused lint/build checks and browser flows using stable test IDs; include narrow layouts and keyboard access.
 - [x] Review the final diff and preserve unrelated workspace files.
-- [ ] Publish verified changes to GitHub main. Gitea authentication is unavailable; provide the feature-branch push command and leave its main merge to the user.
+- [x] Publish the verified implementation to GitHub main.
+- [ ] Push the feature branch to Gitea when authentication is available; leave its main merge to the user.
 
 ## UI direction
 
@@ -63,6 +64,7 @@ Keep the existing red/cream portal theme. Use a group list with clear reviewer/m
 - Engine migration 0125 applied to disposable PostgreSQL databases; `makemigrations --check` reports no drift.
 - Built server image exercised without application source mounts against real native CVAT HTTP, PostgreSQL, S3 and Iceberg. The existing review, issue, notification, account removal, statistics, activity and release flows passed.
 - Group checks covered shared reviewers, immediate grant revocation, foreign group denial, quota conflicts, stale previews/saves, duplicate/concurrent confirmations, rollback, whole-document protection, overlapping frame rejection, HTML/geometry/issue preservation, original attribution, retired sources and exactly one approved six-image release.
+- The full built-image integration rerun also covered sibling jobs from different groups inside one native task, shared-reviewer HTML Save, scoped issue/comment/quota APIs and invalid rosters. Open issues blocked individual approval, admin bulk approval and job acceptance. Intentionally disabling the image approval gate made the new test fail at the expected assertion.
 - Separate conversion/allocation/version guard checks: 28 passed, one environment-gated test skipped. PostgreSQL planning persistence passed separately in a disposable database.
 - Browser flow used real native media and a chunks worker, with desktop/mobile screenshots. The final browser run passed, including scoped modal styles and actual image loads after redistribution.
 - TypeScript, focused ESLint and production webpack validation use the repository's installed dependencies. Artifacts are under `.state/partner-groups-*`.
