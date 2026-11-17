@@ -15,6 +15,11 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
     const page = await adminContext.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/admin/partners');
+    await expect(page.getByTestId(`engagement-open-${fixture.engagement}`)).toBeVisible();
+    await page.screenshot({
+        path: fileURLToPath(new URL('../../../../.state/partner-workspace-browser/management.png', import.meta.url)),
+        fullPage: true, animations: 'disabled',
+    });
     await page.getByTestId(`engagement-open-${fixture.engagement}`).click();
     await expect(page.getByTestId('partner-image-delivered')).toHaveText('4');
     await expect(page.getByTestId('partner-image-assigned')).toHaveText('3');
@@ -24,6 +29,7 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
     const delivered = await page.getByTestId('partner-image-delivered').boundingBox();
     const assigned = await page.getByTestId('partner-image-assigned').boundingBox();
     expect(delivered && assigned && assigned.x > delivered.x && Math.abs(assigned.y - delivered.y) < 1).toBe(true);
+    await page.getByTestId(`engagement-tabs-${fixture.engagement}`).locator('[role="tab"][id$="-tab-performance"]').click();
     await expect(page.getByTestId(`partner-image-${fixture.annotator}-accepted_images`)).toHaveText('1');
     await expect(page.getByTestId(`partner-image-${fixture.annotator}-returned_images`)).toHaveText('1');
     await expect(page.getByTestId(`partner-image-${fixture.reviewer}-rejected_images`)).toHaveText('1');
@@ -34,8 +40,11 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
     await expect(page.getByTestId('partner-statistics-detail')).toBeVisible();
     await expect(page.getByTestId('partner-image-delivered')).toHaveText('4');
     await expect(page.getByTestId(`partner-image-${fixture.annotator}-unlabeled_images`)).toHaveText('1');
+    await page.getByTestId('partner-statistics-detail').locator('[role="tab"][id$="-tab-datasets"]').click();
+    await expect(page.getByTestId(`partner-dataset-${fixture.engagement}`)).toBeVisible();
+    await page.getByTestId('partner-statistics-detail').locator('[role="tab"][id$="-tab-performance"]').click();
     await page.screenshot({
-        path: fileURLToPath(new URL('../../../../.state/partner-image-browser/internal.png', import.meta.url)),
+        path: fileURLToPath(new URL('../../../../.state/partner-workspace-browser/internal.png', import.meta.url)),
         fullPage: true, animations: 'disabled',
     });
     await adminContext.close();
@@ -51,8 +60,18 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
         await portal.setViewportSize({ width, height: 900 });
         await expect(portal.getByTestId('partner-image-unlabeled')).toHaveText('1');
         await expect(portal.getByTestId(`partner-image-${fixture.annotator}-returned_images`)).toHaveText('1');
+        if (width < 640) {
+            await expect(portal.getByTestId('partner-performance-cards')).toBeVisible();
+            await expect(portal.getByTestId(`partner-image-card-${fixture.annotator}-accepted_images`)).toHaveText('1');
+            await expect(portal.getByTestId(`partner-image-card-${fixture.reviewer}-rejected_images`)).toHaveText('1');
+            await portal.getByTestId('partner-performance-cards').locator('li').last().scrollIntoViewIfNeeded();
+            await expect(portal.getByTestId('partner-performance-cards').locator('li').last()).toBeInViewport();
+            await portal.getByTestId('partner-refresh').scrollIntoViewIfNeeded();
+        } else {
+            await expect(portal.getByTestId('partner-performance-cards')).toBeHidden();
+        }
         await portal.screenshot({
-            path: fileURLToPath(new URL(`../../../../.state/partner-image-browser/team-${width}.png`, import.meta.url)),
+            path: fileURLToPath(new URL(`../../../../.state/partner-workspace-browser/team-${width}.png`, import.meta.url)),
             fullPage: true, animations: 'disabled',
         });
         expect(await portal.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);

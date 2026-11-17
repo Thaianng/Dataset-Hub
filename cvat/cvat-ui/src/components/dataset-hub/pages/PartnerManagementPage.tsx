@@ -3,9 +3,12 @@ import { CombinedState } from "reducers";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag,
+  Alert, Button, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Tooltip,
 } from "antd";
 import { Link } from "react-router-dom";
+import {
+  ArrowRightOutlined, ExportOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UserAddOutlined,
+} from "@ant-design/icons";
 import {
   getAnnotationPartners, getEngagements, createPartnerAccount, createPartnerAdministrator, createEngagement,
   type AnnotationPartner, type DatasetEngagement, type PartnerAccount,
@@ -54,30 +57,37 @@ export default function PartnerManagementPage(): JSX.Element {
     ["delivered", "Ảnh bàn giao"], ["accepted", "Được duyệt"], ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
   ] as const;
   return <main className="partner-portal" data-testid="partner-management">
-    <header className="partner-portal-heading"><div><h1>Đối tác gán nhãn</h1><p>Giao dataset · Theo dõi · Nghiệm thu</p></div>
-      <Space wrap>{portalUrl && <Button href={portalUrl} target="_blank" rel="noopener noreferrer">Cổng đối tác ↗</Button>}<Button onClick={() => { void refresh(); }}>Làm mới</Button>
-        <Button data-testid="partner-create" onClick={() => { setError(null); setAdministratorFor(null); setDialog("partner"); }}>Thêm đối tác</Button>
-        <Button type="primary" data-testid="engagement-create" onClick={() => { setError(null); setDialog("dataset"); }}>Giao dataset</Button></Space>
+    <header className="partner-portal-heading"><div className="partner-heading-title"><span className="partner-heading-icon" aria-hidden="true"><TeamOutlined /></span>
+      <div><h1>Đối tác gán nhãn</h1><p>{partners.data?.length ?? "—"} đối tác <span aria-hidden="true">·</span> {query.data?.items.filter((entry) => !entry.closed).length ?? "—"} đợt đang thực hiện</p></div></div>
+    <Space wrap className="partner-heading-actions">{portalUrl && <Button icon={<ExportOutlined />} href={portalUrl} target="_blank" rel="noopener noreferrer">Cổng đối tác</Button>}
+      <Tooltip title="Làm mới"><Button icon={<ReloadOutlined />} aria-label="Làm mới đối tác"
+        loading={query.isFetching || partners.isFetching} onClick={() => { void refresh(); }} /></Tooltip>
+      <Button icon={<UserAddOutlined />} data-testid="partner-create" onClick={() => { setError(null); setAdministratorFor(null); setDialog("partner"); }}>Thêm đối tác</Button>
+      <Button type="primary" icon={<PlusOutlined />} data-testid="engagement-create" onClick={() => { setError(null); setDialog("dataset"); }}>Giao dataset</Button></Space>
     </header>
     {(query.error || partners.error) && <Alert type="error" showIcon message={String(query.error ?? partners.error)} />}
-    <Tabs items={[{
+    <Tabs className="partner-main-tabs" items={[{
       key: "work",
-      label: `Đợt giao (${query.data?.items.length ?? 0})`,
+      label: <span className="partner-tab-label">Đợt giao<span>{query.data?.items.length ?? 0}</span></span>,
       children:
-      <Table rowKey="id" loading={query.isLoading} dataSource={query.data?.items} scroll={{ x: 1080 }} pagination={{ pageSize: 12 }}
+      <Table className="partner-directory-table" rowKey="id" loading={query.isLoading} dataSource={query.data?.items} scroll={{ x: 1000 }} pagination={{ pageSize: 12 }}
         locale={{ emptyText: <Empty description="Chưa giao dataset cho đối tác" /> }} columns={[
           {
             title: "Dataset",
-            render: (_: string, row: DatasetEngagement) => <Button type="link" data-testid={`engagement-open-${row.id}`}
-              onClick={() => { setSelectedPartner(null); setSelected(row.id); }}>{row.dataset_name}</Button>,
+            width: 280,
+            render: (_: string, row: DatasetEngagement) => <div className="partner-directory-identity">
+              <Button type="link" title={row.dataset_name} data-testid={`engagement-open-${row.id}`}
+                onClick={() => { setSelectedPartner(null); setSelected(row.id); }}>
+                {row.dataset_name}<ArrowRightOutlined /></Button>
+              <small>Đợt #{row.id} <span aria-hidden="true">·</span> {row.jobs.length} job</small></div>,
           },
           { title: "Đối tác", dataIndex: "partner_name" },
-          { title: "Job", render: (_: string, row: DatasetEngagement) => row.jobs.length },
           ...imageColumns.map(([key, title]) => ({
             title,
             key,
             align: "right" as const,
-            render: (_: string, row: DatasetEngagement) => row.image_stats?.[key].toLocaleString("vi-VN") ?? "—",
+            render: (_: string, row: DatasetEngagement) => <span className="partner-count" data-kind={key}
+              data-empty={!row.image_stats?.[key]}>{row.image_stats?.[key].toLocaleString("vi-VN") ?? "—"}</span>,
           })),
           {
             title: "Trạng thái",
@@ -87,49 +97,62 @@ export default function PartnerManagementPage(): JSX.Element {
         ]} />,
     }, {
       key: "partners",
-      label: `Đối tác (${partners.data?.length ?? 0})`,
+      label: <span className="partner-tab-label">Đối tác<span>{partners.data?.length ?? 0}</span></span>,
       children:
-      <Table rowKey="id" loading={partners.isLoading || query.isLoading} dataSource={partners.data}
-        scroll={{ x: 1180 }} pagination={{ pageSize: 12 }} columns={[
-          { title: "Đối tác", dataIndex: "name" },
-          { title: "Quản trị viên", render: (_: string, row: AnnotationPartner) => row.members.filter((member) => member.administrator).map((member) => member.name).join(", ") || "Chưa cấp tài khoản quản trị" },
-          { title: "Thành viên", render: (_: string, row: AnnotationPartner) => row.members.length },
+      <Table className="partner-directory-table" rowKey="id" loading={partners.isLoading || query.isLoading} dataSource={partners.data}
+        scroll={{ x: 940 }} pagination={{ pageSize: 12 }} columns={[
+          {
+            title: "Đối tác",
+            width: 300,
+            render: (_: string, row: AnnotationPartner) => <div className="partner-directory-partner">
+              <span className="partner-avatar" aria-hidden="true">{row.name.slice(0, 1).toUpperCase()}</span>
+              <div className="partner-directory-identity"><Button type="link" data-testid={`partner-performance-${row.id}`}
+                onClick={() => { setSelected(null); setSelectedPartner(row.id); }}>
+                {row.name}<ArrowRightOutlined /></Button>
+              <small>{row.members.length} thành viên <span aria-hidden="true">·</span> {row.members.filter((member) => member.administrator).map((member) => member.name).join(", ") || "Chưa có quản trị"}</small></div></div>,
+          },
           ...imageColumns.map(([key, title]) => ({
             title,
             key,
             align: "right" as const,
-            render: (_: string, row: AnnotationPartner) => (query.data ?
-              partnerImageTotals(partnerItems(row.id))?.[key].toLocaleString("vi-VN") ?? "—" : "—"),
+            render: (_: string, row: AnnotationPartner) => {
+              const count = query.data ? partnerImageTotals(partnerItems(row.id))?.[key] : undefined;
+              return <span className="partner-count" data-kind={key} data-empty={!count}>
+                {count?.toLocaleString("vi-VN") ?? "—"}</span>;
+            },
           })),
-          {
-            title: "Hiệu suất",
-            key: "performance",
-            render: (_: string, row: AnnotationPartner) => <Button data-testid={`partner-performance-${row.id}`}
-              onClick={() => { setSelected(null); setSelectedPartner(row.id); }}>Xem thống kê</Button>,
-          },
           {
             title: "",
             key: "administrator",
-            render: (_: string, row: AnnotationPartner) => <Button data-testid={`partner-admin-${row.id}`} onClick={() => {
+            render: (_: string, row: AnnotationPartner) => <Button icon={<UserAddOutlined />} data-testid={`partner-admin-${row.id}`} onClick={() => {
               setError(null); setAdministratorFor(row.id); form.setFieldsValue({ name: row.name }); setDialog("partner");
-            }}>Cấp tài khoản quản trị</Button>,
+            }}>Cấp tài khoản</Button>,
           },
         ]} />,
     }]} />
-    <Drawer rootClassName="dataset-hub-page" width="min(1100px, 96vw)" open={!!item}
+    <Drawer rootClassName="dataset-hub-page" className="partner-detail-drawer" width="min(1100px, 100vw)" open={!!item}
       title={item?.dataset_name} onClose={() => setSelected(null)} destroyOnClose>
       {item && <>
-        <p>{item.partner_name} · Đợt #{item.id} · <Link to={`/datasets/${item.dataset_id}`}>Mở dataset</Link></p>
+        <div className="partner-detail-context"><Tag>{item.partner_name}</Tag><span>Đợt #{item.id}</span>
+          <Link to={`/datasets/${item.dataset_id}`}>Mở dataset <ArrowRightOutlined /></Link></div>
         <EngagementWork item={item} refresh={refresh} admin canManage={false} />
       </>}
     </Drawer>
-    <Drawer rootClassName="dataset-hub-page" width="min(1100px, 96vw)" open={!!partner} title={partner?.name}
+    <Drawer rootClassName="dataset-hub-page" className="partner-detail-drawer" width="min(1100px, 100vw)" open={!!partner} title={partner?.name}
       onClose={() => setSelectedPartner(null)} destroyOnClose>
       {partner && query.data && <div className="partner-statistics-detail" data-testid="partner-statistics-detail">
         <PartnerImageOverview items={partnerItems(partner.id)} />
-        <PartnerAnnotatorStatistics items={partnerItems(partner.id)} members={partner.members} />
-        <h2>Dataset bàn giao</h2>
-        <Table<DatasetEngagement> rowKey="id" size="small" dataSource={partnerItems(partner.id)}
+        <Tabs items={[{
+          key: "performance",
+          label: "Hiệu suất",
+          children:
+          <PartnerAnnotatorStatistics items={partnerItems(partner.id)} members={partner.members} />,
+        },
+        {
+          key: "datasets",
+          label: `Dataset (${partnerItems(partner.id).length})`,
+          children:
+        <Table<DatasetEngagement> className="partner-directory-table" rowKey="id" size="small" dataSource={partnerItems(partner.id)}
           scroll={{ x: 600 }} pagination={{ pageSize: 10 }} columns={[
             {
               title: "Dataset",
@@ -142,7 +165,8 @@ export default function PartnerManagementPage(): JSX.Element {
               align: "right" as const,
               render: (_: string, row: DatasetEngagement) => row.image_stats?.[key].toLocaleString("vi-VN") ?? "—",
             })),
-          ]} />
+          ]} />,
+        }]} />
       </div>}
     </Drawer>
     <Modal open={dialog !== null} title={dialog === "partner" ? "Đối tác và tài khoản quản trị" : "Giao dataset"}
