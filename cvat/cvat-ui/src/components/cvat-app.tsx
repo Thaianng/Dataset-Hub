@@ -159,7 +159,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         } = appConfig;
 
         // Logger configuration
-        const listener = (e: MouseEvent | KeyboardEvent): void => {
+        const listener = (e: Event): void => {
             if (e instanceof MouseEvent && e.type === 'click') {
                 EventRecorder.recordMouseEvent(e);
             }
@@ -168,24 +168,28 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         };
 
         let listenerRegistered = false;
+        const activityEvents = ['keydown', 'click', 'pointerdown', 'input', 'wheel'] as const;
         const visibilityChangeListener = (): void => {
+            EventRecorder.recordFocusChange();
             if (!window.document.hidden) {
                 if (!listenerRegistered) {
-                    window.addEventListener('keydown', listener, { capture: true });
-                    window.addEventListener('click', listener, { capture: true });
+                    activityEvents.forEach((name) => {
+                        window.addEventListener(name, listener, { capture: true, passive: true });
+                    });
                     listenerRegistered = true;
                 }
             } else {
-                window.removeEventListener('keydown', listener);
-                window.removeEventListener('click', listener);
+                activityEvents.forEach((name) => window.removeEventListener(name, listener, { capture: true }));
                 listenerRegistered = false;
             }
         };
 
         visibilityChangeListener(); // initial setup other event listeners
         window.addEventListener('visibilitychange', visibilityChangeListener);
+        window.addEventListener('blur', () => EventRecorder.recordFocusChange());
+        window.addEventListener('focus', () => EventRecorder.recordFocusChange());
 
-        core.logger.configure(() => window.document.hasFocus());
+        core.logger.configure(() => window.document.hasFocus() && !window.document.hidden);
         core.config.onOrganizationChange = (newOrgId: number | null) => {
             if (newOrgId === null) {
                 localStorage.removeItem('currentOrganization');

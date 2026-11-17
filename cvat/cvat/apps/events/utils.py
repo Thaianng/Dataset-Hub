@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: MIT
 
 import datetime
+import json
 from contextlib import suppress
+from typing import NotRequired, TypedDict
+from pydantic import JsonValue
 
 import rq
 from django.db.models import Min
@@ -91,42 +94,75 @@ def is_contained(event1: dict, event2: dict) -> bool:
     return event1["timestamp"] < get_end_timestamp(event2)
 
 
-def compute_working_time_per_ids(data: dict) -> dict:
-    def read_ids(event: dict) -> tuple[int | None, int | None, int | None]:
-        return event.get("job_id"), event.get("task_id"), event.get("project_id")
+class WorkingEvent(TypedDict):
+    scope: str
+    timestamp: datetime.datetime
+    duration: int
+    payload: NotRequired[str]
+    job_id: NotRequired[int | None]
+    task_id: NotRequired[int | None]
+    project_id: NotRequired[int | None]
+
+
+class WorkingEvents(TypedDict):
+    previous_event: WorkingEvent | None
+    events: list[WorkingEvent]
+
+
+class WorkingTime(TypedDict):
+    value: datetime.timedelta
+    timestamp: datetime.datetime
+
+
+WorkContext = tuple[int | None, int | None, int | None, str]
+
+
+def compute_working_time_per_ids(data: WorkingEvents) -> dict[WorkContext, WorkingTime]:
+    """Estimate focused activity gaps; retain unclassified legacy time without inventing its stage."""
+    def read_context(event: WorkingEvent) -> tuple[WorkContext, bool]:
+        payload: dict[str, JsonValue] = json.loads(event.get("payload") or "{}")
+        stage = payload.get("job_stage", "unclassified")
+        if not isinstance(stage, str):
+            raise ValueError("Working-time event job_stage must be a string")
+        context: WorkContext = (event.get("job_id"), event.get("task_id"), event.get("project_id"), stage)
+        return context, payload.get("is_active") is not False
 
     if previous_event := data["previous_event"]:
         previous_end_timestamp = get_end_timestamp(previous_event)
-        previous_ids = read_ids(previous_event)
+        previous_ids, previous_active = read_context(previous_event)
     elif data["events"]:
         previous_end_timestamp = data["events"][0]["timestamp"]
-        previous_ids = read_ids(data["events"][0])
+        previous_ids, previous_active = read_context(data["events"][0])
 
-    working_time_per_ids = {}
+    working_time_per_ids: dict[WorkContext, WorkingTime] = {}
     for event in data["events"]:
+        if event["scope"] in {"debug:info", "send:exception", "load:cvat"}:
+            continue
+        current_ids, active = read_context(event)
         working_time = datetime.timedelta()
         timestamp = event["timestamp"]
 
         if timestamp > previous_end_timestamp:
             t_diff = timestamp - previous_end_timestamp
-            if t_diff < MAX_EVENT_DURATION:
+            if t_diff < MAX_EVENT_DURATION and previous_active and active and current_ids == previous_ids:
                 working_time += t_diff
 
             previous_end_timestamp = timestamp
 
         end_timestamp = get_end_timestamp(event)
         if end_timestamp > previous_end_timestamp:
-            working_time += end_timestamp - previous_end_timestamp
+            if active:
+                working_time += end_timestamp - previous_end_timestamp
             previous_end_timestamp = end_timestamp
 
-        if previous_ids not in working_time_per_ids:
-            working_time_per_ids[previous_ids] = {
+        if current_ids not in working_time_per_ids:
+            working_time_per_ids[current_ids] = {
                 "value": datetime.timedelta(),
                 "timestamp": timestamp,
             }
 
-        working_time_per_ids[previous_ids]["value"] += working_time
-        previous_ids = read_ids(event)
+        working_time_per_ids[current_ids]["value"] += working_time
+        previous_ids, previous_active = current_ids, active
 
     return working_time_per_ids
 

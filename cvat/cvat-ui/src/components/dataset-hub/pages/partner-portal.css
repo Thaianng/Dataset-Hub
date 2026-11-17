@@ -81,6 +81,8 @@
 .partner-jobs-heading .ant-select { max-width: 100%; }
 .partner-jobs-table .ant-table { border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
 .partner-team-actions { display: flex; justify-content: flex-end; margin-bottom: 20px; }
+.partner-activity-actions { display: flex; align-items: center; gap: 8px; }
+.partner-activity-note { margin-top: 12px; color: var(--color-muted-foreground); font-size: 12px; line-height: 1.6; }
 @media (max-width: 960px) {
   .partner-image-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

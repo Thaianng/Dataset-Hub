@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import unittest
+import json
 from datetime import datetime, timedelta, timezone
 
 from django.contrib.auth import get_user_model
@@ -216,3 +217,34 @@ class WorkingTimeTestCase(unittest.TestCase):
         )
         event_times = self._get_actual_working_times(data)
         self.assertEqual(event_times[0], 0)
+
+    def test_focus_and_stage_boundaries(self):
+        events = []
+        for seconds, active, stage in [(0, True, "annotation"), (10, True, "annotation"),
+                (20, False, "annotation"), (30, True, "annotation"), (40, True, "annotation"),
+                (50, True, "validation"), (60, True, "validation")]:
+            event = self._instant_event(self._START_TIMESTAMP + timedelta(seconds=seconds))
+            event["payload"] = json.dumps({"is_active": active, "job_stage": stage})
+            event["job_id"] = 1
+            events.append(event)
+        times = compute_working_time_per_ids(self._deserialize(events))
+        self.assertEqual(times[(1, None, None, "annotation")]["value"], timedelta(seconds=20))
+        self.assertEqual(times[(1, None, None, "validation")]["value"], timedelta(seconds=10))
+
+    def test_background_duration_and_passive_events_do_not_create_work(self):
+        first = self._instant_event(self._START_TIMESTAMP)
+        passive = self._instant_event(self._START_TIMESTAMP + timedelta(seconds=90))
+        passive["scope"] = "debug:info"
+        last = self._compressed_event(self._START_TIMESTAMP + timedelta(seconds=170), timedelta(seconds=20))
+        last["payload"] = '{"is_active":false}'
+        times = compute_working_time_per_ids(self._deserialize([first, passive, last]))
+        self.assertEqual(sum((row["value"] for row in times.values()), timedelta()), timedelta())
+
+    def test_invalid_activity_payload_is_rejected(self):
+        from rest_framework.exceptions import ValidationError
+        for payload in ['[]', '{"is_active":"true"}', '{"job_stage":[]}']:
+            event = {**self._instant_event(self._START_TIMESTAMP), "payload": payload}
+            with self.assertRaises(ValidationError):
+                self._deserialize([event])
+            with self.assertRaises(ValidationError):
+                self._deserialize([], previous_event=event)

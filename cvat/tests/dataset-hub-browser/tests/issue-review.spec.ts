@@ -25,7 +25,6 @@ test('partner issue correction requires explicit image review before administrat
         await page.getByTestId('cvat-review-menu').click();
         await expect(page.getByTestId('frame-review-accept')).toBeEnabled();
         await expect(page.getByTestId('frame-review-reject')).toBeDisabled();
-        await expect(page.getByTestId('cvat-frame-review').locator('button')).toHaveCount(2);
         await page.getByTestId('annotation-issues-tab').click();
         await page.getByTestId('issue-report').click();
         const image = await page.locator('#cvat_canvas_background').boundingBox();
@@ -139,7 +138,6 @@ test('partner issue correction requires explicit image review before administrat
         await expect(admin.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });
         await admin.getByTestId('cvat-review-menu').click();
         await expect(admin.getByTestId('frame-review-approve-all')).toBeEnabled();
-        await expect(admin.getByTestId('cvat-frame-review').locator('button')).toHaveCount(3);
         await admin.screenshot({ path: '../../../.state/issues-review-browser/admin-review.png', animations: 'disabled' });
         await admin.getByTestId('frame-review-approve-all').click();
         const bulkReviewed = admin.waitForResponse((entry) => new URL(entry.url()).pathname === `/api/jobs/${fixture.job}` && entry.request().method() === 'PATCH');

@@ -41,11 +41,17 @@ class EventRecorder {
     }
 
     public recordUserActivity(): void {
+        if (document.hidden || !document.hasFocus()) return;
         const currentTimestamp = Date.now();
         if (this.#logger && currentTimestamp - ACTIVITY_EVENTS_INTERVAL_MS > this.#lastActivityRecorded) {
             this.#lastActivityRecorded = currentTimestamp;
             this.#logger.log(EventScope.userActivity);
         }
+    }
+
+    public recordFocusChange(): void {
+        this.#lastActivityRecorded = 0;
+        if (this.#logger) this.#logger.log(EventScope.userActivity);
     }
 
     public recordMouseEvent(event: MouseEvent): void {
@@ -90,6 +96,7 @@ class EventRecorder {
 
     public set logger(logger: Logger | null) {
         this.#logger = logger;
+        this.#lastActivityRecorded = 0;
     }
 
     private saveBeforePageExit = (): void => {

@@ -781,7 +781,7 @@ def handle_client_events_push(request, data: dict):
         }
 
         for ids, working_time in working_time_per_ids.items():
-            job_id, task_id, project_id = ids
+            job_id, task_id, project_id, job_stage = ids
             if working_time["value"].total_seconds():
                 value = working_time["value"] // WORKING_TIME_RESOLUTION
                 record_server_event(
@@ -790,7 +790,7 @@ def handle_client_events_push(request, data: dict):
                     # keep it in payload for backward compatibility
                     # but in the future it is much better to use a "duration" field
                     # because parsing JSON in SQL query is very slow
-                    payload={"working_time": value},
+                    payload={"working_time": value, "job_stage": job_stage},
                     timestamp=str(working_time["timestamp"].timestamp()),
                     duration=value,
                     project_id=project_id,
