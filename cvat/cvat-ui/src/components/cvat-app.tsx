@@ -70,6 +70,7 @@ import showPlatformNotification, {
     showUnsupportedNotification,
 } from 'utils/platform-checker';
 import '../styles.scss';
+import '../styles/workspace-craft.css';
 import appConfig from 'config';
 import EventRecorder from 'utils/event-recorder';
 import { authQuery } from 'utils/auth-query';
@@ -552,7 +553,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                 return (
                     <GlobalErrorBoundary>
                         <ShortcutsContextProvider>
-                            <Layout>
+                            <Layout className='cvat-workspace-craft' data-testid='workspace-craft'>
                                 <Header />
                                 <Layout.Content style={{ height: '100%', position: 'relative' }}>
                                     <ShortcutsDialog />

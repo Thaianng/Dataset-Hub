@@ -439,7 +439,7 @@ export default function GuideRoadmapPage(): React.JSX.Element {
     if (target instanceof HTMLDetailsElement) target.open = true;
     target?.scrollIntoView({ block: "start" });
   }, [location.hash, tab]);
-  return <main className="hub-management-page guide-roadmap-page"><div className="guide-roadmap-shell">
+  return <main className="hub-management-page guide-roadmap-page" data-testid="guide-page"><div className="guide-roadmap-shell">
     <DatasetTabHeader title="Hướng dẫn & Roadmap" description=
       "Tìm hiểu luồng sử dụng và theo dõi hướng phát triển của Dataset Hub." actions={null} />
     <div className="guide-tabs" aria-label="Nội dung hướng dẫn" role="tablist">

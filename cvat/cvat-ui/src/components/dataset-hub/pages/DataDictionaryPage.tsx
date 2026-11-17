@@ -86,7 +86,7 @@ export default function DataDictionaryPage(): React.JSX.Element {
   return (
     <>
 
-      <div className="wizard">
+      <div className="wizard" data-testid="data-dictionary-page">
         <header className="wizard-intro">
           <div>
             <h1>Từ điển dữ liệu — Dataset</h1>
