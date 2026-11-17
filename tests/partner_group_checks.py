@@ -75,6 +75,8 @@ def verify_groups(storage, admin):
     assert wrong_review.get(f"/api/tasks/{task.pk}/annotations").status_code == 403
     assert anno.get(f"/api/jobs/{job.pk}").status_code == 200
     assert destination.get(f"/api/jobs/{job.pk}").status_code == 403
+    from partner_group_boundary_checks import verify_group_boundaries
+    verify_group_boundaries(storage, users, clients, group, job, pending, engagement)
     label = models.Label.objects.create(task=task,name="Table")
     spec = models.AttributeSpec.objects.create(label=label,name="content",mutable=True,input_type="text",default_value="",values="")
     shapes=[]
