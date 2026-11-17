@@ -26,7 +26,8 @@ export default function DeletePartnerMemberDialog({
     okText="Xóa tài khoản" cancelText="Hủy" confirmLoading={busy} okButtonProps={confirmButton}
     cancelButtonProps={{ disabled: busy }} closable={!busy} maskClosable={false} keyboard={!busy}>
     <div data-testid="partner-delete-member-dialog">
-      <p>Tài khoản sẽ bị khóa đăng nhập. Nhãn, kết quả duyệt và lịch sử làm việc được giữ nguyên.</p>
+      <p>Tài khoản sẽ bị xóa vĩnh viễn. Job chuyển về chưa phân công;
+        nhãn, kết quả duyệt từng ảnh và issue được giữ nguyên.</p>
       {error && <Alert type="error" showIcon message="Chưa xóa được tài khoản" description={error}
         data-testid="partner-delete-member-error" />}
     </div>

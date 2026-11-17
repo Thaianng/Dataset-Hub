@@ -144,7 +144,8 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     if target == previous:
         if frames is not None:
             raise CapacityConflict("This rejection has already been applied; refresh the job")
-        if "assignee" in updated and updated["assignee"] != job.assignee_id and job.stage != "annotation":
+        if ("assignee" in updated and updated["assignee"] != job.assignee_id
+                and job.assignee_id is not None and job.stage != "annotation"):
             raise CapacityConflict("Return the job for correction before changing its annotator")
         if "assignee" in updated and updated["assignee"] is not None:
             if updated["assignee"] not in team.annotators:
