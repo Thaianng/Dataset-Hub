@@ -1,3 +1,4 @@
+from cvat.apps.dataset_hub import partner_group_views, partner_redistribution_views
 from cvat.apps.dataset_hub.partner_portal import create_partner_account, create_partner_administrator, portal_team, delete_portal_member, provision_engagement, engagement_label_options
 # Copyright (C) 2021-2022 Intel Corporation
 # Copyright (C) CVAT.ai Corporation
@@ -97,6 +98,11 @@ urlpatterns = [
     path("dataset-hub/v1/partners", partners),
     path("dataset-hub/v1/partners/create-account", create_partner_account),
     path("dataset-hub/v1/partners/<int:partner_id>/administrator", create_partner_administrator),
+    path("dataset-hub/v1/partner-portal/groups", partner_group_views.groups),
+    path("dataset-hub/v1/partner-portal/groups/<int:group_id>", partner_group_views.manage_group),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/groups", partner_group_views.bind_jobs),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/redistribution/preview", partner_redistribution_views.preview),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/redistribution", partner_redistribution_views.execute),
     path("dataset-hub/v1/partner-portal/team", portal_team),
     path("dataset-hub/v1/partner-portal/team/<int:user_id>", delete_portal_member),
     path("dataset-hub/v1/engagements/<int:engagement_id>/provision", provision_engagement),

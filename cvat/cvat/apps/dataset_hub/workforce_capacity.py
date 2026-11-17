@@ -54,7 +54,7 @@ def annotation_transaction() -> Iterator[None]:
 
 
 def active_annotation_jobs() -> Q:
-    return (Q(stage="annotation") & ~Q(state="completed")) | Q(state="rejected")
+    return Q(hub_retired=False) & ((Q(stage="annotation") & ~Q(state="completed")) | Q(state="rejected"))
 
 
 def image_capacities(user_ids: list[int]) -> dict[int, int]:

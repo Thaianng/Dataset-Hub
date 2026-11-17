@@ -58,7 +58,7 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
             removed = set(previous) - set(native.values())
             if removed:
                 all_task_ids = [row.task_id for row in database.cvat_tasks(dataset_id)]
-                former_jobs = Job.objects.filter(type="annotation", segment__task_id__in=all_task_ids,
+                former_jobs = Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=all_task_ids,
                     assignee_id__in=removed).exclude(stage="acceptance", state="completed")
                 started = former_jobs.exclude(stage="annotation", state="new", hub_started_at=None)
                 if started.exists():
@@ -72,7 +72,7 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
             else:
                 more_former_jobs = False
             task_ids = [row.task_id for row in database.cvat_tasks(dataset_id) if row.ready]
-            dataset_jobs = Job.objects.filter(type="annotation", segment__task_id__in=task_ids)
+            dataset_jobs = Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=task_ids)
             from cvat.apps.dataset_hub.workforce_review import rejection_exclusions
             repaired = 0
             pending = dataset_jobs.filter(stage="annotation", state="new", assignee_id=None)

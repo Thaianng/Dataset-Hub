@@ -62,10 +62,10 @@ def engagement_image_statistics(
         else:
             person.rejected_images += row["count"]
     # Repeated rejection of the same image is one returned image, even after reassignment.
-    returned = HubFrameReviewEvent.objects.filter(job__in=jobs, decision="rejected",
+    returned = HubFrameReviewEvent.objects.filter(job__segment__task_id__in={job.segment.task_id for job in jobs}, decision="rejected",
         created_at__gte=engagement.created_at)
     returns = returned.exclude(annotator_id=None).values(
-            "annotator_id", "job_id").annotate(count=Count("frame", distinct=True))
+            "annotator_id", "job__segment__task_id").annotate(count=Count("frame", distinct=True))
     for row in returns:
         person = members.setdefault(row["annotator_id"], empty_annotator_statistics())
         person.returned_images += row["count"]

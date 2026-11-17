@@ -47,7 +47,7 @@ def native_task_revision(task_id: int) -> str:
         start_frame=job.segment.start_frame, stop_frame=job.segment.stop_frame,
         included_frames=sorted(relative_frames(job)) if job.segment.type == SegmentType.SPECIFIC_FRAMES else None,
         updated_date=timestamp.to_representation(job.updated_date))
-        for job in Job.objects.filter(segment__task_id=task_id, type="annotation")
+        for job in Job.objects.filter(segment__task_id=task_id, type="annotation", hub_retired=False)
             .select_related("segment__task__data").order_by("-id")]
     return checkpoint_revision(timestamp.to_representation(task.updated_date), jobs)
 
@@ -67,7 +67,9 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
     fields = named_fields(labels)
     active = storage.database.active_dataset_image_hashes(row.dataset_id, storage.database.cvat_task_assets(row.task_id))
     known = {entry.job_id: entry for entry in storage.database.cvat_job_sync(row.task_id)}
-    if set(known) - {job.id for job in jobs}:
+    from cvat.apps.engine.models import Job
+    retired = list(Job.objects.filter(segment__task_id=row.task_id, hub_retired=True).values_list("pk", flat=True))
+    if set(known) - {job.id for job in jobs} - set(retired):
         raise CVATError(f"Task {row.task_id}: a synchronized job was removed; reconcile its annotations before creating versions")
     checkpoints: list[CVATJobCheckpoint] = []
     for job in jobs:
@@ -112,7 +114,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         if native_task_revision(row.task_id) != source_revision:
             raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
         with storage.database.comparison_connection() as connection:
-            publish_checkpoints(connection, row.task_id, source_revision, checkpoints)
+            publish_checkpoints(connection, row.task_id, source_revision, checkpoints, retired)
 
 
 def delete_cvat_tasks(storage: StorageContext, dataset_id: UUID) -> None:

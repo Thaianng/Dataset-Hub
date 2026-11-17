@@ -733,6 +733,10 @@ class TaskPermission(
         if self.obj is not None and is_hub_admin(self.user_id):
             return PermissionResult(allow=True)
         if self.obj is not None and self.obj.pk in review_task_ids(self.user_id):
+            from cvat.apps.dataset_hub.partner_scope import partner_membership
+            member = partner_membership(self.user_id)
+            if member is not None and not member.administrator and self.scope != "view":
+                return PermissionResult(allow=False)
             return PermissionResult(allow=self.scope in {"view", "view:annotations", "view:data", "view:metadata"})
         if is_annotator(self.user_id) and self.obj is not None:
             return PermissionResult(allow=self.scope == "view" and Job.objects.filter(segment__task=self.obj, assignee_id=self.user_id).exists())
@@ -1045,13 +1049,15 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
 
     def check_access(self) -> PermissionResult:
         from cvat.apps.dataset_hub.partner_scope import require_partner_task
+        if self.obj is not None and self.obj.hub_retired:
+            return PermissionResult(allow=False)
         if self.obj is not None:
             require_partner_task(self.user_id, self.obj.segment.task_id)
-        from cvat.apps.dataset_hub.workforce_review import team_for_task, can_review
+        from cvat.apps.dataset_hub.workforce_review import team_for_job, can_review
         from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
         if self.obj is not None and is_hub_admin(self.user_id):
             return PermissionResult(allow=True)
-        team = team_for_task(self.obj.segment.task_id) if self.obj is not None else None
+        team = team_for_job(self.obj) if self.obj is not None else None
         if team is not None and self.user_id in [team.manager_id, *team.reviewers]:
             readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}
             workflow = self.scope in {"update:state", "update:stage"} and (can_review(team, self.obj, self.user_id)
@@ -1071,17 +1077,18 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         return super().check_access()
 
     def filter(self, queryset):
+        queryset = queryset.filter(hub_retired=False)
         from cvat.apps.dataset_hub.partner_scope import partner_task_ids
         partner_tasks = partner_task_ids(self.user_id)
         if partner_tasks is not None:
             queryset = queryset.filter(segment__task_id__in=partner_tasks)
-        from cvat.apps.dataset_hub.workforce_review import review_task_ids
+        from cvat.apps.dataset_hub.workforce_review import review_job_ids
         if is_annotator(self.user_id):
-            return self.add_org_filter_proof(queryset.filter(Q(assignee_id=self.user_id) | Q(segment__task_id__in=review_task_ids(self.user_id))))
+            return self.add_org_filter_proof(queryset.filter(Q(assignee_id=self.user_id) | Q(pk__in=review_job_ids(self.user_id))))
         native_queryset = super().filter(queryset)
         native_jobs = filter_jobs(queryset, native_queryset, task_roles(self.user_id)).values("pk")
         return self.add_org_filter_proof(queryset.filter(
-            Q(pk__in=native_jobs) | Q(segment__task_id__in=review_task_ids(self.user_id))
+            Q(pk__in=native_jobs) | Q(pk__in=review_job_ids(self.user_id))
         ))
 
     @classmethod

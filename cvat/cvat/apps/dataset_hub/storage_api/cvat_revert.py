@@ -150,7 +150,7 @@ def restore_native_tasks(plans: list[TaskRevert]) -> None:
             {label.name: label.id for label in labels.all()}, plan.task, attributes, fields)
         data.deleted_frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) not in plan.hashes]
         data.save(update_fields=["deleted_frames"])
-        jobs = JobAnnotation.add_prefetch_info(models.Job.objects.filter(segment__task_id=plan.task_id, type="annotation")).select_for_update(of=("self",))
+        jobs = JobAnnotation.add_prefetch_info(models.Job.objects.filter(segment__task_id=plan.task_id, type="annotation", hub_retired=False)).select_for_update(of=("self",))
         for job in jobs:
             from cvat.apps.dataset_hub.job_frames import relative_frames
             included = relative_frames(job)

@@ -1047,7 +1047,7 @@ class TaskAnnotation:
 
         self.db_jobs = (
             JobAnnotation.add_prefetch_info(models.Job.objects, prefetch_images=False)
-            .filter(segment__task_id=pk, type__in=requested_job_types)
+            .filter(segment__task_id=pk, type__in=requested_job_types, hub_retired=False)
             .order_by("id")
         )
 

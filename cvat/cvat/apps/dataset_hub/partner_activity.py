@@ -54,10 +54,19 @@ def engagement_activity(request: Request, engagement_id: int) -> Response:
     if engagement.closed_at is not None:
         if engagement.summary is None:
             raise ValidationError("Closed engagement is missing its saved job list")
-        references = [JobReference.model_validate(job) for job in engagement.summary["jobs"]]
+        references = [JobReference.model_validate(job) for job in engagement.summary.get("history_jobs", engagement.summary["jobs"])]
         jobs = {job.id: job.task_id for job in references}
     else:
-        jobs = {job.pk: job.segment.task_id for job in engagement_jobs(engagement)}
+        from cvat.apps.engine.models import Job
+        tasks = engagement_jobs(engagement).values_list("segment__task_id", flat=True)
+        jobs = dict(Job.objects.filter(segment__task_id__in=tasks, type="annotation").values_list("pk", "segment__task_id"))
+    from cvat.apps.dataset_hub.partner_scope import partner_membership
+    from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
+    from cvat.apps.engine.models import Job
+    member = partner_membership(request.user.pk)
+    if member is not None and not member.administrator:
+        visible = set(scoped_review_jobs(Job.objects.filter(pk__in=jobs), request.user.pk).values_list("pk", flat=True))
+        jobs = {identifier: task for identifier, task in jobs.items() if identifier in visible}
     if not jobs:
         return Response({"items": [], "total": 0})
     parameters: dict[str, int | list[int] | str] = {

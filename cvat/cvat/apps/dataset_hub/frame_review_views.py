@@ -14,7 +14,7 @@ from storage_api.app import app as hub_application
 from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Task
 from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision, require_resolved_issues
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
-from cvat.apps.dataset_hub.workforce_review import team_for_task
+from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 
 
@@ -32,7 +32,9 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
         require_partner_task(request.user.pk, job.segment.task_id)
         Task.objects.select_for_update().get(pk=job.segment.task_id)
         job.refresh_from_db()
-        team = team_for_task(job.segment.task_id)
+        if job.hub_retired:
+            raise CapacityConflict("This job was redistributed; open its replacement job")
+        team = team_for_job(job)
         if team is None:
             if request.method == "POST":
                 raise ValidationError("Configure the dataset review team before reviewing images")
@@ -90,7 +92,14 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
         rejected = sorted(number for number, row in decisions.items() if row.decision == "rejected")
         pending = sorted(set(fingerprints) - set(decisions))
         decision = decisions.get(frame)
-        events = list(HubFrameReviewEvent.objects.filter(job=job, frame=frame).order_by("-id")[:30])
+        from cvat.apps.engine.models import HubFrameTransfer
+        history_jobs = {job.pk}
+        frontier = {job.pk}
+        while frontier:
+            parents = set(HubFrameTransfer.objects.filter(destination_id__in=frontier, frame=frame).values_list("source_id", flat=True))
+            frontier = parents-history_jobs
+            history_jobs.update(frontier)
+        events = list(HubFrameReviewEvent.objects.filter(job_id__in=history_jobs, frame=frame).order_by("-id")[:30])
         names = dict(get_user_model().objects.filter(pk__in=[event.actor_id for event in events]).values_list("pk", "username"))
         return Response({"history": [{"id": event.pk, "actor": names.get(event.actor_id, str(event.actor_id)),
             "decision": event.decision, "reason": event.reason, "at": event.created_at.isoformat()} for event in events],
