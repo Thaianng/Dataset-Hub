@@ -29,7 +29,8 @@ function DatasetCover({ dataset }: { dataset: DatasetCatalogItem }): JSX.Element
     {!dataset.cover ? <span className="dataset-card-placeholder"><Icon name="folderimg" />Chưa có ảnh</span> :
       thumbnail.error ? <span className="dataset-card-placeholder" title={thumbnail.error} data-testid={
         `dataset-cover-error-${dataset.dataset_id}`}><Icon name="image" />Không tải được ảnh</span> :
-        thumbnail.src ? <img src={thumbnail.src} alt={dataset.cover.original_name} decoding="async" loading="lazy" /> :
+        thumbnail.src ? <div className="dataset-card-document"><img src={thumbnail.src}
+          alt={dataset.cover.original_name} decoding="async" loading="lazy" /></div> :
           <Skeleton.Input active block className="dataset-card-cover-loading" />}
   </div>;
 }
@@ -42,7 +43,7 @@ export default function DatasetCards({ datasets }: { datasets: DatasetCatalogIte
         `dataset-open-${dataset.dataset_id}`}>
         <DatasetCover dataset={dataset} />
         <div className="dataset-card-heading"><h2>{dataset.pretty_name}</h2><span className="catalog-owner">{
-          dataset.owner}</span></div>
+          dataset.owner}</span><span className="dataset-card-open-icon" aria-hidden="true"><Icon name="arrow" /></span></div>
       </Link>
       <div className="dataset-card-body">
         <div className="catalog-task-badges">{dataset.task_coverage.map((task) => <Tag key={task.task} title={
