@@ -122,7 +122,9 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                     for job in checked:
                         if administrator:
                             continue
-                        allowed = job.stage == "annotation" and (job.assignee_id == request.user.pk or request.user.pk in team.reviewers)
+                        from cvat.apps.dataset_hub.workforce_review import team_for_job
+                        job_team = team_for_job(job)
+                        allowed = not job.hub_retired and job.stage == "annotation" and (job.assignee_id == request.user.pk or (job_team is not None and request.user.pk in job_team.reviewers))
                         initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
                         if not allowed and not (initial and request.user.is_superuser):
                             raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")
@@ -194,20 +196,20 @@ def can_review_job(user_id: int, job: "Job") -> bool:
 
 def job_review_access(user_id: int, jobs: list["Job"]) -> dict[int, JobReviewAccess]:
     """Read current grants once per serialization, never cache across requests."""
-    from cvat.apps.dataset_hub.workforce_review import teams_for_tasks, review_stage_allowed
+    from cvat.apps.dataset_hub.workforce_review import teams_for_jobs, review_stage_allowed
     from django.contrib.auth import get_user_model
 
     if not jobs:
         return {}
-    teams = teams_for_tasks(list({job.segment.task_id for job in jobs}))
+    teams = teams_for_jobs(jobs)
     kind = account_type(user_id)
     native_admin = get_user_model().objects.filter(pk=user_id, is_superuser=True).exists()
     administrator = kind == "admin_hub" or native_admin
-    roles = task_roles(user_id) if kind != "annotator" and any(teams.get(job.segment.task_id) is None for job in jobs) else {}
+    roles = task_roles(user_id) if kind != "annotator" and any(teams.get(job.pk) is None for job in jobs) else {}
     result: dict[int, JobReviewAccess] = {}
     for job in jobs:
         task = job.segment.task
-        team = teams.get(task.pk)
+        team = teams.get(job.pk)
         if team is not None:
             allowed = review_stage_allowed(team, job, user_id, administrator)
         elif kind == "annotator":

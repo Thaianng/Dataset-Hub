@@ -29,9 +29,9 @@ from storage_api.normalization_models import AnnotationArtifact
 def active_annotation_set_condition(eligibility: str) -> str:
     """Apply the same eligibility predicate to a candidate and its successors."""
     return (
-        "{alias}.discarded_at IS NULL AND " + eligibility.format(alias="{alias}") + " AND "
+        "{alias}.discarded_at IS NULL AND ({alias}.metadata->>'cvat_retired_snapshot' IS DISTINCT FROM 'true') AND " + eligibility.format(alias="{alias}") + " AND "
         "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
-        "WHERE newer.supersedes = {alias}.annotation_set_id AND newer.discarded_at IS NULL AND "
+        "WHERE newer.supersedes = {alias}.annotation_set_id AND newer.discarded_at IS NULL AND (newer.metadata->>'cvat_retired_snapshot' IS DISTINCT FROM 'true') AND "
         + eligibility.format(alias="newer") + ") "
         "AND ({alias}.source_system <> 'idp-prelabel' OR NOT EXISTS ("
         "SELECT 1 FROM annotation_sets newer_prelabel "
@@ -44,7 +44,7 @@ def active_annotation_set_condition(eligibility: str) -> str:
         "SELECT 1 FROM annotation_sets newer_cvat "
         "WHERE newer_cvat.dataset_id = {alias}.dataset_id "
         "AND newer_cvat.task = {alias}.task "
-        "AND newer_cvat.source_system = 'cvat' AND newer_cvat.discarded_at IS NULL "
+        "AND newer_cvat.source_system = 'cvat' AND newer_cvat.discarded_at IS NULL AND (newer_cvat.metadata->>'cvat_retired_snapshot' IS DISTINCT FROM 'true') "
         "AND " + eligibility.format(alias="newer_cvat") + " "
         "AND newer_cvat.metadata->'cvat_job_id' = {alias}.metadata->'cvat_job_id' "
         "AND (newer_cvat.created_at, newer_cvat.annotation_set_id) > "

@@ -12,6 +12,7 @@ import {
   getEngagementLabelOptions,
 } from "../api/client";
 import ProvisionLabelField from "../components/ProvisionLabelField";
+import PartnerGroups from "./PartnerGroups";
 import EngagementWork from "./EngagementWork";
 import PartnerAccountFields from "./PartnerAccountFields";
 import DeletePartnerMemberDialog from "./DeletePartnerMemberDialog";
@@ -82,7 +83,7 @@ function Portal(): JSX.Element {
     <Tabs className="partner-main-tabs" destroyInactiveTabPane items={[
       {
         key: "work",
-        label: formatMessage("Công việc ({0})", [String(activeItems.length)]),
+        label: <span data-testid="partner-work-tab">{formatMessage("Công việc ({0})", [String(activeItems.length)])}</span>,
         children: <>
           {!item ? <Empty description={work.isLoading ? translate("Đang tải công việc") : translate("Chưa có dataset được giao")} /> : <>
             <div className="partner-work-heading"><Form.Item label={translate("Dataset được giao")} style={{ marginBottom: 0 }}>
@@ -104,6 +105,11 @@ function Portal(): JSX.Element {
           </>}
         </>,
       },
+      ...(manage && team.data ? [{
+        key: "groups",
+        label: <span data-testid="partner-groups-tab">{translate("Nhóm làm việc")}</span>,
+        children: <PartnerGroups team={team.data} refresh={refresh} />,
+      }] : []),
       ...(manage ? [{
         key: "team",
         label: <span data-testid="partner-team-tab">{translate("Đội ngũ (")}{team.data?.members.filter((member) => member.active).length ?? 0})</span>,

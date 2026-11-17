@@ -10,7 +10,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from cvat.apps.dataset_hub.partner_scope import require_partner_task
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
-from cvat.apps.dataset_hub.workforce_review import team_for_task
+from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.engine.models import HubDatasetEngagement, Job, Task
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 from storage_api.app import app as hub_application
@@ -19,8 +19,10 @@ IssueRole = Literal["admin", "reviewer", "annotator"]
 
 
 def issue_role(job: Job, actor: int) -> IssueRole | None:
+    if job.hub_retired:
+        raise CapacityConflict("This job was redistributed; open its replacement job")
     require_partner_task(actor, job.segment.task_id)
-    team = team_for_task(job.segment.task_id)
+    team = team_for_job(job)
     if team is None:
         return None
     if is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_active=True, is_superuser=True).exists():

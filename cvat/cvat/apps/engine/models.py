@@ -917,16 +917,16 @@ class TaskQuerySet(models.QuerySet):
         Fields = self.JobSummaryFields
         return self.annotate(
             **{
-                Fields.total_jobs_count.value: models.Count("segment__job", distinct=True),
+                Fields.total_jobs_count.value: models.Count("segment__job", filter=models.Q(segment__job__hub_retired=False), distinct=True),
                 Fields.completed_jobs_count.value: models.Count(
                     "segment__job",
-                    filter=models.Q(segment__job__state=StateChoice.COMPLETED.value)
+                    filter=models.Q(segment__job__hub_retired=False) & models.Q(segment__job__state=StateChoice.COMPLETED.value)
                     & models.Q(segment__job__stage=StageChoice.ACCEPTANCE.value),
                     distinct=True,
                 ),
                 Fields.validation_jobs_count.value: models.Count(
                     "segment__job",
-                    filter=models.Q(segment__job__stage=StageChoice.VALIDATION.value),
+                    filter=models.Q(segment__job__hub_retired=False) & models.Q(segment__job__stage=StageChoice.VALIDATION.value),
                     distinct=True,
                 ),
             }
@@ -1326,6 +1326,8 @@ class JobQuerySet(models.QuerySet):
 
 
 class Job(DirtyFieldsMixin, TimestampedModel, AssignableModel, FileSystemRelatedModel):
+    hub_group = models.ForeignKey("HubPartnerGroup", on_delete=models.PROTECT, null=True)
+    hub_retired = models.BooleanField(default=False)
     hub_started_at = models.DateTimeField(null=True)
     objects = JobQuerySet.as_manager()
 
@@ -2039,3 +2041,42 @@ class HubEngagementQuota(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["engagement", "user"], name="hub_engagement_quota_unique")]
+
+
+class HubPartnerGroup(models.Model):
+    """Reusable partner team; job ownership is explicit and independent of roster changes."""
+
+    partner = models.ForeignKey(HubAnnotationPartner, on_delete=models.PROTECT)
+    name = models.CharField(max_length=150)
+    reviewers = models.ManyToManyField(HubPartnerMember, related_name="review_groups")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["partner", "name"], name="hub_partner_group_name_unique")]
+
+
+class HubPartnerGroupMember(models.Model):
+    group = models.ForeignKey(HubPartnerGroup, on_delete=models.CASCADE, related_name="memberships")
+    member = models.OneToOneField(HubPartnerMember, on_delete=models.CASCADE, related_name="annotation_group")
+
+
+class HubRedistribution(models.Model):
+    """Committed operation result makes retries safe after a lost HTTP response."""
+
+    id = models.UUIDField(primary_key=True)
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE)
+    actor_id = models.PositiveIntegerField()
+    signature = models.CharField(max_length=64)
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class HubFrameTransfer(models.Model):
+    """Frame lineage retains the previous job's immutable review events."""
+
+    operation = models.ForeignKey(HubRedistribution, on_delete=models.CASCADE)
+    source = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="hub_outgoing_frames")
+    destination = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="hub_incoming_frames")
+    frame = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["destination", "frame"], name="hub_frame_transfer_unique")]

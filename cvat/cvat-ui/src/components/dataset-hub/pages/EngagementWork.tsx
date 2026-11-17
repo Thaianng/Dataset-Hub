@@ -6,10 +6,11 @@ import {
 } from "antd";
 import { Link } from "react-router-dom";
 import {
-  closeEngagement,
+  bindPartnerGroup, closeEngagement,
   saveEngagementQuota, savePartnerPersonQuota, assignEngagementJob, type DatasetEngagement, type EngagementJob,
 } from "../api/client";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
+import RedistributeJobsDialog from "./RedistributeJobsDialog";
 import EngagementActivity from "./EngagementActivity";
 
 type EngagementProps = { item: DatasetEngagement; refresh: () => Promise<void>; admin: boolean; canManage: boolean };
@@ -19,12 +20,18 @@ export default function Engagement({
 }: EngagementProps): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [redistribute, setRedistribute] = useState(false);
+  const [selection, setSelection] = useState<React.Key[]>([]);
+  const [groupId, setGroupId] = useState<number | null>(null);
+  const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
   const [filter, setFilter] = useState("all");
   async function perform(action: () => Promise<object>): Promise<void> {
     setBusy(true); setError(null);
     try { await action(); await refresh(); } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
-  const rows = item.jobs.filter((job) => filter === "all" || job.stage === filter);
+  const { groups } = item;
+  const rows = item.jobs.filter((job) => (filter === "all" || job.stage === filter) &&
+    (groupFilter === "all" || (groupFilter === "none" ? job.group_id === null : job.group_id === groupFilter)));
   return <div className="partner-engagement-work" data-testid={`engagement-work-${item.id}`}>
     {(admin || canManage) && <PartnerImageOverview items={[item]} />}
     {item.provision && <Alert showIcon
@@ -41,7 +48,7 @@ export default function Engagement({
       content: translate("Các job phải được nghiệm thu trước khi đóng đợt giao. Lịch sử được giữ lại."),
       onOk: () => perform(() => closeEngagement(item.id)),
     })}>{translate("Kết thúc đợt giao")}</Button>}
-    {!admin && canManage && <Form className="partner-quota-form" layout="inline" initialValues={{ jobs: item.max_active_jobs, rejects: item.max_rejections }}
+    {!admin && canManage && item.can_manage_quota && <Form className="partner-quota-form" layout="inline" initialValues={{ jobs: item.max_active_jobs, rejects: item.max_rejections }}
       disabled={busy || item.closed} onFinish={(values: { jobs: number; rejects: number }) => {
         void perform(() => saveEngagementQuota(item.id, values.jobs, values.rejects));
       }}>
@@ -70,6 +77,7 @@ export default function Engagement({
         </Form>;
       })}</Space>,
     }]} />}
+    {redistribute && <RedistributeJobsDialog item={item} onClose={() => setRedistribute(false)} refresh={refresh} />}
     <Tabs className="partner-work-tabs" data-testid={`engagement-tabs-${item.id}`} items={[{
       key: "jobs",
       label: formatMessage("Công việc ({0})", [String(item.jobs.length)]),
@@ -78,8 +86,27 @@ export default function Engagement({
           { value: "validation", label: translate("Chờ review") }, { value: "annotation", label: translate("Gán nhãn / cần sửa") },
           { value: "acceptance", label: translate("Nghiệm thu") }, { value: "all", label: translate("Tất cả") },
         ]} /></div>
-        <Table className="partner-jobs-table" rowKey="id" size="small" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 700 }} columns={[
+        {canManage && !item.closed && !item.released_version && <div className="partner-allocation-toolbar">
+          <Select aria-label={translate("Lọc nhóm làm việc")} data-testid="engagement-group-filter" value={groupFilter} onChange={setGroupFilter}
+            options={[{ value: "all", label: translate("Tất cả nhóm") }, { value: "none", label: translate("Chưa có nhóm") }, ...groups.map((group) => ({ value: group.id, label: group.name }))]} />
+          <span className="partner-allocation-selected">{selection.length ? formatMessage("{0} job đã chọn", [String(selection.length)]) : translate("Chọn job để giao nhóm")}</span>
+          <Select aria-label={translate("Nhóm nhận công việc")} data-testid="engagement-bind-group" placeholder={translate("Nhóm phụ trách")} value={groupId} onChange={setGroupId}
+            options={groups.map((group) => ({ value: group.id, label: group.name }))} />
+          <Button disabled={!selection.length || groupId === null || busy} data-testid="engagement-bind-submit"
+            onClick={() => {
+              if (groupId !== null) void perform(() => bindPartnerGroup(item.id, groupId, selection.map(Number)));
+            }}>{translate("Giao nhóm")}</Button>
+          <Button type="primary" data-testid="engagement-redistribute" onClick={() => setRedistribute(true)}>{translate("Chia lại ảnh")}</Button>
+        </div>}
+        <Table rowSelection={canManage && !item.closed && !item.released_version ? {
+          selectedRowKeys: selection,
+          onChange: setSelection,
+          getCheckboxProps: (job: EngagementJob) => ({
+            disabled: job.stage !== "annotation", "data-testid": `engagement-job-select-${job.id}`,
+          }),
+        } : undefined} className="partner-jobs-table" rowKey="id" size="small" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 700 }} columns={[
           { title: translate("Job"), dataIndex: "id", render: (id: number, job: EngagementJob) => <Link to={`/tasks/${job.task_id}/jobs/${id}`}>#{id}</Link> },
+          { title: translate("Nhóm"), dataIndex: "group_id", render: (id: number | null) => groups.find((group) => group.id === id)?.name ?? "—" },
           { title: translate("Ảnh"), dataIndex: "images" }, { title: translate("Đã gán"), dataIndex: "worked" }, { title: translate("Đã duyệt"), dataIndex: "accepted" }, { title: translate("Cần sửa"), dataIndex: "rejected" },
           { title: translate("Không nhãn"), dataIndex: "unlabeled", render: (count: number | null) => (count === null ? "—" : count.toLocaleString(intlLocale)) },
           {

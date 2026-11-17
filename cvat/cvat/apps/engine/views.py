@@ -2980,10 +2980,10 @@ class IssueViewSet(
     def validate_review_assignee(self, serializer, job: Job, role: str | None) -> None:
         if role is None:
             return
-        from cvat.apps.dataset_hub.workforce_review import team_for_task
+        from cvat.apps.dataset_hub.workforce_review import team_for_job
         assignee = serializer.validated_data.get("assignee")
         if assignee is not None:
-            team = team_for_task(job.segment.task_id)
+            team = team_for_job(job)
             if team is None:
                 raise ValidationError("The dataset review team changed; reload the job before assigning this issue")
             if assignee.pk not in {*team.annotators, *team.reviewers}:
