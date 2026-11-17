@@ -8,6 +8,7 @@ import {
   saveEngagementQuota, savePartnerPersonQuota, assignEngagementJob, type DatasetEngagement, type EngagementJob,
 } from "../api/client";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
+import EngagementActivity from "./EngagementActivity";
 
 type EngagementProps = { item: DatasetEngagement; refresh: () => Promise<void>; admin: boolean; canManage: boolean };
 
@@ -96,6 +97,8 @@ export default function Engagement({
       </>,
     }, ...((admin || canManage) ? [{
       key: "performance", label: "Hiệu suất", children: <PartnerAnnotatorStatistics items={[item]} members={item.members} />,
+    }, {
+      key: "activity", label: "Thời gian", children: <EngagementActivity item={item} />,
     }] : [])]} />
   </div>;
 }

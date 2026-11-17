@@ -668,6 +668,7 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
                     project_id: this.projectId,
                     task_id: this.taskId,
                     job_id: this.id,
+                    job_stage: this.stage,
                 },
                 wait,
             );

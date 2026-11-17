@@ -72,6 +72,9 @@ def test_workflow():
     call(manage_engagement,3,"post",{"job_id":job.pk,"user_id":users[2].pk},403,engagement_id=engagement["id"])
     call(manage_engagement,1,"post",{"job_id":job.pk,"user_id":users[2].pk},200,engagement_id=engagement["id"])
     job.refresh_from_db()
+    from partner_activity_checks import isolated_activity_events, verify_activity
+    with isolated_activity_events() as events:
+        verify_activity(events, engagement["id"], job, users[:3])
     client = APIClient()
     client.force_authenticate(user=users[1])
     assert client.get("/api/dataset-hub/v1/engagements").status_code == 200

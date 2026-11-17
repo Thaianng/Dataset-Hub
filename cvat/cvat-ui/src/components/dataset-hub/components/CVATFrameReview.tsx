@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  Alert, Button, Modal, Space, Tag,
+  Alert, Button, Modal, Select, Space, Tag,
 } from "antd";
+import { LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { changeFrameAsync } from "actions/annotation-actions";
 import type { CombinedState } from "reducers";
 import { updateJobAsync } from "actions/jobs-actions";
 import { JobStage, JobState } from "cvat-core-wrapper";
@@ -23,6 +25,8 @@ export default function CVATFrameReview(): JSX.Element | null {
   const review = query.data;
   const disabled = busy || saving || !!preview || query.isFetching || issueFetching !== null;
   const frameIssues = review?.open_issues.filter((issue) => issue.frame === frame) ?? [];
+  const previousRejected = review?.rejected.filter((number) => number < frame).at(-1);
+  const nextRejected = review?.rejected.find((number) => number > frame);
   async function decide(action: "accepted" | "rejected" | "approve_all"): Promise<void> {
     if (!job || !review) return;
     if (job.annotations.hasUnsavedChanges()) { setError("Lưu nhãn trước khi duyệt ảnh."); return; }
@@ -43,6 +47,20 @@ export default function CVATFrameReview(): JSX.Element | null {
       <Space wrap><Tag color={review.status === "accepted" ? "green" : review.status === "rejected" ? "red" : "default"}>
         {review.status === "accepted" ? "Ảnh đã duyệt" : review.status === "rejected" ? "Ảnh cần sửa" : "Ảnh chưa duyệt"}</Tag>
       <span>{review.accepted}/{review.total} đạt · {review.rejected.length} cần sửa</span></Space>
+      <Space.Compact block>
+        <Button icon={<LeftOutlined />} aria-label="Ảnh bị từ chối trước" data-testid="frame-rejected-previous"
+          disabled={disabled || previousRejected === undefined}
+          onClick={() => { if (previousRejected !== undefined) dispatch(changeFrameAsync(previousRejected)); }} />
+        <Select style={{ flex: 1, minWidth: 0 }} aria-label="Nhảy đến ảnh bị từ chối" data-testid="frame-rejected-select"
+          placeholder="Ảnh bị từ chối" disabled={disabled || !review.rejected.length}
+          value={review.rejected.includes(frame) ? frame : undefined}
+          options={review.rejected.map((number) => ({ value: number, label: `Frame ${number}` }))}
+          optionRender={(option) => <span data-testid={`frame-rejected-option-${option.value}`}>Frame {option.value}</span>}
+          onChange={(number: number) => dispatch(changeFrameAsync(number))} />
+        <Button icon={<RightOutlined />} aria-label="Ảnh bị từ chối tiếp theo" data-testid="frame-rejected-next"
+          disabled={disabled || nextRejected === undefined}
+          onClick={() => { if (nextRejected !== undefined) dispatch(changeFrameAsync(nextRejected)); }} />
+      </Space.Compact>
       {frameIssues.length > 0 && <Alert type="warning" showIcon data-testid="frame-review-open-issues"
         message={`Cần xử lý ${frameIssues.length} issue trước khi duyệt ảnh`} />}
       {review.reason && <Alert type="warning" message={review.reason} />}

@@ -4,6 +4,7 @@
 
 import datetime
 import json
+from pydantic import JsonValue
 
 from rest_framework import serializers
 
@@ -86,6 +87,7 @@ class ClientEventsSerializer(serializers.Serializer):
         time_correction = receive_time - send_time
 
         if data["previous_event"]:
+            self.validate_payload(data["previous_event"].get("payload") or "{}")
             data["previous_event"]["timestamp"] += time_correction
 
         for event in data["events"]:
@@ -96,12 +98,7 @@ class ClientEventsSerializer(serializers.Serializer):
                     {"scope": f"Event scope **{scope}** is not allowed from {source}"}
                 )
 
-            try:
-                payload = json.loads(event.get("payload", "{}"))
-            except json.JSONDecodeError:
-                raise serializers.ValidationError(
-                    {"payload": "JSON payload is not valid in passed event"}
-                )
+            payload = self.validate_payload(event.get("payload") or "{}")
 
             event.update(
                 {
@@ -113,3 +110,18 @@ class ClientEventsSerializer(serializers.Serializer):
             )
 
         return data
+
+    @staticmethod
+    def validate_payload(value: str) -> dict[str, JsonValue]:
+        try:
+            payload = json.loads(value)
+        except json.JSONDecodeError as error:
+            raise serializers.ValidationError({"payload": "Event payload must contain valid JSON"}) from error
+        if not isinstance(payload, dict):
+            raise serializers.ValidationError({"payload": "Event payload must be a JSON object"})
+        if "is_active" in payload and type(payload["is_active"]) is not bool:
+            raise serializers.ValidationError({"payload": "is_active must be a boolean"})
+        stage = payload.get("job_stage")
+        if "job_stage" in payload and (not isinstance(stage, str) or stage not in {"annotation", "validation", "acceptance"}):
+            raise serializers.ValidationError({"payload": "job_stage must be annotation, validation or acceptance"})
+        return payload

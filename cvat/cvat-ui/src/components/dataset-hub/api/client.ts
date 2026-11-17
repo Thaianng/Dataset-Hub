@@ -1792,6 +1792,30 @@ export type AnnotatorImageStatistics = {
 };
 export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
   images: number; worked: number; accepted: number; rejected: number; unlabeled: number | null };
+
+export type EngagementWorkTime = {
+  user_id: number; name: string; task_id: number; job_id: number;
+  stage: "annotation" | "validation" | "acceptance" | "unclassified"; working_ms: number; last_seen: string;
+};
+
+export async function getEngagementActivity(id: number, days: number, page: number, signal: AbortSignal): Promise<{
+  items: EngagementWorkTime[]; total: number;
+}> {
+  const result = await request<{ items: EngagementWorkTime[]; total: number }>(
+    `/v1/engagements/${id}/activity?days=${days}&page=${page}`, { signal },
+  );
+  const invalidRow = (row: EngagementWorkTime): boolean => (
+    !row || ![row.user_id, row.task_id, row.job_id].every((value) => Number.isSafeInteger(value) && value > 0) ||
+    typeof row.name !== "string" || !row.name || !Number.isSafeInteger(row.working_ms) || row.working_ms < 0 ||
+    !["annotation", "validation", "acceptance", "unclassified"].includes(row.stage) ||
+    typeof row.last_seen !== "string" || !Number.isFinite(Date.parse(row.last_seen))
+  );
+  if (!Number.isSafeInteger(result.total) || result.total < 0 ||
+    !Array.isArray(result.items) || result.items.some(invalidRow)) {
+    throw new Error(`Invalid activity response for engagement #${id}`);
+  }
+  return result;
+}
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
     configuration: { task: string; labels: string[]; target_jobs: number } } | null;
