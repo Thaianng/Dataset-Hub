@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import JsonValue
 
 from storage_api.annotation import commit_annotation, validate_against_dataset
@@ -39,7 +40,7 @@ from storage_api.models import (
     AnnotationValidateRequest,
 )
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 def describe_annotation_set(

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -17,7 +18,7 @@ from storage_api.models import (
 )
 from storage_api.s3 import landing_key
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @router.get("/health", response_model=HealthResponse)

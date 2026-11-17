@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 
 from storage_api.db import prelabel as prelabel_db
 from storage_api.prelabel_endpoint import (
@@ -31,7 +32,7 @@ from storage_api.errors import ConflictError
 from storage_api.prelabel_version import release_prelabel_version
 from storage_api.ivp import InferResult
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @router.get("/v1/datasets/{dataset_id}/prelabel/defaults", response_model=PrelabelEndpointDefaults)

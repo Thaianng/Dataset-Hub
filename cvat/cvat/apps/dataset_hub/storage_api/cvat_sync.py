@@ -26,9 +26,30 @@ def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str) 
 
 
 def task_revision(task: CVATTask, jobs: list[CVATJob]) -> str:
+    return checkpoint_revision(task.updated_date, jobs)
+
+
+def checkpoint_revision(updated_date: str, jobs: list[CVATJob]) -> str:
     return hashlib.sha256(json.dumps([
-        LABEL_PARTITION_REVISION, task.updated_date, [job.model_dump(mode="json") for job in jobs],
+        LABEL_PARTITION_REVISION, updated_date, [job.model_dump(mode="json") for job in jobs],
     ], sort_keys=True).encode()).hexdigest()
+
+
+def native_task_revision(task_id: int) -> str:
+    """Match the REST revision without a self-HTTP call while holding native locks."""
+    from cvat.apps.engine.models import Job, SegmentType, Task
+    from cvat.apps.dataset_hub.job_frames import relative_frames
+    from rest_framework.serializers import DateTimeField
+
+    timestamp = DateTimeField()
+    task = Task.objects.get(pk=task_id)
+    jobs = [CVATJob(id=job.pk, task_id=task_id, type=job.type, stage=job.stage, state=job.state,
+        start_frame=job.segment.start_frame, stop_frame=job.segment.stop_frame,
+        included_frames=sorted(relative_frames(job)) if job.segment.type == SegmentType.SPECIFIC_FRAMES else None,
+        updated_date=timestamp.to_representation(job.updated_date))
+        for job in Job.objects.filter(segment__task_id=task_id, type="annotation")
+            .select_related("segment__task__data").order_by("-id")]
+    return checkpoint_revision(timestamp.to_representation(task.updated_date), jobs)
 
 
 def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> None:
@@ -88,7 +109,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
             assets=[bytes.fromhex(value) for value in hashes]))
     from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
     with capacity_transaction():
-        if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:
+        if native_task_revision(row.task_id) != source_revision:
             raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
         with storage.database.comparison_connection() as connection:
             publish_checkpoints(connection, row.task_id, source_revision, checkpoints)

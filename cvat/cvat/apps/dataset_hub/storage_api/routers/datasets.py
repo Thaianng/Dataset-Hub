@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel
 
 from storage_api.deps import (
@@ -38,7 +39,7 @@ from storage_api.dataset_coverage import catalog_item
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class DatasetOwner(BaseModel):

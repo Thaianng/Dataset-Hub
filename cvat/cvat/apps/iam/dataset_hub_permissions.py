@@ -69,7 +69,7 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
     """Reject saves from editors opened before a revert, under the native task lock."""
     from functools import wraps
     from django.utils import timezone
-    from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
+    from cvat.apps.dataset_hub.workforce_capacity import annotation_transaction
     from rest_framework.exceptions import APIException
     from cvat.apps.engine import models
 
@@ -79,7 +79,7 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
 
     @wraps(handler)
     def guarded(view: GenericViewSet, request: Request, pk: int) -> Response:
-        with capacity_transaction():
+        with annotation_transaction():
             resource = view.get_object()
             task_id = resource.segment.task_id if isinstance(resource, models.Job) else resource.id
             storage: StorageContext = hub_application.state.storage

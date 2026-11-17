@@ -13,8 +13,7 @@ from django.contrib.auth import get_user_model
 from cvat.apps.dataset_hub.frame_review import require_complete_review
 from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
 from cvat.apps.engine.models import HubDatasetEngagement, Job
-from storage_api.cvat_client import configured_cvat
-from storage_api.cvat_sync import checkpoint_cvat, task_revision
+from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
 from storage_api.deps import StorageContext
 from storage_api.errors import ConflictError
 from storage_api.models import FreezeVersionRequest, VersionSelector, SplitRatio, VersionReviewRequest
@@ -24,10 +23,9 @@ from storage_api.versioning import freeze_version
 def assert_checkpoint_current(storage: StorageContext, dataset_id: UUID) -> str:
     revisions: list[str] = []
     for row in storage.database.cvat_tasks(dataset_id):
-        client = configured_cvat()
         if not row.ready:
             raise ConflictError(f"CVAT task #{row.task_id} is still being provisioned")
-        revision = task_revision(client.task(row.task_id), client.jobs(row.task_id))
+        revision = native_task_revision(row.task_id)
         if row.sync_error or row.sync_revision != revision:
             raise ConflictError(f"CVAT task #{row.task_id} changed after synchronization; retry publication")
         revisions.append(f"{row.task_id}:{revision}")

@@ -3,13 +3,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict
 
 from storage_api.deps import context, current_user, require_owner
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class LinkedDataset(BaseModel):

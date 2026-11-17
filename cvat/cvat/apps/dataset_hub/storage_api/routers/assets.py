@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import Response
 
 from storage_api.deps import Sha256Path, context, require_blob_access, require_owner
@@ -16,7 +17,7 @@ from storage_api.models import (
 )
 from storage_api.thumbnail import MAX_THUMBNAIL_BYTES, create_thumbnail
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 # ── Query ──────────────────────────────────────────────────────────────────────

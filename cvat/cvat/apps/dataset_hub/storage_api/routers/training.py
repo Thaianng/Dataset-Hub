@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel
 from psycopg.types.json import Jsonb
 
@@ -29,7 +30,7 @@ from storage_api.training_evaluation import EVALUATIONS_SCRIPT, launch_evaluatio
 from storage_api.training_model_versions import ModelRegistryError, ModelVersionCatalog, read_model_versions
 from pydantic import TypeAdapter
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 def training_admin(request: Request) -> CurrentUser:

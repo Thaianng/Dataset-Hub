@@ -195,6 +195,12 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
     if lock is None:
         raise CapacityConflict("Dataset is synchronizing or publishing a version. Retry when it finishes.")
     try:
+        try:
+            validate_label_names(storage, engagement.dataset_id, values["task"], values["labels"])
+        except CVATAnnotationError as error:
+            raise ValidationError({"labels": str(error)}) from error
+        except CVATError as error:
+            raise APIException(str(error)) from error
         with capacity_transaction():
             engagement.refresh_from_db()
             if engagement.closed_at is not None or engagement.released_version is not None:
@@ -204,12 +210,6 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
             dataset = storage.database.dataset(engagement.dataset_id)
             if dataset is None:
                 raise ValidationError("Assigned dataset no longer exists")
-            try:
-                validate_label_names(storage, engagement.dataset_id, values["task"], values["labels"])
-            except CVATAnnotationError as error:
-                raise ValidationError({"labels": str(error)}) from error
-            except CVATError as error:
-                raise APIException(str(error)) from error
             with storage.database.comparison_connection() as db:
                 previous = db.execute("SELECT state,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
                 if previous and previous[0] == "queued":

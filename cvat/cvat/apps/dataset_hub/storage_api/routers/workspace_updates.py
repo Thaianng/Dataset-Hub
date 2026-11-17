@@ -3,13 +3,14 @@
 import json
 from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from storage_api.cvat_client import CVATError, configured_cvat
+from storage_api.cvat_client import CVATError
 from storage_api.cvat_annotations import CVATAnnotationError
 from storage_api.cvat_revert import prepare_tasks, apply_native_tasks
 from storage_api.cvat_rebuild import rebuild_tasks, validate_rebuilds
-from storage_api.cvat_sync import checkpoint_cvat, task_revision
+from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
 from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.errors import ConflictError, AnnotationValidationError, ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 from storage_api.annotation import validate_against_dataset
@@ -23,7 +24,7 @@ from storage_api.workspace_models import ImageLabels, WorkspaceSelection
 from storage_api.workspace_state import WorkspaceMember, working_members
 from storage_api.routers.asset_workspace import selected_assets, read_labels
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class WorkspaceUpdateRequest(BaseModel):
@@ -214,9 +215,8 @@ def apply_update(dataset_id: UUID, body: WorkspaceUpdateRequest, request: Reques
         # Lock native editors before validating the checkpoint and publishing the pending plan.
         with transaction.atomic():
             list(models.Task.objects.select_for_update().filter(pk__in=[row.task_id for row in rows]).order_by("pk"))
-            client = configured_cvat()
             for row in rows:
-                if not row.ready or row.sync_revision != task_revision(client.task(row.task_id), client.jobs(row.task_id)):
+                if not row.ready or row.sync_revision != native_task_revision(row.task_id):
                     raise ConflictError(f"CVAT task changed during update preparation; retry: task_id={row.task_id}")
             payload: dict[str, JsonValue] = json.loads(plan.model_dump_json())
             storage.database.store_workspace_update(body.update_id, dataset_id, payload, body.expected_generation, revision)

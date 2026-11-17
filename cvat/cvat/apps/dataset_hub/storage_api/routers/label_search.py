@@ -4,6 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 from psycopg import Connection
 from psycopg.errors import QueryCanceled, LockNotAvailable
@@ -14,7 +15,7 @@ from storage_api.routers.version_diff import member_image, select_index
 from storage_api.comparison_builder import working_key
 from storage_api.workspace_state import WorkspaceMember
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class LabelSearchRequest(BaseModel):

@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from storage_api.deps import StorageContext
 
-from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_progress import frame_status, initialize_progress
 from cvat.apps.dataset_hub.workforce_review import team_for_task
 from cvat.apps.engine.models import HubFrameProgress, Job, Task
@@ -27,7 +27,7 @@ class Confirmation(serializers.Serializer):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def progress(request: Request, job_id: int, frame: int) -> Response:
-    with capacity_transaction():
+    with annotation_transaction():
         job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
         from cvat.apps.dataset_hub.partner_scope import require_partner_task
         require_partner_task(request.user.pk, job.segment.task_id)

@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Task
 from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision, require_resolved_issues
-from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_task
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 
@@ -26,7 +26,7 @@ class Decision(serializers.Serializer):
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def frame_review(request: Request, job_id: int, frame: int) -> Response:
-    with capacity_transaction():
+    with annotation_transaction():
         job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
         from cvat.apps.dataset_hub.partner_scope import require_partner_task
         require_partner_task(request.user.pk, job.segment.task_id)

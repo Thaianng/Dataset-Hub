@@ -5,6 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from storage_api.cvat_client import CVATError, configured_cvat
@@ -19,7 +20,7 @@ from storage_api.cvat_content import content_attributes, named_fields
 from storage_api.routers.asset_workspace import image_workspace
 from storage_api.workspace_models import ImageSelection
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class ProjectLabelSettings(BaseModel):

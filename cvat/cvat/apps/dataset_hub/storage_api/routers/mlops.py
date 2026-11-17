@@ -9,6 +9,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -29,7 +30,7 @@ from storage_api.routers.prelabel import _list_all_active_images
 from storage_api.routers.training import training_admin
 from storage_api.training_runs import RUN_NAME, metrics_script, parse_run_metrics
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class PublishRequest(BaseModel):
