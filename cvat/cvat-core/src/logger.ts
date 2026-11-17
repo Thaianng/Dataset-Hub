@@ -217,6 +217,10 @@ Object.defineProperties(Logger.prototype.log, {
             const event = makeEvent(scope, { ...eventPayload });
 
             const pushEvent = (): void => {
+                event.payload = {
+                    ...event.payload,
+                    is_active: event.payload.is_active === true && this.isActiveChecker(),
+                };
                 event.validatePayload();
                 event.onClose(null);
                 this.collection.push(event);

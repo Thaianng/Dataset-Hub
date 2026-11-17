@@ -235,7 +235,7 @@ def require_hub_admin(request: Request) -> None:
         raise HTTPException(403, "Only a Dataset Hub admin can view global annotator performance")
 
 
-def event_query(dataset_id: UUID, query: str, parameters: dict[str, int | list[int]]) -> QueryResult:
+def event_query(dataset_id: UUID, query: str, parameters: dict[str, int | list[int] | str]) -> QueryResult:
     config = settings.CLICKHOUSE["events"]
     try:
         with clickhouse_connect.get_client(host=config["HOST"], port=config["PORT"], database=config["NAME"],
