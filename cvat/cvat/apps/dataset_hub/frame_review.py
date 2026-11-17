@@ -9,24 +9,28 @@ from cvat.apps.dataset_hub.workforce_progress import saved_frame_hashes
 from cvat.apps.dataset_hub.job_frames import relative_frames
 
 
+def empty_annotation_fingerprint(generation: int) -> str:
+    return sha256(f"{generation}:{sha256(b'[]').hexdigest()}".encode()).hexdigest()
+
+
 def annotation_fingerprints(job: Job) -> dict[int, str]:
     hashes = saved_frame_hashes(job)
-    empty = sha256(b"[]").hexdigest()
     from storage_api.app import app as hub_application
     database = hub_application.state.storage.database
     dataset_id = database.cvat_task_dataset(job.segment.task_id)
     generation = database.working_state(dataset_id).generation if dataset_id is not None else 0
-    return {frame: sha256(f"{generation}:{hashes.get(frame, empty)}".encode()).hexdigest()
+    empty = empty_annotation_fingerprint(generation)
+    return {frame: sha256(f"{generation}:{hashes[frame]}".encode()).hexdigest() if frame in hashes else empty
         for frame in relative_frames(job)}
 
 
 def record_decision(job: Job, frame: int, fingerprint: str, decision: str, reason: str, actor: int, generation: int) -> None:
     HubFrameReview.objects.update_or_create(job=job, frame=frame, defaults={
         "fingerprint": fingerprint, "decision": decision, "reason": reason, "workspace_generation": generation,
-        "actor_id": actor, "reviewed_at": timezone.now(),
+        "actor_id": actor, "annotator_id": job.assignee_id, "reviewed_at": timezone.now(),
     })
     HubFrameReviewEvent.objects.create(job=job, frame=frame, fingerprint=fingerprint,
-        decision=decision, reason=reason, actor_id=actor)
+        decision=decision, reason=reason, actor_id=actor, annotator_id=job.assignee_id)
 
 
 def require_complete_review(job: Job) -> None:
@@ -50,7 +54,7 @@ def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> N
     decisions = HubFrameReview.objects.filter(job=job, frame__in=frames)
     HubFrameReviewEvent.objects.bulk_create([
         HubFrameReviewEvent(job=job, frame=row.frame, fingerprint=row.fingerprint,
-            decision="invalidated", reason=reason, actor_id=actor) for row in decisions
+            decision="invalidated", reason=reason, actor_id=actor, annotator_id=row.annotator_id) for row in decisions
     ])
     decisions.delete()
     if frames:

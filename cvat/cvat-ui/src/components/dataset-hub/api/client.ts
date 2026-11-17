@@ -1783,20 +1783,46 @@ export async function getEngagementLabelOptions(
 }
 
 export type AnnotationPartner = { id: number; name: string; members: PartnerMember[] };
+export type EngagementImageStatistics = {
+  delivered: number; assigned: number; accepted: number; rejected: number; unlabeled: number; unattributed: number;
+};
+export type AnnotatorImageStatistics = {
+  assigned_images: number; accepted_images: number; rejected_images: number;
+  returned_images: number; unlabeled_images: number;
+};
 export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
-  images: number; worked: number; accepted: number; rejected: number };
+  images: number; worked: number; accepted: number; rejected: number; unlabeled: number | null };
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
     configuration: { task: string; labels: string[]; target_jobs: number } } | null;
   released_version: string | null; release_error: string;
-  id: number; dataset_id: string; dataset_name: string; partner_name: string;
+  id: number; dataset_id: string; dataset_name: string; partner_id: number; partner_name: string;
+  image_stats: EngagementImageStatistics | null;
   closed: boolean; max_active_jobs: number; max_rejections: number;
   quotas: { user_id: number; max_active_jobs: number; max_rejections: number }[];
-  members: (PartnerMember & { returned: number; worked: number; accepted: number })[]; jobs: EngagementJob[] };
+  members: (PartnerMember & { returned: number; worked: number; accepted: number;
+    image_stats: AnnotatorImageStatistics | null })[]; jobs: EngagementJob[] };
 export type EngagementPage = { admin: boolean; items: DatasetEngagement[];
   people: { id: number; name: string }[]; datasets: { id: string; name: string }[] };
-export function getEngagements(signal: AbortSignal): Promise<EngagementPage> {
-  return request("/v1/engagements", { signal });
+export async function getEngagements(signal: AbortSignal): Promise<EngagementPage> {
+  const page = await request<EngagementPage>("/v1/engagements", { signal });
+  const imageKeys: (keyof EngagementImageStatistics)[] = [
+    "delivered", "assigned", "accepted", "rejected", "unlabeled", "unattributed",
+  ];
+  const memberKeys: (keyof AnnotatorImageStatistics)[] = [
+    "assigned_images", "accepted_images", "rejected_images", "returned_images", "unlabeled_images",
+  ];
+  const count = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
+  if (!page || !Array.isArray(page.items) || page.items.some((item) => (
+    !item || !Number.isSafeInteger(item.partner_id) || item.partner_id <= 0 || item.image_stats === undefined ||
+    (item.image_stats !== null && imageKeys.some((key) => !count(item.image_stats![key]))) ||
+    !Array.isArray(item.members) || item.members.some((member) => !member || member.image_stats === undefined ||
+      (member.image_stats !== null && memberKeys.some((key) => !count(member.image_stats![key])))) ||
+    !Array.isArray(item.jobs) || item.jobs.some((job) => !job || (job.unlabeled !== null && !count(job.unlabeled)))
+  ))) {
+    throw new Error("Thống kê ảnh đối tác không hợp lệ. Cập nhật backend, migration và UI cùng phiên bản.");
+  }
+  return page;
 }
 export function getAnnotationPartners(signal: AbortSignal): Promise<AnnotationPartner[]> {
   return request("/v1/partners", { signal });
