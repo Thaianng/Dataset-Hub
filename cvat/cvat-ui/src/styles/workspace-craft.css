@@ -1,0 +1,213 @@
+:root {
+  --craft-radius: 14px;
+  --craft-radius-inner: 9px;
+  --craft-edge: rgba(45, 37, 25, .13);
+  --craft-paper-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 2px 3px rgba(45, 37, 25, .025), 0 10px 28px rgba(45, 37, 25, .045);
+  --craft-floating-shadow: 0 4px 12px rgba(45, 37, 25, .06), 0 24px 64px rgba(45, 37, 25, .14);
+  --craft-ease: cubic-bezier(.23, 1, .32, 1);
+}
+
+.cvat-workspace-craft {
+  --craft-page-title: clamp(23px, 2.2vw, 30px);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  accent-color: var(--color-primary);
+}
+
+.cvat-workspace-craft .dataset-hub-page,
+.cvat-workspace-craft .hf-scope {
+  background: var(--color-background);
+}
+
+.cvat-workspace-craft :is(h1, h2, h3) { text-wrap: balance; }
+.cvat-workspace-craft :is(td, dd, time, .ant-statistic-content) { font-variant-numeric: tabular-nums; }
+.cvat-workspace-craft :is(.hub-tab-header, .partner-portal-heading) { gap: 16px 24px; }
+.cvat-workspace-craft .hf-scope .hub-management-page .hub-tab-header {
+  padding: 24px;
+  border-color: var(--craft-edge);
+  border-radius: var(--craft-radius);
+  box-shadow: var(--craft-paper-shadow);
+}
+.cvat-workspace-craft .hf-scope .hub-management-page .hub-tab-header h2,
+.cvat-workspace-craft .partner-portal-heading h1 {
+  font-size: var(--craft-page-title);
+  line-height: 1.25;
+  font-weight: 650;
+}
+.cvat-workspace-craft :is(.hub-tab-header p, .partner-portal-heading p) { max-width: 70ch; }
+.cvat-workspace-craft .detail-page .hub-detail-content .hub-tab-header h2 { font-size: 20px; }
+
+/* Paper surfaces stay still so nested canvases, sticky rails and editors keep their coordinates. */
+.cvat-workspace-craft .hf-scope :is(.training-card, .wizard-panel, .user-directory-card, .user-credential-card),
+.cvat-workspace-craft .detail-page .hub-detail-content > :is(.dataset-viewer, .sources-panel, .versions-panel, .activity-panel, .sharing-panel, .metadata-panel),
+.cvat-workspace-craft :is(.infer-resource-panel, .infer-review-grid, .infer-playground, .partner-directory-table .ant-table, .partner-jobs-table .ant-table, .partner-performance-table .ant-table),
+.cvat-workspace-craft :is(.cvat-task-item, .cvat-project-item, .cvat-job-page-list-item).ant-card {
+  border-color: var(--craft-edge);
+  border-radius: var(--craft-radius);
+  box-shadow: var(--craft-paper-shadow);
+}
+
+.cvat-workspace-craft .detail-page .detail-header {
+  background: var(--color-surface);
+  border-bottom-color: var(--craft-edge);
+  box-shadow: 0 2px 8px rgba(45, 37, 25, .035);
+}
+.cvat-workspace-craft .detail-page .detail-repository-line h1 { line-height: 1.35; }
+.cvat-workspace-craft .detail-page .side-panel {
+  border: 1px solid var(--craft-edge);
+  border-radius: var(--craft-radius);
+  background: var(--color-surface);
+  box-shadow: var(--craft-paper-shadow);
+}
+.cvat-workspace-craft .detail-page .side-download-btn { border-color: var(--color-primary-subtle-border); border-radius: 11px; }
+.cvat-workspace-craft :is(.detail-sidenav .ant-menu-item-selected, .sidebar .fs-option.on) {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.cvat-workspace-craft .detail-page .detail-content-panel { background: transparent; }
+.cvat-workspace-craft .detail-page .version-entry { box-shadow: 0 2px 6px rgba(45, 37, 25, .035); }
+.cvat-workspace-craft .detail-page .version-entry.is-selected {
+  box-shadow: inset 3px 0 var(--color-primary), 0 2px 6px rgba(45, 37, 25, .035);
+}
+.cvat-workspace-craft .detail-page .version-entry-latest { border-radius: 6px; }
+.cvat-workspace-craft .detail-page :is(.version-comparison, .versions-overview, .metadata-section-heading, .sharing-section-heading) {
+  background: var(--color-background);
+}
+
+.cvat-workspace-craft .hf-scope .hub-management-page .wizard-panel { padding: 28px; }
+.cvat-workspace-craft .hf-scope .hub-management-page .wizard-step.active {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.cvat-workspace-craft .task-card { border-radius: var(--craft-radius); }
+.cvat-workspace-craft .task-card .task-illustration { border-radius: var(--craft-radius-inner); }
+.cvat-workspace-craft .training-page :is(.training-gpu, .training-stat, .training-source, .training-chart) {
+  border-color: var(--craft-edge);
+  border-radius: var(--craft-radius-inner);
+  background: var(--color-background);
+}
+.cvat-workspace-craft .training-stat strong {
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.cvat-workspace-craft .training-chart { background: var(--color-surface); }
+.cvat-workspace-craft .training-meter-track { box-shadow: 0 1px 2px rgba(45, 37, 25, .08) inset; }
+.cvat-workspace-craft :is(.training-log, .training-config, .infer-model-meta code) { border-radius: var(--craft-radius-inner); }
+.cvat-workspace-craft .infer-panel-icon {
+  color: var(--color-primary-active);
+  border-color: var(--color-primary-subtle-border);
+  background: var(--color-primary-subtle);
+  box-shadow: 2px 2px 0 var(--color-surface), 3px 3px 0 var(--color-border);
+}
+.cvat-workspace-craft :is(.infer-runbar, .infer-advanced, .infer-resource-panel) { border-color: var(--craft-edge); }
+.cvat-workspace-craft .infer-runbar { box-shadow: var(--craft-paper-shadow); }
+.cvat-workspace-craft :is(.infer-files, .infer-inspector-title) { background: var(--color-background); }
+.cvat-workspace-craft .infer-empty-icon {
+  border-radius: 18px;
+  color: var(--color-primary-active);
+  box-shadow: 5px 5px 0 var(--color-surface-sunken);
+}
+.cvat-workspace-craft .infer-upload { background: var(--color-background); border-radius: var(--craft-radius-inner); }
+
+.cvat-workspace-craft :is(.partner-image-metric, .partner-quota-form, .partner-performance-cards > li) {
+  border-color: var(--craft-edge);
+  box-shadow: var(--craft-paper-shadow);
+}
+.cvat-workspace-craft .partner-image-metric[data-tone='delivered'] { border-color: var(--color-primary-subtle-border); }
+.cvat-workspace-craft .partner-directory-identity > .ant-btn { text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.cvat-workspace-craft .partner-work-tabs > .ant-tabs-nav,
+.cvat-workspace-craft .partner-main-tabs > .ant-tabs-nav { padding-inline: 4px; }
+.cvat-workspace-craft .partner-work-tabs > .ant-tabs-nav::before,
+.cvat-workspace-craft .partner-main-tabs > .ant-tabs-nav::before { border-color: var(--craft-edge); }
+
+.cvat-workspace-craft .ant-table-thead > tr > th { background: var(--color-background); }
+.cvat-workspace-craft .ant-table-tbody > tr > td { border-bottom-color: var(--craft-edge); }
+.cvat-workspace-craft .ant-table-tbody > tr:last-child > td { border-bottom: 0; }
+.cvat-workspace-craft .ant-table-wrapper .ant-table { border-radius: var(--craft-radius); }
+.cvat-workspace-craft .hf-scope .hub-management-page .user-directory-list { border-color: var(--craft-edge); }
+.cvat-workspace-craft .hf-scope .guide-step-card { box-shadow: var(--craft-paper-shadow); border-radius: var(--craft-radius); }
+.cvat-workspace-craft .hf-scope .guide-screenshot-grid button { box-shadow: var(--craft-paper-shadow); }
+
+/* Portal sheets share the workbench treatment without wrapping their focus or scroll containers. */
+.ant-modal .ant-modal-content,
+.ant-drawer .ant-drawer-content { box-shadow: var(--craft-floating-shadow); }
+.ant-modal .ant-modal-content { border: 1px solid var(--craft-edge); border-radius: 16px; }
+.ant-drawer .ant-drawer-header { background: var(--color-surface); border-bottom-color: var(--craft-edge); }
+.ant-drawer .ant-drawer-footer { border-top-color: var(--craft-edge); }
+.dataset-hub-page .ant-drawer-body { background: var(--color-background); }
+.hub-prelabel-drawer :is(.hub-prelabel-config-grid, .hub-prelabel-preview) {
+  padding: 20px;
+  border: 1px solid var(--craft-edge);
+  border-radius: var(--craft-radius);
+  background: var(--color-surface);
+  box-shadow: var(--craft-paper-shadow);
+}
+.hub-prelabel-drawer .hub-prelabel-preview { padding: 0; overflow: hidden; }
+.hub-prelabel-drawer .hub-prelabel-endpoint-row { border-radius: var(--craft-radius-inner); background: var(--color-background); }
+.hub-prelabel-drawer .hub-prelabel-intro h3 { font-size: 22px; }
+.hub-login-panel { border-color: var(--craft-edge); box-shadow: var(--craft-floating-shadow); }
+
+.cvat-workspace-craft .cvat-brand-header { box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 3px 12px rgba(88, 0, 20, .1); }
+.cvat-workspace-craft .cvat-brand-header .cvat-active-header-button { background: rgba(255, 255, 255, .13); }
+.cvat-workspace-craft .cvat-annotation-header { border-bottom-color: var(--craft-edge); box-shadow: 0 2px 8px rgba(45, 37, 25, .04); }
+.cvat-workspace-craft .cvat-objects-sidebar { border-left-color: var(--craft-edge); box-shadow: -3px 0 12px rgba(45, 37, 25, .035); }
+.cvat-workspace-craft .cvat-annotation-task-selector { background: var(--color-background); }
+.cvat-workspace-craft .cvat-canvas-controls-sidebar { border-right-color: var(--craft-edge); }
+.cvat-review-popover .ant-popover-inner {
+  border: 1px solid var(--craft-edge);
+  border-radius: var(--craft-radius);
+  box-shadow: var(--craft-floating-shadow);
+}
+.cvat-workspace-craft :is(.cvat-job-page-list-item, .cvat-task-item) .ant-card-cover {
+  overflow: hidden;
+  border-radius: var(--craft-radius) var(--craft-radius) 0 0;
+}
+
+.cvat-workspace-craft :is(.ant-btn, .hf-scope .btn) {
+  transition: color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out;
+}
+.cvat-workspace-craft .ant-btn:focus-visible,
+.cvat-workspace-craft .hf-scope .btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.cvat-workspace-craft .hf-scope .btn:disabled { cursor: not-allowed; }
+
+@media (hover: hover) and (pointer: fine) {
+  .cvat-workspace-craft :is(.version-entry:not(.is-selected), .partner-directory-table .ant-table-row, .user-directory-main):hover {
+    background-color: var(--color-background);
+  }
+  .cvat-workspace-craft :is(.cvat-job-page-list-item, .cvat-task-item, .cvat-project-item).ant-card:hover {
+    border-color: var(--color-border-strong);
+    box-shadow: 0 2px 4px rgba(45, 37, 25, .04), 0 12px 24px rgba(45, 37, 25, .08);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cvat-workspace-craft .hf-scope .ant-tabs-tabpane-active,
+  .cvat-workspace-craft .partner-portal .ant-tabs-tabpane-active { animation: craft-pane-in 160ms ease-out; }
+  .cvat-workspace-craft :is(.ant-btn, .hf-scope .btn):enabled:active { transform: translateY(1px); }
+  @supports (animation-timeline: scroll()) {
+    .cvat-workspace-craft .detail-page .detail-header {
+      animation: craft-scroll-edge linear both;
+      animation-timeline: scroll(nearest block);
+      animation-range: 0 40px;
+    }
+  }
+}
+@keyframes craft-pane-in { from { opacity: .7; } to { opacity: 1; } }
+@keyframes craft-scroll-edge { from { border-bottom-color: transparent; } to { border-bottom-color: var(--color-border-strong); } }
+
+@media (max-width: 600px) {
+  .cvat-workspace-craft { --craft-page-title: 24px; }
+  .cvat-workspace-craft .hf-scope .hub-management-page .hub-tab-header,
+  .cvat-workspace-craft .hf-scope .hub-management-page .wizard-panel { padding: 18px 16px; }
+  .cvat-workspace-craft .detail-page .hub-detail-content .hub-tab-header h2 { font-size: 18px; }
+  .cvat-workspace-craft :is(.hub-tab-actions, .partner-heading-actions) { gap: 8px; }
+  .hub-prelabel-drawer .hub-prelabel-config-grid { padding: 16px; }
+  .cvat-workspace-craft .detail-page .side-panel { box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cvat-workspace-craft *, .cvat-workspace-craft *::before, .cvat-workspace-craft *::after {
+    scroll-behavior: auto;
+    animation: none !important;
+    transition-duration: 0s !important;
+  }
+}
