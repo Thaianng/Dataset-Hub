@@ -7,13 +7,20 @@ $notice-success: #15803d;
 $notice-warning: #b45309;
 
 .hub-notifications-bell.ant-btn {
+    display: inline-flex;
     width: 44px;
     height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     margin-right: 8px;
     border-radius: 8px;
 
+    .ant-badge { display: inline-flex; }
     .anticon-bell { font-size: 22px; color: #fff; }
-    .ant-badge-count { background: #fff; color: #b00028; box-shadow: 0 0 0 2px #b00028; }
+    .ant-badge-count { inset-inline-end: 4px; background: #fff; color: #b00028; box-shadow: 0 0 0 2px #b00028; }
+    .ant-badge-multiple-words { padding: 0 4px; }
     &[aria-expanded='true'] { background: rgba(255, 255, 255, 0.16); }
 }
 
