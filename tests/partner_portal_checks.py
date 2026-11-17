@@ -112,6 +112,59 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         with storage.database.comparison_connection() as db:
             status, error = db.execute("SELECT state,error FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone()
         assert status == "failed" and "engagement ended" in error
+        removal = f"/api/dataset-hub/v1/partner-portal/team/{native.pk}"
+        assert first.delete(f"/api/dataset-hub/v1/partner-portal/team/{accounts[0][1].pk}").status_code == 409
+        assert second.delete(removal).status_code == 404
+        assert annotator.delete(removal).status_code == 403
+        blocked = first.delete(removal)
+        assert blocked.status_code == 409 and f"#{job.pk}" in str(blocked.data), blocked.content
+        native.refresh_from_db()
+        assert native.is_active and storage.database.resolve_cvat_user(native.pk) is not None
+
+        reviewer_name = "removable-reviewer-" + uuid4().hex
+        reviewer_password = secrets.token_urlsafe(36) + "!9"
+        created = first.post("/api/dataset-hub/v1/partner-portal/team", {"display_name": reviewer_name,
+            "username": reviewer_name, "password": reviewer_password, "email": "", "reviewer": True}, format="json")
+        assert created.status_code == 200, created.content
+        reviewer_id = next(row["id"] for row in created.data["members"] if row["name"] == reviewer_name)
+        reviewer_user = get_user_model().objects.get(pk=reviewer_id)
+        reviewer_client = APIClient()
+        reviewer_client.force_authenticate(user=reviewer_user)
+        assert reviewer_client.delete(removal).status_code == 403
+        token_client = APIClient()
+        token_client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=reviewer_user).key)
+        session_client = APIClient()
+        assert session_client.login(username=reviewer_name, password=reviewer_password)
+        assert token_client.get("/api/users/self").status_code == 200
+        assert session_client.get("/api/users/self").status_code == 200
+        from hashlib import sha256
+        key_hash = sha256(secrets.token_bytes(32)).digest()
+        with storage.database.comparison_connection() as db:
+            db.execute("UPDATE users SET api_key_hash=%s WHERE cvat_user_id=%s", (key_hash, reviewer_id))
+        assert storage.database.resolve_api_key(key_hash) is not None
+        reviewer_removal = f"/api/dataset-hub/v1/partner-portal/team/{reviewer_id}"
+        assert first.delete(reviewer_removal).status_code == 204
+        assert first.delete(reviewer_removal).status_code == 204
+        reviewer_user.refresh_from_db()
+        assert not reviewer_user.is_active
+        assert storage.database.resolve_api_key(key_hash) is None
+        assert storage.database.resolve_cvat_user(reviewer_id) is None
+        assert token_client.get("/api/users/self").status_code == 401
+        assert session_client.get("/api/users/self").status_code == 401
+        people = first.get("/api/dataset-hub/v1/partner-portal/team").data["members"]
+        assert next(row for row in people if row["id"] == reviewer_id)["active"] is False
+
+        historical = list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "assignee_id"))
+        Job.objects.filter(assignee=native).update(stage="acceptance", state="completed")
+        before_annotations = root.get(f"/api/jobs/{job.pk}/annotations").data
+        assert first.delete(removal).status_code == 204
+        assert list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "assignee_id")) == historical
+        assert root.get(f"/api/jobs/{job.pk}/annotations").data == before_annotations
+        assert storage.database.resolve_cvat_user(native.pk) is None
+        with storage.database.comparison_connection() as db:
+            assert db.execute("SELECT 1 FROM audit_log WHERE action='partner.member_removed' "
+                "AND (detail->>'cvat_user_id')::integer=%s", (native.pk,)).fetchone() is not None
+        print("PASS: scoped annotator/reviewer removal, administrator protection, unfinished-job conflict, token/session/API-key revocation and retained job/annotation history")
         print("PASS: partner admin account creation, no privilege escalation, isolated teams/jobs, expired assignments, scoped durable provisioning")
     finally:
         server.shutdown()

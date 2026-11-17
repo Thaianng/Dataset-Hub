@@ -173,11 +173,11 @@ def update_account_password(request: Request, user_id: int) -> Response:
                 raise serializers.ValidationError({"keycloak": str(error)}) from error
     user.set_password(password)
     user.save(update_fields=["password"])
-    _revoke_sessions(user_id)
+    revoke_sessions(user_id)
     return Response(status=204)
 
 
-def _revoke_sessions(user_id: int) -> None:
+def revoke_sessions(user_id: int) -> None:
     """Cắt các phiên đăng nhập đang mở của một tài khoản vừa bị vô hiệu hoá.
 
     is_active=False chỉ chặn ĐĂNG NHẬP MỚI — AuthenticationMiddleware không đọc
@@ -231,7 +231,7 @@ def update_account(request: Request, user_id: int) -> Response:
             Membership.objects.filter(user_id=user_id).delete()
             Token.objects.filter(user_id=user_id).delete()
             user.groups.clear()
-            _revoke_sessions(user_id)
+            revoke_sessions(user_id)
             social_account = SocialAccount.objects.filter(user_id=user_id, provider="keycloak").first()
             keycloak_subject = UUID(social_account.uid) if social_account is not None else None
         if "is_active" in values:
