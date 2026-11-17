@@ -89,7 +89,7 @@ export default function Engagement({
           {
             title: "Annotator",
             render: (_: string, job: EngagementJob) => <Select style={{ width: 200 }} value={job.assignee_id}
-              placeholder="Chọn người nhận" disabled={!canManage || busy || item.closed || job.stage !== "annotation"}
+              placeholder="Chọn người nhận" disabled={!canManage || busy || item.closed || (job.stage !== "annotation" && job.assignee_id !== null)}
               data-testid={`engagement-assignee-${job.id}`} options={item.members.map((member) => ({ value: member.id, label: member.name }))}
               onChange={(id: number) => { void perform(() => assignEngagementJob(item.id, job.id, id)); }} />,
           },

@@ -3,7 +3,7 @@ import { DeleteOutlined, ReloadOutlined, UserAddOutlined } from "@ant-design/ico
 import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Tabs, Tag, Tooltip,
+  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Tabs, Tooltip,
 } from "antd";
 import HubQueryProvider from "../api/HubQueryProvider";
 import {
@@ -116,7 +116,6 @@ function Portal(): JSX.Element {
               renderActions={team.data.role === "administrator" ? (member) => {
                 const person = team.data?.members.find((entry) => entry.id === member.id);
                 if (!person) return null;
-                if (!person.active) return <Tag>Đã xóa</Tag>;
                 if (person.administrator) return null;
                 return <Tooltip title="Xóa tài khoản"><Button type="text" danger icon={<DeleteOutlined />}
                   aria-label={`Xóa tài khoản ${person.name}`} data-testid={`partner-delete-member-${person.id}`}
