@@ -4,6 +4,7 @@ from collections import defaultdict
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict
 
 from storage_api.annotation_match import extract_references
@@ -21,7 +22,7 @@ from storage_api.routers.versions import _annotation_set_from_snapshot, _require
 from storage_api.version_content import read_manifest
 from storage_api.workspace_models import ImageEditTarget, ImageLabels, ImageRevision, ImageSelection, ImageSummary, ImageWorkspace, WorkspaceSelection
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class FrozenImage(BaseModel):

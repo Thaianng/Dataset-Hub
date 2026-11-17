@@ -8,6 +8,7 @@ would duplicate work. Idempotent reads, updates and deletes retry transient erro
 from __future__ import annotations
 
 import logging
+import json
 import os
 import time
 from typing import Literal
@@ -16,6 +17,7 @@ from urllib.parse import urlencode
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from storage_api.native_database import release_native_connection_for_http
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +44,19 @@ class CVATCloudBinding(BaseModel):
 
 
 def create_cvat_account(hub_user_id: UUID, display_name: str, username: str, password: str, email: str, is_admin: bool, is_annotator: bool) -> CreatedCVATAccount:
-    response = configured_cvat().request("POST", "dataset-hub/accounts", {
+    payload = {
         "hub_user_id": str(hub_user_id), "display_name": display_name, "username": username,
         "password": password, "email": email, "is_admin": is_admin, "is_annotator": is_annotator,
-    })
+    }
+    if os.environ.get("DJANGO_SETTINGS_MODULE"):
+        from cvat.apps.iam.dataset_hub import create_native_account
+        from rest_framework.exceptions import ValidationError
+
+        try:
+            return CreatedCVATAccount.model_validate(create_native_account(payload).data)
+        except ValidationError as error:
+            raise CVATRequestError("POST", "dataset-hub/accounts", 400, json.dumps(error.detail)) from error
+    response = configured_cvat().request("POST", "dataset-hub/accounts", payload)
     return CreatedCVATAccount.model_validate_json(response.content)
 
 
@@ -167,6 +178,7 @@ class CVATConnector:
     def request(
         self, method: str, path: str, payload: dict[str, JsonValue] | None
     ) -> requests.Response:
+        release_native_connection_for_http()
         attempts = 3 if method in {"GET", "PUT", "PATCH", "DELETE"} else 1
         for attempt in range(1, attempts + 1):
             try:

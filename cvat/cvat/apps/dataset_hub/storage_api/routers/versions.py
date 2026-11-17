@@ -5,6 +5,7 @@ from uuid import UUID
 
 import pyarrow as pa
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import JsonValue
 
 from storage_api.database import AnnotationSetRow
@@ -36,7 +37,7 @@ from storage_api.version_content import (
 )
 from storage_api.versioning import describe_version, freeze_version
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @router.post("/v1/datasets/{dataset_id}/versions/{dataset_version}/review", response_model=VersionResponse)

@@ -3,13 +3,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
 from storage_api.deps import context, require_owner
 from storage_api.models import AliasItem
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 ACTIVE = """a.dataset_id=%s AND a.superseded_by IS NULL AND a.discarded_at IS NULL
     AND b.status='active' AND a.attrs->'custom_source'->>'document_id' IS NOT NULL"""
 DOCUMENT = "a.attrs->'custom_source'->>'document_id'"

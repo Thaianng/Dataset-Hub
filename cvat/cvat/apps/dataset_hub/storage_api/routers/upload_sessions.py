@@ -5,6 +5,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from storage_api.native_database import NativeDatabaseRoute
 from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from storage_api.deps import context, current_user, require_owner
 from storage_api.models import IngestBatchReport, IngestCommitRequest
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 class UploadSessionCreate(BaseModel):

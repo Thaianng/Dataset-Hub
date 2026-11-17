@@ -4,6 +4,7 @@ from storage_api.task_contracts import CVAT_FORMATS
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
@@ -20,7 +21,7 @@ from storage_api.deps import StorageContext, actor_name, context, current_user, 
 from storage_api.errors import ConflictError
 from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 @router.get("/v1/datasets/{dataset_id}/cvat/label-options", response_model=ProvisionLabelOptions)

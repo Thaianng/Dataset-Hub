@@ -5,6 +5,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.db.models import Count
 from fastapi import APIRouter, HTTPException, Request
+from storage_api.native_database import NativeDatabaseRoute
 from rest_framework.exceptions import APIException
 
 from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction, image_capacities
@@ -18,7 +19,7 @@ from storage_api.workforce_planning import (
     WorkerLoad, plan_eligible_assignments, CapacityActivation, AllocationApply, AllocationResult,
 )
 
-router = APIRouter(prefix="/v1/datasets/{dataset_id}/workforce/planning")
+router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/datasets/{dataset_id}/workforce/planning")
 
 
 def require_manager(dataset_id: UUID, request: Request) -> None:

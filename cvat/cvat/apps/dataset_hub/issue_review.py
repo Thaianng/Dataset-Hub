@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied
 
 from cvat.apps.dataset_hub.partner_scope import require_partner_task
-from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_task
 from cvat.apps.engine.models import HubDatasetEngagement, Job, Task
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
@@ -34,7 +34,7 @@ def issue_role(job: Job, actor: int) -> IssueRole | None:
 
 @contextmanager
 def issue_transaction(job_id: int, actor: int) -> Iterator[tuple[Job, IssueRole | None]]:
-    with capacity_transaction():
+    with annotation_transaction():
         job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id)
         Task.objects.select_for_update().get(pk=job.segment.task_id)
         job.refresh_from_db()

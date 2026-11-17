@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from storage_api.native_database import NativeDatabaseRoute
 
 from storage_api.annotation_auto import commit_auto_label
 from storage_api.deps import context, current_user, require_owner, stamp_creator
@@ -39,7 +40,7 @@ from storage_api.sources import (
     locator_is_signed,
 )
 
-router = APIRouter()
+router = APIRouter(route_class=NativeDatabaseRoute)
 
 
 # ── T2 + T3 ────────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from uuid import UUID
 
 import httpx
@@ -11,7 +11,7 @@ from storage_api.app import app as hub_application
 from django.http import HttpResponse
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.shortcuts import get_object_or_404
@@ -73,6 +73,8 @@ def proxy(request: Request, path: str) -> HttpResponse:
     else:
         fields = {key: request.data.getlist(key) for key in request.data if key not in request.FILES}
         prepared = httpx.Request(request.method, url, headers=headers, data=fields, files=files)
+    # The Hub handler borrows its own connection in a different worker thread.
+    close_old_connections()
     response = async_to_sync(invoke_hub)(prepared)
     result = HttpResponse(response.content, status=response.status_code)
     for name in ("Content-Type", "Content-Disposition", "Location"):
@@ -87,7 +89,12 @@ def proxy(request: Request, path: str) -> HttpResponse:
 @permission_classes([IsAdminUser])
 def create_account(request: Request) -> Response:
     """Create a CVAT password account and provision SSO only when enabled."""
-    serializer = HubAccountSerializer(data=request.data)
+    return create_native_account(request.data)
+
+
+def create_native_account(values: Mapping[str, object]) -> Response:
+    """Shared provisioning interface for authenticated CVAT and trusted Hub callers."""
+    serializer = HubAccountSerializer(data=values)
     serializer.is_valid(raise_exception=True)
     values = serializer.validated_data
     user = User(username=values["username"], email=values["email"])
