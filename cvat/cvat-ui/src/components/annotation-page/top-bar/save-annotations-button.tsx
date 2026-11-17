@@ -76,7 +76,7 @@ function SaveAnnotationsButton(): React.JSX.Element {
                     {isSaving ? 'Saving...' : 'Save'}
                 </Button>
             </CVATTooltip>
-            <Popover trigger={[]} open={reviewOpen} placement='bottomLeft' title={
+            <Popover trigger={[]} open={reviewOpen} placement='bottomLeft' overlayClassName='cvat-review-popover' title={
                 <Space style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span>Gán nhãn & duyệt ảnh</span>
                     <Button type='text' size='small' icon={<CloseOutlined />} data-testid='cvat-review-close'

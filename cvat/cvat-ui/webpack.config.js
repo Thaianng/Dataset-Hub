@@ -181,7 +181,11 @@ module.exports = (env, argv = {}) => {
                                 postcssOptions: {
                                     plugins: [
                                         require('@tailwindcss/postcss')({}),
-                                        require('postcss-prefix-selector')({ prefix: '.dataset-hub-page' }),
+                                        require('postcss-prefix-selector')({
+                                            prefix: '.dataset-hub-page',
+                                            // Share design tokens with native CVAT and portal sheets.
+                                            exclude: [/^:root$/, /^:host$/],
+                                        }),
                                     ],
                                 },
                             },
