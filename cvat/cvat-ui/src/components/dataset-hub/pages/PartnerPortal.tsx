@@ -12,6 +12,7 @@ import {
 import ProvisionLabelField from "../components/ProvisionLabelField";
 import EngagementWork from "./EngagementWork";
 import PartnerAccountFields from "./PartnerAccountFields";
+import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
 import "../styles/theme.css";
 import "../index.css";
 import "./partner-portal.css";
@@ -34,7 +35,8 @@ function Portal(): JSX.Element {
   const [accountForm] = Form.useForm<AccountForm>();
   const [provisionForm] = Form.useForm<ProvisionForm>();
   const provisionTask: string | undefined = Form.useWatch("task", provisionForm);
-  const item = work.data?.items.find((entry) => entry.id === selected) ?? work.data?.items[0];
+  const activeItems = work.data?.items.filter((entry) => !entry.closed) ?? [];
+  const item = activeItems.find((entry) => entry.id === selected) ?? activeItems[0];
   const manage = !!team.data && team.data.role !== "annotator";
   const labels = useQuery({
     queryKey: ["engagement-label-options", item?.id, dialog === "provision", item?.provision?.state],
@@ -75,12 +77,12 @@ function Portal(): JSX.Element {
     <Tabs destroyInactiveTabPane items={[
       {
         key: "work",
-        label: `Công việc (${work.data?.items.length ?? 0})`,
+        label: `Công việc (${activeItems.length})`,
         children: <>
           {!item ? <Empty description={work.isLoading ? "Đang tải công việc" : "Chưa có dataset được giao"} /> : <>
             <div className="partner-work-heading"><Form.Item label="Dataset được giao" style={{ marginBottom: 0 }}>
               <Select data-testid="partner-engagement-select" value={item.id} style={{ minWidth: 240, maxWidth: "100%" }}
-                onChange={setSelected} options={work.data?.items.map((entry) => ({ value: entry.id, label: `${entry.dataset_name} · #${entry.id}` }))} />
+                onChange={setSelected} options={activeItems.map((entry) => ({ value: entry.id, label: `${entry.dataset_name} · #${entry.id}` }))} />
             </Form.Item>
             {labels.error && <Alert type="error" showIcon message={String(labels.error)} />}
             {manage && !item.released_version && <Button type="primary" data-testid="partner-provision" disabled={item.provision?.state === "queued" || !labels.data || labels.isFetching || labels.isError}
@@ -101,6 +103,10 @@ function Portal(): JSX.Element {
         key: "team",
         label: `Đội ngũ (${team.data?.members.length ?? 0})`,
         children: <>
+          {work.data && team.data && <>
+            <PartnerImageOverview items={work.data.items} />
+            <PartnerAnnotatorStatistics items={work.data.items} members={team.data.members} />
+          </>}
           {team.data?.role === "administrator" && <div className="partner-work-heading"><h2>Thành viên</h2>
             <Button type="primary" data-testid="partner-add-member" onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
           <Table rowKey="id" dataSource={team.data?.members} pagination={{ pageSize: 15 }} columns={[
