@@ -208,7 +208,7 @@ module.exports = (env, argv = {}) => {
                     ],
                 },
                 {
-                    test: /\.(png|jpg|jpeg|gif|webp)$/i,
+                    test: /\.(png|jpg|jpeg|gif|webp|ttf)$/i,
                     type: 'asset/resource',
                 },
             ],
