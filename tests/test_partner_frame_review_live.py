@@ -165,12 +165,16 @@ def test_workflow():
     verify_release(app.state.storage, dataset, task, job, engagement["id"], users[0], approve_extra)
     call(manage_engagement,0,"delete",{},200,engagement_id=engagement["id"])
     closed = next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"])
+    assert closed["image_stats"]["delivered"] == 3
+    assert next(item for item in call(engagements,1,"get",{},200)["items"] if item["id"]==engagement["id"]) == closed
     HubFrameProgress.objects.filter(job=job).update(edited_by=users[2].pk)
     assert next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"]) == closed
     assert not call(engagements,3,"get",{},200)["items"]
     print("PASS: partner isolation, assignment, review gates, per-image reasons, stale decision, self-review, manual reassignment, admin acceptance, audit invalidation")
     from partner_portal_checks import verify_portal
     verify_portal(app.state.storage, users[0], users[1], task)
+    from partner_statistics_checks import verify_image_statistics
+    verify_image_statistics(app.state.storage, users[0])
     database.close()
 
 

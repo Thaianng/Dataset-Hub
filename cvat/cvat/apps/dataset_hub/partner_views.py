@@ -18,6 +18,7 @@ from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, Job
 from cvat.apps.engine.serializers import JobWriteSerializer
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+from cvat.apps.dataset_hub.partner_statistics import engagement_image_statistics, empty_annotator_statistics
 
 
 class Member(serializers.Serializer):
@@ -121,12 +122,16 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
     if engagement.closed_at is not None:
         if engagement.summary is None:
             raise ValidationError("Closed engagement is missing its saved summary")
-        return {**engagement.summary, "released_version": engagement.released_version, "release_error": engagement.release_error}
+        return {**engagement.summary, "partner_id": engagement.partner_id,
+            "image_stats": engagement.summary.get("image_stats"),
+            "members": [{**member, "image_stats": member.get("image_stats")} for member in engagement.summary["members"]],
+            "jobs": [{**job, "unlabeled": job.get("unlabeled")} for job in engagement.summary["jobs"]],
+            "released_version": engagement.released_version, "release_error": engagement.release_error}
     jobs = list(engagement_jobs(engagement))
     generation = database.working_state(engagement.dataset_id).generation
     job_ids = [job.pk for job in jobs]
     reviews = {row["job_id"]: row for row in HubFrameReview.objects.filter(job_id__in=job_ids,
-        workspace_generation=generation).values("job_id").annotate(
+        workspace_generation=generation, reviewed_at__gte=engagement.created_at).values("job_id").annotate(
             accepted=Count("id", filter=Q(decision="accepted")), rejected=Count("id", filter=Q(decision="rejected")))}
     progress = {row["job_id"]: row["count"] for row in HubFrameProgress.objects.filter(job_id__in=job_ids).filter(
         Q(edited_at__isnull=False) | Q(confirmed_at__isnull=False)).values("job_id").annotate(count=Count("id"))}
@@ -140,15 +145,21 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         dataset_id=engagement.dataset_id).values("annotator_id").annotate(count=Sum("count"))}
     with database.comparison_connection() as db:
         provision = db.execute("SELECT state,error,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
-        name = db.execute("SELECT pretty_name FROM datasets WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
+        name = db.execute("""SELECT d.pretty_name,r.n_assets FROM datasets d
+            JOIN dataset_readiness r USING(dataset_id) WHERE d.dataset_id=%s""", (engagement.dataset_id,)).fetchone()
+    if name is None:
+        raise ValidationError(f"Dataset {engagement.dataset_id} is unavailable; cannot count delivered images")
+    image_stats, member_stats, job_empty = engagement_image_statistics(engagement, jobs, generation, name[1])
     return {"id": engagement.pk, "dataset_id": str(engagement.dataset_id),
-        "dataset_name": name[0] if name else str(engagement.dataset_id), "partner_name": engagement.partner.name,
+        "dataset_name": name[0], "partner_id": engagement.partner_id, "partner_name": engagement.partner.name,
+        "image_stats": image_stats.model_dump(),
         "provision": {"state": provision[0], "error": provision[1], "configuration": provision[2]} if provision else None,
         "closed": engagement.closed_at is not None, "released_version": engagement.released_version,
         "release_error": engagement.release_error, "max_active_jobs": engagement.max_active_jobs,
         "max_rejections": engagement.max_rejections,
         "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator,
             "returned": returns.get(member.user_id, 0),
+            "image_stats": member_stats.get(member.user_id, empty_annotator_statistics()).model_dump(),
             "worked": contributions.get(member.user_id, {}).get("worked", 0),
             "accepted": contributions.get(member.user_id, {}).get("accepted", 0)}
             for member in engagement.partner.hubpartnermember_set.select_related("user").filter(user__is_active=True)],
@@ -157,6 +168,7 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         "jobs": [{"id": job.pk, "task_id": job.segment.task_id, "stage": job.stage, "state": job.state,
             "assignee_id": job.assignee_id, "images": job.segment.frame_count,
             "worked": progress.get(job.pk, 0),
+            "unlabeled": job_empty.get(job.pk, 0),
             "accepted": reviews[job.pk]["accepted"] if job.pk in reviews else 0,
             "rejected": reviews[job.pk]["rejected"] if job.pk in reviews else 0} for job in jobs]}
 
@@ -188,15 +200,17 @@ def engagements(request: Request) -> Response:
             HubDatasetEngagement.objects.create(**values, created_by=request.user.pk, closed_at=None)
             HubAllocation.objects.filter(dataset_id=values["dataset_id"]).delete()
     rows = HubDatasetEngagement.objects.select_related("partner").order_by("-created_at")
-    if not admin:
-        rows = rows.filter(partner__hubpartnermember__user_id=request.user.pk,
-            closed_at=None)
-    result = [engagement_summary(engagement) for engagement in rows]
     from cvat.apps.dataset_hub.partner_scope import partner_membership
     member = partner_membership(request.user.pk)
+    if not admin:
+        rows = rows.filter(partner__hubpartnermember__user_id=request.user.pk)
+        if member is None or not member.reviewer:
+            rows = rows.filter(closed_at=None)
+    result = [engagement_summary(engagement) for engagement in rows]
     if member is not None and not member.reviewer:
         result = [{**item, "jobs": [job for job in item["jobs"] if job["assignee_id"] == request.user.pk],
-            "members": [person for person in item["members"] if person["id"] == request.user.pk], "quotas": []} for item in result]
+            "members": [person for person in item["members"] if person["id"] == request.user.pk],
+            "image_stats": None, "quotas": []} for item in result]
     people = []
     datasets = []
     if admin:

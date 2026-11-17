@@ -7,6 +7,7 @@ import {
   closeEngagement,
   saveEngagementQuota, savePartnerPersonQuota, assignEngagementJob, type DatasetEngagement, type EngagementJob,
 } from "../api/client";
+import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
 
 type EngagementProps = { item: DatasetEngagement; refresh: () => Promise<void>; admin: boolean; canManage: boolean };
 
@@ -22,6 +23,7 @@ export default function Engagement({
   }
   const rows = item.jobs.filter((job) => filter === "all" || job.stage === filter);
   return <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    {(admin || canManage) && <PartnerImageOverview items={[item]} />}
     {item.provision && <Alert showIcon
       type={item.provision.state === "failed" ? "error" : item.provision.state === "queued" ? "info" : "success"}
       message={item.provision.state === "failed" ? "Tạo job đã dừng" : item.provision.state === "queued" ? "Đang tạo job" : "Đã tạo xong job"}
@@ -65,9 +67,7 @@ export default function Engagement({
         </Form>;
       })}</Space>,
     }]} />}
-    {admin && <Table rowKey="id" size="small" pagination={false} scroll={{ x: 500 }}
-      dataSource={item.members} columns={[{ title: "Annotator", dataIndex: "name" }, { title: "Ảnh đã làm", dataIndex: "worked" },
-        { title: "Ảnh được duyệt", dataIndex: "accepted" }, { title: "Lượt trả sửa", dataIndex: "returned" }]} />}
+    {(admin || canManage) && <PartnerAnnotatorStatistics items={[item]} members={item.members} />}
     <Select aria-label="Trạng thái công việc" value={filter} onChange={setFilter} style={{ width: 220 }} options={[
       { value: "validation", label: "Chờ review" }, { value: "annotation", label: "Gán nhãn / cần sửa" },
       { value: "acceptance", label: "Nghiệm thu" }, { value: "all", label: "Tất cả" },
@@ -75,6 +75,7 @@ export default function Engagement({
     <Table rowKey="id" size="small" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 700 }} columns={[
       { title: "Job", dataIndex: "id", render: (id: number, job: EngagementJob) => <Link to={`/tasks/${job.task_id}/jobs/${id}`}>#{id}</Link> },
       { title: "Ảnh", dataIndex: "images" }, { title: "Đã gán", dataIndex: "worked" }, { title: "Đã duyệt", dataIndex: "accepted" }, { title: "Cần sửa", dataIndex: "rejected" },
+      { title: "Không nhãn", dataIndex: "unlabeled", render: (count: number | null) => (count === null ? "—" : count.toLocaleString("vi-VN")) },
       {
         title: "Trạng thái",
         render: (_: string, job: EngagementJob) => <Tag>{job.state === "completed" ? "Hoàn thành" :

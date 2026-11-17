@@ -1947,6 +1947,7 @@ class HubFrameReview(models.Model):
     decision = models.CharField(max_length=10, choices=[("accepted", "Accepted"), ("rejected", "Rejected")])
     reason = models.TextField()
     actor_id = models.PositiveIntegerField()
+    annotator_id = models.PositiveIntegerField(null=True)
     reviewed_at = models.DateTimeField()
 
     class Meta:
@@ -1962,6 +1963,7 @@ class HubFrameReviewEvent(models.Model):
     decision = models.CharField(max_length=12)
     reason = models.TextField()
     actor_id = models.PositiveIntegerField()
+    annotator_id = models.PositiveIntegerField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 
