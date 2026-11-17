@@ -10,7 +10,10 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
-from cvat.apps.engine.models import HubDatasetEngagement, Task, Job, Segment, Data
+from cvat.apps.engine.models import (
+    HubDatasetEngagement, HubEngagementQuota, HubFrameProgress, HubFrameReview, HubFrameReviewEvent,
+    HubPartnerMember, Task, Job, Segment, Data, Label, Issue, Comment,
+)
 from cvat.apps.dataset_hub.partner_views import engagement_summary
 from storage_api.cvat_provision_worker import advance
 from partner_release_checks import QuietRequests
@@ -116,10 +119,10 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         assert first.delete(f"/api/dataset-hub/v1/partner-portal/team/{accounts[0][1].pk}").status_code == 409
         assert second.delete(removal).status_code == 404
         assert annotator.delete(removal).status_code == 403
-        blocked = first.delete(removal)
-        assert blocked.status_code == 409 and f"#{job.pk}" in str(blocked.data), blocked.content
-        native.refresh_from_db()
-        assert native.is_active and storage.database.resolve_cvat_user(native.pk) is not None
+        closed.partner_id = accounts[0][0]
+        closed.closed_at = None
+        closed.summary = None
+        closed.save(update_fields=["partner_id", "closed_at", "summary"])
 
         reviewer_name = "removable-reviewer-" + uuid4().hex
         reviewer_password = secrets.token_urlsafe(36) + "!9"
@@ -142,29 +145,92 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         with storage.database.comparison_connection() as db:
             db.execute("UPDATE users SET api_key_hash=%s WHERE cvat_user_id=%s", (key_hash, reviewer_id))
         assert storage.database.resolve_api_key(key_hash) is not None
+
+        active_job = Job.objects.filter(assignee=native).exclude(pk=job.pk).select_related("segment__task").get()
+        label = Label.objects.get(project_id=active_job.segment.task.project_id, name="paragraph")
+        shapes = [{"type": "rectangle", "frame": frame, "label_id": label.pk, "points": [0, 0, 10, 10],
+            "occluded": False, "outside": False, "z_order": 0, "rotation": 0, "group": 0, "attributes": []}
+            for frame in range(2)]
+        saved = annotator.patch(f"/api/jobs/{active_job.pk}/annotations?action=create",
+            {"version": 0, "tags": [], "shapes": shapes, "tracks": []}, format="json")
+        assert saved.status_code == 200, saved.content
+        submitted = annotator.patch(f"/api/jobs/{active_job.pk}", {"stage": "validation", "state": "new"}, format="json")
+        assert submitted.status_code == 200, submitted.content
+        issue = reviewer_client.post("/api/issues", {"job": active_job.pk, "frame": 1,
+            "position": [1, 1, 20, 20], "message": "Correct this box"}, format="json")
+        assert issue.status_code == 201, issue.content
+        issue_id = issue.data["id"]
+        comment = annotator.post("/api/comments", {"issue": issue_id, "message": "Please explain this field"}, format="json")
+        assert comment.status_code == 201, comment.content
+        for frame, action in [(0, "accepted"), (1, "rejected")]:
+            path = f"/api/dataset-hub/v1/cvat/jobs/{active_job.pk}/frames/{frame}/review"
+            state = reviewer_client.get(path)
+            decided = reviewer_client.post(path, {"revision": state.data["revision"], "action": action}, format="json")
+            assert decided.status_code == 200, decided.content
+        HubEngagementQuota.objects.create(engagement=closed, user_id=reviewer_id, max_active_jobs=2, max_rejections=2)
+        before_annotations = root.get(f"/api/jobs/{active_job.pk}/annotations").data
+        before_decisions = list(HubFrameReview.objects.filter(job=active_job).order_by("id").values())
+        before_events = list(HubFrameReviewEvent.objects.filter(job=active_job).order_by("id").values())
+        before_progress = list(HubFrameProgress.objects.filter(job=active_job).order_by("id").values())
+        before_issues = list(Issue.objects.filter(job=active_job).values("id", "frame", "position", "resolved"))
+        before_comments = list(Comment.objects.filter(issue__job=active_job).order_by("id").values("id", "issue_id", "message"))
         reviewer_removal = f"/api/dataset-hub/v1/partner-portal/team/{reviewer_id}"
         assert first.delete(reviewer_removal).status_code == 204
-        assert first.delete(reviewer_removal).status_code == 204
-        reviewer_user.refresh_from_db()
-        assert not reviewer_user.is_active
+        assert first.delete(reviewer_removal).status_code == 404
+        assert not get_user_model().objects.filter(pk=reviewer_id).exists()
+        assert not HubPartnerMember.objects.filter(user_id=reviewer_id).exists()
+        assert not HubEngagementQuota.objects.filter(user_id=reviewer_id).exists()
         assert storage.database.resolve_api_key(key_hash) is None
         assert storage.database.resolve_cvat_user(reviewer_id) is None
         assert token_client.get("/api/users/self").status_code == 401
         assert session_client.get("/api/users/self").status_code == 401
         people = first.get("/api/dataset-hub/v1/partner-portal/team").data["members"]
-        assert next(row for row in people if row["id"] == reviewer_id)["active"] is False
-
-        historical = list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "assignee_id"))
-        Job.objects.filter(assignee=native).update(stage="acceptance", state="completed")
-        before_annotations = root.get(f"/api/jobs/{job.pk}/annotations").data
-        assert first.delete(removal).status_code == 204
-        assert list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "assignee_id")) == historical
-        assert root.get(f"/api/jobs/{job.pk}/annotations").data == before_annotations
-        assert storage.database.resolve_cvat_user(native.pk) is None
+        assert reviewer_id not in [row["id"] for row in people]
         with storage.database.comparison_connection() as db:
+            profile = db.execute("SELECT display_name,keycloak_subject,api_key_hash FROM users WHERE cvat_user_id=%s",
+                (reviewer_id,)).fetchone()
+            assert profile[0].startswith("deleted-account:") and profile[1:] == (None, None)
+
+        native_id = native.pk
+        historical = list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "stage", "state"))
+        anno_token = APIClient()
+        anno_token.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=native).key)
+        anno_session = APIClient()
+        assert anno_session.login(username=name, password=body["password"])
+        actor_id = storage.database.resolve_cvat_user(native_id).user_id
+        storage.database.record_audit(actor_id, "test.partner_work", dataset, {})
+        assert first.delete(removal).status_code == 204
+        assert not get_user_model().objects.filter(pk=native_id).exists()
+        assert storage.database.resolve_cvat_user(native_id) is None
+        assert anno_token.get("/api/users/self").status_code == 401
+        assert anno_session.get("/api/users/self").status_code == 401
+        remaining = Job.objects.filter(pk__in=[row[0] for row in historical]).order_by("pk")
+        assert list(remaining.values_list("pk", "stage", "state")) == historical
+        assert all(row.assignee_id is None for row in remaining)
+        assert root.get(f"/api/jobs/{active_job.pk}/annotations").data == before_annotations
+        assert list(HubFrameReview.objects.filter(job=active_job).order_by("id").values()) == before_decisions
+        assert list(HubFrameReviewEvent.objects.filter(job=active_job).order_by("id").values()) == before_events
+        assert list(HubFrameProgress.objects.filter(job=active_job).order_by("id").values()) == before_progress
+        assert list(Issue.objects.filter(job=active_job).values("id", "frame", "position", "resolved")) == before_issues
+        assert list(Comment.objects.filter(issue__job=active_job).order_by("id").values("id", "issue_id", "message")) == before_comments
+        assert all(row.owner_id is None for row in Comment.objects.filter(issue__job=active_job))
+        assert Issue.objects.get(pk=issue_id).owner_id is None
+        reassigned = first.post(url, {"job_id": active_job.pk, "user_id": accounts[0][1].pk}, format="json")
+        assert reassigned.status_code == 200, reassigned.content
+        active_job.refresh_from_db()
+        assert (active_job.stage, active_job.state) == ("validation", "new")
+        assert list(HubFrameReview.objects.filter(job=active_job).order_by("id").values()) == before_decisions
+        with storage.database.comparison_connection() as db:
+            assert db.execute("SELECT actor_id FROM audit_log WHERE action='test.partner_work' AND dataset_id=%s",
+                (dataset,)).fetchone()[0] == actor_id
             assert db.execute("SELECT 1 FROM audit_log WHERE action='partner.member_removed' "
-                "AND (detail->>'cvat_user_id')::integer=%s", (native.pk,)).fetchone() is not None
-        print("PASS: scoped annotator/reviewer removal, administrator protection, unfinished-job conflict, token/session/API-key revocation and retained job/annotation history")
+                "AND (detail->>'cvat_user_id')::integer=%s", (native_id,)).fetchone() is not None
+        recreated = first.post("/api/dataset-hub/v1/partner-portal/team", body, format="json")
+        assert recreated.status_code == 200, recreated.content
+        new_id = next(row["id"] for row in recreated.data["members"] if row["name"] == name)
+        assert new_id != native_id
+        assert anno_token.get("/api/users/self").status_code == 401
+        print("PASS: permanent partner account removal, credential revocation, preserved unfinished jobs/labels/reviews/progress/issues/comments and reassignment without resetting review")
         print("PASS: partner admin account creation, no privilege escalation, isolated teams/jobs, expired assignments, scoped durable provisioning")
     finally:
         server.shutdown()
