@@ -4,6 +4,7 @@ import { Button } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from "../api/useCurrentUser";
 import "../components/hf/hf-list.css";
+import "./catalog-scrollcraft.css";
 import { Icon, type IconName } from "../components/hf/icons";
 import DatasetList, { DatasetListSkeleton } from "../components/hf/DatasetList";
 import DatasetCards, { DatasetCardsSkeleton } from "../components/hf/DatasetCards";
@@ -323,15 +324,16 @@ export default function DatasetListPage(): React.JSX.Element {
         />
 
         <main className="main catalog-main">
-          <section className="catalog-hero">
+          <header className="catalog-hero" data-testid="catalog-heading">
             <h1>
               Kho dữ liệu
               <span className="catalog-total">{total.toLocaleString("vi-VN")}</span>
             </h1>
-            <label className="search catalog-search">
+            <div className="catalog-toolbar"><label className="search catalog-search">
               <Icon name="search" />
               <input
                 data-testid="catalog-search"
+                aria-label="Tìm dataset"
                 placeholder="Tìm theo tên, slug hoặc chủ sở hữu…"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -346,7 +348,8 @@ export default function DatasetListPage(): React.JSX.Element {
               <Button data-testid="catalog-view-cards" icon={<AppstoreOutlined />} type={view === "cards" ? "primary" : "default"} aria-pressed={view === "cards"} onClick={() => setView("cards")}>Card</Button>
               <Button data-testid="catalog-view-table" icon={<BarsOutlined />} type={view === "table" ? "primary" : "default"} aria-pressed={view === "table"} onClick={() => setView("table")}>Bảng</Button>
             </div>
-          </section>
+            </div>
+          </header>
 
           {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
           {tasksError && <div className="note" role="alert">Không tải được loại task để lọc: {tasksError}</div>}
