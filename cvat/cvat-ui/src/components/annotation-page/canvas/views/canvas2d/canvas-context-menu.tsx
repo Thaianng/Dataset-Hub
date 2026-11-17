@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import Menu from 'antd/lib/menu';
@@ -56,26 +57,20 @@ function ReviewContextMenu({
 }: ReviewContextMenuProps): JSX.Element {
     return (
         <Menu onClick={onClick} selectable={false} className='cvat-canvas-context-menu' style={{ top, left }}>
-            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.OPEN_ISSUE}>
-                Open an issue ...
-            </Menu.Item>
+            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.OPEN_ISSUE}>{translate('Open an issue ...')}</Menu.Item>
             {conflict ? (
                 <Menu.Item
                     className='cvat-context-menu-item cvat-quick-issue-from-conflict'
                     key={ReviewContextMenuKeys.QUICK_ISSUE_FROM_CONFLICT}
                 >
-                    {`Quick issue: ${conflict.description}`}
+                    {formatMessage('Quick issue: {0}', [String(conflict.description)])}
                 </Menu.Item>
             ) : null}
-            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.QUICK_ISSUE_POSITION}>
-                Quick issue: incorrect position
-            </Menu.Item>
-            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.QUICK_ISSUE_ATTRIBUTE}>
-                Quick issue: incorrect attribute
-            </Menu.Item>
+            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.QUICK_ISSUE_POSITION}>{translate('Quick issue: incorrect position')}</Menu.Item>
+            <Menu.Item className='cvat-context-menu-item' key={ReviewContextMenuKeys.QUICK_ISSUE_ATTRIBUTE}>{translate('Quick issue: incorrect attribute')}</Menu.Item>
             {latestComments.length ? (
                 <Menu.SubMenu
-                    title='Quick issue ...'
+                    title={translate('Quick issue ...')}
                     className='cvat-context-menu-item'
                     key={ReviewContextMenuKeys.QUICK_ISSUE_FROM_LATEST}
                 >
@@ -95,9 +90,7 @@ function ReviewContextMenu({
                 <Menu.Item
                     className='cvat-context-menu-item cvat-quick-copy-object'
                     key={ReviewContextMenuKeys.COPY_OBJECT}
-                >
-                    Copy annotation
-                </Menu.Item>
+                >{translate('Copy annotation')}</Menu.Item>
             ) : null}
         </Menu>
     );

@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
@@ -23,13 +24,13 @@ export default function CVATFrameProgress(): JSX.Element | null {
   const progress = query.data;
   const completed = progress?.status === "edited" || progress?.status === "confirmed";
   const hint = query.error ? String(query.error) : progress?.status === "unknown" ?
-    "Job cũ chưa có đầy đủ tracking. Xác nhận sau khi kiểm tra ảnh; thao tác này không gửi duyệt job." :
-    "Xác nhận đã kiểm tra ảnh và giữ nguyên nhãn. Lưu chỉnh sửa trước khi xác nhận; thao tác này không gửi duyệt job.";
+    translate("Job cũ chưa có đầy đủ tracking. Xác nhận sau khi kiểm tra ảnh; thao tác này không gửi duyệt job.") :
+    translate("Xác nhận đã kiểm tra ảnh và giữ nguyên nhãn. Lưu chỉnh sửa trước khi xác nhận; thao tác này không gửi duyệt job.");
 
   async function confirm(): Promise<void> {
     if (!job || !progress) return;
     if (job.annotations.hasUnsavedChanges() || preview) {
-      message.warning("Hãy Save nhãn trước khi xác nhận đã kiểm tra ảnh."); return;
+      message.warning(translate("Hãy Save nhãn trước khi xác nhận đã kiểm tra ảnh.")); return;
     }
     if (!query.data?.can_confirm) return;
     setBusy(true);
@@ -48,6 +49,6 @@ export default function CVATFrameProgress(): JSX.Element | null {
     icon={query.error ? <ExclamationCircleOutlined /> : <CheckCircleOutlined />}
     loading={busy || query.isFetching} disabled={saving || !!preview || completed || !progress?.can_confirm}
     onClick={() => { void confirm(); }}>
-    {query.error ? "Lỗi tiến độ" : progress?.status === "edited" ? "Đã sửa ảnh" : completed ? "Đã kiểm tra" : "Xác nhận ảnh"}
+    {query.error ? translate("Lỗi tiến độ") : progress?.status === "edited" ? translate("Đã sửa ảnh") : completed ? translate("Đã kiểm tra") : translate("Xác nhận ảnh")}
   </Button></Tooltip>;
 }

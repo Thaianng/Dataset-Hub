@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Icon from '@ant-design/icons';
 import Popover from 'antd/lib/popover';
@@ -48,9 +49,7 @@ function ChapterMenu(props: Readonly<Props>): JSX.Element {
                                     </span>
                                     {chapter.metadata.title}
                                 </strong>
-                                <div>
-                                    Frames
-                                    {' '}
+                                <div>{translate('Frames')}{' '}
                                     {chapter.start}
                                     -
                                     {chapter.stop}
@@ -68,12 +67,12 @@ function ChapterMenu(props: Readonly<Props>): JSX.Element {
         <Popover
             trigger='click'
             content={content}
-            title='Chapters'
+            title={translate('Chapters')}
             placement='bottom'
             className='cvat-player-chapter-menu'
         >
 
-            <CvatTooltip title='Select chapter'>
+            <CvatTooltip title={translate('Select chapter')}>
                 <Icon
                     className='cvat-player-chapters-menu-button'
                     component={ChapterMenuIcon}

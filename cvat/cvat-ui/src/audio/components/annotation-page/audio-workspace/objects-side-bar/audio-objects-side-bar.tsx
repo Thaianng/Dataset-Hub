@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { Dispatch, TransitionEvent } from 'react';
 import { AnyAction } from 'redux';
 import { connect } from 'react-redux';
@@ -80,7 +81,7 @@ function AudioObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): 
                 className='cvat-objects-sidebar-sider'
                 onClick={collapse}
             >
-                {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
             </span>
 
             <Tabs
@@ -89,11 +90,11 @@ function AudioObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): 
                 className='cvat-objects-sidebar-tabs'
                 items={[{
                     key: 'objects',
-                    label: 'Objects',
+                    label: translate('Objects'),
                     children: objectsList,
                 }, {
                     key: 'labels',
-                    label: 'Labels',
+                    label: translate('Labels'),
                     forceRender: true,
                     children: <AudioLabelsList />,
                 }]}

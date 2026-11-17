@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { AntdConfig } from 'i18n/query-builder';
+import { translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
 import {
-    Builder, Config, ImmutableTree, JsonLogicTree, Query, Utils as QbUtils, AntdConfig, AntdWidgets,
+    Builder, Config, ImmutableTree, JsonLogicTree, Query, Utils as QbUtils, AntdWidgets,
 } from '@react-awesome-query-builder/antd';
 
 import { omit } from 'lodash';
@@ -86,7 +88,7 @@ function AudioFiltersModalComponent(): JSX.Element {
     useEffect(() => {
         const fields: Record<string, any> = {
             label: {
-                label: 'Label',
+                label: translate('Label'),
                 type: 'select',
                 valueSources: ['value'] as ('value')[],
                 fieldSettings: {
@@ -97,13 +99,13 @@ function AudioFiltersModalComponent(): JSX.Element {
                 },
             },
             serverID: {
-                label: 'ServerID',
+                label: translate('ServerID'),
                 type: 'number',
                 hideForCompare: true,
                 fieldSettings: { min: 0 },
             },
             attr: {
-                label: 'Attributes',
+                label: translate('Attributes'),
                 type: '!struct',
                 subfields: getAttributesSubfields(labels),
                 fieldSettings: {
@@ -111,30 +113,30 @@ function AudioFiltersModalComponent(): JSX.Element {
                 },
             },
             duration: {
-                label: 'Duration (ms)',
+                label: translate('Duration (ms)'),
                 type: 'number',
                 fieldSettings: { min: 0 },
             },
             start: {
-                label: 'Start (ms)',
+                label: translate('Start (ms)'),
                 type: 'number',
                 fieldSettings: { min: 0 },
             },
             end: {
-                label: 'End (ms)',
+                label: translate('End (ms)'),
                 type: 'number',
                 fieldSettings: { min: 0 },
             },
             source: {
-                label: 'Source',
+                label: translate('Source'),
                 type: 'select',
                 fieldSettings: {
                     listValues: [
-                        { value: 'manual', title: 'manual' },
-                        { value: 'auto', title: 'auto' },
-                        { value: 'consensus', title: 'consensus' },
-                        { value: 'semi-auto', title: 'semi-auto' },
-                        { value: 'file', title: 'file' },
+                        { value: 'manual', title: translate('manual') },
+                        { value: 'auto', title: translate('auto') },
+                        { value: 'consensus', title: translate('consensus') },
+                        { value: 'semi-auto', title: translate('semi-auto') },
+                        { value: 'file', title: translate('file') },
                     ],
                 },
             },
@@ -255,25 +257,19 @@ function AudioFiltersModalComponent(): JSX.Element {
                     disabled={!activeFilters.length}
                     onClick={() => applyFilters([])}
                     className='cvat-filters-modal-clear-button'
-                >
-                    Clear filters
-                </Button>,
+                >{translate('Clear filters')}</Button>,
                 <Button
                     key='cancel'
                     onClick={() => dispatch(showFilters(false))}
                     className='cvat-filters-modal-cancel-button'
-                >
-                    Cancel
-                </Button>,
+                >{translate('Cancel')}</Button>,
                 <Button
                     key='submit'
                     type='primary'
                     disabled={!isModalConfirmable()}
                     onClick={confirmModal}
                     className='cvat-filters-modal-submit-button'
-                >
-                    Submit
-                </Button>,
+                >{translate('Submit')}</Button>,
             ]}
         >
             <div
@@ -292,9 +288,7 @@ function AudioFiltersModalComponent(): JSX.Element {
                     <Button
                         type='text'
                         className='cvat-filters-modal-recently-used-button'
-                    >
-                        Recently used
-                        {' '}
+                    >{translate('Recently used')}{' '}
                         <DownOutlined />
                     </Button>
                 </Popover>

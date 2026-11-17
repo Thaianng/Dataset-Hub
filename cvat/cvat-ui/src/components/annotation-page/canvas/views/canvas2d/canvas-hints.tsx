@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateCanvasHint } from 'i18n/canvas-hints';
+import { translate } from 'i18n';
 import React from 'react';
 import { InfoCircleTwoTone, LoadingOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -54,7 +56,7 @@ export default class CanvasTipsComponent extends React.PureComponent<{}, State> 
                     return (
                         <div key={idx} className={`cvat-canvas-hints-block ${className || ''}`}>
                             { Icon }
-                            <Text>{content as string}</Text>
+                            <Text>{translateCanvasHint(content as string)}</Text>
                         </div>
                     );
                 }
@@ -63,7 +65,7 @@ export default class CanvasTipsComponent extends React.PureComponent<{}, State> 
                     <div key={idx} className={`cvat-canvas-hints-block ${className || ''}`}>
                         <ul>
                             {(content as string[]).map((line, secIdx) => (
-                                <li key={secIdx}>{line}</li>
+                                <li key={secIdx}>{translateCanvasHint(line)}</li>
                             ))}
                         </ul>
                     </div>
@@ -82,9 +84,7 @@ export default class CanvasTipsComponent extends React.PureComponent<{}, State> 
                             }}
                             className='cvat-canvas-hints-hide-button'
                             type='link'
-                        >
-                            Hide
-                        </Button>
+                        >{translate('Hide')}</Button>
                     )}
                 </div>
             );

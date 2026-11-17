@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -20,7 +22,7 @@ function shellQuote(value: string): string {
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), 4);
-  return `${(bytes / (1024 ** unit)).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${["B", "KB", "MB", "GB",
+  return `${(bytes / (1024 ** unit)).toLocaleString(intlLocale, { maximumFractionDigits: 1 })} ${["B", "KB", "MB", "GB",
     "TB"][unit]}`;
 }
 
@@ -84,7 +86,7 @@ export default function DownloadDatasetDialog({ dataset, initialVersionContext, 
     try {
       if (!navigator.clipboard) {
         throw new Error(
-          "Trình duyệt chưa cấp quyền clipboard; chọn và sao chép lệnh bên dưới.");
+          translate("Trình duyệt chưa cấp quyền clipboard; chọn và sao chép lệnh bên dưới."));
       }
       await navigator.clipboard.writeText(command);
       setCopied(true);
@@ -94,36 +96,36 @@ export default function DownloadDatasetDialog({ dataset, initialVersionContext, 
   }
 
   return <Modal open getContainer={false} width={640} style={{ top: 24 }} className="dataset-download-dialog"
-    title={<><DownloadOutlined /> Tải dataset</>} onCancel={onClose} closable={!busy && !cancel.isPending}
+    title={<><DownloadOutlined />{` ${translate("Tải dataset")}`}</>} onCancel={onClose} closable={!busy && !cancel.isPending}
     maskClosable={!busy} keyboard={!busy} styles={{ body: { maxHeight: "calc(100dvh - 190px)", overflowY: "auto" } }}
     footer={<><Button data-testid="dataset-download-close" disabled={prepare.isPending || cancel.isPending} loading=
       {cancel.isPending}
-    onClick={() => { if (busy && job) cancel.mutate(); else onClose(); }}>{busy ? "Huỷ đóng gói" : "Đóng"}</Button>
+    onClick={() => { if (busy && job) cancel.mutate(); else onClose(); }}>{busy ? translate("Huỷ đóng gói") : translate("Đóng")}</Button>
     {mode === "zip" && (downloadUrl ? <Button type="primary" icon={<DownloadOutlined />} href={downloadUrl}
-      data-testid="dataset-download-file">Tải lại ZIP · {formatBytes(result!.size_bytes!)}</Button> :
+      data-testid="dataset-download-file">{`${translate("Tải lại ZIP ·")} `}{formatBytes(result!.size_bytes!)}</Button> :
       <Button type="primary" icon={<FileZipOutlined />} data-testid="dataset-download-prepare" disabled={busy ||
          cancel.isPending || versions.isLoading || !!versions.error || (result !== null && ["queued",
         "building"].includes(result.state))}
       loading={busy} onClick={() => { setJob(null); prepare.reset(); prepare.mutate(); }}>{
-          result?.state === "failed" ? "Thử lại" : "Tải ZIP"}</Button>)}
+          result?.state === "failed" ? translate("Thử lại") : translate("Tải ZIP")}</Button>)}
     {mode === "cli" && <Button type="primary" icon={<CopyOutlined />} data-testid="dataset-download-copy" onClick={
-      () => { void copyCommand(); }}>{copied ? "Đã sao chép" : "Sao chép lệnh"}</Button>}</>}>
+      () => { void copyCommand(); }}>{copied ? translate("Đã sao chép") : translate("Sao chép lệnh")}</Button>}</>}>
     <div className="dataset-download-body" data-testid="dataset-download-dialog">
-      <a ref={fileLink} href={downloadUrl} download hidden aria-hidden="true" tabIndex={-1}>Tải dataset</a>
+      <a ref={fileLink} href={downloadUrl} download hidden aria-hidden="true" tabIndex={-1}>{translate("Tải dataset")}</a>
       <div className="dataset-download-name"><strong>{dataset.pretty_name}</strong><span>{dataset.owner} / {
         dataset.slug}</span></div>
-      <label htmlFor="dataset-download-version">Dữ liệu cần tải</label>
+      <label htmlFor="dataset-download-version">{translate("Dữ liệu cần tải")}</label>
       <Select id="dataset-download-version" data-testid="dataset-download-version" value={version} disabled={busy}
         loading={versions.isFetching}
-        options={[{ value: "", label: `Live · Dữ liệu hiện tại · ${dataset.n_assets.toLocaleString("vi-VN")} ảnh` },
+        options={[{ value: "", label: formatMessage("Live · Dữ liệu hiện tại · {0} ảnh", [String(dataset.n_assets.toLocaleString(intlLocale))]) },
           ...(versions.data ?? []).filter((item) => item.frozen).map((item) => ({
             value: item.dataset_version,
-            label: `${item.dataset_version} · ${item.member_count.toLocaleString("vi-VN")} ảnh`,
+            label: formatMessage("{0} · {1} ảnh", [String(item.dataset_version), String(item.member_count.toLocaleString(intlLocale))]),
           }))]}
         onChange={(value: string) => { setVersion(value); setJob(null); prepare.reset(); setCopied(false); }} />
       {versions.error && <Alert type="error" message={versions.error.message} showIcon />}
-      <Segmented value={mode} disabled={busy} block aria-label="Cách tải dataset" data-testid="dataset-download-mode"
-        options={[{ value: "zip", label: "ZIP trực tiếp", icon: <FileZipOutlined /> }, {
+      <Segmented value={mode} disabled={busy} block aria-label={translate("Cách tải dataset")} data-testid="dataset-download-mode"
+        options={[{ value: "zip", label: translate("ZIP trực tiếp"), icon: <FileZipOutlined /> }, {
           value: "cli",
           label:
            "CLI / Python",
@@ -132,37 +134,35 @@ export default function DownloadDatasetDialog({ dataset, initialVersionContext, 
         onChange={(value) => setMode(value as "zip" | "cli")} />
       {mode === "zip" ? <>
         <div className=
-          "dataset-download-contents"><FileZipOutlined /><div><strong>Ảnh và nhãn trong một file ZIP</strong>
-            <p>{nImages === null ? "Đang đọc số ảnh của version…" :
-              `${nImages.toLocaleString("vi-VN")} ảnh`} · Nhãn và đường dẫn theo bản đang chọn.</p></div></div>
+          "dataset-download-contents"><FileZipOutlined /><div><strong>{translate("Ảnh và nhãn trong một file ZIP")}</strong>
+            <p>{nImages === null ? translate("Đang đọc số ảnh của version…") :
+              formatMessage("{0} ảnh", [String(nImages.toLocaleString(intlLocale))])}{` ${translate("· Nhãn và đường dẫn theo bản đang chọn.")}`}</p></div></div>
         <ul className=
-          "dataset-download-files"><li><code>images/</code><span>Ảnh gốc và cấu trúc thư mục</span></li><li>
-            <code>annotations/</code><span>Các bộ nhãn của dữ liệu đã chọn</span></li><li><code>manifest.json</code>
-            <span>Thông tin dataset, ánh xạ ảnh / nhãn và checksum</span></li></ul>
+          "dataset-download-files"><li><code>images/</code><span>{translate("Ảnh gốc và cấu trúc thư mục")}</span></li><li>
+            <code>annotations/</code><span>{translate("Các bộ nhãn của dữ liệu đã chọn")}</span></li><li><code>manifest.json</code>
+            <span>{translate("Thông tin dataset, ánh xạ ảnh / nhãn và checksum")}</span></li></ul>
         <p className=
-          "dataset-download-help">Live lấy nhãn CVAT đã lưu khi bắt đầu đóng gói. Chọn version để tải đúng bộ dữ
-          liệu đã đóng.</p>
+          "dataset-download-help">{translate("Live lấy nhãn CVAT đã lưu khi bắt đầu đóng gói. Chọn version để tải đúng bộ dữ liệu đã đóng.")}</p>
         {result && <div className="dataset-download-progress" data-testid="dataset-download-progress" aria-live=
           "polite">
-          <strong>{result.state === "queued" ? "Đang chờ đóng gói…" : result.state === "building" ?
-            "Đang đóng gói ZIP…" : result.state === "ready" ? "ZIP đã sẵn sàng" : result.state === "failed" ?
-              "Đóng gói thất bại" : "Đã huỷ"}</strong>
+          <strong>{result.state === "queued" ? translate("Đang chờ đóng gói…") : result.state === "building" ?
+            translate("Đang đóng gói ZIP…") : result.state === "ready" ? translate("ZIP đã sẵn sàng") : result.state === "failed" ?
+              translate("Đóng gói thất bại") : translate("Đã huỷ")}</strong>
           <Progress percent={result.state === "ready" ? 100 : progress} status={result.state === "failed" ?
             "exception" : result.state === "ready" ? "success" : "active"} />
-          {result.total_files > 0 && <span>{result.processed_files.toLocaleString("vi-VN")}/{
-            result.total_files.toLocaleString("vi-VN")} file · {formatBytes(result.processed_bytes)}/{
+          {result.total_files > 0 && <span>{result.processed_files.toLocaleString(intlLocale)}/{
+            result.total_files.toLocaleString(intlLocale)}{` ${translate("file ·")} `}{formatBytes(result.processed_bytes)}/{
             formatBytes(result.total_bytes)}</span>}
-          {result.state === "ready" && <small>Đã bắt đầu tải. Gói ZIP được giữ trong 24 giờ để tải lại.</small>}
+          {result.state === "ready" && <small>{translate("Đã bắt đầu tải. Gói ZIP được giữ trong 24 giờ để tải lại.")}</small>}
         </div>}
       </> : <>
         <p className=
-          "dataset-download-help">Dùng CLI cho bộ dữ liệu lớn hoặc tải từ server training. Cài package CLI của Hub,
-          đặt <code>DATASET_HUB_API_KEY</code>, rồi chạy lệnh:</p>
+          "dataset-download-help">{`${translate("Dùng CLI cho bộ dữ liệu lớn hoặc tải từ server training. Cài package CLI của Hub, đặt")} `}<code>DATASET_HUB_API_KEY</code>{translate(", rồi chạy lệnh:")}</p>
         <a className="dataset-download-client" href="/api/dataset-hub/v1/client/python" data-testid=
-          "dataset-download-client">Tải package CLI (.whl)</a>
+          "dataset-download-client">{translate("Tải package CLI (.whl)")}</a>
         <pre className="dataset-download-command"><code>{command}</code></pre>
-        <details className="dataset-download-python"><summary>Dùng trong Python / notebook</summary><pre><code>{
-          `import os\nfrom storage_client.dataset_downloader import load_dataset\n\nsummary = load_dataset(\n    ${JSON.stringify(dataset.dataset_id)},\n    api_key=os.environ["DATASET_HUB_API_KEY"],\n    api_url=${JSON.stringify(apiUrl)},\n    output_dir=${JSON.stringify(output)},\n    dataset_version=${version ? JSON.stringify(version) : "None"},\n)\nprint(summary)\n`}</code></pre></details>
+        <details className="dataset-download-python"><summary>{translate("Dùng trong Python / notebook")}</summary><pre><code>{
+          `import os\nfrom storage_client.dataset_downloader import load_dataset\n\nsummary = load_dataset(\n    ${JSON.stringify(dataset.dataset_id)},\n    api_key=os.environ["DATASET_HUB_API_KEY"],\n    api_url=${JSON.stringify(apiUrl)},\n    output_dir=${JSON.stringify(output)},\n    dataset_version=${version ? JSON.stringify(version) : translate("None")},\n)\nprint(summary)\n`}</code></pre></details>
       </>}
       {(error || result?.error || copyError) && <Alert type="error" showIcon data-testid="dataset-download-error"
         message={error?.message ?? result?.error ?? copyError} />}

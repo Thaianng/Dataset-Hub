@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { Col } from 'antd/lib/grid';
 import Icon, { StopOutlined, CheckCircleOutlined, LoadingOutlined } from '@ant-design/icons';
@@ -40,20 +42,20 @@ interface Props {
 
 const componentShortcuts = {
     UNDO: {
-        name: 'Undo action',
-        description: 'Cancel the latest action related with objects',
+        name: translate('Undo action'),
+        description: translate('Cancel the latest action related with objects'),
         sequences: ['ctrl+z'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
     REDO: {
-        name: 'Redo action',
-        description: 'Cancel undo action',
+        name: translate('Redo action'),
+        description: translate('Cancel undo action'),
         sequences: ['ctrl+shift+z', 'ctrl+y'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
     SWITCH_TOOLS_BLOCKER_STATE: {
-        name: 'Switch algorithm blocker',
-        description: 'Postpone running the algorithm for interaction tools',
+        name: translate('Switch algorithm blocker'),
+        description: translate('Postpone running the algorithm for interaction tools'),
         sequences: ['tab'],
         scope: ShortcutScope.STANDARD_WORKSPACE,
     },
@@ -110,14 +112,14 @@ function LeftGroup(props: Props): JSX.Element {
                     closable={false}
                     footer={[]}
                 >
-                    <Text>CVAT is saving your annotations, please wait </Text>
+                    <Text>{`${translate('CVAT is saving your annotations, please wait')} `}</Text>
                     <LoadingOutlined />
                 </Modal>
             )}
             <Col className='cvat-annotation-header-left-group'>
                 <AnnotationMenuComponent />
                 <SaveAnnotationsButton />
-                <CVATTooltip overlay={`Undo: ${undoAction} ${undoShortcut}`}>
+                <CVATTooltip overlay={formatMessage('Undo: {0} {1}', [String(undoAction ? translateValue(undoAction) : ''), String(undoShortcut)])}>
                     <Button
                         style={{ pointerEvents: undoAction ? 'initial' : 'none', opacity: undoAction ? 1 : 0.5 }}
                         type='link'
@@ -125,30 +127,26 @@ function LeftGroup(props: Props): JSX.Element {
                         onClick={onUndoClick}
                     >
                         <Icon component={UndoIcon} />
-                        <span>Undo</span>
+                        <span>{translate('Undo')}</span>
                     </Button>
                 </CVATTooltip>
-                <CVATTooltip overlay={`Redo: ${redoAction} ${redoShortcut}`}>
+                <CVATTooltip overlay={formatMessage('Redo: {0} {1}', [String(redoAction ? translateValue(redoAction) : ''), String(redoShortcut)])}>
                     <Button
                         style={{ pointerEvents: redoAction ? 'initial' : 'none', opacity: redoAction ? 1 : 0.5 }}
                         type='link'
                         className='cvat-annotation-header-redo-button cvat-annotation-header-button'
                         onClick={onRedoClick}
                     >
-                        <Icon component={RedoIcon} />
-                        Redo
-                    </Button>
+                        <Icon component={RedoIcon} />{translate('Redo')}</Button>
                 </CVATTooltip>
                 {includesDoneButton ? (
-                    <CVATTooltip overlay={`Press "${drawShortcut}" to finish`}>
+                    <CVATTooltip overlay={formatMessage('Press "{0}" to finish', [String(drawShortcut)])}>
                         <Button type='link' className='cvat-annotation-header-done-button cvat-annotation-header-button' onClick={onFinishDraw}>
-                            <CheckCircleOutlined />
-                            Done
-                        </Button>
+                            <CheckCircleOutlined />{translate('Done')}</Button>
                     </CVATTooltip>
                 ) : null}
                 {includesToolsBlockerButton ? (
-                    <CVATTooltip overlay={`Press "${switchToolsBlockerShortcut}" to postpone running the algorithm `}>
+                    <CVATTooltip overlay={formatMessage('Press "{0}" to postpone running the algorithm', [String(switchToolsBlockerShortcut)])}>
                         <Button
                             type='link'
                             className={`cvat-annotation-header-block-tool-button cvat-annotation-header-button ${
@@ -156,9 +154,7 @@ function LeftGroup(props: Props): JSX.Element {
                             }`}
                             onClick={onSwitchToolsBlockerState}
                         >
-                            <StopOutlined />
-                            Block
-                        </Button>
+                            <StopOutlined />{translate('Block')}</Button>
                     </CVATTooltip>
                 ) : null}
             </Col>

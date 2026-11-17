@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback } from 'react';
 import dayjs from 'dayjs';
 import { useSelector } from 'react-redux';
@@ -101,14 +102,12 @@ export default function ProjectItemComponent(props: Props): JSX.Element {
                         <div>
                             {ownerName && (
                                 <>
-                                    <Text type='secondary'>
-                                        Created
-                                        {ownerName ? ` by ${ownerName}` : ''}
+                                    <Text type='secondary'>{translate('Created')}{ownerName ? formatMessage('by {0}', [String(ownerName)]) : ''}
                                     </Text>
                                     <br />
                                 </>
                             )}
-                            <Text type='secondary'>{`Last updated ${updated}`}</Text>
+                            <Text type='secondary'>{formatMessage('Last updated {0}', [String(updated)])}</Text>
                         </div>
                         <div>
                             <Button

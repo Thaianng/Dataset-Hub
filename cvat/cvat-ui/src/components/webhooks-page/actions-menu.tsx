@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback } from 'react';
 import { useHistory } from 'react-router';
 import { useDispatch, useSelector } from 'react-redux';
@@ -47,31 +48,31 @@ export default function WebhookActionsMenu(props: Readonly<WebhookActionsMenuPro
             async (webhook) => {
                 await dispatch(deleteWebhookAsync(webhook));
             },
-            (webhook, idx, total) => `Deleting webhook #${webhook.id} (${idx + 1}/${total})`,
+            (webhook, idx, total) => formatMessage('Deleting webhook #{0} ({1}/{2})', [String(webhook.id), String(idx + 1), String(total)]),
         ));
     }, [dispatch, webhookInstance]);
 
     const menuItems: MenuProps['items'] = [
         {
             key: 'edit',
-            label: 'Edit',
+            label: translate('Edit'),
             onClick: onEdit,
             disabled: isBulk,
         },
         {
             key: 'delete',
-            label: isBulk ? `Delete (${selectedIds.length})` : 'Delete',
+            label: isBulk ? formatMessage('Delete ({0})', [String(selectedIds.length)]) : translate('Delete'),
             onClick: isBulk ? () => {
                 Modal.confirm({
-                    title: `Are you sure you want to remove ${selectedIds.length} webhooks?`,
-                    content: 'They will stop notifying the specified URLs about listed events',
+                    title: formatMessage('Are you sure you want to remove {0} webhooks?', [String(selectedIds.length)]),
+                    content: translate('They will stop notifying the specified URLs about listed events'),
                     className: 'cvat-modal-confirm-remove-webhook',
                     onOk: () => onDelete(),
                 });
             } : () => {
                 Modal.confirm({
-                    title: 'Are you sure you want to remove the hook?',
-                    content: 'It will stop notificating the specified URL about listed events',
+                    title: translate('Are you sure you want to remove the hook?'),
+                    content: translate('It will stop notificating the specified URL about listed events'),
                     className: 'cvat-modal-confirm-remove-webhook',
                     onOk: onDelete,
                 });

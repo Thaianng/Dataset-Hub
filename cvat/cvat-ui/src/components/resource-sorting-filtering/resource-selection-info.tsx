@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback } from 'react';
 import Button from 'antd/lib/button';
 import { useDispatch } from 'react-redux';
@@ -31,9 +32,7 @@ export function ResourceSelectionInfo(
                 onClick={onSelectAll}
                 size='small'
                 type='link'
-            >
-                Select all
-            </Button>
+            >{translate('Select all')}</Button>
         );
     } else if (selectedCount > 0) {
         actionButton = (
@@ -43,9 +42,7 @@ export function ResourceSelectionInfo(
                 onMouseDown={(e) => e.stopPropagation()}
                 size='small'
                 type='link'
-            >
-                Deselect
-            </Button>
+            >{translate('Deselect')}</Button>
         );
     }
 
@@ -54,7 +51,7 @@ export function ResourceSelectionInfo(
             {actionButton}
             {selectedCount > 1 && (
                 <span className='cvat-resource-selection-count'>
-                    {`Selected: ${selectedCount}`}
+                    {formatMessage('Selected: {0}', [String(selectedCount)])}
                 </span>
             )}
         </span>

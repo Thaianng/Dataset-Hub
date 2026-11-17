@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React from 'react';
+import LanguageSelector from 'i18n/language-selector';
 import Layout from 'antd/lib/layout';
 import { Col, Row } from 'antd/lib/grid';
 import Title from 'antd/lib/typography/Title';
@@ -69,8 +71,9 @@ function SignInLayout(props: SignInLayoutComponentProps): JSX.Element {
         <Layout className='hub-signing-page'>
             <Header className='cvat-signing-header'>
                 <Row className='cvat-signing-header-logo-wrapper' justify='center' align='middle'>
-                    <Col {...logoSizes}>
-                        <span className='hub-signing-brand'>Dataset Hub<span>DATA & ANNOTATION</span></span>
+                    <Col {...logoSizes} className='hub-signing-header-content'>
+                        <span className='hub-signing-brand'>Dataset Hub<span>{translate('DATA & ANNOTATION')}</span></span>
+                        <LanguageSelector />
                     </Col>
                 </Row>
             </Header>
@@ -78,9 +81,9 @@ function SignInLayout(props: SignInLayoutComponentProps): JSX.Element {
                 <Content>
                     <Row justify='center' align='middle' style={{ height: '100%' }}>
                         <Col {...titleSizes} className='cvat-signing-title'>
-                            <span className='hub-signing-eyebrow'>DỮ LIỆU · PHIÊN BẢN · GÁN NHÃN</span>
+                            <span className='hub-signing-eyebrow'>{translate('DỮ LIỆU · PHIÊN BẢN · GÁN NHÃN')}</span>
                             <Title data-testid='login-product-title'>Dataset Hub</Title>
-                            <p className='hub-signing-description'>Quản lý dữ liệu.<br />Cộng tác gán nhãn.<br />Kiểm soát từng phiên bản.</p>
+                            <p className='hub-signing-description'>{translate('Quản lý dữ liệu.')}<br />{translate('Cộng tác gán nhãn.')}<br />{translate('Kiểm soát từng phiên bản.')}</p>
                         </Col>
                         {children}
                     </Row>

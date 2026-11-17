@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { SoundOutlined } from '@ant-design/icons';
 
@@ -18,7 +19,7 @@ function VolumeControl(props: Props): JSX.Element {
     return (
         <AudioSliderControl
             icon={<SoundOutlined />}
-            tooltip='Volume'
+            tooltip={translate('Volume')}
             value={volume}
             min={0}
             max={1}

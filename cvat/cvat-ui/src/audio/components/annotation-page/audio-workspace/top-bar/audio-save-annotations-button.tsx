@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -19,8 +20,8 @@ import { SaveIcon } from 'icons';
 
 const componentShortcuts = {
     SAVE_JOB: {
-        name: 'Save the job',
-        description: 'Submit unsaved changes of annotations to the server',
+        name: translate('Save the job'),
+        description: translate('Submit unsaved changes of annotations to the server'),
         sequences: ['ctrl+s'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
@@ -53,7 +54,7 @@ function AudioSaveAnnotationsButton(): JSX.Element {
     return (
         <>
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
-            <CVATTooltip overlay={`Save current changes ${normKeyMap.SAVE_JOB ?? ''}`}>
+            <CVATTooltip overlay={formatMessage('Save current changes {0}', [String(normKeyMap.SAVE_JOB ?? '')])}>
                 <Button
                     type='link'
                     onClick={trySave}
@@ -61,7 +62,7 @@ function AudioSaveAnnotationsButton(): JSX.Element {
                         'cvat-annotation-header-save-button cvat-annotation-header-button'}
                 >
                     <Icon component={SaveIcon} />
-                    {isSaving ? 'Saving...' : 'Save'}
+                    {isSaving ? translate('Saving...') : translate('Save')}
                 </Button>
             </CVATTooltip>
         </>

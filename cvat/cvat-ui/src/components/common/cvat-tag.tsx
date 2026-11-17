@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Tag from 'antd/lib/tag';
 
@@ -21,13 +22,13 @@ function CVATTag(props: TagProps): JSX.Element | null {
 
     switch (type) {
         case TagType.GROUND_TRUTH:
-            return <Tag className='cvat-tag-ground-truth' color='#ED9C00'>Ground truth</Tag>;
+            return <Tag className='cvat-tag-ground-truth' color='#ED9C00'>{translate('Ground truth')}</Tag>;
         case TagType.CONSENSUS:
-            return <Tag className='cvat-tag-consensus' color='#1890FF'>Consensus</Tag>;
+            return <Tag className='cvat-tag-consensus' color='#1890FF'>{translate('Consensus')}</Tag>;
         case TagType.PARENT:
-            return <Tag className='cvat-tag-parent' color='#1890FF'>Parent</Tag>;
+            return <Tag className='cvat-tag-parent' color='#1890FF'>{translate('Parent')}</Tag>;
         case TagType.REPLICA:
-            return <Tag className='cvat-tag-replica' color='#13c2c2'>Replica</Tag>;
+            return <Tag className='cvat-tag-replica' color='#13c2c2'>{translate('Replica')}</Tag>;
         default:
             return null;
     }

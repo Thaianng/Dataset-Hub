@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { RuleObject } from 'antd/lib/form';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { RuleType } from 'rc-field-form/lib/interface';
@@ -28,7 +29,7 @@ const validationRules = {
     firstName: [
         {
             required: true,
-            message: 'Please specify a first name',
+            message: translate('Please specify a first name'),
             pattern: patterns.validateName.pattern,
         },
     ],
@@ -36,7 +37,7 @@ const validationRules = {
     lastName: [
         {
             required: true,
-            message: 'Please specify a last name',
+            message: translate('Please specify a last name'),
             pattern: patterns.validateName.pattern,
         },
     ],
@@ -44,18 +45,18 @@ const validationRules = {
     email: [
         {
             type: 'email' as RuleType,
-            message: 'The input is not valid E-mail!',
+            message: translate('The input is not valid E-mail!'),
         },
         {
             required: true,
-            message: 'Please specify an email address',
+            message: translate('Please specify an email address'),
         },
     ],
 
     userName: [
         {
             required: true,
-            message: 'Please specify a username',
+            message: translate('Please specify a username'),
         },
         {
             validator: validateUsername,

@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import type { ImageLabels, JsonValue } from "../../api/types";
 import type { Region } from "../InferCanvas";
 
@@ -24,15 +25,15 @@ function numbers(value: JsonValue): value is number[] {
 
 function conversationText(value: JsonValue, annotationId: string): string {
   if (!Array.isArray(value) || value.length < 2) {
-    throw new Error(`Hội thoại cần ít nhất hai lượt: annotation_set_id=${annotationId}.`);
+    throw new Error(formatMessage("Hội thoại cần ít nhất hai lượt: annotation_set_id={0}.", [String(annotationId)]));
   }
-  const roles: Readonly<Record<string, string>> = { system: "Hệ thống", user: "Người dùng", assistant: "Trợ lý" };
+  const roles: Readonly<Record<string, string>> = { system: translate("Hệ thống"), user: translate("Người dùng"), assistant: translate("Trợ lý") };
   return value.map((message, index) => {
     if (!isRecord(message) || typeof message.role !== "string" || !["system", "user",
       "assistant"].includes(message.role) ||
       typeof message.content !== "string" || !message.content.length) {
-      throw new Error(`Lượt hội thoại ${index +
-         1} cần role (system/user/assistant) và content dạng chuỗi không rỗng: annotation_set_id=${annotationId}.`);
+      throw new Error(formatMessage("Lượt hội thoại {0} cần role (system/user/assistant) và content dạng chuỗi không rỗng: annotation_set_id={1}.", [String(index +
+         1), String(annotationId)]));
     }
     return `${roles[message.role]}:\n${message.content}`;
   }).join("\n\n");
@@ -49,11 +50,11 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
       return [{
         key: `${entry.annotation_set_id}-0`,
         identity: null,
-        category: "Hội thoại",
+        category: translate("Hội thoại"),
         task: entry.task,
         bbox: null,
         polygons: [],
-        geometry: "Hội thoại · Toàn ảnh",
+        geometry: translate("Hội thoại · Toàn ảnh"),
         data: { ...entry.label, text: conversationText(turns, entry.annotation_set_id) },
       }];
     }
@@ -62,7 +63,7 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         JSON.parse(entry.label.labels) : entry.label.labels;
       if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) {
         throw new Error(
-          "Nhãn phân loại phải có mảng labels.");
+          translate("Nhãn phân loại phải có mảng labels."));
       }
       return values.map((category, index) => ({
         key: `${entry.annotation_set_id}-${index}`,
@@ -71,14 +72,14 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         task: entry.task,
         bbox: null,
         polygons: [],
-        geometry: "Lớp · Toàn ảnh",
+        geometry: translate("Lớp · Toàn ảnh"),
         data: { labels: values },
       }));
     }
     if (entry.task === "visual-question-answering" && entry.annotation_format === "jsonl") {
       if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") {
         throw new Error(
-          `Nhãn VQA cần question/answer hoặc hội thoại messages/conversations: annotation_set_id=${entry.annotation_set_id}.`);
+          formatMessage("Nhãn VQA cần question/answer hoặc hội thoại messages/conversations: annotation_set_id={0}.", [String(entry.annotation_set_id)]));
       }
       return [{
         key: `${entry.annotation_set_id}-0`,
@@ -87,12 +88,12 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         task: entry.task,
         bbox: null,
         polygons: [],
-        geometry: "QA · Toàn ảnh",
+        geometry: translate("QA · Toàn ảnh"),
         data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } },
       }];
     }
     if (["text-recognition", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl") {
-      if (typeof entry.label.text !== "string") throw new Error(`Nhãn ${entry.task} phải có nội dung text.`);
+      if (typeof entry.label.text !== "string") throw new Error(formatMessage("Nhãn {0} phải có nội dung text.", [String(entry.task)]));
       return [{
         key: `${entry.annotation_set_id}-0`,
         identity: null,
@@ -100,7 +101,7 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         task: entry.task,
         bbox: null,
         polygons: [],
-        geometry: "Text · Toàn ảnh",
+        geometry: translate("Text · Toàn ảnh"),
         data: entry.label,
       }];
     }
@@ -108,13 +109,13 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
     const pageAnnotations = entry.label.annotations.filter((value) => !isRecord(value) ||
       value.document_scope === undefined || value.document_scope === null);
     return pageAnnotations.map((value, index) => {
-      if (!isRecord(value)) throw new Error("Nhãn lưu trữ không hợp lệ: object phải là JSON object.");
+      if (!isRecord(value)) throw new Error(translate("Nhãn lưu trữ không hợp lệ: object phải là JSON object."));
       const { bbox } = value;
       if (bbox !== undefined && (!numbers(bbox) ||
-         bbox.length !== 4)) throw new Error("Nhãn lưu trữ có bbox không hợp lệ.");
+         bbox.length !== 4)) throw new Error(translate("Nhãn lưu trữ có bbox không hợp lệ."));
       const polygons = Array.isArray(value.segmentation) ? value.segmentation : [];
       if (!polygons.every((polygon) => numbers(polygon) && polygon.length >= 6 && polygon.length % 2 === 0)) {
-        throw new Error("Nhãn lưu trữ có polygon không hợp lệ.");
+        throw new Error(translate("Nhãn lưu trữ có polygon không hợp lệ."));
       }
       const ids = value.cvat_shape_ids ?? value.cvat_tag_ids;
       const field = value.document_annotation;
@@ -128,9 +129,9 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
           typeof value.category_name === "string" ? value.category_name : String(value.category_id ?? "Nhãn"),
         geometry: field && isRecord(field) ? `${field.kind === "qa" ? "QA" : "KIE"} · ${bbox ? "Box" :
           "Toàn trang"}` : nativeType ? `${nativeType} (khung bao)` : isRecord(value.segmentation) ?
-          "Mask (khung bao)" : polygons.length > 0 ? "Polygon" : bbox ? "Bounding box" :
-            entry.task === "text-recognition" ? "Text · Toàn ảnh" : entry.task === "image-classification" ?
-              "Lớp · Toàn ảnh" : "Nhãn",
+          translate("Mask (khung bao)") : polygons.length > 0 ? "Polygon" : bbox ? translate("Bounding box") :
+            entry.task === "text-recognition" ? translate("Text · Toàn ảnh") : entry.task === "image-classification" ?
+              translate("Lớp · Toàn ảnh") : "Nhãn",
         task: entry.task,
         bbox: bbox === undefined ? null : bbox as number[],
         polygons: polygons as number[][],

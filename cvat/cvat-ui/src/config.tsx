@@ -1,3 +1,4 @@
+import { translate } from 'i18n';
 // Copyright (C) 2019-2022 Intel Corporation
 // Copyright (C) CVAT.ai Corporation
 //
@@ -35,18 +36,18 @@ const DEFAULT_AWS_REGIONS: string[][] = [
     ['us-east-2', 'US East (Ohio)'],
     ['us-west-1', 'US West (N. California)'],
     ['us-west-2', 'US West (Oregon)'],
-    ['ap-south-1', 'Asia Pacific (Mumbai)'],
-    ['ap-northeast-1', 'Asia Pacific (Tokyo)'],
-    ['ap-northeast-2', 'Asia Pacific (Seoul)'],
-    ['ap-northeast-3', 'Asia Pacific (Osaka)'],
-    ['ap-southeast-1', 'Asia Pacific (Singapore)'],
-    ['ap-southeast-2', 'Asia Pacific (Sydney)'],
-    ['ca-central-1', 'Canada (Central)'],
+    ['ap-south-1', translate('Asia Pacific (Mumbai)')],
+    ['ap-northeast-1', translate('Asia Pacific (Tokyo)')],
+    ['ap-northeast-2', translate('Asia Pacific (Seoul)')],
+    ['ap-northeast-3', translate('Asia Pacific (Osaka)')],
+    ['ap-southeast-1', translate('Asia Pacific (Singapore)')],
+    ['ap-southeast-2', translate('Asia Pacific (Sydney)')],
+    ['ca-central-1', translate('Canada (Central)')],
     ['eu-central-1', 'EU (Frankfurt)'],
-    ['eu-west-1', 'Europe (Ireland)'],
-    ['eu-west-2', 'Europe (London)'],
-    ['eu-west-3', 'Europe (Paris)'],
-    ['eu-north-1', 'Europe (Stockholm)'],
+    ['eu-west-1', translate('Europe (Ireland)')],
+    ['eu-west-2', translate('Europe (London)')],
+    ['eu-west-3', translate('Europe (Paris)')],
+    ['eu-north-1', translate('Europe (Stockholm)')],
     ['sa-east-1', 'South America (São Paulo)'],
 ];
 
@@ -80,13 +81,13 @@ const DEFAULT_GOOGLE_CLOUD_STORAGE_LOCATIONS: string[][] = [
     ['AUSTRALIA-SOUTHEAST1', 'Sydney'],
     ['AUSTRALIA-SOUTHEAST2', 'Melbourne'],
     // Multi-regions
-    ['ASIA', 'Data centers in Asia'],
-    ['EU', 'Data centers within member states of the European Union'],
-    ['US', 'Data centers in the United States'],
+    ['ASIA', translate('Data centers in Asia')],
+    ['EU', translate('Data centers within member states of the European Union')],
+    ['US', translate('Data centers in the United States')],
     // Dual-regions
-    ['ASIA1', 'ASIA-NORTHEAST1 and ASIA-NORTHEAST2'],
-    ['EUR4', 'EUROPE-NORTH1 and EUROPE-WEST4'],
-    ['NAM4', 'US-CENTRAL1 and US-EAST1'],
+    ['ASIA1', translate('ASIA-NORTHEAST1 and ASIA-NORTHEAST2')],
+    ['EUR4', translate('EUROPE-NORTH1 and EUROPE-WEST4')],
+    ['NAM4', translate('US-CENTRAL1 and US-EAST1')],
 ];
 
 const MAXIMUM_NOTIFICATION_MESSAGE_LENGTH = 600; // all above will be sent to console
@@ -107,7 +108,7 @@ const RESET_NOTIFICATIONS_PATHS = {
         '/auth',
     ],
 };
-const BUCKET_CONTENT_KEY = 'All files';
+const BUCKET_CONTENT_KEY = translate('All files');
 
 const NUMERIC_VALUE_CLAMP_THRESHOLD = 5000;
 const OPENCV_PATH = '/assets/opencv_4.8.0.js';

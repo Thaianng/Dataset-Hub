@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -183,7 +184,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
             onReset();
 
             notification.info({
-                message: 'The cloud storage has been attached',
+                message: translate('The cloud storage has been attached'),
                 className: 'cvat-notification-create-cloud-storage-success',
             });
         }
@@ -195,7 +196,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
     useEffect(() => {
         if (updatedCloudStorageId && shouldShowUpdationNotification && shouldShowUpdationNotification.current) {
             notification.info({
-                message: 'The cloud storage has been updated',
+                message: translate('The cloud storage has been updated'),
                 className: 'cvat-notification-update-cloud-storage-success',
             });
         }
@@ -207,9 +208,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
     useEffect(() => {
         if (cloudStorageId && cloudStorage.credentialsType !== CredentialsType.ANONYMOUS_ACCESS) {
             notification.info({
-                message: `For security reasons, your credentials are hidden and represented by fake values
-                    that will not be taken into account when updating the cloud storage.
-                    If you want to replace the original credentials, simply enter new ones.`,
+                message: formatMessage('For security reasons, your credentials are hidden and represented by fake values that will not be taken into account when updating the cloud storage. If you want to replace the original credentials, simply enter new ones.', []),
                 className: 'cvat-notification-update-info-cloud-storage',
                 duration: 15,
             });
@@ -339,9 +338,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
             return (
                 <>
                     <Form.Item
-                        label='Access key ID'
+                        label={translate('Access key ID')}
                         name='key'
-                        rules={[{ required: true, message: 'Please, specify your access key ID' }]}
+                        rules={[{ required: true, message: translate('Please, specify your access key ID') }]}
                         {...internalCommonProps}
                     >
                         <Input.Password
@@ -353,9 +352,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                         />
                     </Form.Item>
                     <Form.Item
-                        label='Secret access key'
+                        label={translate('Secret access key')}
                         name='secret_key'
-                        rules={[{ required: true, message: 'Please, specify your secret access key' }]}
+                        rules={[{ required: true, message: translate('Please, specify your secret access key') }]}
                         {...internalCommonProps}
                     >
                         <Input.Password
@@ -377,9 +376,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
             return (
                 <>
                     <Form.Item
-                        label='Account name'
+                        label={translate('Account name')}
                         name='account_name'
-                        rules={[{ required: true, message: 'Please, specify your account name' }]}
+                        rules={[{ required: true, message: translate('Please, specify your account name') }]}
                         {...internalCommonProps}
                     >
                         <Input.Password
@@ -392,9 +391,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                         />
                     </Form.Item>
                     <Form.Item
-                        label='SAS token'
+                        label={translate('SAS token')}
                         name='SAS_token'
-                        rules={[{ required: true, message: 'Please, specify your SAS token' }]}
+                        rules={[{ required: true, message: translate('Please, specify your SAS token') }]}
                         {...internalCommonProps}
                     >
                         <Input.Password
@@ -412,9 +411,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         if (providerType === ProviderType.AZURE_CONTAINER && credentialsType === CredentialsType.ANONYMOUS_ACCESS) {
             return (
                 <Form.Item
-                    label='Account name'
+                    label={translate('Account name')}
                     name='account_name'
-                    rules={[{ required: true, message: 'Please, specify your account name' }]}
+                    rules={[{ required: true, message: translate('Please, specify your account name') }]}
                     {...internalCommonProps}
                 >
                     <Input.Password
@@ -430,9 +429,9 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         if (providerType === ProviderType.AZURE_CONTAINER && credentialsType === CredentialsType.CONNECTION_STRING) {
             return (
                 <Form.Item
-                    label='Connection string'
+                    label={translate('Connection string')}
                     name='connection_string'
-                    rules={[{ required: true, message: 'Please, specify your connection string' }]}
+                    rules={[{ required: true, message: translate('Please, specify your connection string') }]}
                     {...internalCommonProps}
                 >
                     <Input.Password
@@ -450,12 +449,8 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                     name='key_file'
                     {...internalCommonProps}
                     label={(
-                        <CVATTooltip title='You can upload a key file.
-                                If you leave this field blank, the environment variable
-                                GOOGLE_APPLICATION_CREDENTIALS will be used.'
-                        >
-                            Key file
-                            <Button
+                        <CVATTooltip title={translate('You can upload a key file. If you leave this field blank, the environment variable GOOGLE_APPLICATION_CREDENTIALS will be used.')}
+                        >{translate('Key file')}<Button
                                 href='https://cloud.google.com/docs/authentication/getting-started#setting_the_environment_variable'
                                 target='_blank'
                                 type='link'
@@ -482,9 +477,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                             }}
                             onRemove={() => setUploadedKeyFile(null)}
                         >
-                            <Space>
-                                Attach a file
-                                <UploadOutlined />
+                            <Space>{translate('Attach a file')}<UploadOutlined />
                             </Space>
                         </Dragger>
                     </Space>
@@ -503,30 +496,28 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         return (
             <>
                 <Form.Item
-                    label='Bucket name'
+                    label={translate('Bucket name')}
                     name='resource'
-                    rules={[{ required: true, message: 'Please, specify a bucket name' }]}
+                    rules={[{ required: true, message: translate('Please, specify a bucket name') }]}
                     {...internalCommonProps}
                 >
                     <Input disabled={!!cloudStorage} maxLength={63} />
                 </Form.Item>
                 <Form.Item
-                    label='Authentication type'
+                    label={translate('Authentication type')}
                     name='credentials_type'
-                    rules={[{ required: true, message: 'Please, specify credentials type' }]}
+                    rules={[{ required: true, message: translate('Please, specify credentials type') }]}
                     {...internalCommonProps}
                 >
                     <Select onSelect={(value: CredentialsType) => onChangeCredentialsType(value)}>
-                        <Select.Option value={CredentialsType.KEY_SECRET_KEY_PAIR}>
-                            Key id and secret access key pair
-                        </Select.Option>
-                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>Anonymous access</Select.Option>
+                        <Select.Option value={CredentialsType.KEY_SECRET_KEY_PAIR}>{translate('Key id and secret access key pair')}</Select.Option>
+                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>{translate('Anonymous access')}</Select.Option>
                     </Select>
                 </Form.Item>
                 {credentialsBlock()}
                 <Form.Item
-                    label='Endpoint URL'
-                    help='You can specify an endpoint for your storage when using an S3-compatible cloud storage API'
+                    label={translate('Endpoint URL')}
+                    help={translate('You can specify an endpoint for your storage when using an S3-compatible cloud storage API')}
                     name='endpoint_url'
                     {...internalCommonProps}
                 >
@@ -549,25 +540,23 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         return (
             <>
                 <Form.Item
-                    label='Container name'
+                    label={translate('Container name')}
                     name='resource'
-                    rules={[{ required: true, message: 'Please, specify a container name' }]}
+                    rules={[{ required: true, message: translate('Please, specify a container name') }]}
                     {...internalCommonProps}
                 >
                     <Input disabled={!!cloudStorage} maxLength={63} />
                 </Form.Item>
                 <Form.Item
-                    label='Authentication type'
+                    label={translate('Authentication type')}
                     name='credentials_type'
-                    rules={[{ required: true, message: 'Please, specify credentials type' }]}
+                    rules={[{ required: true, message: translate('Please, specify credentials type') }]}
                     {...internalCommonProps}
                 >
                     <Select onSelect={(value: CredentialsType) => onChangeCredentialsType(value)}>
-                        <Select.Option value={CredentialsType.ACCOUNT_NAME_TOKEN_PAIR}>
-                            Account name and SAS token
-                        </Select.Option>
-                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>Anonymous access</Select.Option>
-                        <Select.Option value={CredentialsType.CONNECTION_STRING}>Connection string</Select.Option>
+                        <Select.Option value={CredentialsType.ACCOUNT_NAME_TOKEN_PAIR}>{translate('Account name and SAS token')}</Select.Option>
+                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>{translate('Anonymous access')}</Select.Option>
+                        <Select.Option value={CredentialsType.CONNECTION_STRING}>{translate('Connection string')}</Select.Option>
                     </Select>
                 </Form.Item>
 
@@ -584,30 +573,28 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         return (
             <>
                 <Form.Item
-                    label='Bucket name'
+                    label={translate('Bucket name')}
                     name='resource'
-                    rules={[{ required: true, message: 'Please, specify a bucket name' }]}
+                    rules={[{ required: true, message: translate('Please, specify a bucket name') }]}
                     {...internalCommonProps}
                 >
                     {/* maxlength https://cloud.google.com/storage/docs/naming-buckets#requirements */}
                     <Input disabled={!!cloudStorage} maxLength={222} />
                 </Form.Item>
                 <Form.Item
-                    label='Authentication type'
+                    label={translate('Authentication type')}
                     name='credentials_type'
-                    rules={[{ required: true, message: 'Please, specify credentials type' }]}
+                    rules={[{ required: true, message: translate('Please, specify credentials type') }]}
                     {...internalCommonProps}
                 >
                     <Select onSelect={(value: CredentialsType) => onChangeCredentialsType(value)}>
-                        <Select.Option value={CredentialsType.KEY_FILE_PATH}>
-                            Key file
-                        </Select.Option>
-                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>Anonymous access</Select.Option>
+                        <Select.Option value={CredentialsType.KEY_FILE_PATH}>{translate('Key file')}</Select.Option>
+                        <Select.Option value={CredentialsType.ANONYMOUS_ACCESS}>{translate('Anonymous access')}</Select.Option>
                     </Select>
                 </Form.Item>
                 {credentialsBlock()}
                 <Form.Item
-                    label='Project ID'
+                    label={translate('Project ID')}
                     name='project_id'
                     {...internalCommonProps}
                 >
@@ -631,20 +618,20 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
         >
             <Form.Item
                 {...commonProps}
-                label='Display name'
+                label={translate('Display name')}
                 name='display_name'
-                rules={[{ required: true, message: 'Please, specify a display name' }]}
+                rules={[{ required: true, message: translate('Please, specify a display name') }]}
             >
                 <Input maxLength={63} />
             </Form.Item>
-            <Form.Item {...commonProps} label='Description' name='description'>
-                <TextArea autoSize={{ minRows: 1, maxRows: 5 }} placeholder='Any useful description' />
+            <Form.Item {...commonProps} label={translate('Description')} name='description'>
+                <TextArea autoSize={{ minRows: 1, maxRows: 5 }} placeholder={translate('Any useful description')} />
             </Form.Item>
             <Form.Item
                 {...commonProps}
-                label='Provider'
+                label={translate('Provider')}
                 name='provider_type'
-                rules={[{ required: true, message: 'Please, specify a cloud storage provider' }]}
+                rules={[{ required: true, message: translate('Please, specify a cloud storage provider') }]}
             >
                 <Select
                     disabled={!!cloudStorage}
@@ -679,9 +666,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
             {providerType === ProviderType.GOOGLE_CLOUD_STORAGE && googleCloudStorageConfiguration()}
             <Form.Item
                 label={(
-                    <CVATTooltip title='Prefix is used to filter bucket content'>
-                        Prefix
-                        <QuestionCircleOutlined className='cvat-cloud-storage-help-button' />
+                    <CVATTooltip title={translate('Prefix is used to filter bucket content')}>{translate('Prefix')}<QuestionCircleOutlined className='cvat-cloud-storage-help-button' />
                     </CVATTooltip>
                 )}
                 name='prefix'
@@ -696,9 +681,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                         onClick={() => onCancel()}
                         className='cvat-cloud-storage-reset-button'
                         disabled={loading}
-                    >
-                        Cancel
-                    </Button>
+                    >{translate('Cancel')}</Button>
                 </Col>
                 <Col offset={1}>
                     <Button
@@ -708,7 +691,7 @@ export default function CreateCloudStorageForm(props: Props): JSX.Element {
                         loading={loading}
                         disabled={loading}
                     >
-                        {cloudStorage ? 'Update' : 'Submit'}
+                        {cloudStorage ? translate('Update') : translate('Submit')}
                     </Button>
                 </Col>
             </Row>

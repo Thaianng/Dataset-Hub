@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { Config } from '@react-awesome-query-builder/antd';
 import asyncFetchUsers from 'components/resource-sorting-filtering/request-users';
 
@@ -16,13 +17,13 @@ export const config: Partial<Config> = {
             valueSources: ['value'],
         },
         name: {
-            label: 'Name',
+            label: translate('Name'),
             type: 'text',
             valueSources: ['value'],
             operators: ['like'],
         },
         assignee: {
-            label: 'Assignee',
+            label: translate('Assignee'),
             type: 'select',
             valueSources: ['value'],
             operators: ['select_equals'],
@@ -33,7 +34,7 @@ export const config: Partial<Config> = {
             },
         },
         owner: {
-            label: 'Owner',
+            label: translate('Owner'),
             type: 'select',
             valueSources: ['value'],
             operators: ['select_equals'],
@@ -44,20 +45,20 @@ export const config: Partial<Config> = {
             },
         },
         updated_date: {
-            label: 'Last updated',
+            label: translate('Last updated'),
             type: 'datetime',
             operators: ['between', 'greater', 'greater_or_equal', 'less', 'less_or_equal'],
         },
         status: {
-            label: 'Status',
+            label: translate('Status'),
             type: 'select',
             valueSources: ['value'],
             operators: ['select_equals', 'select_any_in', 'select_not_any_in'],
             fieldSettings: {
                 listValues: [
-                    { value: 'annotation', title: 'Annotation' },
-                    { value: 'validation', title: 'Validation' },
-                    { value: 'completed', title: 'Completed' },
+                    { value: 'annotation', title: translate('Annotation') },
+                    { value: 'validation', title: translate('Validation') },
+                    { value: 'completed', title: translate('Completed') },
                 ],
             },
         },

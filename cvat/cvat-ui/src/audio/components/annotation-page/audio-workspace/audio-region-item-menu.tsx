@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import Button from 'antd/lib/button';
 import { MenuProps } from 'antd/lib/menu';
@@ -31,9 +33,7 @@ function CreateURLItem({ onCreateURL, serverID }: Pick<Props, 'onCreateURL' | 's
             type='link'
             icon={<LinkOutlined />}
             onClick={onCreateURL}
-        >
-            Copy interval URL
-        </Button>
+        >{translate('Copy interval URL')}</Button>
     );
 }
 
@@ -44,9 +44,7 @@ function MakeCopyItem({ onCopy }: Pick<Props, 'onCopy'>): JSX.Element {
             type='link'
             icon={<CopyOutlined />}
             onClick={onCopy}
-        >
-            Duplicate interval
-        </Button>
+        >{translate('Duplicate interval')}</Button>
     );
 }
 
@@ -58,9 +56,7 @@ function RemoveItem({ onRemove, locked }: Pick<Props, 'onRemove' | 'locked'>): J
             disabled={locked}
             onClick={onRemove}
             className='cvat-audio-region-menu-remove'
-        >
-            Delete interval
-        </Button>
+        >{translate('Delete interval')}</Button>
     );
 }
 
@@ -74,7 +70,7 @@ function ChangeColorItem({
             onClick={onChangeColorClick}
             className='cvat-audio-region-menu-change-color'
         >
-            {`Change ${colorBy.toLowerCase()} color`}
+            {formatMessage('Change {0} color', [translateValue(colorBy)])}
         </Button>
     );
 }
@@ -95,7 +91,7 @@ export default function AudioRegionItemMenu(props: Props): MenuProps {
     items.push(
         {
             key: MenuKeys.FIT_INTERVAL,
-            label: <Button type='link' icon={<ArrowsAltOutlined />} onClick={props.onFitInterval}>Fit interval</Button>,
+            label: <Button type='link' icon={<ArrowsAltOutlined />} onClick={props.onFitInterval}>{translate('Fit interval')}</Button>,
         },
         { type: 'divider' },
         {

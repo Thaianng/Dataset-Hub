@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React, { useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useHistory } from 'react-router';
@@ -88,9 +90,7 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
                         previewWrapperClassName='cvat-jobs-page-job-item-card-preview-wrapper'
                         previewClassName='cvat-jobs-page-job-item-card-preview'
                     />
-                    <div className='cvat-job-page-list-item-id'>
-                        ID:
-                        {` ${job.id}`}
+                    <div className='cvat-job-page-list-item-id'>{translate('ID:')}{` ${job.id}`}
                     </div>
                     {tag && <div className='cvat-job-page-list-item-type'>{tag}</div>}
                     <div className='cvat-job-page-list-item-dimension'>{job.dimension.toUpperCase()}</div>
@@ -101,12 +101,12 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
             onContextMenuCapture={handleContextMenuCapture}
         >
             <Descriptions column={1} size='small'>
-                <Descriptions.Item label='Stage and state'>{`${job.stage} ${job.state}`}</Descriptions.Item>
-                <Descriptions.Item label='Frames'>{job.stopFrame - job.startFrame + 1}</Descriptions.Item>
+                <Descriptions.Item label={translate('Stage and state')}>{`${translateValue(job.stage)} · ${translateValue(job.state)}`}</Descriptions.Item>
+                <Descriptions.Item label={translate('Frames')}>{job.stopFrame - job.startFrame + 1}</Descriptions.Item>
                 {job.assignee ? (
-                    <Descriptions.Item label='Assignee'>{job.assignee.username}</Descriptions.Item>
+                    <Descriptions.Item label={translate('Assignee')}>{job.assignee.username}</Descriptions.Item>
                 ) : (
-                    <Descriptions.Item label='Assignee'> </Descriptions.Item>
+                    <Descriptions.Item label={translate('Assignee')}> </Descriptions.Item>
                 )}
             </Descriptions>
             <div

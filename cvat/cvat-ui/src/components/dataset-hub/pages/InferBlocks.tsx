@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
@@ -15,10 +16,10 @@ export const LAYOUT_LABELS = ["Title", "Section Header", "Header", "Footer", "Pa
   "QR Code", "Signature", "Stamp", "Image"];
 
 function Content({ text, raw = false }: { text: string | null; raw?: boolean }): React.JSX.Element {
-  if (!text) return <p className="infer-block-empty">Không có nội dung</p>;
+  if (!text) return <p className="infer-block-empty">{translate("Không có nội dung")}</p>;
   if (raw) {
     return <div className="infer-block-raw-row"><pre className="infer-block-raw">{text}</pre>
-      <Typography.Text copyable={{ text, tooltips: ["Sao chép HTML", "Đã sao chép"] }} data-testid=
+      <Typography.Text copyable={{ text, tooltips: [translate("Sao chép HTML"), "Đã sao chép"] }} data-testid=
         "infer-block-copy" onClick={(event) => event.stopPropagation()} /></div>;
   }
   return hasAnnotationHtml(text) ? <AnnotationContent content={text} /> : <p>{text}</p>;
@@ -59,8 +60,8 @@ export default function InferBlocks<R extends Region>({
     if (bbox[2] > bbox[0] && bbox[3] > bbox[1]) update(index, { bbox_2d: bbox });
   }
   if (!regions.length) {
-    return <p className="infer-blocks-empty">Không có khối nào.{editable &&
-     " Dùng “Vẽ box” trên ảnh để thêm."}</p>;
+    return <p className="infer-blocks-empty">{translate("Không có khối nào.")}{editable &&
+     ` ${translate("Dùng “Vẽ box” trên ảnh để thêm.")}`}</p>;
   }
   return <ol className="infer-blocks" ref={list} data-testid="infer-blocks">
     {regions.map((region, index) => {
@@ -75,19 +76,19 @@ export default function InferBlocks<R extends Region>({
         </button>
         {selected && editable ? <div className="infer-block-editor">
           <div className="infer-block-row">
-            <label>Nhãn<AutoComplete value={region.label} options={labels.map((value) => ({ value }))} data-testid=
+            <label>{translate("Nhãn")}<AutoComplete value={region.label} options={labels.map((value) => ({ value }))} data-testid=
               "infer-block-label"
             filterOption={(input, option) => String(option?.value).toLowerCase().includes(input.toLowerCase())}
             onChange={(value: string) => update(index, { label: value.trim() || region.label })} /></label>
-            <Button danger icon={<DeleteOutlined />} data-testid="infer-block-delete" aria-label="Xoá khối"
+            <Button danger icon={<DeleteOutlined />} data-testid="infer-block-delete" aria-label={translate("Xoá khối")}
               onClick={() => { onChange?.(regions.filter((_, position) => position !== index)); onSelect(null); }}
-            >Xoá</Button>
+            >{translate("Xoá")}</Button>
           </div>
-          <div className="infer-block-bbox" role="group" aria-label="Toạ độ 0–1000">
+          <div className="infer-block-bbox" role="group" aria-label={translate("Toạ độ 0–1000")}>
             {(["x0", "y0", "x1", "y1"] as const).map((name, corner) => <label key={name}>{name}
               <InputNumber size="small" min={0} max={1000} value={region.bbox_2d![corner]} onChange={(value) => setCorner(index, corner, value)} /></label>)}
           </div>
-          <label>Nội dung (HTML)<Input.TextArea data-testid="infer-block-text" autoSize={{ minRows: 3, maxRows: 14 }
+          <label>{translate("Nội dung (HTML)")}<Input.TextArea data-testid="infer-block-text" autoSize={{ minRows: 3, maxRows: 14 }
           } value={region.text ?? ""}
           onChange={(event) => update(index, { text: event.target.value || null })} /></label>
           <div className="infer-block-preview"><Content text={region.text} /></div>

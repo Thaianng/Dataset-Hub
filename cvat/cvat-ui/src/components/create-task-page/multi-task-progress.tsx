@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import Alert from 'antd/lib/alert';
 import Progress from 'antd/lib/progress';
@@ -65,27 +66,25 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                 <div>
                     {percent === 100 ? (
                         <Row className='cvat-create-multi-tasks-state'>
-                            <Col>
-                                Finished
-                            </Col>
+                            <Col>{translate('Finished')}</Col>
                         </Row>
                     ) : null}
                     <Row className='cvat-create-multi-tasks-progress'>
                         <Col>
-                            {`Pending: ${countPending} `}
+                            {formatMessage('Pending: {0}', [String(countPending)])}
                         </Col>
                         <Col offset={1}>
-                            {`Progress: ${countProgress} `}
+                            {formatMessage('Progress: {0}', [String(countProgress)])}
                         </Col>
                         <Col offset={1}>
-                            {`Completed: ${countCompleted} `}
+                            {formatMessage('Completed: {0}', [String(countCompleted)])}
                         </Col>
                         <Col offset={1}>
-                            {`Failed: ${countFailed} `}
+                            {formatMessage('Failed: {0}', [String(countFailed)])}
                         </Col>
-                        {countCancelled ? (<Col offset={1}>{`Cancelled: ${countCancelled} `}</Col>) : null}
+                        {countCancelled ? (<Col offset={1}>{formatMessage('Cancelled: {0}', [String(countCancelled)])}</Col>) : null}
                         <Col offset={1}>
-                            {`Total: ${countAll}.`}
+                            {formatMessage('Total: {0}.', [String(countAll)])}
                         </Col>
                     </Row>
                     <Progress
@@ -105,7 +104,7 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                                 }}
                                 items={[{
                                     key: 'appearance',
-                                    label: <Text strong> Failed files </Text>,
+                                    label: <Text strong>{` ${translate('Failed files')} `}</Text>,
                                     children: (
                                         <List
                                             size='small'
@@ -126,9 +125,7 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                                             className='cvat-create-multiple-tasks-retry-failed-button'
                                             disabled={!countFailed}
                                             onClick={onRetryFailedTasks}
-                                        >
-                                            Retry failed tasks
-                                        </Button>
+                                        >{translate('Retry failed tasks')}</Button>
                                     </Col>
                                     {
                                         countCancelled ? (
@@ -137,9 +134,7 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                                                     className='cvat-create-multiple-tasks-retry-cancelled-button'
                                                     disabled={!countCancelled}
                                                     onClick={onRetryCancelledTasks}
-                                                >
-                                                    Retry cancelled tasks
-                                                </Button>
+                                                >{translate('Retry cancelled tasks')}</Button>
                                             </Col>
                                         ) : null
                                     }
@@ -148,9 +143,7 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                                             className='cvat-create-multiple-tasks-after-finish-button'
                                             type='primary'
                                             onClick={onOk}
-                                        >
-                                            Ok
-                                        </Button>
+                                        >{translate('Ok')}</Button>
                                     </Col>
                                 </>
                             ) : (
@@ -159,9 +152,7 @@ export default function MultiTasksProgress(props: Props): JSX.Element {
                                         className='cvat-create-multiple-tasks-cancel-pending-button'
                                         onClick={onCancel}
                                         disabled={!countPending}
-                                    >
-                                        Cancel pending tasks
-                                    </Button>
+                                    >{translate('Cancel pending tasks')}</Button>
                                 </Col>
                             )}
                     </Row>

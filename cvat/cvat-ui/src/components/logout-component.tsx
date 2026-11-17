@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import Spin from 'antd/lib/spin';
 import Alert from 'antd/lib/alert';
 import React, { useEffect, useState } from 'react';
@@ -25,10 +26,10 @@ async function requestEndSessionURL(mode: 'logout' | 'switch', nextPath: string)
     if (!response.ok) {
         const detail = typeof body === 'object' && body !== null && 'detail' in body &&
             typeof body.detail === 'string' ? body.detail : `HTTP ${response.status}`;
-        throw new Error(`Không thể chuẩn bị đăng xuất SSO: ${detail}`);
+        throw new Error(formatMessage('Không thể chuẩn bị đăng xuất SSO: {0}', [String(detail)]));
     }
     if (typeof body !== 'object' || body === null || !('url' in body) || typeof body.url !== 'string') {
-        throw new Error('Máy chủ trả về địa chỉ đăng xuất SSO không hợp lệ');
+        throw new Error(translate('Máy chủ trả về địa chỉ đăng xuất SSO không hợp lệ'));
     }
     return (body as EndSessionResponse).url;
 }
@@ -62,7 +63,7 @@ function LogoutComponent(): JSX.Element {
     if (error) {
         return (
             <div className='cvat-logout-page cvat-spinner-container'>
-                <Alert type='error' showIcon message='Không thể đăng xuất' description={error} />
+                <Alert type='error' showIcon message={translate('Không thể đăng xuất')} description={error} />
             </div>
         );
     }

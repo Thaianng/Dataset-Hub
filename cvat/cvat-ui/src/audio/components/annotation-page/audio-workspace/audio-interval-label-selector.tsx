@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import Popover from 'antd/lib/popover';
 import { EditOutlined } from '@ant-design/icons';
@@ -61,7 +62,7 @@ export default function AudioIntervalLabelSelector({
         >
             <div className='cvat-audio-region-label-trigger' role='button' tabIndex={0}>
                 <span className='cvat-audio-region-label-color' style={{ backgroundColor: activeLabel?.color || '#9CA3AF' }} />
-                <span className='cvat-audio-region-label-trigger-name'>{activeLabel?.name || 'No label'}</span>
+                <span className='cvat-audio-region-label-trigger-name'>{activeLabel?.name || translate('No label')}</span>
                 {!isReadonly ? <EditOutlined className='cvat-audio-region-label-edit-icon' /> : null}
             </div>
         </Popover>

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -136,21 +137,19 @@ function JobForm(props: Props): JSX.Element {
         onQuantityChange(currentQuantity);
     }, [form, frameSelectionMethod, onQuantityChange, supportsFrameSelection]);
 
-    const description = 'A representative set, 5-15% of randomly chosen frames is recommended';
+    const description = translate('A representative set, 5-15% of randomly chosen frames is recommended');
     const jobTypeItem = (
         <Col key={JobFormSection.JOB_TYPE}>
             <Form.Item
                 name='type'
-                label='Job type'
-                rules={[{ required: true, message: 'Please, specify Job type' }]}
+                label={translate('Job type')}
+                rules={[{ required: true, message: translate('Please, specify Job type') }]}
             >
                 <Select
                     virtual={false}
                     className='cvat-select-job-type'
                 >
-                    <Select.Option value={JobType.GROUND_TRUTH}>
-                        Ground truth
-                    </Select.Option>
+                    <Select.Option value={JobType.GROUND_TRUTH}>{translate('Ground truth')}</Select.Option>
                 </Select>
             </Form.Item>
         </Col>
@@ -160,20 +159,16 @@ function JobForm(props: Props): JSX.Element {
         <Col key={JobFormSection.FRAME_SELECTION}>
             <Form.Item
                 name='frameSelectionMethod'
-                label='Frame selection method'
-                rules={[{ required: true, message: 'Please, specify frame selection method' }]}
+                label={translate('Frame selection method')}
+                rules={[{ required: true, message: translate('Please, specify frame selection method') }]}
             >
                 <Select
                     virtual={false}
                     className='cvat-select-frame-selection-method'
                     onChange={setFrameSelectionMethod}
                 >
-                    <Select.Option value={FrameSelectionMethod.RANDOM}>
-                        Random
-                    </Select.Option>
-                    <Select.Option value={FrameSelectionMethod.RANDOM_PER_JOB}>
-                        Random per job
-                    </Select.Option>
+                    <Select.Option value={FrameSelectionMethod.RANDOM}>{translate('Random')}</Select.Option>
+                    <Select.Option value={FrameSelectionMethod.RANDOM_PER_JOB}>{translate('Random per job')}</Select.Option>
                 </Select>
             </Form.Item>
         </Col>
@@ -188,7 +183,7 @@ function JobForm(props: Props): JSX.Element {
                         label={(
                             <Space>
                                 {frameSelectionMethod === FrameSelectionMethod.RANDOM ?
-                                    'Quantity' : 'Quantity per job'}
+                                    translate('Quantity') : translate('Quantity per job')}
                                 <CVATTooltip title={description}>
                                     <QuestionCircleOutlined
                                         style={{ opacity: 0.5 }}
@@ -196,7 +191,7 @@ function JobForm(props: Props): JSX.Element {
                                 </CVATTooltip>
                             </Space>
                         )}
-                        rules={[{ required: true, message: 'Please, specify quantity' }]}
+                        rules={[{ required: true, message: translate('Please, specify quantity') }]}
                     >
                         <InputNumber
                             className='cvat-input-frame-quantity'
@@ -213,16 +208,14 @@ function JobForm(props: Props): JSX.Element {
                             <Form.Item
                                 name='frameCount'
                                 label={(
-                                    <Space>
-                                        Frame count
-                                        <CVATTooltip title={description}>
-                                            <QuestionCircleOutlined
-                                                style={{ opacity: 0.5 }}
-                                            />
-                                        </CVATTooltip>
+                                    <Space>{translate('Frame count')}<CVATTooltip title={description}>
+                                        <QuestionCircleOutlined
+                                            style={{ opacity: 0.5 }}
+                                        />
+                                    </CVATTooltip>
                                     </Space>
                                 )}
-                                rules={[{ required: true, message: 'Please, specify frame count' }]}
+                                rules={[{ required: true, message: translate('Please, specify frame count') }]}
                             >
                                 <InputNumber
                                     className='cvat-input-frame-count'
@@ -238,7 +231,7 @@ function JobForm(props: Props): JSX.Element {
                 <Col>
                     <Form.Item
                         name='randomSeed'
-                        label='Seed'
+                        label={translate('Seed')}
                     >
                         <InputNumber
                             className='cvat-input-seed'
@@ -283,9 +276,7 @@ function JobForm(props: Props): JSX.Element {
                             onClick={onSubmit}
                             loading={fetching}
                             disabled={fetching}
-                        >
-                            Submit
-                        </Button>
+                        >{translate('Submit')}</Button>
                     </Col>
                 </Row>
             </Col>

@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useCurrentUser } from "../api/useCurrentUser";
@@ -14,7 +16,7 @@ function errorMessage(error: unknown): string {
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(
+  return new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(value),
   );
 }
@@ -57,15 +59,15 @@ export default function TrashPage(): React.JSX.Element {
     <div className="admin-users-page hub-management-page" data-testid="TrashPage">
 
       <main className="admin-users-shell">
-        <DatasetTabHeader title="Thùng rác" description="Khôi phục dataset trong 7 ngày hoặc xóa vĩnh viễn sau khi hết hạn."
-          actions={<button type="button" className="btn" onClick={reload} disabled={loading} data-testid="trash-refresh">Làm mới</button>} />
+        <DatasetTabHeader title={translate("Thùng rác")} description={translate("Khôi phục dataset trong 7 ngày hoặc xóa vĩnh viễn sau khi hết hạn.")}
+          actions={<button type="button" className="btn" onClick={reload} disabled={loading} data-testid="trash-refresh">{translate("Làm mới")}</button>} />
 
         {error && <div className="user-form-error user-directory-error" role="alert">{error}</div>}
 
         {loading ? (
-          <ListSkeleton rows={4} height={56} label="Đang tải danh sách Trash" />
+          <ListSkeleton rows={4} height={56} label={translate("Đang tải danh sách Trash")} />
         ) : datasets.length === 0 ? (
-          <div className="user-directory-empty">Thùng rác đang trống.</div>
+          <div className="user-directory-empty">{translate("Thùng rác đang trống.")}</div>
         ) : (
           <div className="user-directory-list">
             {datasets.map((dataset) => {
@@ -77,16 +79,16 @@ export default function TrashPage(): React.JSX.Element {
                       <div>
                         <strong>{dataset.pretty_name}</strong>
                         {overdue ? (
-                          <span className="user-admin-badge">Quá hạn — có thể xoá vĩnh viễn</span>
+                          <span className="user-admin-badge">{translate("Quá hạn — có thể xoá vĩnh viễn")}</span>
                         ) : (
-                          <span className="user-disabled-badge">Trong thùng rác</span>
+                          <span className="user-disabled-badge">{translate("Trong thùng rác")}</span>
                         )}
                       </div>
                       <code>{dataset.slug}</code>
                       <small>
                         {overdue ?
-                          "Đủ điều kiện xoá vĩnh viễn" :
-                          `Xoá vĩnh viễn sau ${formatDate(dataset.delete_at ?? dataset.updated_at)}`}
+                          translate("Đủ điều kiện xoá vĩnh viễn") :
+                          formatMessage("Xoá vĩnh viễn sau {0}", [String(formatDate(dataset.delete_at ?? dataset.updated_at))])}
                       </small>
                     </div>
 
@@ -97,15 +99,13 @@ export default function TrashPage(): React.JSX.Element {
                         onClick={() => { void handleRestore(dataset.dataset_id); }}
                         disabled={restoringId === dataset.dataset_id}
                       >
-                        {restoringId === dataset.dataset_id ? "Đang khôi phục…" : "Khôi phục"}
+                        {restoringId === dataset.dataset_id ? translate("Đang khôi phục…") : "Khôi phục"}
                       </button>
                       <button
                         type="button"
                         className="btn danger" data-testid={`trash-purge-${dataset.dataset_id}`}
                         onClick={() => setPurging(dataset)}
-                      >
-                        Xoá vĩnh viễn
-                      </button>
+                      >{translate("Xoá vĩnh viễn")}</button>
                     </div>
                   </div>
                 </article>

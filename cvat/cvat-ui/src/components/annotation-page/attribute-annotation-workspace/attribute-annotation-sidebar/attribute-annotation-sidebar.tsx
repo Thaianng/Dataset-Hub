@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import { connect } from 'react-redux';
 import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
@@ -54,44 +55,44 @@ interface LabelAttrMap {
 
 const componentShortcuts = {
     NEXT_ATTRIBUTE: {
-        name: 'Next attribute',
-        description: 'Go to the next attribute',
+        name: translate('Next attribute'),
+        description: translate('Go to the next attribute'),
         sequences: ['down'],
         scope: ShortcutScope.ATTRIBUTE_ANNOTATION_WORKSPACE,
     },
     PREVIOUS_ATTRIBUTE: {
-        name: 'Previous attribute',
-        description: 'Go to the previous attribute',
+        name: translate('Previous attribute'),
+        description: translate('Go to the previous attribute'),
         sequences: ['up'],
         scope: ShortcutScope.ATTRIBUTE_ANNOTATION_WORKSPACE,
     },
     SWITCH_LOCK: {
-        name: 'Lock/unlock an object',
-        description: 'Change locked state for an active object',
+        name: translate('Lock/unlock an object'),
+        description: translate('Change locked state for an active object'),
         sequences: ['l'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     SWITCH_OCCLUDED: {
-        name: 'Switch occluded',
-        description: 'Change occluded property for an active object',
+        name: translate('Switch occluded'),
+        description: translate('Change occluded property for an active object'),
         sequences: ['q', '/'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     SWITCH_PINNED: {
-        name: 'Switch pinned property',
-        description: 'Change pinned property for an active object',
+        name: translate('Switch pinned property'),
+        description: translate('Change pinned property for an active object'),
         sequences: ['p'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     NEXT_KEY_FRAME: {
-        name: 'Next keyframe',
-        description: 'Go to the next keyframe of an active track',
+        name: translate('Next keyframe'),
+        description: translate('Go to the next keyframe of an active track'),
         sequences: ['r'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     PREV_KEY_FRAME: {
-        name: 'Previous keyframe',
-        description: 'Go to the previous keyframe of an active track',
+        name: translate('Previous keyframe'),
+        description: translate('Go to the previous keyframe of an active track'),
         sequences: ['e'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
@@ -323,7 +324,7 @@ function AttributeAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.
                     className='cvat-objects-sidebar-sider'
                     onClick={collapse}
                 >
-                    {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                    {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
                 </span>
                 <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
                 <div className='cvat-sidebar-collapse-button-spacer' />
@@ -373,7 +374,7 @@ function AttributeAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.
                     </>
                 ) : (
                     <div className='attribute-annotations-sidebar-not-found-wrapper'>
-                        <Text strong>No attributes found</Text>
+                        <Text strong>{translate('No attributes found')}</Text>
                     </div>
                 )}
 
@@ -389,11 +390,11 @@ function AttributeAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.
                 className='cvat-objects-sidebar-sider'
                 onClick={collapse}
             >
-                {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
             </span>
             <div className='cvat-sidebar-collapse-button-spacer' />
             <div className='attribute-annotations-sidebar-not-found-wrapper'>
-                <Text strong>No objects found</Text>
+                <Text strong>{translate('No objects found')}</Text>
             </div>
         </Layout.Sider>
     );

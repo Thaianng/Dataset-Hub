@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import Modal from 'antd/lib/modal';
 import Text from 'antd/lib/typography/Text';
@@ -41,7 +42,7 @@ function AudioTimeInput({
             <Text className='cvat-audio-remove-annotations-time-label'>{`${label}:`}</Text>
             <InputNumber
                 min={0}
-                placeholder='min'
+                placeholder={translate('min')}
                 className='cvat-audio-remove-annotations-time-input'
                 value={value.minutes}
                 onChange={(minutes) => onChange({ ...value, minutes: minutes ?? undefined })}
@@ -50,7 +51,7 @@ function AudioTimeInput({
             <InputNumber
                 min={0}
                 max={59}
-                placeholder='sec'
+                placeholder={translate('sec')}
                 className='cvat-audio-remove-annotations-time-input'
                 value={value.seconds}
                 onChange={(seconds) => onChange({ ...value, seconds: seconds ?? undefined })}
@@ -89,13 +90,13 @@ function AudioRemoveAnnotationsConfirm(props: RemoveAnnotationsConfirmProps): JS
         <Modal
             destroyOnClose
             open={open}
-            title='Remove Audio Annotations'
+            title={translate('Remove Audio Annotations')}
             className='cvat-modal-confirm-remove-annotation cvat-modal-confirm-remove-audio-annotation'
             okButtonProps={{
                 type: 'primary',
                 danger: true,
             }}
-            okText='Remove'
+            okText={translate('Remove')}
             onCancel={onClose}
             onOk={() => {
                 const from = timeToMilliseconds(removeFrom);
@@ -109,10 +110,10 @@ function AudioRemoveAnnotationsConfirm(props: RemoveAnnotationsConfirmProps): JS
             }}
         >
             <div>
-                <Text>You are about to remove audio intervals from this job. </Text>
-                <Text>Without a range, all audio intervals will be removed. </Text>
-                <Text>To remove intervals only in a time span, set the range below. </Text>
-                <Text>Changes take effect only when you save the job.</Text>
+                <Text>{`${translate('You are about to remove audio intervals from this job.')} `}</Text>
+                <Text>{`${translate('Without a range, all audio intervals will be removed.')} `}</Text>
+                <Text>{`${translate('To remove intervals only in a time span, set the range below.')} `}</Text>
+                <Text>{translate('Changes take effect only when you save the job.')}</Text>
                 <br />
                 <br />
                 <br />
@@ -120,11 +121,11 @@ function AudioRemoveAnnotationsConfirm(props: RemoveAnnotationsConfirmProps): JS
                     bordered={false}
                     items={[{
                         key: 1,
-                        label: <Text>Select Time Range</Text>,
+                        label: <Text>{translate('Select Time Range')}</Text>,
                         children: (
                             <div className='cvat-audio-remove-annotations-time-range'>
-                                <AudioTimeInput label='From' value={removeFrom} onChange={setRemoveFrom} />
-                                <AudioTimeInput label='To' value={removeUpTo} onChange={setRemoveUpTo} />
+                                <AudioTimeInput label={translate('From')} value={removeFrom} onChange={setRemoveFrom} />
+                                <AudioTimeInput label={translate('To')} value={removeUpTo} onChange={setRemoveUpTo} />
                             </div>
                         ),
                     }]}

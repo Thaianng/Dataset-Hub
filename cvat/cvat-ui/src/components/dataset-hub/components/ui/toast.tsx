@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import * as React from "react";
 import {
   AlertTriangle, CheckCircle2, Info, X,
@@ -116,7 +117,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
                 className="shrink-0 cursor-pointer rounded-[var(--radius-sm)] p-0.5 opacity-60 transition-opacity hover:opacity-100"
               >
                 <X className="size-3.5" />
-                <span className="sr-only">Đóng thông báo</span>
+                <span className="sr-only">{translate("Đóng thông báo")}</span>
               </button>
             </div>
           );
@@ -128,6 +129,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
 
 export function useToast(): ToastContextValue {
   const ctx = React.useContext(ToastContext);
-  if (!ctx) throw new Error("useToast phải được dùng bên trong <ToastProvider>");
+  if (!ctx) throw new Error(translate("useToast phải được dùng bên trong <ToastProvider>"));
   return ctx;
 }

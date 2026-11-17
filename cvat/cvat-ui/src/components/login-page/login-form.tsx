@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -56,9 +57,7 @@ function LoginFormComponent(props: Props): JSX.Element {
     const forgotPasswordLink = (
         <Col className='cvat-credentials-link'>
             <Text strong>
-                <Link to={{ pathname: '/auth/password/reset', search: resetSearch }}>
-                    Quên mật khẩu?
-                </Link>
+                <Link to={{ pathname: '/auth/password/reset', search: resetSearch }}>{translate('Quên mật khẩu?')}</Link>
             </Text>
         </Col>
     );
@@ -83,15 +82,11 @@ function LoginFormComponent(props: Props): JSX.Element {
                     !credential && renderRegistrationComponent && (
                         <Row>
                             <Col className='cvat-credentials-link'>
-                                <Text strong>
-                                    New user?&nbsp;
-                                    <Link to={{
-                                        pathname: '/auth/register',
-                                        search: authQuery ? new URLSearchParams(authQuery).toString() : '',
-                                    }}
-                                    >
-                                        Create an account
-                                    </Link>
+                                <Text strong>{`${translate('New user?')}\u00a0`}<Link to={{
+                                    pathname: '/auth/register',
+                                    search: authQuery ? new URLSearchParams(authQuery).toString() : '',
+                                }}
+                                >{translate('Create an account')}</Link>
                                 </Text>
                             </Col>
                         </Row>
@@ -102,7 +97,7 @@ function LoginFormComponent(props: Props): JSX.Element {
                 }
             </Row>
             <Col>
-                <Title level={2}> Đăng nhập </Title>
+                <Title level={2}>{` ${translate('Đăng nhập')} `}</Title>
             </Col>
             <Form
                 className='cvat-login-form cvat-login-form-extended'
@@ -117,11 +112,11 @@ function LoginFormComponent(props: Props): JSX.Element {
                         <Form.Item
                             className='cvat-credentials-form-item'
                             name='credential'
-                            label='Email hoặc tên đăng nhập'
+                            label={translate('Email hoặc tên đăng nhập')}
                             rules={[
                                 {
                                     required: true,
-                                    message: 'Vui lòng nhập email hoặc tên đăng nhập',
+                                    message: translate('Vui lòng nhập email hoặc tên đăng nhập'),
                                 },
                             ]}
                         >
@@ -150,11 +145,11 @@ function LoginFormComponent(props: Props): JSX.Element {
                         <Form.Item
                             className='cvat-credentials-form-item'
                             name='password'
-                            label='Mật khẩu'
+                            label={translate('Mật khẩu')}
                             rules={[
                                 {
                                     required: true,
-                                    message: 'Vui lòng nhập mật khẩu',
+                                    message: translate('Vui lòng nhập mật khẩu'),
                                 },
                             ]}
                         >
@@ -168,9 +163,7 @@ function LoginFormComponent(props: Props): JSX.Element {
                                 className='cvat-credentials-action-button'
                                 loading={fetching}
                                 htmlType='submit'
-                            >
-                                Đăng nhập
-                            </Button>
+                            >{translate('Đăng nhập')}</Button>
                         </Form.Item>
                     </>
                 )}

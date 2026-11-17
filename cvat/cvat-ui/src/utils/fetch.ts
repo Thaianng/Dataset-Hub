@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { getCore, Task } from 'cvat-core-wrapper';
 
 const core = getCore();
@@ -11,7 +12,7 @@ export async function fetchTask(id: number): Promise<Task> {
     try {
         [taskInstance] = await core.tasks.get({ id });
     } catch (_error: unknown) {
-        throw new Error('The task was not found on the server');
+        throw new Error(translate('The task was not found on the server'));
     }
     return taskInstance;
 }

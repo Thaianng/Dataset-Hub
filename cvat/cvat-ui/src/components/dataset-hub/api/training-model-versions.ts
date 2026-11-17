@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+
 export const IDP_PLAYGROUND_URL = "https://p9334-4qfplts7teust4qaen6cb7inho.apps.uavx.vts-ai.space";
 
 export type TrainingSnapshot = {
@@ -48,7 +50,7 @@ export type KieBenchmark = {
 export type ModelVersionCatalog = { versions: ModelVersion[]; kie_bench: KieBenchmark };
 
 export function formatModelMetric(value: number | null | undefined, digits: number): string {
-  return value == null ? "—" : value.toLocaleString("vi-VN", {
+  return value == null ? "—" : value.toLocaleString(intlLocale, {
     minimumFractionDigits: digits, maximumFractionDigits: digits,
   });
 }

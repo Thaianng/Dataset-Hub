@@ -1,3 +1,4 @@
+import { translate } from 'i18n';
 // Copyright (C) CVAT.ai Corporation
 //
 // SPDX-License-Identifier: MIT
@@ -5,7 +6,7 @@
 export async function toClipboard(text: string): Promise<boolean> {
     const fallback = (): boolean => {
         // eslint-disable-next-line
-        window.prompt('Browser Clipboard API not allowed, please copy manually', text);
+        window.prompt(translate('Browser Clipboard API not allowed, please copy manually'), text);
         return false;
     };
 

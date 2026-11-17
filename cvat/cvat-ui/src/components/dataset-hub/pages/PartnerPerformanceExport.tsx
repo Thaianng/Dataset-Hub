@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, Select, Space,
@@ -39,16 +40,16 @@ export default function PartnerPerformanceExport({
     } finally { setBusy(false); }
   }
   return <div className="partner-report-export">
-    <Space wrap><span className="partner-report-label">Kỳ hoạt động</span>
-      <Select aria-label="Kỳ hoạt động trong báo cáo PDF" data-testid="partner-performance-period" value={days}
+    <Space wrap><span className="partner-report-label">{translate("Kỳ hoạt động")}</span>
+      <Select aria-label={translate("Kỳ hoạt động trong báo cáo PDF")} data-testid="partner-performance-period" value={days}
         disabled={busy} onChange={setDays} options={[
-          { value: 1, label: "24 giờ" }, { value: 7, label: "7 ngày" },
-          { value: 30, label: "30 ngày" }, { value: 90, label: "90 ngày" },
+          { value: 1, label: translate("24 giờ") }, { value: 7, label: translate("7 ngày") },
+          { value: 30, label: translate("30 ngày") }, { value: 90, label: translate("90 ngày") },
         ]} />
       <Button icon={<FilePdfOutlined />} loading={busy} data-testid="partner-performance-export"
-        onClick={() => { void download(); }}>Xuất PDF</Button>
+        onClick={() => { void download(); }}>{translate("Xuất PDF")}</Button>
     </Space>
-    {error && <Alert type="error" showIcon message="Chưa xuất được PDF" description={error}
+    {error && <Alert type="error" showIcon message={translate("Chưa xuất được PDF")} description={error}
       data-testid="partner-performance-export-error" />}
   </div>;
 }

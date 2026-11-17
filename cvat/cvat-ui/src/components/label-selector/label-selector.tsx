@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import Select, { SelectProps } from 'antd/lib/select';
 
@@ -68,7 +69,7 @@ export default function LabelSelector(props: Props): JSX.Element {
                 if (label) {
                     onChange(label);
                 } else {
-                    throw new Error(`Label with id ${newValue} was not found within the list`);
+                    throw new Error(formatMessage('Label with id {0} was not found within the list', [String(newValue)]));
                 }
             }}
             onInputKeyDown={(event) => {

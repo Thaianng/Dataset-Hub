@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 import { Row, Col } from 'antd/lib/grid';
@@ -65,7 +66,7 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
     items.push([(
         <Row key='player-step' align='bottom' className='cvat-player-settings-step cvat-player-setting'>
             <Col>
-                <Text className='cvat-text-color'> Player step </Text>
+                <Text className='cvat-text-color'>{` ${translate('Player step')} `}</Text>
                 <InputNumber
                     min={minFrameStep}
                     max={maxFrameStep}
@@ -78,11 +79,7 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                 />
             </Col>
             <Col offset={1}>
-                <Text type='secondary'>
-                    Number of frames skipped when selecting
-                    <Icon component={BackJumpIcon} />
-                    or
-                    <Icon component={ForwardJumpIcon} />
+                <Text type='secondary'>{translate('Number of frames skipped when selecting')}<Icon component={BackJumpIcon} />{translate('or')}<Icon component={ForwardJumpIcon} />
                 </Text>
             </Col>
         </Row>
@@ -91,7 +88,7 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
     items.push([(
         <Row key='player-speed' align='middle' className='cvat-player-settings-speed cvat-player-setting'>
             <Col>
-                <Text className='cvat-text-color'> Player speed </Text>
+                <Text className='cvat-text-color'>{` ${translate('Player speed')} `}</Text>
                 <Select
                     className='cvat-player-settings-speed-select'
                     value={frameSpeed}
@@ -103,36 +100,24 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                         key='fastest'
                         value={FrameSpeed.Fastest}
                         className='cvat-player-settings-speed-fastest'
-                    >
-                        Fastest
-                    </Select.Option>
-                    <Select.Option key='fast' value={FrameSpeed.Fast} className='cvat-player-settings-speed-fast'>
-                        Fast
-                    </Select.Option>
+                    >{translate('Fastest')}</Select.Option>
+                    <Select.Option key='fast' value={FrameSpeed.Fast} className='cvat-player-settings-speed-fast'>{translate('Fast')}</Select.Option>
                     <Select.Option
                         key='usual'
                         value={FrameSpeed.Usual}
                         className='cvat-player-settings-speed-usual'
-                    >
-                        Usual
-                    </Select.Option>
-                    <Select.Option key='slow' value={FrameSpeed.Slow} className='cvat-player-settings-speed-slow'>
-                        Slow
-                    </Select.Option>
+                    >{translate('Usual')}</Select.Option>
+                    <Select.Option key='slow' value={FrameSpeed.Slow} className='cvat-player-settings-speed-slow'>{translate('Slow')}</Select.Option>
                     <Select.Option
                         key='slower'
                         value={FrameSpeed.Slower}
                         className='cvat-player-settings-speed-slower'
-                    >
-                        Slower
-                    </Select.Option>
+                    >{translate('Slower')}</Select.Option>
                     <Select.Option
                         key='slowest'
                         value={FrameSpeed.Slowest}
                         className='cvat-player-settings-speed-slowest'
-                    >
-                        Slowest
-                    </Select.Option>
+                    >{translate('Slowest')}</Select.Option>
                 </Select>
             </Col>
         </Row>
@@ -155,9 +140,7 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                     <Button
                         className='cvat-select-canvas-background-color-button'
                         type='default'
-                    >
-                        Select canvas background color
-                    </Button>
+                    >{translate('Select canvas background color')}</Button>
                 </Popover>
             </Col>
         </Row>
@@ -174,12 +157,10 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                             onChange={(event: CheckboxChangeEvent): void => {
                                 onSwitchResetZoom(event.target.checked);
                             }}
-                        >
-                            Reset zoom
-                        </Checkbox>
+                        >{translate('Reset zoom')}</Checkbox>
                     </Col>
                     <Col span={24}>
-                        <Text type='secondary'> Fit image after changing frame </Text>
+                        <Text type='secondary'>{` ${translate('Fit image after changing frame')} `}</Text>
                     </Col>
                 </Row>
             </Col>
@@ -192,12 +173,10 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                             onChange={(event: CheckboxChangeEvent): void => {
                                 onSwitchRotateAll(event.target.checked);
                             }}
-                        >
-                            Rotate all images
-                        </Checkbox>
+                        >{translate('Rotate all images')}</Checkbox>
                     </Col>
                     <Col span={24}>
-                        <Text type='secondary'> Rotate all images simultaneously </Text>
+                        <Text type='secondary'>{` ${translate('Rotate all images simultaneously')} `}</Text>
                     </Col>
                 </Row>
             </Col>
@@ -215,12 +194,10 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                             onChange={(event: CheckboxChangeEvent): void => {
                                 onSwitchSmoothImage(event.target.checked);
                             }}
-                        >
-                            Smooth image
-                        </Checkbox>
+                        >{translate('Smooth image')}</Checkbox>
                     </Col>
                     <Col span={24}>
-                        <Text type='secondary'> Smooth image when zoom-in it </Text>
+                        <Text type='secondary'>{` ${translate('Smooth image when zoom-in it')} `}</Text>
                     </Col>
                 </Row>
             </Col>
@@ -232,12 +209,10 @@ export default function PlayerSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchShowingDeletedFrames(event.target.checked);
                         }}
-                    >
-                        Show deleted frames
-                    </Checkbox>
+                    >{translate('Show deleted frames')}</Checkbox>
                 </Row>
                 <Row>
-                    <Text type='secondary'>You will be able to navigate and restore deleted frames</Text>
+                    <Text type='secondary'>{translate('You will be able to navigate and restore deleted frames')}</Text>
                 </Row>
             </Col>
         </Row>

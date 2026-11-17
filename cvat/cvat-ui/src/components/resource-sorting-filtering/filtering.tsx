@@ -3,9 +3,11 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { AntdConfig } from 'i18n/query-builder';
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import {
-    Builder, Config, AntdConfig, ImmutableTree, Query, Utils as QbUtils,
+    Builder, Config, ImmutableTree, Query, Utils as QbUtils,
 } from '@react-awesome-query-builder/antd';
 import '@modules/@react-awesome-query-builder/antd/css/styles.css';
 import {
@@ -53,7 +55,7 @@ function keepFilterInLocalStorage(filter: string, storageKey: string, capacity: 
     try {
         savedItems = JSON.parse(localStorage.getItem(storageKey) || '[]');
         if (!Array.isArray(savedItems) || savedItems.some((item: any) => typeof item !== 'string')) {
-            throw new Error('Wrong filters value stored');
+            throw new Error(translate('Wrong filters value stored'));
         }
     } catch (_: any) {
         // nothing to do
@@ -68,7 +70,7 @@ function receiveRecentFilters(storageKey: string): Record<string, string> {
     try {
         recentFilters = JSON.parse(localStorage.getItem(storageKey) || '[]');
         if (!Array.isArray(recentFilters) || recentFilters.some((item: any) => typeof item !== 'string')) {
-            throw new Error('Wrong filters value stored');
+            throw new Error(translate('Wrong filters value stored'));
         }
     } catch (_: any) {
         // nothing to do
@@ -294,9 +296,7 @@ export default function ResourceFilterHOC(
                                 className='cvat-quick-filters-button'
                                 type='default'
                                 onClick={() => onPredefinedVisibleChange(!predefinedVisible)}
-                            >
-                                Quick filters
-                                { appliedFilter.predefined ?
+                            >{translate('Quick filters')}{ appliedFilter.predefined ?
                                     <FilterFilled /> :
                                     <FilterOutlined />}
                             </Button>
@@ -355,9 +355,7 @@ export default function ResourceFilterHOC(
                                         onClick={
                                             () => onRecentVisibleChange(!recentVisible)
                                         }
-                                    >
-                                        Recent
-                                        <DownOutlined />
+                                    >{translate('Recent')}<DownOutlined />
                                     </Button>
                                 </Popover>
                             ) : null}
@@ -383,9 +381,7 @@ export default function ResourceFilterHOC(
                                             built: null,
                                         });
                                     }}
-                                >
-                                    Reset
-                                </Button>
+                                >{translate('Reset')}</Button>
                                 <Button
                                     className='cvat-apply-filters-button'
                                     size='small'
@@ -404,9 +400,7 @@ export default function ResourceFilterHOC(
                                             built: stringified,
                                         });
                                     }}
-                                >
-                                    Apply
-                                </Button>
+                                >{translate('Apply')}</Button>
                             </Space>
                         </div>
                     )}
@@ -416,9 +410,7 @@ export default function ResourceFilterHOC(
                         className='cvat-switch-filters-constructor-button'
                         type='default'
                         onClick={() => onBuilderVisibleChange(!builderVisible)}
-                    >
-                        Filter
-                        { appliedFilter.built || appliedFilter.recent ?
+                    >{translate('Filter')}{ appliedFilter.built || appliedFilter.recent ?
                             <FilterFilled /> :
                             <FilterOutlined />}
                     </Button>
@@ -429,9 +421,7 @@ export default function ResourceFilterHOC(
                     size='small'
                     type='link'
                     onClick={() => { setAppliedFilter({ ...defaultAppliedFilter }); }}
-                >
-                    Clear filters
-                </Button>
+                >{translate('Clear filters')}</Button>
             </div>
         );
     }

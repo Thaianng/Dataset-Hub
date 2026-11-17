@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import { useHistory } from 'react-router';
 import { useDispatch } from 'react-redux';
@@ -69,7 +70,7 @@ function TopBarComponent(props: Readonly<Props>): JSX.Element {
                             }}
                             defaultValue={query.search ?? ''}
                             className='cvat-projects-page-search-bar'
-                            placeholder='Search ...'
+                            placeholder={translate('Search ...')}
                         />
                         <ResourceSelectionInfo selectedCount={selectedCount} onSelectAll={onSelectAll} />
                     </div>
@@ -80,7 +81,7 @@ function TopBarComponent(props: Readonly<Props>): JSX.Element {
                                 setVisibility({ ...defaultVisibility, sorting: visible })
                             )}
                             defaultFields={query.sort?.split(',') || ['-ID']}
-                            sortingFields={['ID', 'Assignee', 'Owner', 'Status', 'Name', 'Updated date']}
+                            sortingFields={['ID', 'Assignee', 'Owner', 'Status', 'Name', translate('Updated date')]}
                             onApplySorting={onApplySorting}
                         />
                         <FilteringComponent
@@ -115,18 +116,14 @@ function TopBarComponent(props: Readonly<Props>): JSX.Element {
                                     type='primary'
                                     onClick={(): void => history.push('/projects/create')}
                                     icon={<PlusOutlined />}
-                                >
-                                    Create a new project
-                                </Button>
+                                >{translate('Create a new project')}</Button>
                                 <Button
                                     className='cvat-import-project-button'
                                     type='primary'
                                     disabled={importing}
                                     icon={importing ? <LoadingOutlined /> : <UploadOutlined />}
                                     onClick={() => dispatch(importActions.openImportBackupModal('project'))}
-                                >
-                                    Create from backup
-                                </Button>
+                                >{translate('Create from backup')}</Button>
                             </div>
                         )}
                     >

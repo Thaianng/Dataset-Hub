@@ -1,6 +1,7 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import {
     Alert, Button, Empty, Input, Modal, Pagination, Skeleton, Tabs, Tooltip, message,
@@ -40,16 +41,16 @@ function searchText(value: string): string {
 }
 
 function labelGeometry(label: Label): string {
-    if (labelTasks(label)[0] === 'kie') return 'Toàn ảnh / box';
-    if (['QA', 'OCR'].includes(label.name)) return 'Toàn ảnh';
+    if (labelTasks(label)[0] === 'kie') return translate('Toàn ảnh / box');
+    if (['QA', 'OCR'].includes(label.name)) return translate('Toàn ảnh');
     const names: Record<LabelType, string> = {
-        tag: 'Toàn ảnh',
-        any: 'Linh hoạt',
-        rectangle: 'Bounding box',
+        tag: translate('Toàn ảnh'),
+        any: translate('Linh hoạt'),
+        rectangle: translate('Bounding box'),
         ellipse: 'Ellipse',
         polygon: 'Polygon',
-        polyline: 'Đường',
-        points: 'Điểm',
+        polyline: translate('Đường'),
+        points: translate('Điểm'),
         mask: 'Mask',
         skeleton: 'Skeleton',
         cuboid: 'Cuboid',
@@ -76,19 +77,19 @@ function LabelManager({ labels, settings, onSubmit }: {
     const needle = searchText(search.trim());
     const scoped = listed.filter((label) => task === 'all' || labelTasks(label).includes(task));
     const filtered = scoped.filter((label) => searchText(`${label.name} ${fieldKey(label)}`).includes(needle));
-    const addLabel = task === 'kie' ? 'Thêm trường' : 'Thêm nhãn';
+    const addLabel = task === 'kie' ? translate('Thêm trường') : translate('Thêm nhãn');
     const ordered = order === 'source' ? filtered : [...filtered].sort((first, second) => (
         first.name.localeCompare(second.name, 'vi') * (order === 'ascend' ? 1 : -1)
     ));
     const visible = ordered.slice((page - 1) * pageSize, page * pageSize);
-    let emptyDescription = 'Chưa có nhãn. Chọn “Thêm nhãn” để bắt đầu.';
-    if (task !== 'all') emptyDescription = `Chưa có nhãn ${annotationTaskNames[task]}. Chọn “${addLabel}” để bắt đầu.`;
-    if (draft) emptyDescription = 'Nhãn mới sẽ xuất hiện tại đây sau khi lưu.';
-    if (needle) emptyDescription = 'Không tìm thấy nhãn. Thử tên khác hoặc xóa từ khóa.';
+    let emptyDescription = translate('Chưa có nhãn. Chọn “Thêm nhãn” để bắt đầu.');
+    if (task !== 'all') emptyDescription = formatMessage('Chưa có nhãn {0}. Chọn “{1}” để bắt đầu.', [String(annotationTaskNames[task]), String(addLabel)]);
+    if (draft) emptyDescription = translate('Nhãn mới sẽ xuất hiện tại đây sau khi lưu.');
+    if (needle) emptyDescription = translate('Không tìm thấy nhãn. Thử tên khác hoặc xóa từ khóa.');
     const singletonExists = ['ocr', 'qa'].includes(task) && listed.some((label) => labelTasks(label).includes(task));
     const create = (): void => {
         const selected = task === 'all' ? editableTasks[0] : task;
-        if (!selected) throw new Error('Chọn task cho dataset trong Hub trước khi tạo nhãn.');
+        if (!selected) throw new Error(translate('Chọn task cho dataset trong Hub trước khi tạo nhãn.'));
         setError('');
         setDraft({ task: selected, label: null });
     };
@@ -105,14 +106,14 @@ function LabelManager({ labels, settings, onSubmit }: {
         setPage(1);
         setTask(draft ? draft.task : 'all');
         setDraft(null);
-        message.success(definition.id === undefined ? 'Đã tạo nhãn.' : 'Đã lưu nhãn.');
+        message.success(definition.id === undefined ? translate('Đã tạo nhãn.') : translate('Đã lưu nhãn.'));
     };
     const remove = (label: Label): void => {
         Modal.confirm({
-            title: `Xóa nhãn “${label.name}”?`,
-            content: 'Các annotation dùng nhãn này sẽ bị xóa khỏi CVAT. Các phiên bản đã chốt trên Hub được giữ nguyên.',
-            okText: 'Xóa nhãn',
-            cancelText: 'Hủy',
+            title: formatMessage('Xóa nhãn “{0}”?', [String(label.name)]),
+            content: translate('Các annotation dùng nhãn này sẽ bị xóa khỏi CVAT. Các phiên bản đã chốt trên Hub được giữ nguyên.'),
+            okText: translate('Xóa nhãn'),
+            cancelText: translate('Hủy'),
             okType: 'danger',
             okButtonProps: { 'data-testid': 'task-label-delete-confirm' } as React.ComponentProps<typeof Button>,
             onOk: async (): Promise<void> => {
@@ -120,7 +121,7 @@ function LabelManager({ labels, settings, onSubmit }: {
                 try {
                     await submit(labels.filter((item) => item.id !== label.id).map((item) => item.toJSON()));
                     setPage(1);
-                    message.success('Đã xóa nhãn.');
+                    message.success(translate('Đã xóa nhãn.'));
                 } catch (reason) {
                     setError(String(reason));
                     throw reason;
@@ -131,11 +132,11 @@ function LabelManager({ labels, settings, onSubmit }: {
     return <section className='cvat-task-labels-editor' data-testid='task-labels-editor'>
         <header className='cvat-task-labels-heading'>
             <div>
-                <h3>Bộ nhãn <span>{listed.length}</span></h3>
+                <h3>{`${translate('Bộ nhãn')} `}<span>{listed.length}</span></h3>
             </div>
             <div className='cvat-task-labels-actions'>
                 <a href={`/datasets/${settings.dataset_id}?tab=info`} target='_blank' rel='noopener noreferrer'
-                    data-testid='task-label-dataset'>Thông tin dataset <ExportOutlined /></a>
+                    data-testid='task-label-dataset'>{`${translate('Thông tin dataset')} `}<ExportOutlined /></a>
             </div>
         </header>
         {error && <Alert type='error' showIcon message={error} />}
@@ -151,9 +152,9 @@ function LabelManager({ labels, settings, onSubmit }: {
             }))} />
         <div className='cvat-task-label-search'>
             <Input prefix={<SearchOutlined />} value={search} allowClear data-testid='task-label-search'
-                aria-label='Tìm tên nhãn hoặc khóa KIE' placeholder='Tìm tên nhãn hoặc khóa trường KIE…'
+                aria-label={translate('Tìm tên nhãn hoặc khóa KIE')} placeholder={translate('Tìm tên nhãn hoặc khóa trường KIE…')}
                 onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-            <Tooltip title={singletonExists ? `${annotationTaskNames[task]} chỉ cần một nhãn nội dung.` : null}>
+            <Tooltip title={singletonExists ? formatMessage('{0} chỉ cần một nhãn nội dung.', [String(annotationTaskNames[task])]) : null}>
                 <Button type='primary' icon={<PlusOutlined />} data-testid='task-label-add'
                     disabled={!settings.can_edit || saving || !!draft || !!creator || singletonExists ||
                         !editableTasks.length}
@@ -164,16 +165,15 @@ function LabelManager({ labels, settings, onSubmit }: {
             tasks={editableTasks} saving={saving} onTask={(next) => setDraft({ task: next, label: null })}
             onSave={save} onCancel={() => setDraft(null)} />}
         <div className='cvat-task-label-list-caption'>
-            <span>{task === 'kie' ? 'Trường KIE · Toàn ảnh hoặc box' : annotationTaskNames[task]}</span>
+            <span>{task === 'kie' ? translate('Trường KIE · Toàn ảnh hoặc box') : annotationTaskNames[task]}</span>
             <span role='status' data-testid='task-label-result-count'>
-                {filtered.length}{needle ? ` / ${scoped.length}` : ''} nhãn
-            </span>
+                {filtered.length}{needle ? ` / ${scoped.length}` : ''}{` ${translate('nhãn')}`}</span>
         </div>
         <div className='cvat-task-label-grid-toolbar'>
             <Button type='text' data-testid='task-label-sort-name'
                 icon={order === 'descend' ? <SortDescendingOutlined /> : <SortAscendingOutlined />}
                 onClick={() => { setOrder(order === 'ascend' ? 'descend' : 'ascend'); setPage(1); }}>
-                {order === 'descend' ? 'Tên Z–A' : 'Tên A–Z'}
+                {order === 'descend' ? translate('Tên Z–A') : translate('Tên A–Z')}
             </Button>
         </div>
         {visible.length ? <ul className='cvat-task-label-grid' data-testid='task-label-grid'>
@@ -188,14 +188,14 @@ function LabelManager({ labels, settings, onSubmit }: {
                     <span>{task === 'all' ? labelTasks(label).map((item) => annotationTaskNames[item]).join(' · ') :
                         labelGeometry(label)}</span>
                     <div className='cvat-task-label-row-actions'>
-                        <Tooltip title='Sửa nhãn'>
-                            <Button type='text' icon={<EditOutlined />} aria-label={`Sửa nhãn ${label.name}`}
+                        <Tooltip title={translate('Sửa nhãn')}>
+                            <Button type='text' icon={<EditOutlined />} aria-label={formatMessage('Sửa nhãn {0}', [String(label.name)])}
                                 data-testid={`task-label-edit-${label.id}`}
                                 disabled={!settings.can_edit || saving || !!draft || !!creator}
                                 onClick={() => { setError(''); setDraft({ task: labelTasks(label)[0] as LabelTask, label }); }} />
                         </Tooltip>
-                        <Tooltip title='Xóa nhãn'>
-                            <Button type='text' danger icon={<DeleteOutlined />} aria-label={`Xóa nhãn ${label.name}`}
+                        <Tooltip title={translate('Xóa nhãn')}>
+                            <Button type='text' danger icon={<DeleteOutlined />} aria-label={formatMessage('Xóa nhãn {0}', [String(label.name)])}
                                 data-testid={`task-label-delete-${label.id}`}
                                 disabled={!settings.can_edit || saving || !!draft || !!creator}
                                 onClick={() => remove(label)} />
@@ -204,21 +204,19 @@ function LabelManager({ labels, settings, onSubmit }: {
                 </div>
             </li>)}
         </ul> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription}>
-            {needle && <Button data-testid='task-label-reset-search' onClick={() => { setSearch(''); setPage(1); }}>
-                Xóa tìm kiếm
-            </Button>}
+            {needle && <Button data-testid='task-label-reset-search' onClick={() => { setSearch(''); setPage(1); }}>{translate('Xóa tìm kiếm')}</Button>}
         </Empty>}
         <Pagination current={page} pageSize={pageSize} total={filtered.length} showSizeChanger={filtered.length > 9}
             pageSizeOptions={[9, 18, 36]} hideOnSinglePage={filtered.length <= 9}
-            showTotal={(total, range) => `${range[0]}–${range[1]} / ${total} nhãn`}
+            showTotal={(total, range) => formatMessage('{0}–{1} / {2} nhãn', [String(range[0]), String(range[1]), String(total)])}
             locale={{ items_per_page: '/ trang' }} onChange={(nextPage, nextSize) => {
                 setPage(nextSize === pageSize ? nextPage : 1); setPageSize(nextSize);
             }} />
         {settings.can_edit && !draft && <details className='cvat-task-label-advanced'>
-            <summary>Cấu hình nâng cao</summary>
+            <summary>{translate('Cấu hình nâng cao')}</summary>
             <div className='cvat-task-label-native-actions'>
-                <Button disabled={saving || !!creator} onClick={() => setCreator('skeleton')}>Setup skeleton</Button>
-                <Button disabled={saving || !!creator} onClick={() => setCreator('model')}>From model</Button>
+                <Button disabled={saving || !!creator} onClick={() => setCreator('skeleton')}>{translate('Setup skeleton')}</Button>
+                <Button disabled={saving || !!creator} onClick={() => setCreator('model')}>{translate('From model')}</Button>
             </div>
             {creator && <ConstructorCreator creatorType={creator} labelNames={labels.map((label) => label.name)}
                 onCancel={() => setCreator(null)} onCreate={(definition) => {
@@ -226,7 +224,7 @@ function LabelManager({ labels, settings, onSubmit }: {
                         .then(() => setCreator(null)).catch((reason) => setError(String(reason)));
                 }} />}
             <details>
-                <summary>Raw · JSON</summary>
+                <summary>{translate('Raw · JSON')}</summary>
                 <RawViewer labels={labels.map((label) => label.toJSON())} submitting={saving}
                     onSubmit={(definitions) => {
                         submit(definitions.map((label) => transformLabel(label, labels.map((item) => item.toJSON()))))
@@ -256,8 +254,8 @@ export default function TaskLabelsEditor({ projectId, labels, onSubmit }: {
     }, [projectId, retry]);
     if (settings.status === 'loading') return <Skeleton active paragraph={{ rows: 4 }} />;
     if (settings.status === 'error') {
-        return <Alert type='error' showIcon message='Không tải được cấu hình nhãn'
-            description={settings.error} action={<Button onClick={() => setRetry(retry + 1)}>Tải lại</Button>} />;
+        return <Alert type='error' showIcon message={translate('Không tải được cấu hình nhãn')}
+            description={settings.error} action={<Button onClick={() => setRetry(retry + 1)}>{translate('Tải lại')}</Button>} />;
     }
     if (settings.value === null) {
         return <LabelsEditor labels={labels.map((label) => label.toJSON())} onSubmit={onSubmit} />;

@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import {
   useEffect, useMemo, useRef, useState,
 } from "react";
@@ -8,17 +10,17 @@ import type { DatasetResponse, PiiScanItemResponse, PiiScanRunResponse } from ".
 import { Icon } from "../../components/hf/icons";
 
 const STATUS_LABEL: Record<PiiScanRunResponse["status"], string> = {
-  pending: "Đang chờ",
-  running: "Đang phân tích",
-  done: "Đã hoàn thành",
-  failed: "Không hoàn tất",
-  cancelled: "Đã dừng",
+  pending: translate("Đang chờ"),
+  running: translate("Đang phân tích"),
+  done: translate("Đã hoàn thành"),
+  failed: translate("Không hoàn tất"),
+  cancelled: translate("Đã dừng"),
 };
 const ACTIVE_STATUSES: PiiScanRunResponse["status"][] = ["pending", "running"];
 const CONTROLLED_VISIBILITIES = new Set(["restricted", "confidential"]);
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat(intlLocale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
 function governanceState(dataset: DatasetResponse, run: PiiScanRunResponse | null): {
@@ -28,66 +30,66 @@ function governanceState(dataset: DatasetResponse, run: PiiScanRunResponse | nul
   if (run === null) {
     return {
       tone: "neutral",
-      label: "Chưa đánh giá",
-      title: "Chưa có bằng chứng quét PII",
+      label: translate("Chưa đánh giá"),
+      title: translate("Chưa có bằng chứng quét PII"),
       description:
-         "Phân loại hiện tại chỉ dựa trên khai báo. Hãy chạy scan trước khi chia sẻ hoặc phát hành dataset.",
+         translate("Phân loại hiện tại chỉ dựa trên khai báo. Hãy chạy scan trước khi chia sẻ hoặc phát hành dataset."),
     };
   }
   if (ACTIVE_STATUSES.includes(run.status)) {
     return {
       tone: "progress",
-      label: "Đang đánh giá",
-      title: "Đang kiểm tra dữ liệu nhạy cảm",
+      label: translate("Đang đánh giá"),
+      title: translate("Đang kiểm tra dữ liệu nhạy cảm"),
       description:
-         "Kết luận governance sẽ được cập nhật khi toàn bộ ảnh đã được phân tích.",
+         translate("Kết luận governance sẽ được cập nhật khi toàn bộ ảnh đã được phân tích."),
     };
   }
   if (run.status !== "done") {
     return {
       tone: "warning",
-      label: "Chưa xác minh",
-      title: "Lần quét gần nhất không hoàn tất",
+      label: translate("Chưa xác minh"),
+      title: translate("Lần quét gần nhất không hoàn tất"),
       description:
-         "Không nên xem kết quả này là bằng chứng an toàn. Chạy lại scan trước khi thay đổi phạm vi truy cập.",
+         translate("Không nên xem kết quả này là bằng chứng an toàn. Chạy lại scan trước khi thay đổi phạm vi truy cập."),
     };
   }
   if (run.n_total !== dataset.n_assets) {
     return {
       tone: "warning",
-      label: "Kết quả đã cũ",
-      title: "Dataset đã thay đổi sau lần quét",
+      label: translate("Kết quả đã cũ"),
+      title: translate("Dataset đã thay đổi sau lần quét"),
       description:
-         `Lần quét bao phủ ${run.n_total.toLocaleString(
-         )} ảnh nhưng dataset hiện có ${dataset.n_assets.toLocaleString(
-         )} ảnh. Hãy quét lại trước khi đưa ra quyết định governance.`,
+         formatMessage("Lần quét bao phủ {0} ảnh nhưng dataset hiện có {1} ảnh. Hãy quét lại trước khi đưa ra quyết định governance.", [String(run.n_total.toLocaleString(intlLocale,
+         )), String(dataset.n_assets.toLocaleString(intlLocale,
+         ))]),
     };
   }
   if (run.n_flagged === 0) {
     return {
       tone: "safe",
-      label: "Không phát hiện PII",
-      title: "Không có phát hiện trong phạm vi đã quét",
+      label: translate("Không phát hiện PII"),
+      title: translate("Không có phát hiện trong phạm vi đã quét"),
       description:
-         "Kết quả tự động không thay thế review thủ công và cần được quét lại khi dataset có ảnh mới.",
+         translate("Kết quả tự động không thay thế review thủ công và cần được quét lại khi dataset có ảnh mới."),
     };
   }
   if (CONTROLLED_VISIBILITIES.has(dataset.visibility)) {
     return {
       tone: "warning",
-      label: "Đã kiểm soát",
+      label: translate("Đã kiểm soát"),
       title:
-         `Phát hiện ${run.n_flagged.toLocaleString()} ảnh có dấu hiệu PII`,
+         formatMessage("Phát hiện {0} ảnh có dấu hiệu PII", [String(run.n_flagged.toLocaleString(intlLocale))]),
       description:
-         `Mức ${dataset.visibility} phù hợp để hạn chế truy cập. Hãy review danh sách phát hiện trước khi sử dụng.`,
+         formatMessage("Mức {0} phù hợp để hạn chế truy cập. Hãy review danh sách phát hiện trước khi sử dụng.", [String(dataset.visibility)]),
     };
   }
   return {
     tone: "danger",
-    label: "Cần xử lý",
-    title: `Phát hiện ${run.n_flagged.toLocaleString()} ảnh có dấu hiệu PII`,
+    label: translate("Cần xử lý"),
+    title: formatMessage("Phát hiện {0} ảnh có dấu hiệu PII", [String(run.n_flagged.toLocaleString(intlLocale))]),
     description:
-       `Phân loại ${dataset.visibility} chưa phù hợp với kết quả scan. Nên chuyển sang restricted và review từng ảnh.`,
+       formatMessage("Phân loại {0} chưa phù hợp với kết quả scan. Nên chuyển sang restricted và review từng ảnh.", [String(dataset.visibility)]),
   };
 }
 
@@ -173,47 +175,45 @@ export default function PiiScanPanel({ dataset }: { dataset: DatasetResponse }):
     <section className="pii-governance-panel">
       <header className="pii-governance-header">
         <span className="pii-governance-icon"><Icon name="lock" /></span>
-        <div><span>Privacy &amp; data governance</span><h2>Thông tin nhạy cảm và PII</h2><p>Đối chiếu phân loại do
-          chủ sở hữu khai báo với bằng chứng từ lần quét gần nhất.</p></div>
+        <div><span>{translate("Privacy & data governance")}</span><h2>{translate("Thông tin nhạy cảm và PII")}</h2><p>{translate("Đối chiếu phân loại do chủ sở hữu khai báo với bằng chứng từ lần quét gần nhất.")}</p></div>
         <button type="button" className="btn primary" onClick={handleStart} disabled={starting || active}><Icon
-          name="search" />{starting ? "Đang khởi tạo…" : active ? "Đang quét PII" : run ? "Quét lại" :
-          "Bắt đầu quét"}</button>
+          name="search" />{starting ? translate("Đang khởi tạo…") : active ? translate("Đang quét PII") : run ? translate("Quét lại") :
+          translate("Bắt đầu quét")}</button>
       </header>
       <div className={`pii-governance-verdict ${state.tone}`}>
         <div><span>{state.label}</span><strong>{state.title}</strong><p>{state.description}</p></div>
-        <div className="pii-declared-level"><small>Phân loại đã khai báo</small><strong>{dataset.visibility}
-        </strong><span>{dataset.gated === "none" ? "Không gated" : `Gated: ${dataset.gated}`}</span></div>
+        <div className="pii-declared-level"><small>{translate("Phân loại đã khai báo")}</small><strong>{dataset.visibility}
+        </strong><span>{dataset.gated === "none" ? translate("Không gated") : formatMessage("Gated: {0}", [String(dataset.gated)])}</span></div>
       </div>
       {error && <div className="pii-scan-error" role="alert">{error}</div>}
       <div className="pii-evidence-grid">
-        <div><small>Phạm vi scan</small><strong>{run ?
-          `${run.n_done.toLocaleString()} / ${run.n_total.toLocaleString()}` : "—"}</strong><span>{run ?
-          `${pct}% hoàn tất` : "Chưa có lần quét"}</span></div>
-        <div><small>Phát hiện PII</small><strong className={run && run.n_flagged > 0 ? "flagged" : ""}>{
-          run?.n_flagged.toLocaleString() ?? "—"}</strong><span>ảnh cần review</span></div>
-        <div><small>Chất lượng scan</small><strong>{run ? STATUS_LABEL[run.status] : "Chưa đánh giá"}
-        </strong><span>{run?.n_failed ? `${run.n_failed} ảnh lỗi` : "Không ghi nhận lỗi"}</span></div>
-        <div><small>Lần đánh giá</small><strong>{run ? formatDate(run.updated_at) : "—"}</strong><span>{run ?
-          `bởi ${run.created_by}` : "Chưa có bằng chứng"}</span></div>
+        <div><small>{translate("Phạm vi scan")}</small><strong>{run ?
+          `${run.n_done.toLocaleString(intlLocale)} / ${run.n_total.toLocaleString(intlLocale)}` : "—"}</strong><span>{run ?
+          formatMessage("{0}% hoàn tất", [String(pct)]) : translate("Chưa có lần quét")}</span></div>
+        <div><small>{translate("Phát hiện PII")}</small><strong className={run && run.n_flagged > 0 ? "flagged" : ""}>{
+          run?.n_flagged.toLocaleString() ?? "—"}</strong><span>{translate("ảnh cần review")}</span></div>
+        <div><small>{translate("Chất lượng scan")}</small><strong>{run ? STATUS_LABEL[run.status] : translate("Chưa đánh giá")}
+        </strong><span>{run?.n_failed ? formatMessage("{0} ảnh lỗi", [String(run.n_failed)]) : translate("Không ghi nhận lỗi")}</span></div>
+        <div><small>{translate("Lần đánh giá")}</small><strong>{run ? formatDate(run.updated_at) : "—"}</strong><span>{run ?
+          formatMessage("bởi {0}", [String(run.created_by)]) : translate("Chưa có bằng chứng")}</span></div>
       </div>
-      {active && <div className="pii-progress-area"><div><span>Đang phân tích ảnh bằng vision model</span><strong>{
+      {active && <div className="pii-progress-area"><div><span>{translate("Đang phân tích ảnh bằng vision model")}</span><strong>{
         pct}%</strong></div><div className="pii-progress"><i style={{ width: `${Math.max(pct, 2)}%` }}
-      /></div><button type="button" onClick={handleCancel} disabled={cancelling}>{cancelling ? "Đang dừng…" :
-        "Dừng quét"}</button></div>}
+      /></div><button type="button" onClick={handleCancel} disabled={cancelling}>{cancelling ? translate("Đang dừng…") :
+        translate("Dừng quét")}</button></div>}
       {run?.error_msg && <div className="pii-scan-error">{run.error_msg}</div>}
       {run?.status === "done" && <div className="pii-findings">
-        <div className="pii-findings-heading"><div><strong>Chi tiết phát hiện</strong><span>{categories.length > 0 ?
-          `${categories.length} nhóm thông tin nhạy cảm` : "Không có nhóm PII nào được phát hiện"}
+        <div className="pii-findings-heading"><div><strong>{translate("Chi tiết phát hiện")}</strong><span>{categories.length > 0 ?
+          formatMessage("{0} nhóm thông tin nhạy cảm", [String(categories.length)]) : translate("Không có nhóm PII nào được phát hiện")}
         </span></div><button type="button" onClick={() => setShowFlagged((visible) => !visible)} disabled={
-          flaggedItems.length === 0}>{showFlagged ? "Ẩn danh sách" : `Review ${flaggedItems.length} ảnh`}</button></div>
+          flaggedItems.length === 0}>{showFlagged ? translate("Ẩn danh sách") : formatMessage("Review {0} ảnh", [String(flaggedItems.length)])}</button></div>
         {categories.length > 0 && <div className="pii-category-list">{categories.map(([category, count]) => <span
           key={category}>{category}<b>{count}</b></span>)}</div>}
         {showFlagged && <div className=
-          "pii-table-wrap"><table><thead><tr><th>Ảnh / record</th><th>Loại phát hiện</th><th>Giải thích của
-            model</th></tr></thead><tbody>{flaggedItems.map((item) => <tr key={item.content_sha256}><td><strong>{
+          "pii-table-wrap"><table><thead><tr><th>{translate("Ảnh / record")}</th><th>{translate("Loại phát hiện")}</th><th>{translate("Giải thích của model")}</th></tr></thead><tbody>{flaggedItems.map((item) => <tr key={item.content_sha256}><td><strong>{
             item.original_name}</strong><code>{item.content_sha256.slice(0, 12)}…</code></td><td>{
             item.detail?.categories?.map((category) => <span key={category}>{category}</span>) ?? "—"}</td><td>{
-            item.detail?.reason ?? "Không có giải thích"}</td></tr>)}</tbody></table></div>}
+            item.detail?.reason ?? translate("Không có giải thích")}</td></tr>)}</tbody></table></div>}
       </div>}
     </section>
   );

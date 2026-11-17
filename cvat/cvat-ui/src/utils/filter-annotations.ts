@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { getCVATStore } from 'cvat-store';
 import { CombinedState, Workspace } from 'reducers';
 import { ObjectState, ObjectType } from 'cvat-core-wrapper';
@@ -20,7 +21,7 @@ export function filterAnnotations(annotations: ObjectState[], params: FilterAnno
     } = params;
 
     if (Array.isArray(exclude) && Array.isArray(include)) {
-        throw Error('Can not filter annotations with exclude and include filters simultaneously');
+        throw Error(translate('Can not filter annotations with exclude and include filters simultaneously'));
     }
 
     const store = getCVATStore();

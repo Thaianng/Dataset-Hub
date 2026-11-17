@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -360,12 +361,12 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                 destroyOnClose
                 afterClose={onClose}
                 className='cvat-action-runner-content'
-                okText='Close'
+                okText={translate('Close')}
                 cancelButtonProps={{ style: { display: 'none' } }}
                 onOk={() => dispatch(reducerActions.setVisible(false))}
             >
                 <Alert
-                    message='Annotation actions are not available for audio jobs'
+                    message={translate('Annotation actions are not available for audio jobs')}
                     type='info'
                     showIcon
                 />
@@ -388,20 +389,18 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                     <Alert
                         message={(
                             targetObjectState ? (
-                                <Text> Selected action will be applied to the current object </Text>
+                                <Text>{` ${translate('Selected action will be applied to the current object')} `}</Text>
                             ) : (
                                 <div>
-                                    <Text>Actions allow executing certain algorithms on </Text>
+                                    <Text>{`${translate('Actions allow executing certain algorithms on')} `}</Text>
                                     <Text strong>
                                         <a
                                             target='_blank'
                                             rel='noopener noreferrer'
                                             href={config.FILTERS_GUIDE_URL}
-                                        >
-                                            filtered
-                                        </a>
+                                        >{translate('filtered')}</a>
                                     </Text>
-                                    <Text> annotations. </Text>
+                                    <Text>{` ${translate('annotations.')} `}</Text>
                                 </div>
                             )
                         )}
@@ -413,7 +412,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                 <Col span={24} className='cvat-action-runner-list'>
                     <Row>
                         <Col span={24}>
-                            <Text strong className='cvat-text-color'>Select action</Text>
+                            <Text strong className='cvat-text-color'>{translate('Select action')}</Text>
                             <hr />
                         </Col>
                         <Col span={24}>
@@ -448,11 +447,11 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                         <Col span={24} className='cvat-action-runner-frames'>
                             <Row>
                                 <Col span={24}>
-                                    <Text strong>Specify frames to apply the action </Text>
+                                    <Text strong>{`${translate('Specify frames to apply the action')} `}</Text>
                                     <hr />
                                 </Col>
                                 <Col span={24}>
-                                    <Text> Starting from frame </Text>
+                                    <Text>{` ${translate('Starting from frame')} `}</Text>
                                     <InputNumber
                                         value={frameFrom}
                                         min={jobInstance.startFrame}
@@ -470,7 +469,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                                             }
                                         }}
                                     />
-                                    <Text> up to frame </Text>
+                                    <Text>{` ${translate('up to frame')} `}</Text>
                                     <InputNumber
                                         value={frameTo}
                                         min={frameFrom}
@@ -496,7 +495,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                                 <Col span={24} className='cvat-action-runner-frames-predefined'>
                                     <Row>
                                         <Col span={24}>
-                                            <Text strong>Or choose one of predefined options </Text>
+                                            <Text strong>{`${translate('Or choose one of predefined options')} `}</Text>
                                             <hr />
                                         </Col>
                                         <Col span={24}>
@@ -506,35 +505,27 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                                                     dispatch(reducerActions.updateFrameFrom(current));
                                                     dispatch(reducerActions.updateFrameTo(current));
                                                 }}
-                                            >
-                                                Current frame
-                                            </Button>
+                                            >{translate('Current frame')}</Button>
                                             <Button
                                                 onClick={() => {
                                                     dispatch(reducerActions.updateFrameFrom(jobInstance.startFrame));
                                                     dispatch(reducerActions.updateFrameTo(jobInstance.stopFrame));
                                                 }}
-                                            >
-                                                All frames
-                                            </Button>
+                                            >{translate('All frames')}</Button>
                                             <Button
                                                 onClick={() => {
                                                     const current = storage.getState().annotation.player.frame.number;
                                                     dispatch(reducerActions.updateFrameFrom(current));
                                                     dispatch(reducerActions.updateFrameTo(jobInstance.stopFrame));
                                                 }}
-                                            >
-                                                From current
-                                            </Button>
+                                            >{translate('From current')}</Button>
                                             <Button
                                                 onClick={() => {
                                                     const current = storage.getState().annotation.player.frame.number;
                                                     dispatch(reducerActions.updateFrameFrom(jobInstance.startFrame));
                                                     dispatch(reducerActions.updateFrameTo(current));
                                                 }}
-                                            >
-                                                Up to current
-                                            </Button>
+                                            >{translate('Up to current')}</Button>
                                         </Col>
                                     </Row>
                                 </Col>
@@ -547,7 +538,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                     <Col span={24} className='cvat-action-runner-action-parameters'>
                         <Row>
                             <Col span={24}>
-                                <Text strong>Setup action parameters </Text>
+                                <Text strong>{`${translate('Setup action parameters')} `}</Text>
                                 <hr />
                             </Col>
                             {Object.entries(activeAction.parameters)
@@ -638,7 +629,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                             }
                         }}
                     >
-                        { fetching ? 'Cancel' : 'Close'}
+                        { fetching ? translate('Cancel') : translate('Close')}
                     </Button>
                     <Button
                         className='cvat-action-runner-run-btn'
@@ -696,9 +687,7 @@ function AnnotationsActionsModalContent(props: Props): JSX.Element {
                                 });
                             }
                         }}
-                    >
-                        Run
-                    </Button>
+                    >{translate('Run')}</Button>
                 </Col>
             </Row>
         </Modal>

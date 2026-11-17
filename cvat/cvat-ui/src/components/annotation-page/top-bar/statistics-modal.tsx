@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { connect } from 'react-redux';
 import { Row, Col } from 'antd/lib/grid';
@@ -56,7 +57,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         startFrame,
         stopFrame,
         dimension,
-        assignee: assignee?.username || 'Nobody',
+        assignee: assignee?.username || translate('Nobody'),
     };
 }
 
@@ -118,7 +119,7 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
 
     rows.push({
         key: '___total',
-        label: 'Total',
+        label: translate('Total'),
         rectangle: `${data.total.rectangle.shape} / ${data.total.rectangle.track}`,
         polygon: `${data.total.polygon.shape} / ${data.total.polygon.track}`,
         polyline: `${data.total.polyline.shape} / ${data.total.polyline.track}`,
@@ -134,7 +135,7 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
     });
 
     const makeShapesTracksTitle = (title: string): JSX.Element => (
-        <CVATTooltip title='Shapes / Tracks'>
+        <CVATTooltip title={translate('Shapes / Tracks')}>
             <Text strong>{title}</Text>
             <QuestionCircleOutlined className='cvat-info-circle-icon' />
         </CVATTooltip>
@@ -142,7 +143,7 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
 
     const columns = [
         {
-            title: <Text strong> Label </Text>,
+            title: <Text strong>{` ${translate('Label')} `}</Text>,
             dataIndex: 'label',
             render: (text: string) => {
                 const sep = '{{cvat.skeleton.lbl.sep}}';
@@ -164,75 +165,75 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
             width: 120,
         },
         {
-            title: makeShapesTracksTitle('Rectangle'),
+            title: makeShapesTracksTitle(translate('Rectangle')),
             dataIndex: 'rectangle',
             key: 'rectangle',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Polygon'),
+            title: makeShapesTracksTitle(translate('Polygon')),
             dataIndex: 'polygon',
             key: 'polygon',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Polyline'),
+            title: makeShapesTracksTitle(translate('Polyline')),
             dataIndex: 'polyline',
             key: 'polyline',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Points'),
+            title: makeShapesTracksTitle(translate('Points')),
             dataIndex: 'points',
             key: 'points',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Ellipse'),
+            title: makeShapesTracksTitle(translate('Ellipse')),
             dataIndex: 'ellipse',
             key: 'ellipse',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Cuboid'),
+            title: makeShapesTracksTitle(translate('Cuboid')),
             dataIndex: 'cuboid',
             key: 'cuboid',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Skeleton'),
+            title: makeShapesTracksTitle(translate('Skeleton')),
             dataIndex: 'skeleton',
             key: 'skeleton',
             width: 100,
         },
         {
-            title: makeShapesTracksTitle('Mask'),
+            title: makeShapesTracksTitle(translate('Mask')),
             dataIndex: 'mask',
             key: 'mask',
             width: 100,
         },
         {
-            title: <Text strong> Tag </Text>,
+            title: <Text strong>{` ${translate('Tag')} `}</Text>,
             dataIndex: 'tag',
             key: 'tag',
             width: 100,
         },
         {
-            title: <Text strong> Manually </Text>,
+            title: <Text strong>{` ${translate('Manually')} `}</Text>,
             dataIndex: 'manually',
             key: 'manually',
             fixed: 'right',
             width: 100,
         },
         {
-            title: <Text strong> Interpolated </Text>,
+            title: <Text strong>{` ${translate('Interpolated')} `}</Text>,
             dataIndex: 'interpolated',
             key: 'interpolated',
             fixed: 'right',
             width: 100,
         },
         {
-            title: <Text strong> Total </Text>,
+            title: <Text strong>{` ${translate('Total')} `}</Text>,
             dataIndex: 'total',
             key: 'total',
             fixed: 'right',
@@ -242,17 +243,17 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
 
     const columns3D = [
         {
-            title: <Text strong> Label </Text>,
+            title: <Text strong>{` ${translate('Label')} `}</Text>,
             dataIndex: 'label',
             key: 'label',
         },
         {
-            title: makeShapesTracksTitle('Cuboids'),
+            title: makeShapesTracksTitle(translate('Cuboids')),
             dataIndex: 'cuboid',
             key: 'cuboid',
         },
         {
-            title: <Text strong> Total </Text>,
+            title: <Text strong>{` ${translate('Total')} `}</Text>,
             dataIndex: 'total',
             key: 'total',
         },
@@ -263,48 +264,38 @@ function StatisticsModalComponent(props: StateToProps & DispatchToProps): JSX.El
             <div className='cvat-job-info-modal-window'>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text'>Overview</Text>
+                        <Text className='cvat-text'>{translate('Overview')}</Text>
                     </Col>
                 </Row>
                 <Row justify='start'>
                     <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Assignee
-                        </Text>
+                        <Text strong className='cvat-text'>{translate('Assignee')}</Text>
                         <Text className='cvat-text'>{assignee}</Text>
                     </Col>
                     <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Start frame
-                        </Text>
+                        <Text strong className='cvat-text'>{translate('Start frame')}</Text>
                         <Text className='cvat-text'>{startFrame}</Text>
                     </Col>
                     <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Stop frame
-                        </Text>
+                        <Text strong className='cvat-text'>{translate('Stop frame')}</Text>
                         <Text className='cvat-text'>{stopFrame}</Text>
                     </Col>
                     <Col span={4}>
-                        <Text strong className='cvat-text'>
-                            Frames
-                        </Text>
+                        <Text strong className='cvat-text'>{translate('Frames')}</Text>
                         <Text className='cvat-text'>{stopFrame - startFrame + 1}</Text>
                     </Col>
                 </Row>
                 {!!bugTracker && (
                     <Row justify='start' className='cvat-job-info-bug-tracker'>
                         <Col>
-                            <Text strong className='cvat-text'>
-                                Bug tracker
-                            </Text>
+                            <Text strong className='cvat-text'>{translate('Bug tracker')}</Text>
                             <a href={bugTracker}>{bugTracker}</a>
                         </Col>
                     </Row>
                 )}
                 <Row justify='space-around' className='cvat-job-info-statistics'>
                     <Col span={24}>
-                        <Text className='cvat-text'>Annotations statistics</Text>
+                        <Text className='cvat-text'>{translate('Annotations statistics')}</Text>
                         <Table
                             scroll={{ x: 'max-content', y: 400 }}
                             bordered

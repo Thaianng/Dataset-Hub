@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -61,7 +62,7 @@ export default function IssuesListComponent(): JSX.Element {
     }), shallowEqual);
 
     if (workspace === Workspace.AUDIO) {
-        throw new Error('Not supported in audio workspace');
+        throw new Error(translate('Not supported in audio workspace'));
     }
 
     let frames = issues
@@ -106,7 +107,7 @@ export default function IssuesListComponent(): JSX.Element {
             <div className='cvat-objects-sidebar-issues-list-header'>
                 <Row justify='space-between' align='middle'>
                     <Col span={24} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text>{`${frameIssues.filter((issue) => !issue.resolved).length} lỗi chưa xử lý`}</Text>
+                        <Text>{formatMessage('{0} lỗi chưa xử lý', [String(frameIssues.filter((issue) => !issue.resolved).length)])}</Text>
                         <Button size='small' data-testid='issue-report' disabled={!ready || saving || !!historyPreview || !(canvas instanceof Canvas)}
                             onClick={() => {
                                 if (!(canvas instanceof Canvas)) return;
@@ -114,22 +115,22 @@ export default function IssuesListComponent(): JSX.Element {
                                 canvas.cancel();
                                 canvas.selectRegion(true);
                                 dispatch(updateActiveControl(ActiveControl.OPEN_ISSUE));
-                            }}>Báo lỗi</Button>
+                            }}>{translate('Báo lỗi')}</Button>
                     </Col>
                     <Col span={24}>
                         <Row className='cvat-objects-sidebar-issues-toolbar' justify='space-around' align='middle'>
                             <Col>
-                                <CVATTooltip title='Find the previous frame with issues'>
+                                <CVATTooltip title={translate('Find the previous frame with issues')}>
                                     <LeftOutlined className='cvat-issues-sidebar-previous-frame' {...dynamicLeftProps} />
                                 </CVATTooltip>
                             </Col>
                             <Col>
-                                <CVATTooltip title='Find the next frame with issues'>
+                                <CVATTooltip title={translate('Find the next frame with issues')}>
                                     <RightOutlined className='cvat-issues-sidebar-next-frame' {...dynamicRightProps} />
                                 </CVATTooltip>
                             </Col>
                             <Col>
-                                <CVATTooltip title='Show/hide all issues'>
+                                <CVATTooltip title={translate('Show/hide all issues')}>
                                     {issuesHidden ? (
                                         <EyeInvisibleFilled
                                             className='cvat-issues-sidebar-hidden-issues'
@@ -144,7 +145,7 @@ export default function IssuesListComponent(): JSX.Element {
                                 </CVATTooltip>
                             </Col>
                             <Col>
-                                <CVATTooltip title='Show/hide resolved issues'>
+                                <CVATTooltip title={translate('Show/hide resolved issues')}>
                                     { issuesResolvedHidden ? (
                                         <CheckCircleFilled
                                             className='cvat-issues-sidebar-hidden-resolved-status'
@@ -166,7 +167,7 @@ export default function IssuesListComponent(): JSX.Element {
                             {
                                 workspace === Workspace.REVIEW ? (
                                     <Col>
-                                        <CVATTooltip title='Show Ground truth annotations and conflicts'>
+                                        <CVATTooltip title={translate('Show Ground truth annotations and conflicts')}>
                                             <Icon
                                                 className={
                                                     `cvat-objects-sidebar-show-ground-truth ${showGroundTruth ? 'cvat-objects-sidebar-show-ground-truth-active' : ''}`
@@ -280,7 +281,7 @@ export default function IssuesListComponent(): JSX.Element {
                             <Row>
                                 <Text strong>
                                     {`#${frameConflict.id} • ${frameConflict.severity === ConflictSeverity.WARNING ?
-                                        'Warning' : 'Conflict'}`}
+                                        'Warning' : translate('Conflict')}`}
                                 </Text>
                             </Row>
                             <Row>

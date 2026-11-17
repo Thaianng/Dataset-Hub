@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test, expect } from '@playwright/test';
+import { localizedSource } from '../localized-source';
 
 test('table structure operations preserve a rectangular grid, spans and content', async ({ page }) => {
-  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid.ts', import.meta.url), 'utf8'));
+  await page.goto('/auth/login');
+  const source = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid.ts', import.meta.url), 'utf8')));
   const results = await page.evaluate(async (code) => {
     const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid');
@@ -47,8 +49,9 @@ test('table structure operations preserve a rectangular grid, spans and content'
 
 
 test('cell editing preserves identity when footer markup precedes body markup', async ({ page }) => {
-  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model.ts', import.meta.url), 'utf8'));
-  const htmlSource = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/common/annotation-html.ts', import.meta.url), 'utf8'));
+  await page.goto('/auth/login');
+  const source = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model.ts', import.meta.url), 'utf8')));
+  const htmlSource = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/common/annotation-html.ts', import.meta.url), 'utf8')));
   const result = await page.evaluate(async ({ code, htmlCode }) => {
     const htmlUrl = URL.createObjectURL(new Blob([htmlCode], { type: 'text/javascript' }));
     const url = URL.createObjectURL(new Blob([code.replace('components/common/annotation-html', htmlUrl)], { type: 'text/javascript' }));

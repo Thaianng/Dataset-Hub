@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Icon from '@ant-design/icons';
 
@@ -19,7 +20,7 @@ function ResizeControl(props: Props): JSX.Element {
     const { activeControl, canvasInstance } = props;
 
     return (
-        <CVATTooltip title='Select a region of interest' placement='right'>
+        <CVATTooltip title={translate('Select a region of interest')} placement='right'>
             <Icon
                 component={ZoomIcon}
                 className={

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { connect } from 'react-redux';
 import dayjs from 'dayjs';
@@ -175,14 +176,14 @@ class DetailsComponent extends React.PureComponent<Props, State> {
                         {owner && (
                             <div>
                                 <Text type='secondary'>
-                                    {`Task #${taskInstance.id} Created by ${owner} on ${created}`}
+                                    {formatMessage('Task #{0} Created by {1} on {2}', [String(taskInstance.id), String(owner), String(created)])}
                                 </Text>
                             </div>
                         )}
                         {consensusEnabled && <CVATTag type={TagType.CONSENSUS} />}
                     </Col>
                     <Col>
-                        <Text type='secondary'>Assigned to</Text>
+                        <Text type='secondary'>{translate('Assigned to')}</Text>
                         {assigneeSelect}
                     </Col>
                 </Row>
@@ -224,7 +225,7 @@ class DetailsComponent extends React.PureComponent<Props, State> {
         return (
             <Row>
                 <Col span={24}>
-                    <Text className='cvat-text-color'>Subset:</Text>
+                    <Text className='cvat-text-color'>{translate('Subset:')}</Text>
                 </Col>
                 <Col span={24}>
                     <ProjectSubsetField

@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { translate } from "i18n";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Tag } from "antd";
@@ -6,11 +8,11 @@ import { getPrepareStatus, startPrepare, startTraining } from "../api/client";
 import type { PrepareStatus, TrainingPlan, TrainingRun } from "../api/client";
 
 const LABELS: Record<PrepareStatus["state"], [string, string]> = {
-  none: ["Chưa chuẩn bị", "default"],
-  queued: ["Đang xếp hàng", "processing"],
-  running: ["Đang tải dữ liệu", "processing"],
-  succeeded: ["Dữ liệu sẵn sàng", "success"],
-  failed: ["Lỗi", "error"],
+  none: [translate("Chưa chuẩn bị"), "default"],
+  queued: [translate("Đang xếp hàng"), "processing"],
+  running: [translate("Đang tải dữ liệu"), "processing"],
+  succeeded: [translate("Dữ liệu sẵn sàng"), "success"],
+  failed: [translate("Lỗi"), "error"],
 };
 
 function size(bytes: number | null): string | null {
@@ -68,22 +70,21 @@ export default function TrainingPrepare({ plan, run, onMonitor }: {
       <Tag color={color} data-testid={`training-prepare-state-${plan.id}`}>{label}</Tag>
       {data?.step && data.state !== "succeeded" && <span className="training-hint">{data.step}</span>}
       {bytes && <span className="training-hint">{bytes}</span>}
-      {data?.started_by && data.started_at && <span className="training-hint">
-        bởi {data.started_by} · {new Date(data.started_at).toLocaleString("vi-VN")}</span>}
-      {status.isFetching && !data && <span className="training-hint" role="status">Đang đọc trạng thái…</span>}
+      {data?.started_by && data.started_at && <span className="training-hint">{`${translate("bởi")} `}{data.started_by} · {new Date(data.started_at).toLocaleString(intlLocale)}</span>}
+      {status.isFetching && !data && <span className="training-hint" role="status">{translate("Đang đọc trạng thái…")}</span>}
       <Button size="small" icon={<CloudDownloadOutlined />} loading={busy} disabled={active || !!run?.running}
         data-testid={`training-prepare-start-${plan.id}`} onClick={() => { void start(); }}>
-        {data && data.state !== "none" ? "Chuẩn bị lại" : "Chuẩn bị dữ liệu"}</Button>
+        {data && data.state !== "none" ? translate("Chuẩn bị lại") : translate("Chuẩn bị dữ liệu")}</Button>
       {run?.running ?
         <Button size="small" type="primary" icon={<LineChartOutlined />} data-testid={`training-watch-${plan.id}`}
-          onClick={() => onMonitor(plan.id)}>Đang train · Theo dõi</Button> :
+          onClick={() => onMonitor(plan.id)}>{translate("Đang train · Theo dõi")}</Button> :
         <Button size="small" type="primary" icon={<PlayCircleOutlined />} loading={launching}
-          data-testid={`training-train-${plan.id}`} onClick={() => { void train(); }}>Train</Button>}
+          data-testid={`training-train-${plan.id}`} onClick={() => { void train(); }}>{translate("Train")}</Button>}
       {run && !run.running && <Button size="small" type="link" onClick={() => onMonitor(plan.id)}
-      >Xem lượt trước</Button>}
+      >{translate("Xem lượt trước")}</Button>}
     </div>
     {(error || status.error) && <Alert type="error" showIcon message={error || status.error?.message} />}
     {data?.log_tail && <details open={data.state === "failed"}>
-      <summary>Nhật ký</summary><pre className="training-log">{data.log_tail}</pre></details>}
+      <summary>{translate("Nhật ký")}</summary><pre className="training-log">{data.log_tail}</pre></details>}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { formatMessage, translate } from 'i18n';
 import React, {
     useEffect, useLayoutEffect, useRef, useState,
 } from 'react';
@@ -11,13 +12,13 @@ import './annotation-text-editor.scss';
 type Command = 'bold' | 'italic' | 'underline';
 const formats: { command: Command; label: string; key: string; icon: JSX.Element }[] = [
     {
-        command: 'bold', label: 'Đậm', key: 'B', icon: <BoldOutlined />,
+        command: 'bold', label: translate('Đậm'), key: 'B', icon: <BoldOutlined />,
     },
     {
-        command: 'italic', label: 'Nghiêng', key: 'I', icon: <ItalicOutlined />,
+        command: 'italic', label: translate('Nghiêng'), key: 'I', icon: <ItalicOutlined />,
     },
     {
-        command: 'underline', label: 'Gạch chân', key: 'U', icon: <UnderlineOutlined />,
+        command: 'underline', label: translate('Gạch chân'), key: 'U', icon: <UnderlineOutlined />,
     },
 ];
 
@@ -33,14 +34,14 @@ function editableSelection(container: HTMLElement): HTMLElement | null {
 function formatSelection(container: HTMLElement, command: Command): void {
     const field = editableSelection(container);
     const selection = window.getSelection();
-    if (!field || !selection?.rangeCount) throw new Error('Chọn nội dung trong ô đang sửa trước khi định dạng.');
+    if (!field || !selection?.rangeCount) throw new Error(translate('Chọn nội dung trong ô đang sửa trước khi định dạng.'));
     const range = selection.getRangeAt(0).cloneRange();
     field.focus({ preventScroll: true });
     selection.removeAllRanges();
     selection.addRange(range);
     // Native editing commands preserve the browser undo history, including typing and formatting.
     document.execCommand('styleWithCSS', false, 'false');
-    if (!document.execCommand(command, false)) throw new Error(`Trình duyệt không thực hiện được định dạng ${command}.`);
+    if (!document.execCommand(command, false)) throw new Error(formatMessage('Trình duyệt không thực hiện được định dạng {0}.', [String(command)]));
     field.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
@@ -63,7 +64,7 @@ export function AnnotationTextToolbar({ target, disabled }: {
         return () => document.removeEventListener('selectionchange', update);
     }, [target]);
     return <>
-        <div className='cvat-text-format-tools' role='group' aria-label='Định dạng nội dung'>
+        <div className='cvat-text-format-tools' role='group' aria-label={translate('Định dạng nội dung')}>
             {formats.map(({
                 command, label, key, icon,
             }) => <Tooltip key={command} title={`${label} · Ctrl/⌘ + ${key}`}>
@@ -72,7 +73,7 @@ export function AnnotationTextToolbar({ target, disabled }: {
                     onKeyDown={(event) => event.stopPropagation()}
                     onMouseDown={(event) => event.preventDefault()} onClick={() => {
                         try {
-                            if (!target.current) throw new Error('Ô nội dung không còn hiển thị. Mở lại nhãn để sửa.');
+                            if (!target.current) throw new Error(translate('Ô nội dung không còn hiển thị. Mở lại nhãn để sửa.'));
                             formatSelection(target.current, command); setError('');
                             setActive(formats.filter((entry) => document.queryCommandState(entry.command))
                                 .map((entry) => entry.command));
@@ -113,14 +114,14 @@ export const AnnotationTextInput = React.forwardRef<HTMLDivElement, InputProps>(
         let next = html;
         if (!text && !ref.current.querySelector('table, hr')) next = '';
         else if (!hasAnnotationHtml(html)) next = hasAnnotationHtml(text) ? `<span>${html}</span>` : text;
-        setError(Array.from(next).length > 65535 ? 'Nội dung vượt giới hạn 65.535 ký tự của CVAT.' : '');
+        setError(Array.from(next).length > 65535 ? translate('Nội dung vượt giới hạn 65.535 ký tự của CVAT.') : '');
         if (next !== emitted.current) { emitted.current = next; onChange(next); }
     };
     const insert = (html: string): void => {
         try {
             const safeHtml = annotationHtml(html).replace(/\n/g, '<br>');
             if (!document.execCommand('insertHTML', false, safeHtml)) {
-                throw new Error('Trình duyệt không dán được nội dung vào ô đang sửa.');
+                throw new Error(translate('Trình duyệt không dán được nội dung vào ô đang sửa.'));
             }
             publish();
         } catch (reason) { if (!(reason instanceof Error)) throw reason; setError(reason.message); }
@@ -135,7 +136,7 @@ export const AnnotationTextInput = React.forwardRef<HTMLDivElement, InputProps>(
                 event.stopPropagation();
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !event.altKey) {
                     event.preventDefault();
-                    setError('Nhấn Áp dụng trước, rồi Save để lưu nhãn.');
+                    setError(translate('Nhấn Áp dụng trước, rồi Save để lưu nhãn.'));
                     return;
                 }
                 const format = formats.find((entry) => entry.key.toLowerCase() === event.key.toLowerCase());
@@ -153,7 +154,7 @@ export const AnnotationTextInput = React.forwardRef<HTMLDivElement, InputProps>(
                 }
             }} onDrop={(event) => {
                 event.preventDefault();
-                if (!disabled) setError('Dùng Ctrl/⌘ + V để dán nội dung vào đúng vị trí con trỏ.');
+                if (!disabled) setError(translate('Dùng Ctrl/⌘ + V để dán nội dung vào đúng vị trí con trỏ.'));
             }} />
         {error && <Alert type='error' message={error} />}
     </>;

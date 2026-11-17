@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, { useCallback, useEffect, useReducer } from 'react';
 import { connect, useDispatch } from 'react-redux';
@@ -372,10 +374,13 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
     }, [instance, resource]);
 
     useEffect(() => {
-        dispatch(reducerActions.setHelpMessage(
-            `Import from ${(defaultStorageLocation) ? defaultStorageLocation.split('_')[0] : 'local'} ` +
-            `storage ${(defaultStorageCloudId) ? `№${defaultStorageCloudId}` : ''}`,
-        ));
+        dispatch(reducerActions.setHelpMessage(formatMessage(
+            'Import from {0} storage {1}',
+            [
+                translateValue(defaultStorageLocation ? defaultStorageLocation.split('_')[0] : 'local'),
+                defaultStorageCloudId ? `№${defaultStorageCloudId}` : '',
+            ],
+        )));
     }, [defaultStorageLocation, defaultStorageCloudId]);
 
     const uploadLocalFile = (): JSX.Element => (
@@ -387,7 +392,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                 return e?.fileList[0];
             }}
             name='dragger'
-            rules={[{ required: true, message: 'The file is required' }]}
+            rules={[{ required: true, message: translate('The file is required') }]}
         >
             <Upload.Dragger
                 listType='text'
@@ -401,14 +406,16 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                 }
                 beforeUpload={(_file: RcFile): boolean => {
                     if (!selectedLoader) {
-                        message.warning('Please select a format first', 3);
+                        message.warning(translate('Please select a format first'), 3);
                     } else if (isDataset() && !['application/zip', 'application/x-zip-compressed'].includes(_file.type)) {
-                        message.error('Only ZIP archive is supported for import a dataset');
+                        message.error(translate('Only ZIP archive is supported for import a dataset'));
                     } else if (isAnnotation() &&
                                 !selectedLoader.format.toLowerCase().split(', ').includes(_file.name.split('.')[_file.name.split('.').length - 1])) {
                         message.error(
-                            `For ${selectedLoader.name} format only files with ` +
-                                `${selectedLoader.format.toLowerCase()} extension can be used`,
+                            formatMessage(
+                                'For {0} format only files with {1} extension can be used',
+                                [selectedLoader.name, selectedLoader.format.toLowerCase()],
+                            ),
                         );
                     } else {
                         dispatch(reducerActions.setFile(_file));
@@ -422,14 +429,14 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                 <p className='ant-upload-drag-icon'>
                     <InboxOutlined />
                 </p>
-                <p className='ant-upload-text'>Click or drag file to this area</p>
+                <p className='ant-upload-text'>{translate('Click or drag file to this area')}</p>
             </Upload.Dragger>
         </Form.Item>
     );
 
     const validateFileName = (_: RuleObject, value: string): Promise<void> => {
         if (!selectedLoader) {
-            message.warning('Please select a format first', 3);
+            message.warning(translate('Please select a format first'), 3);
             return Promise.reject();
         }
         if (value) {
@@ -445,7 +452,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
             }
             if (isDataset()) {
                 if (extension !== 'zip') {
-                    return Promise.reject(new Error('Only ZIP archive is supported for import a dataset'));
+                    return Promise.reject(new Error(translate('Only ZIP archive is supported for import a dataset')));
                 }
             }
         }
@@ -455,15 +462,15 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
 
     const renderCustomName = (): JSX.Element => (
         <Form.Item
-            label={<Text strong>File name</Text>}
+            label={<Text strong>{translate('File name')}</Text>}
             name='fileName'
             hasFeedback
             dependencies={['selectedFormat']}
-            rules={[{ validator: validateFileName }, { required: true, message: 'Please, specify a name' }]}
+            rules={[{ validator: validateFileName }, { required: true, message: translate('Please, specify a name') }]}
             required
         >
             <Input
-                placeholder='Dataset file name'
+                placeholder={translate('Dataset file name')}
                 className='cvat-modal-import-filename-input'
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                     dispatch(reducerActions.setFileName(e.target.value || ''));
@@ -484,6 +491,10 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
         }
     }, [form, instance]);
 
+    const instanceTitle = instance ?
+        formatMessage('{0} #{1}', [translateValue(instanceT), String(instance.id)]) : '';
+    const resourceLabel = resource ? translateValue(resource) : '';
+
     const onUpload = (): void => {
         if (instance && uploadParams && uploadParams.resource) {
             appDispatch(
@@ -497,10 +508,12 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                     uploadParams.importMode,
                 ));
             const resToPrint = uploadParams.resource.charAt(0).toUpperCase() + uploadParams.resource.slice(1);
-            const description = `${resToPrint} import was started for ${instanceType}.` +
-            ' You can check progress [here](/requests).';
+            const description = formatMessage(
+                '{0} import was started for {1}. You can check progress [here](/requests).',
+                [translateValue(resToPrint), instanceTitle],
+            );
             Notification.info({
-                message: `${resToPrint} import started`,
+                message: formatMessage('{0} import started', [translateValue(resToPrint)]),
                 description: (
                     <CVATMarkdown history={history}>{description}</CVATMarkdown>
                 ),
@@ -512,12 +525,16 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
     const confirmUpload = (): void => {
         const isAppend = uploadParams.importMode === 'append';
         const annotationEntity = isTask() ? 'task' : 'job';
-        const title = isAppend ? 'Append annotations?' : 'Replace existing annotations?';
+        const title = isAppend ? translate('Append annotations?') : translate('Replace existing annotations?');
         const content = isAppend ?
-            `Uploaded annotations will be added to the existing annotations in this ${annotationEntity}. ` +
-                'Existing annotations will not be removed.' :
-            `This will remove the current annotations in this ${annotationEntity} and ` +
-                'upload annotations from the selected file instead.';
+            formatMessage(
+                'Uploaded annotations will be added to the existing annotations in this {0}. Existing annotations will not be removed.',
+                [translateValue(annotationEntity)],
+            ) :
+            formatMessage(
+                'This will remove the current annotations in this {0} and upload annotations from the selected file instead.',
+                [translateValue(annotationEntity)],
+            );
 
         confirm({
             title,
@@ -530,8 +547,8 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                 type: 'primary',
                 danger: true,
             },
-            okText: isAppend ? 'Append annotations' : 'Replace annotations',
-            cancelText: 'Cancel',
+            okText: isAppend ? translate('Append annotations') : translate('Replace annotations'),
+            cancelText: translate('Cancel'),
         });
     };
 
@@ -556,16 +573,16 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
         <Modal
             title={(
                 <>
-                    <Text strong>
-                        {`Import ${resource} to ${instanceType}`}
+                    <Text strong data-testid='annotation-import-title'>
+                        {formatMessage('Import {0} to {1}', [resourceLabel, instanceTitle])}
                     </Text>
                     {
                         instance instanceof core.classes.Project && (
                             <CVATTooltip
                                 title={
                                     instance && !instance.labels.length ?
-                                        'Labels will be imported from dataset' :
-                                        'Labels from project will be used'
+                                        translate('Labels will be imported from dataset') :
+                                        translate('Labels from project will be used')
                                 }
                             >
                                 <QuestionCircleOutlined className='cvat-modal-import-header-question-icon' />
@@ -575,6 +592,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                 </>
             )}
             open={!!instance}
+            cancelButtonProps={{ 'data-testid': 'annotation-import-cancel' }}
             onCancel={closeModal}
             onOk={() => form.submit()}
             className='cvat-modal-import-dataset'
@@ -592,12 +610,12 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
             >
                 <Form.Item
                     name='selectedFormat'
-                    label='Import format'
-                    rules={[{ required: true, message: 'Format must be selected' }]}
+                    label={translate('Import format')}
+                    rules={[{ required: true, message: translate('Format must be selected') }]}
                     hasFeedback
                 >
                     <Select
-                        placeholder={`Select ${resource} format`}
+                        placeholder={formatMessage('Select {0} format', [resourceLabel])}
                         className='cvat-modal-import-select'
                         virtual={false}
                         onChange={(format: string) => {
@@ -642,8 +660,8 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                             }}
                         />
                     </Form.Item>
-                    <Text strong>Convert masks to polygons</Text>
-                    <CVATTooltip title='The option is relevant for formats that work with masks only'>
+                    <Text strong>{translate('Convert masks to polygons')}</Text>
+                    <CVATTooltip title={translate('The option is relevant for formats that work with masks only')}>
                         <QuestionCircleOutlined />
                     </CVATTooltip>
                 </Space>
@@ -659,7 +677,7 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                             }}
                         />
                     </Form.Item>
-                    <Text strong>Use default settings</Text>
+                    <Text strong>{translate('Use default settings')}</Text>
                     <CVATTooltip title={helpMessage}>
                         <QuestionCircleOutlined />
                     </CVATTooltip>
@@ -669,13 +687,13 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                         name='importMode'
                         label={(
                             <Space className='cvat-modal-import-mode-label' size={4}>
-                                <Text strong>Import mode</Text>
+                                <Text strong>{translate('Import mode')}</Text>
                                 <CVATTooltip
                                     title={(
                                         <div>
-                                            <div>Choose what to do with existing annotations.</div>
-                                            <div>Replace: remove existing annotations before import.</div>
-                                            <div>Append: keep existing annotations and add imported ones.</div>
+                                            <div>{translate('Choose what to do with existing annotations.')}</div>
+                                            <div>{translate('Replace: remove existing annotations before import.')}</div>
+                                            <div>{translate('Append: keep existing annotations and add imported ones.')}</div>
                                         </div>
                                     )}
                                 >
@@ -691,8 +709,8 @@ function ImportDatasetModal(props: StateToProps): JSX.Element {
                                 dispatch(reducerActions.setImportMode(event.target.value));
                             }}
                         >
-                            <Radio.Button value='replace'>Replace</Radio.Button>
-                            <Radio.Button value='append'>Append</Radio.Button>
+                            <Radio.Button value='replace'>{translate('Replace')}</Radio.Button>
+                            <Radio.Button value='append'>{translate('Append')}</Radio.Button>
                         </Radio.Group>
                     </Form.Item>
                 )}

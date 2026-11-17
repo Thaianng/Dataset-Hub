@@ -1341,7 +1341,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
         if (!rotationPoint.children.length) {
             const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-            title.textContent = 'Hold Shift to snap angle';
+            title.textContent = this.configuration.textLabels.rotationHint;
             rotationPoint.appendChild(title);
         }
     }
@@ -3618,7 +3618,7 @@ export class CanvasViewImpl implements CanvasView, Listener {
 
                 if (withLayer) {
                     block
-                        .tspan(`Layer: ${zOrder}`)
+                        .tspan(`${this.configuration.textLabels.layer}: ${zOrder}`)
                         .attr({
                             dy: '1.25em',
                             x: 0,
@@ -3657,10 +3657,10 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 if (withScore || withVotes) {
                     const parts = [];
                     if (withScore) {
-                        parts.push(`Score: ${score.toFixed(2)}`);
+                        parts.push(`${this.configuration.textLabels.score}: ${score.toFixed(2)}`);
                     }
                     if (withVotes) {
-                        parts.push(`Votes: ${votes}`);
+                        parts.push(`${this.configuration.textLabels.votes}: ${votes}`);
                     }
                     block
                         .tspan(parts.join(', '))

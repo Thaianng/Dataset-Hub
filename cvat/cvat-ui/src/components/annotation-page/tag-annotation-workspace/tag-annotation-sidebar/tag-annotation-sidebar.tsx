@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect, useCallback } from 'react';
 import { connect } from 'react-redux';
 import { Action } from 'redux';
@@ -85,8 +86,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
 
 const componentShortcuts = {
     SWITCH_DRAW_MODE_TAG_ANNOTATION: {
-        name: 'Create a tag',
-        description: 'Add a new tag, corresponding to the selected label.',
+        name: translate('Create a tag'),
+        description: translate('Add a new tag, corresponding to the selected label.'),
         sequences: ['n'],
         scope: ShortcutScope.TAG_ANNOTATION_WORKSPACE,
     },
@@ -256,11 +257,11 @@ function TagAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.Elemen
                     setSidebarCollapsed(!sidebarCollapsed);
                 }}
             >
-                {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
             </span>
             <Row justify='center' className='cvat-tag-annotation-sidebar-empty'>
                 <Col>
-                    <Text strong>Can&apos;t place tag on this frame.</Text>
+                    <Text strong>{translate('Can\'t place tag on this frame.')}</Text>
                 </Col>
             </Row>
         </Layout.Sider>
@@ -275,11 +276,11 @@ function TagAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.Elemen
                         setSidebarCollapsed(!sidebarCollapsed);
                     }}
                 >
-                    {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                    {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
                 </span>
                 <Row justify='start' className='cvat-tag-annotation-sidebar-tag-label'>
                     <Col>
-                        <Text strong>Tag label:</Text>
+                        <Text strong>{translate('Tag label:')}</Text>
                     </Col>
                 </Row>
                 <Row justify='start' className='cvat-tag-annotation-sidebar-label-select'>
@@ -305,9 +306,7 @@ function TagAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.Elemen
                             onChange={(event: CheckboxChangeEvent): void => {
                                 setSkipFrame(event.target.checked);
                             }}
-                        >
-                            Automatically go to the next frame
-                        </Checkbox>
+                        >{translate('Automatically go to the next frame')}</Checkbox>
                     </Col>
                 </Row>
                 <Row>
@@ -317,10 +316,7 @@ function TagAnnotationSidebar(props: StateToProps & DispatchToProps): JSX.Elemen
                 </Row>
                 <Row justify='center' className='cvat-tag-annotation-sidebar-shortcut-help'>
                     <Col>
-                        <Text>
-                            Use configured shortcuts to add a new tag.
-                            If a tag with such label is already exists on the frame, it will be removed.
-                        </Text>
+                        <Text>{translate('Use configured shortcuts to add a new tag. If a tag with such label is already exists on the frame, it will be removed.')}</Text>
                     </Col>
                 </Row>
             </Layout.Sider>

@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import AnnotationContent from "components/common/annotation-content";
 import type { JsonValue } from "../../api/types";
 
@@ -8,8 +9,8 @@ export function LabelValue({ data }: { data: { [key: string]: JsonValue } }): JS
 
   return <div className="hub-label-content">
     {table ? <>
-      <div className="hub-label-content-heading">Nội dung bảng</div>
-      <div className="hub-label-table" data-testid="image-label-table" role="region" aria-label="Nội dung nhãn bảng" tabIndex={0}><AnnotationContent content={content} /></div>
+      <div className="hub-label-content-heading">{translate("Nội dung bảng")}</div>
+      <div className="hub-label-table" data-testid="image-label-table" role="region" aria-label={translate("Nội dung nhãn bảng")} tabIndex={0}><AnnotationContent content={content} /></div>
     </> : <div className="hub-label-text" data-testid="image-label-text"><AnnotationContent content={content} /></div>}
   </div>;
 }
@@ -17,7 +18,7 @@ export function LabelValue({ data }: { data: { [key: string]: JsonValue } }): JS
 export default function LabelContent({ data }: { data: { [key: string]: JsonValue } }): JSX.Element {
   return <div className="hub-label-content">
     <LabelValue data={data} />
-    <details><summary data-testid="image-label-source-toggle">Dữ liệu nhãn gốc</summary>
+    <details><summary data-testid="image-label-source-toggle">{translate("Dữ liệu nhãn gốc")}</summary>
       <pre data-testid="image-label-source">{JSON.stringify(data, null, 2)}</pre>
     </details>
   </div>;

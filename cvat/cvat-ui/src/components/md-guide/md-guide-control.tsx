@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 
 import React from 'react';
@@ -22,15 +23,13 @@ function MdGuideControl(props: Props): JSX.Element {
     return (
         <Row justify='start' className='cvat-md-guide-control-wrapper'>
             <Col span={24}>
-                <Text strong className='cvat-text-color'>{`${instanceType[0].toUpperCase()}${instanceType.slice(1)} description`}</Text>
+                <Text strong className='cvat-text-color'>{formatMessage('{0}{1} description', [String(instanceType[0].toUpperCase()), String(instanceType.slice(1))])}</Text>
                 <br />
                 <Button
                     onClick={() => {
                         history.push(`/${instanceType}s/${id}/guide`);
                     }}
-                >
-                    Edit
-                </Button>
+                >{translate('Edit')}</Button>
             </Col>
         </Row>
     );

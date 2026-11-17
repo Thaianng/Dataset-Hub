@@ -2,6 +2,7 @@
 // Copyright (C) CVAT.ai Corporation
 //
 // SPDX-License-Identifier: MIT
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 
@@ -77,9 +78,7 @@ function ColorPicker(props: Props, ref: React.Ref<any>): JSX.Element {
                                         if (typeof onChange === 'function') onChange('');
                                         changeVisible(false);
                                     }}
-                                >
-                                    Reset
-                                </Button>
+                                >{translate('Reset')}</Button>
                             )}
                         </Col>
                         <Col span={9}>
@@ -88,9 +87,7 @@ function ColorPicker(props: Props, ref: React.Ref<any>): JSX.Element {
                                 onClick={() => {
                                     changeVisible(false);
                                 }}
-                            >
-                                Cancel
-                            </Button>
+                            >{translate('Cancel')}</Button>
                         </Col>
                         <Col span={6}>
                             <Button
@@ -100,9 +97,7 @@ function ColorPicker(props: Props, ref: React.Ref<any>): JSX.Element {
                                     if (typeof onChange === 'function') onChange(colorState || '');
                                     changeVisible(false);
                                 }}
-                            >
-                                Ok
-                            </Button>
+                            >{translate('Ok')}</Button>
                         </Col>
                     </Row>
                 </>
@@ -110,10 +105,10 @@ function ColorPicker(props: Props, ref: React.Ref<any>): JSX.Element {
             title={(
                 <Row justify='space-between' align='middle'>
                     <Col span={12}>
-                        <Text strong>Select color</Text>
+                        <Text strong>{translate('Select color')}</Text>
                     </Col>
                     <Col span={4}>
-                        <CVATTooltip title='Close'>
+                        <CVATTooltip title={translate('Close')}>
                             <Button
                                 className='cvat-color-picker-close-button'
                                 type='link'

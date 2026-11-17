@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Text from 'antd/lib/typography/Text';
 import Card from 'antd/es/card/Card';
@@ -26,15 +27,13 @@ function PaidFeaturePlaceholder(props: Readonly<Props>): JSX.Element | null {
         <div className='cvat-paid-feature-placeholder-wrapper'>
             <Card
                 className='cvat-paid-feature-placeholder'
-                cover={<img src='/assets/paid-feature.png' alt='some text' />}
+                cover={<img src='/assets/paid-feature.png' alt={translate('some text')} />}
             >
                 <Row className='cvat-paid-feature-placeholder-inner-wrapper'>
                     <Col span={24}>
                         <Row justify='center'>
                             <Col className='cvat-paid-feature-placeholder-title'>
-                                <Text>
-                                    You discovered a premium feature
-                                </Text>
+                                <Text>{translate('You discovered a premium feature')}</Text>
                             </Col>
                         </Row>
                         <Row justify='center'>
@@ -54,9 +53,7 @@ function PaidFeaturePlaceholder(props: Readonly<Props>): JSX.Element | null {
                                         event.preventDefault();
                                         window.open(url, '_blank');
                                     }}
-                                >
-                                    Check pricing
-                                </Button>
+                                >{translate('Check pricing')}</Button>
                             </Col>
                         </Row>
                     </Col>

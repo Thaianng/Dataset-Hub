@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery } from "@tanstack/react-query";
 import {
   Alert, Button, Drawer, Empty, Pagination, Progress, Select, Skeleton, Table, Tag, Tooltip,
@@ -15,15 +17,15 @@ import {
 
 function duration(milliseconds: number): string {
   const minutes = Math.floor(milliseconds / 60000);
-  return minutes < 60 ? `${minutes} phút` : `${Math.floor(minutes / 60)} giờ ${minutes % 60} phút`;
+  return minutes < 60 ? formatMessage("{0} phút", [String(minutes)]) : formatMessage("{0} giờ {1} phút", [String(Math.floor(minutes / 60)), String(minutes % 60)]);
 }
 
 function jobStatus(job: AnnotatorAssignedJob): { label: string; color: string } {
-  if (job.state === "rejected") return { label: "Cần sửa", color: "orange" };
-  if (job.stage === "acceptance" && job.state === "completed") return { label: "Đã duyệt", color: "green" };
-  if (job.stage !== "annotation" || job.state === "completed") return { label: "Chờ duyệt", color: "blue" };
-  if (job.state === "in progress") return { label: "Đang làm", color: "cyan" };
-  return { label: "Chưa bắt đầu", color: "default" };
+  if (job.state === "rejected") return { label: translate("Cần sửa"), color: "orange" };
+  if (job.stage === "acceptance" && job.state === "completed") return { label: translate("Đã duyệt"), color: "green" };
+  if (job.stage !== "annotation" || job.state === "completed") return { label: translate("Chờ duyệt"), color: "blue" };
+  if (job.state === "in progress") return { label: translate("Đang làm"), color: "cyan" };
+  return { label: translate("Chưa bắt đầu"), color: "default" };
 }
 
 type AssignedDataset = {
@@ -49,10 +51,10 @@ function approvalRate(row: WorkforceActivity): string {
 }
 
 function lastSeen(value: string | null): JSX.Element {
-  if (!value) return <span className="annotator-muted">Chưa có log</span>;
+  if (!value) return <span className="annotator-muted">{translate("Chưa có log")}</span>;
   const date = new Date(value);
-  return <span className="annotator-last-seen"><strong>{date.toLocaleDateString("vi-VN")}</strong><span>{
-    date.toLocaleTimeString("vi-VN")}</span></span>;
+  return <span className="annotator-last-seen"><strong>{date.toLocaleDateString(intlLocale)}</strong><span>{
+    date.toLocaleTimeString(intlLocale)}</span></span>;
 }
 
 export default function AnnotatorPerformancePanel(): JSX.Element {
@@ -86,29 +88,29 @@ export default function AnnotatorPerformancePanel(): JSX.Element {
       rootStyle={{ position: "fixed" }}
       getContainer={false}
       styles={{ mask: { backgroundColor: "rgba(15, 23, 42, 0.42)", backdropFilter: "blur(1px)" } }}
-      title={<div className="annotator-drawer-title"><span>Phân công hiện tại</span><strong>{
+      title={<div className="annotator-drawer-title"><span>{translate("Phân công hiện tại")}</span><strong>{
         selectedAnnotator?.name}</strong></div>}
-      extra={<Button data-testid="annotator-jobs-close" onClick={closeAssignments}>Đóng</Button>}
+      extra={<Button data-testid="annotator-jobs-close" onClick={closeAssignments}>{translate("Đóng")}</Button>}
       destroyOnClose
       onClose={closeAssignments}
     >
       <section className="annotator-assignments" data-testid="annotator-assigned-jobs" aria-label={
-        `Phân công của ${selectedAnnotator?.name ?? "annotator"}`}>
+        formatMessage("Phân công của {0}", [String(selectedAnnotator?.name ?? "annotator")])}>
         <p className="annotator-assignments-summary">{jobsQuery.data?.total ??
-           0} job trên CVAT, được nhóm theo dataset để theo dõi ngay trong Hub.</p>
-        {jobsQuery.isError && <Alert type="error" showIcon message="Chưa tải được danh sách phân công" description={
+           0}{` ${translate("job trên CVAT, được nhóm theo dataset để theo dõi ngay trong Hub.")}`}</p>
+        {jobsQuery.isError && <Alert type="error" showIcon message={translate("Chưa tải được danh sách phân công")} description={
           jobsQuery.error.message} />}
         {jobsQuery.isFetching ? <Skeleton active paragraph={{ rows: 4 }} /> : assignedDatasets.length === 0 ?
-          <Empty description="Annotator chưa được giao job nào." /> :
+          <Empty description={translate("Annotator chưa được giao job nào.")} /> :
           <div className="annotator-assignment-groups">
             {assignedDatasets.map((dataset) => <article className="annotator-assignment-dataset" key={dataset.id}>
               <header><span className="annotator-dataset-icon"><DatabaseOutlined /></span><div><strong>{
-                dataset.name}</strong><span>{dataset.jobs.length} job trong trang này</span></div></header>
+                dataset.name}</strong><span>{dataset.jobs.length}{` ${translate("job trong trang này")}`}</span></div></header>
               <div className="annotator-assignment-jobs">
                 {dataset.jobs.map((job) => <div className="annotator-assignment-job" key={job.id} data-testid={
                   `annotator-assigned-job-${job.id}`}>
-                  <div><strong>Job #{job.id}</strong><span>{job.task_name}</span></div>
-                  <span className="annotator-job-images">{job.images.toLocaleString("vi-VN")} ảnh</span>
+                  <div><strong>{translate("Job #")}{job.id}</strong><span>{job.task_name}</span></div>
+                  <span className="annotator-job-images">{job.images.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</span>
                   <Tag color={jobStatus(job).color}>{jobStatus(job).label}</Tag>
                 </div>)}
               </div>
@@ -120,39 +122,39 @@ export default function AnnotatorPerformancePanel(): JSX.Element {
     </Drawer>
     <header className="annotator-performance-header">
       <div>
-        <h2 id="annotator-performance-title">Hiệu suất annotator</h2>
-        <p>Theo dõi kết quả trên toàn bộ Dataset Hub, gồm cả job đang làm và lịch sử duyệt.</p>
+        <h2 id="annotator-performance-title">{translate("Hiệu suất annotator")}</h2>
+        <p>{translate("Theo dõi kết quả trên toàn bộ Dataset Hub, gồm cả job đang làm và lịch sử duyệt.")}</p>
       </div>
       <div className="annotator-performance-filters">
-        <Select aria-label="Khoảng thời gian hiệu suất" data-testid="annotator-performance-days" value={days}
+        <Select aria-label={translate("Khoảng thời gian hiệu suất")} data-testid="annotator-performance-days" value={days}
           onChange={setDays}
-          options={[{ value: 1, label: "24 giờ qua" }, { value: 7, label: "7 ngày qua" }, {
+          options={[{ value: 1, label: translate("24 giờ qua") }, { value: 7, label: translate("7 ngày qua") }, {
             value: 30,
             label:
-             "30 ngày qua",
+             translate("30 ngày qua"),
           }]} />
-        <Select aria-label="Loại thống kê hiệu suất" data-testid="annotator-performance-view" value={view} onChange=
+        <Select aria-label={translate("Loại thống kê hiệu suất")} data-testid="annotator-performance-view" value={view} onChange=
           {setView}
-        options={[{ value: "period", label: `Kết quả ${days === 1 ? "24 giờ" : `${days} ngày`}` }, {
+        options={[{ value: "period", label: formatMessage("Kết quả {0}", [String(days === 1 ? "24 giờ" : `${days} ngày`)]) }, {
           value:
              "current",
-          label: "Khối lượng đang giao",
+          label: translate("Khối lượng đang giao"),
         }]} />
       </div>
     </header>
 
     <div className="annotator-performance-metrics" data-testid="annotator-performance-summary" aria-live="polite">
       {[
-        { label: "Lượt gửi duyệt", value: rows.reduce((sum, row) => sum + row.submissions, 0), icon: <SendOutlined /> },
+        { label: translate("Lượt gửi duyệt"), value: rows.reduce((sum, row) => sum + row.submissions, 0), icon: <SendOutlined /> },
         {
-          label: "Lượt được duyệt",
+          label: translate("Lượt được duyệt"),
           value: rows.reduce((sum, row) => sum + row.acceptances, 0),
           icon:
            <CheckCircleOutlined />,
         },
-        { label: "Lượt trả lại", value: rows.reduce((sum, row) => sum + row.rejections, 0), icon: <UndoOutlined /> },
+        { label: translate("Lượt trả lại"), value: rows.reduce((sum, row) => sum + row.rejections, 0), icon: <UndoOutlined /> },
         {
-          label: "Thời gian hoạt động",
+          label: translate("Thời gian hoạt động"),
           value: duration(rows.reduce((sum, row) => sum + row.working_ms, 0)),
           icon:
            <ClockCircleOutlined />,
@@ -164,16 +166,16 @@ export default function AnnotatorPerformancePanel(): JSX.Element {
       </div>)}
     </div>
 
-    {query.isError && <Alert type="error" showIcon message="Chưa tải được hiệu suất annotator" description={
+    {query.isError && <Alert type="error" showIcon message={translate("Chưa tải được hiệu suất annotator")} description={
       query.error.message} />}
     <div className="annotator-performance-table-wrap" data-testid="annotator-performance-table-wrap">
       <Table<WorkforceActivity> rowKey="user_id" data-testid="annotator-performance-table" className=
         "annotator-performance-table"
       loading={query.isFetching} dataSource={query.isError ? [] : rows}
       pagination={{ pageSize: 20, showSizeChanger: false }} rowClassName={(row) => (row.user_id === selectedAnnotator?.user_id ? "annotator-row-selected" : "")}
-      locale={{ emptyText: "Chưa có annotator hoặc hoạt động trong khoảng thời gian này." }} columns={[
+      locale={{ emptyText: translate("Chưa có annotator hoặc hoạt động trong khoảng thời gian này.") }} columns={[
         {
-          title: "Annotator",
+          title: translate("Annotator"),
           key: "name",
           width: 190,
           render: (_, row) => <div className="annotator-name"><span
@@ -181,83 +183,83 @@ export default function AnnotatorPerformancePanel(): JSX.Element {
         },
         ...(view === "current" ? [
           {
-            title: "Khối lượng",
+            title: translate("Khối lượng"),
             key: "workload",
             width: 170,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-stat-pair"><span><strong>{row.assigned}</strong> job được giao</
-                span><span><strong>{row.in_progress}</strong> đang làm</span></div>,
+              className="annotator-stat-pair"><span><strong>{row.assigned}</strong>{` ${translate("job được giao")}`}</
+                span><span><strong>{row.in_progress}</strong>{` ${translate("đang làm")}`}</span></div>,
           },
           {
-            title: "Chờ xử lý",
+            title: translate("Chờ xử lý"),
             key: "review",
             width: 170,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-stat-pair"><span><strong>{row.pending}</strong> chờ duyệt</span><span
-                className={row.rejected > 0 ? "annotator-warning" : ""}><strong>{row.rejected}</strong> cần sửa</
+              className="annotator-stat-pair"><span><strong>{row.pending}</strong>{` ${translate("chờ duyệt")}`}</span><span
+                className={row.rejected > 0 ? "annotator-warning" : ""}><strong>{row.rejected}</strong>{` ${translate("cần sửa")}`}</
                 span></div>,
           },
           {
-            title: "Hoàn thành",
+            title: translate("Hoàn thành"),
             key: "approved",
             width: 180,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-approved"><span><strong>{row.approved}</strong> / {row.assigned} job</
+              className="annotator-approved"><span><strong>{row.approved}</strong> / {row.assigned}{` ${translate("job")}`}</
                 span><Progress size="small" showInfo={false} percent={row.assigned ? (row.approved / row.assigned) *
                  100 : 0} /></div>,
           },
         ] : [
           {
-            title: "Kết quả job",
+            title: translate("Kết quả job"),
             key: "results",
             width: 210,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-result"><span><strong>{row.submitted_jobs}</strong> gửi duyệt</
-                span><span><strong>{row.accepted_jobs}</strong> được duyệt</span><span className={
-                row.rejected_jobs > 0 ? "annotator-warning" : ""}><strong>{row.rejected_jobs}</strong> trả lại</
+              className="annotator-result"><span><strong>{row.submitted_jobs}</strong>{` ${translate("gửi duyệt")}`}</
+                span><span><strong>{row.accepted_jobs}</strong>{` ${translate("được duyệt")}`}</span><span className={
+                row.rejected_jobs > 0 ? "annotator-warning" : ""}><strong>{row.rejected_jobs}</strong>{` ${translate("trả lại")}`}</
                 span></div>,
           },
           {
-            title: <Tooltip title="Lượt duyệt / tổng số lượt đã được kiểm tra trong kỳ">Tỷ lệ duyệt</Tooltip>,
+            title: <Tooltip title={translate("Lượt duyệt / tổng số lượt đã được kiểm tra trong kỳ")}>{translate("Tỷ lệ duyệt")}</Tooltip>,
             key: "rate",
             width: 120,
             render: (_: object, row: WorkforceActivity) => <strong className=
               "annotator-rate">{approvalRate(row)}</strong>,
           },
           {
-            title: "Sản lượng",
+            title: translate("Sản lượng"),
             key: "output",
             width: 180,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-stat-pair"><span><strong>{row.accepted_images.toLocaleString("vi-VN")}</
-                strong> ảnh duyệt</span><span><strong>{row.working_ms > 0 ? (row.accepted_images / (row.working_ms /
-                 3600000)).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : "—"}</strong> ảnh/giờ</span></div>,
+              className="annotator-stat-pair"><span><strong>{row.accepted_images.toLocaleString(intlLocale)}</
+                strong>{` ${translate("ảnh duyệt")}`}</span><span><strong>{row.working_ms > 0 ? (row.accepted_images / (row.working_ms /
+                 3600000)).toLocaleString(intlLocale, { maximumFractionDigits: 1 }) : "—"}</strong>{` ${translate("ảnh/giờ")}`}</span></div>,
           },
         ]),
         {
-          title: "Hoạt động",
+          title: translate("Hoạt động"),
           key: "activity",
           width: 190,
           render: (_, row) => <div className=
-            "annotator-stat-pair"><span><strong>{duration(row.working_ms)}</strong> hoạt động</
-              span><span><strong>{row.changes.toLocaleString("vi-VN")}</strong> lần sửa nhãn</span>{
+            "annotator-stat-pair"><span><strong>{duration(row.working_ms)}</strong>{` ${translate("hoạt động")}`}</
+              span><span><strong>{row.changes.toLocaleString(intlLocale)}</strong>{` ${translate("lần sửa nhãn")}`}</span>{
               lastSeen(row.last_seen)}</div>,
         },
         {
-          title: "Phân công",
+          title: translate("Phân công"),
           key: "jobs",
           width: 145,
           render: (_, row) => <Button data-testid={
             `annotator-jobs-${row.user_id}`} type={row.user_id === selectedAnnotator?.user_id ? "primary" :
-            "default"} onClick={() => { setSelectedAnnotator(row); setJobsPage(1); }}>Xem phân công</Button>,
+            "default"} onClick={() => { setSelectedAnnotator(row); setJobsPage(1); }}>{translate("Xem phân công")}</Button>,
         },
       ]} />
     </div>
 
     <p className="annotator-performance-note">{view === "period" ?
-      "Kết quả theo thời gian chỉ tính các lượt gửi duyệt, được duyệt và trả lại phát sinh trong khoảng đã chọn." :
-      "Khối lượng đang giao là trạng thái trực tiếp của toàn bộ job hiện vẫn đứng tên annotator, không phụ thuộc ngày giao."}</p>
+      translate("Kết quả theo thời gian chỉ tính các lượt gửi duyệt, được duyệt và trả lại phát sinh trong khoảng đã chọn.") :
+      translate("Khối lượng đang giao là trạng thái trực tiếp của toàn bộ job hiện vẫn đứng tên annotator, không phụ thuộc ngày giao.")}</p>
     <p className=
-      "annotator-performance-note">Thời gian là mức hoạt động ước tính từ CVAT. Chỉ số ảnh/giờ cần được đọc cùng độ khó của job và tỷ lệ duyệt.</p>
+      "annotator-performance-note">{translate("Thời gian là mức hoạt động ước tính từ CVAT. Chỉ số ảnh/giờ cần được đọc cùng độ khó của job và tỷ lệ duyệt.")}</p>
   </section>;
 }

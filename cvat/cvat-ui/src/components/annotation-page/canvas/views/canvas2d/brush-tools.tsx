@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './brush-toolbox-styles.scss';
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -41,29 +42,29 @@ const DraggableArea = (
 
 const componentShortcuts = {
     ACTIVATE_BRUSH_TOOL_STANDARD_CONTROLS: {
-        name: 'Brush tool',
-        description: 'Activate brush tool on masks drawing toolbox',
+        name: translate('Brush tool'),
+        description: translate('Activate brush tool on masks drawing toolbox'),
         sequences: ['shift+1'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
         displayWeight: 10,
     },
     ACTIVATE_ERASER_TOOL_STANDARD_CONTROLS: {
-        name: 'Eraser tool',
-        description: 'Activate eraser tool on masks drawing toolbox',
+        name: translate('Eraser tool'),
+        description: translate('Activate eraser tool on masks drawing toolbox'),
         sequences: ['shift+2'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
         displayWeight: 15,
     },
     ACTIVATE_POLYGON_TOOL_STANDARD_CONTROLS: {
-        name: 'Polygon tool',
-        description: 'Activate polygon tool on masks drawing toolbox',
+        name: translate('Polygon tool'),
+        description: translate('Activate polygon tool on masks drawing toolbox'),
         sequences: ['shift+3'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
         displayWeight: 20,
     },
     ACTIVATE_POLYGON_REMOVE_TOOL_STANDARD_CONTROLS: {
-        name: 'Polygon remove tool',
-        description: 'Activate polygon remove tool on masks drawing toolbox',
+        name: translate('Polygon remove tool'),
+        description: translate('Activate polygon remove tool on masks drawing toolbox'),
         sequences: ['shift+4'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
         displayWeight: 25,
@@ -143,8 +144,8 @@ function BrushTools(): React.ReactPortal | null {
 
     getCore().config.removeUnderlyingMaskPixels.onEmptyMaskOccurrence = () => {
         notification.warning({
-            message: 'Some objects were deleted',
-            description: 'As a result of removing the underlying pixels, some masks became empty and were subsequently deleted.',
+            message: translate('Some objects were deleted'),
+            description: translate('As a result of removing the underlying pixels, some masks became empty and were subsequently deleted.'),
             className: 'cvat-empty-masks-notification',
             duration: null,
         });
@@ -275,7 +276,7 @@ function BrushTools(): React.ReactPortal | null {
                 keyMap={subKeyMap(componentShortcuts, keyMap)}
                 handlers={handlers}
             />
-            <CVATTooltip title={`Finish ${normalizedKeyMap.SWITCH_DRAW_MODE_STANDARD_CONTROLS}`}>
+            <CVATTooltip title={formatMessage('Finish {0}', [String(normalizedKeyMap.SWITCH_DRAW_MODE_STANDARD_CONTROLS)])}>
                 <Button
                     type='text'
                     className='cvat-brush-tools-finish'
@@ -292,7 +293,7 @@ function BrushTools(): React.ReactPortal | null {
                 />
             </CVATTooltip>
             {!editableState && (
-                <CVATTooltip title={`Continue ${normalizedKeyMap.SWITCH_REDRAW_MODE_STANDARD_CONTROLS}`}>
+                <CVATTooltip title={formatMessage('Continue {0}', [String(normalizedKeyMap.SWITCH_REDRAW_MODE_STANDARD_CONTROLS)])}>
                     <Button
                         type='text'
                         disabled={!!editableState}
@@ -315,7 +316,7 @@ function BrushTools(): React.ReactPortal | null {
                 </CVATTooltip>
             )}
             <hr />
-            <CVATTooltip title={`Brush tool ${normalizedKeyMap.ACTIVATE_BRUSH_TOOL_STANDARD_CONTROLS}`}>
+            <CVATTooltip title={formatMessage('Brush tool {0}', [String(normalizedKeyMap.ACTIVATE_BRUSH_TOOL_STANDARD_CONTROLS)])}>
                 <Button
                     type='text'
                     className={['cvat-brush-tools-brush', ...(currentTool === 'brush' ? ['cvat-brush-tools-active-tool'] : [])].join(' ')}
@@ -323,7 +324,7 @@ function BrushTools(): React.ReactPortal | null {
                     onClick={setBrushTool}
                 />
             </CVATTooltip>
-            <CVATTooltip title={`Eraser tool ${normalizedKeyMap.ACTIVATE_ERASER_TOOL_STANDARD_CONTROLS}`}>
+            <CVATTooltip title={formatMessage('Eraser tool {0}', [String(normalizedKeyMap.ACTIVATE_ERASER_TOOL_STANDARD_CONTROLS)])}>
                 <Button
                     type='text'
                     className={['cvat-brush-tools-eraser', ...(currentTool === 'eraser' ? ['cvat-brush-tools-active-tool'] : [])].join(' ')}
@@ -332,7 +333,7 @@ function BrushTools(): React.ReactPortal | null {
                     disabled={blockedTools.eraser}
                 />
             </CVATTooltip>
-            <CVATTooltip title={`Polygon tool ${normalizedKeyMap.ACTIVATE_POLYGON_TOOL_STANDARD_CONTROLS}`}>
+            <CVATTooltip title={formatMessage('Polygon tool {0}', [String(normalizedKeyMap.ACTIVATE_POLYGON_TOOL_STANDARD_CONTROLS)])}>
                 <Button
                     type='text'
                     className={['cvat-brush-tools-polygon-plus', ...(currentTool === 'polygon-plus' ? ['cvat-brush-tools-active-tool'] : [])].join(' ')}
@@ -341,7 +342,7 @@ function BrushTools(): React.ReactPortal | null {
                 />
             </CVATTooltip>
             <CVATTooltip
-                title={`Polygon remove tool ${normalizedKeyMap.ACTIVATE_POLYGON_REMOVE_TOOL_STANDARD_CONTROLS}`}
+                title={formatMessage('Polygon remove tool {0}', [String(normalizedKeyMap.ACTIVATE_POLYGON_REMOVE_TOOL_STANDARD_CONTROLS)])}
             >
                 <Button
                     type='text'
@@ -352,7 +353,7 @@ function BrushTools(): React.ReactPortal | null {
                 />
             </CVATTooltip>
             { ['brush', 'eraser'].includes(currentTool) ? (
-                <CVATTooltip title='Brush size [Hold Alt + Right Mouse Click + Drag Left/Right]'>
+                <CVATTooltip title={translate('Brush size [Hold Alt + Right Mouse Click + Drag Left/Right]')}>
                     <InputNumber
                         className='cvat-brush-tools-brush-size'
                         value={brushSize}
@@ -367,8 +368,8 @@ function BrushTools(): React.ReactPortal | null {
             ) : null}
             { ['brush', 'eraser'].includes(currentTool) ? (
                 <Select value={brushForm} onChange={(value: 'circle' | 'square') => setBrushForm(value)}>
-                    <Select.Option value='circle'>Circle</Select.Option>
-                    <Select.Option value='square'>Square</Select.Option>
+                    <Select.Option value='circle'>{translate('Circle')}</Select.Option>
+                    <Select.Option value='square'>{translate('Square')}</Select.Option>
                 </Select>
             ) : null}
             <Button
@@ -377,7 +378,7 @@ function BrushTools(): React.ReactPortal | null {
                 icon={<VerticalAlignBottomOutlined />}
                 onClick={() => setRemoveUnderlyingPixels(!removeUnderlyingPixels)}
             />
-            <CVATTooltip title={`Hide mask ${normalizedKeyMap.SWITCH_HIDDEN}`}>
+            <CVATTooltip title={formatMessage('Hide mask {0}', [String(normalizedKeyMap.SWITCH_HIDDEN)])}>
                 <Button
                     type='text'
                     className={['cvat-brush-tools-hide', ...(activeObjectHidden ? ['cvat-brush-tools-active-tool'] : [])].join(' ')}

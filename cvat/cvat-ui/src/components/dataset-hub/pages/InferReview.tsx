@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -27,20 +29,20 @@ export type BatchEndpoint = { preset: string | null; url: string | null; model: 
 type Filter = "all" | Exclude<InferReviewStatus, "removed">;
 type Group = { name: string; items: InferRunItem[] };
 
-const FILTERS: [Filter, string][] = [["all", "Tất cả"], ["new", "Chưa duyệt"], ["edited", "Đã sửa"], ["verified",
+const FILTERS: [Filter, string][] = [["all", "Tất cả"], ["new", translate("Chưa duyệt")], ["edited", "Đã sửa"], ["verified",
   "Đã duyệt"]];
 const REVIEW: Record<InferReviewStatus, [string, string]> = {
-  new: ["Chưa duyệt", "default"],
+  new: [translate("Chưa duyệt"), "default"],
   edited: ["Đã sửa", "warning"],
   verified: ["Đã duyệt", "success"],
   removed:
-     ["Đã xoá", "default"],
+     [translate("Đã xoá"), "default"],
 };
 const RUN_STATUS: Record<InferRun["status"], string> = {
-  running: "đang chạy", merging: "đang hoàn tất", done: "đã chạy xong", failed: "lỗi", cancelled: "đã dừng",
+  running: translate("đang chạy"), merging: translate("đang hoàn tất"), done: translate("đã chạy xong"), failed: translate("lỗi"), cancelled: translate("đã dừng"),
 };
 const INFERENCE: Record<InferRunItem["status"], string> = {
-  pending: "chờ chạy", claimed: "đang chạy", done: "", failed: "lỗi",
+  pending: translate("chờ chạy"), claimed: "đang chạy", done: "", failed: "lỗi",
 };
 const SOURCE = "infer-upload";
 const SHOWN_GROUPS = 2000;
@@ -231,29 +233,29 @@ export default function InferReview({
   }
   function revert(): void {
     Modal.confirm({
-      title: "Khôi phục kết quả của model?",
-      content: "Mọi chỉnh sửa trên ảnh này sẽ bị bỏ.",
-      okText: "Khôi phục",
-      cancelText: "Huỷ",
+      title: translate("Khôi phục kết quả của model?"),
+      content: translate("Mọi chỉnh sửa trên ảnh này sẽ bị bỏ."),
+      okText: translate("Khôi phục"),
+      cancelText: translate("Huỷ"),
       onOk: async () => { if (await review({ revert: true })) setDraft(null); },
     });
   }
   function remove(targets: InferRunItem[], label: string): void {
     Modal.confirm({
-      title: `Xoá ${label} khỏi lần chạy và khỏi dataset?`,
-      okText: "Xoá",
+      title: formatMessage("Xoá {0} khỏi lần chạy và khỏi dataset?", [String(label)]),
+      okText: translate("Xoá"),
       okType: "danger",
-      cancelText: "Huỷ",
+      cancelText: translate("Huỷ"),
       content:
-         `${targets
-           .length} ảnh sẽ bị bỏ khỏi bản đang làm của dataset và không được lưu làm mẫu. Chỉ khôi phục được qua phiên bản dataset.`,
+         formatMessage("{0} ảnh sẽ bị bỏ khỏi bản đang làm của dataset và không được lưu làm mẫu. Chỉ khôi phục được qua phiên bản dataset.", [String(targets
+           .length)]),
       onOk: async () => {
         setActionError("");
         try {
           const state = await getWorkingState(datasetId);
           if (state.reverting_to) {
             throw new Error(
-              "Dataset đang có cập nhật hoặc khôi phục dở; mở dataset để hoàn tất trước.");
+              translate("Dataset đang có cập nhật hoặc khôi phục dở; mở dataset để hoàn tất trước."));
           }
           const hashes = targets.map((target) => target.content_sha256);
           await applyWorkspaceUpdate(datasetId, {
@@ -288,12 +290,12 @@ export default function InferReview({
       const state = await getWorkingState(datasetId);
       if (state.reverting_to) {
         throw new Error(
-          "Dataset đang có cập nhật hoặc khôi phục dở; mở dataset để hoàn tất trước.");
+          translate("Dataset đang có cập nhật hoặc khôi phục dở; mở dataset để hoàn tất trước."));
       }
       const hashes: string[] = [];
       const images = files.filter((file) => !isPdf(file));
       for (let offset = 0; offset < images.length; offset += 20) {
-        setProgress(`Đang tải ảnh ${offset + 1}–${Math.min(offset + 20, images.length)}/${images.length}`);
+        setProgress(formatMessage("Đang tải ảnh {0}–{1}/{2}", [String(offset + 1), String(Math.min(offset + 20, images.length)), String(images.length)]));
         const landed = await uploadDirect(datasetId, SOURCE, images.slice(offset, offset + 20), false);
         const report = await commitIngest({
           dataset_id: datasetId,
@@ -303,16 +305,16 @@ export default function InferReview({
         });
         const failed = report.items.filter((entry) => entry.status === "quarantined");
         if (failed.length) {
-          throw new Error(`Có ${failed.length} ảnh bị loại: ${failed.map((entry) => `${entry.original_name}: ${entry
-            .error}`).join("; ")}`);
+          throw new Error(formatMessage("Có {0} ảnh bị loại: {1}", [String(failed.length), String(failed.map((entry) => `${entry.original_name}: ${entry
+            .error}`).join("; "))]));
         }
         hashes.push(...report.items.flatMap((entry) => (entry.content_sha256 ? [entry.content_sha256] : [])));
       }
       const pdfs = files.filter(isPdf);
       for (const [index, pdf] of pdfs.entries()) {
-        setProgress(`Đang tách trang PDF ${index + 1}/${pdfs.length}: ${pdf.name}`);
+        setProgress(formatMessage("Đang tách trang PDF {0}/{1}: {2}", [String(index + 1), String(pdfs.length), String(pdf.name)]));
         const [landed] = (await uploadDirect(datasetId, SOURCE, [pdf], false)).items;
-        if (!landed) throw new Error(`Upload ${pdf.name} không trả về file đã lưu.`);
+        if (!landed) throw new Error(formatMessage("Upload {0} không trả về file đã lưu.", [String(pdf.name)]));
         const split = await splitPdf({
           dataset_id: datasetId,
           source_system: SOURCE,
@@ -323,15 +325,15 @@ export default function InferReview({
         });
         if (split.n_images_quarantined) {
           throw new Error(
-            `${pdf.name}: ${split.n_images_quarantined}/${split.n_pages} trang không đọc được.`);
+            formatMessage("{0}: {1}/{2} trang không đọc được.", [String(pdf.name), String(split.n_images_quarantined), String(split.n_pages)]));
         }
         hashes.push(...split.content_sha256s);
       }
-      setProgress("Đang đưa ảnh vào bản đang làm của dataset");
+      setProgress(translate("Đang đưa ảnh vào bản đang làm của dataset"));
       await applyWorkspaceUpdate(datasetId, {
         update_id: uuid4(), expected_generation: state.generation, remove_hashes: [], annotation_set_ids: [],
       });
-      setProgress("Đang tạo lần chạy");
+      setProgress(translate("Đang tạo lần chạy"));
       const created = await createInferRun({
         dataset_id: datasetId,
         ...endpoint!,
@@ -376,50 +378,50 @@ export default function InferReview({
     }
   };
 
-  const blocker = !endpoint ? "Chọn preset hoặc nhập URL và model của endpoint." :
-    keyTyped ? "Chạy hàng loạt không dùng API key nhập tay; hãy dùng preset có key trên server." :
-      task === "question-answering" ? "Chọn bài toán box (Document Layout, Object hoặc Text Detection)." :
-        !prompt.trim() ? "Nhập prompt." : !datasetId ? "Chọn dataset." : "";
+  const blocker = !endpoint ? translate("Chọn preset hoặc nhập URL và model của endpoint.") :
+    keyTyped ? translate("Chạy hàng loạt không dùng API key nhập tay; hãy dùng preset có key trên server.") :
+      task === "question-answering" ? translate("Chọn bài toán box (Document Layout, Object hoặc Text Detection).") :
+        !prompt.trim() ? translate("Nhập prompt.") : !datasetId ? translate("Chọn dataset.") : "";
   const finished = detail ? detail.n_done + detail.n_failed : 0;
   const status = current?.review_status ?? "new";
   const pageIndex = currentGroup && currentGroup.items.length > 1 ? currentGroup.items.findIndex((target) => target
     .content_sha256 === hash) : -1;
   const datasetName = datasets.data?.items.find((entry) => entry.dataset_id === datasetId)?.pretty_name;
 
-  return <section className="infer-review" data-testid="infer-batch" aria-label="Duyệt kết quả infer">
+  return <section className="infer-review" data-testid="infer-batch" aria-label={translate("Duyệt kết quả infer")}>
     <div className="infer-runbar">
-      <label htmlFor="infer-batch-dataset">Dataset<Select id="infer-batch-dataset" data-testid=
+      <label htmlFor="infer-batch-dataset">{translate("Dataset")}<Select id="infer-batch-dataset" data-testid=
         "infer-batch-dataset" showSearch filterOption={false}
-      value={datasetId || undefined} placeholder="Tìm dataset" loading={datasets.isFetching} onSearch={setQuery}
+      value={datasetId || undefined} placeholder={translate("Tìm dataset")} loading={datasets.isFetching} onSearch={setQuery}
       onChange={chooseDataset}
       options={datasets.data?.items.map((entry) => ({
         value: entry.dataset_id,
         label:
            `${entry.pretty_name} · ${entry.owner}/${entry.slug}`,
       }))} /></label>
-      <label htmlFor="infer-batch-run">Lần chạy<Select id="infer-batch-run" data-testid="infer-batch-run" value={
+      <label htmlFor="infer-batch-run">{translate("Lần chạy")}<Select id="infer-batch-run" data-testid="infer-batch-run" value={
         selectedRun || undefined}
-      placeholder={datasetId ? "Chưa có lần chạy" : "Chọn dataset trước"} disabled={!runs.data?.length} onChange={
+      placeholder={datasetId ? translate("Chưa có lần chạy") : translate("Chọn dataset trước")} disabled={!runs.data?.length} onChange={
         (value: string) => { void chooseRun(value); }}
       options={runs.data?.map((entry) => ({
         value: entry.run_id,
-        label: `${new Date(entry.created_at).toLocaleString("vi-VN")} · ${entry.model} · ` +
-          `${entry.n_verified}/${entry.n_total} đã duyệt · ${RUN_STATUS[entry.status]}`,
+        label: `${new Date(entry.created_at).toLocaleString(intlLocale)} · ${entry.model} · ${
+          formatMessage("{0}/{1} đã duyệt · {2}", [String(entry.n_verified), String(entry.n_total), String(RUN_STATUS[entry.status])])}`,
       }))} /></label>
       {detail && <div className="infer-runbar-progress" data-testid="infer-batch-progress">
         <Progress percent={Math.floor((finished / Math.max(1, detail.n_total)) * 100)} size="small" showInfo={false}
           status={detail.status === "failed" ? "exception" : isOpen(detail) ? "active" : undefined} />
-        <span><strong>{finished}/{detail.n_total}</strong> đã chạy{detail.n_failed ? ` · ${detail.n_failed} lỗi` : ""}
-          {" · "}<strong>{detail.n_verified}</strong> đã duyệt{detail.n_verified > detail.n_saved ?
-            ` (đang lưu ${detail.n_verified - detail.n_saved})` : ""}</span>
+        <span><strong>{finished}/{detail.n_total}</strong>{` ${translate("đã chạy")}`}{detail.n_failed ? formatMessage("· {0} lỗi", [String(detail.n_failed)]) : ""}
+          {" · "}<strong>{detail.n_verified}</strong>{` ${translate("đã duyệt")}`}{detail.n_verified > detail.n_saved ?
+            formatMessage("(đang lưu {0})", [String(detail.n_verified - detail.n_saved)]) : ""}</span>
       </div>}
       <div className="infer-runbar-actions">
         {detail?.status === "running" && <Button danger icon={<StopOutlined />} data-testid="infer-batch-cancel"
           loading={cancel.isPending}
-          onClick={() => cancel.mutate(detail.run_id)}>Dừng</Button>}
-        {detail?.verified_set_id && <Link to={`/datasets/${encodeURIComponent(detail.dataset_id)}`}>Mở dataset</Link>}
+          onClick={() => cancel.mutate(detail.run_id)}>{translate("Dừng")}</Button>}
+        {detail?.verified_set_id && <Link to={`/datasets/${encodeURIComponent(detail.dataset_id)}`}>{translate("Mở dataset")}</Link>}
         <Button type="primary" icon={<PlusOutlined />} data-testid="infer-batch-new" onClick={() => setCreating(
-          true)}>Lần chạy mới</Button>
+          true)}>{translate("Lần chạy mới")}</Button>
       </div>
     </div>
     {(runs.error || run.error || datasets.error || cancel.error) && <Alert type="error" showIcon data-testid=
@@ -428,21 +430,21 @@ export default function InferReview({
     {detail?.error_msg && <Alert type={detail.status === "failed" ? "error" : "warning"} showIcon message={
       detail.error_msg} />}
     {detail?.sync_error && <Alert type="error" showIcon message={
-      `Chưa lưu được ảnh đã duyệt vào dataset, sẽ thử lại: ${detail.sync_error}`} />}
+      formatMessage("Chưa lưu được ảnh đã duyệt vào dataset, sẽ thử lại: {0}", [String(detail.sync_error)])} />}
 
     {!detail ? <div className="infer-review-empty">
-      <p>{!datasetId ? "Chọn dataset để xem các lần chạy." : runs.isPending || run.isPending ? "Đang tải…" :
-        "Dataset này chưa có lần chạy."}</p>
-      <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Lần chạy mới</Button>
+      <p>{!datasetId ? translate("Chọn dataset để xem các lần chạy.") : runs.isPending || run.isPending ? translate("Đang tải…") :
+        translate("Dataset này chưa có lần chạy.")}</p>
+      <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{translate("Lần chạy mới")}</Button>
     </div> : <div className="infer-review-grid" style={{ "--infer-side": `${width}px` } as CSSProperties}>
-      <aside className="infer-files" aria-label="Danh sách file">
-        <div className="infer-filters" role="group" aria-label="Lọc theo trạng thái duyệt">
+      <aside className="infer-files" aria-label={translate("Danh sách file")}>
+        <div className="infer-filters" role="group" aria-label={translate("Lọc theo trạng thái duyệt")}>
           {FILTERS.map(([key, label]) => <button type="button" key={key} className={filter === key ? "active" : ""}
             aria-pressed={filter === key}
             data-testid={`infer-filter-${key}`} onClick={() => setFilter(key)}>{label}<span>{counts[key]}
             </span></button>)}
         </div>
-        <Input size="small" allowClear prefix={<SearchOutlined />} placeholder="Tìm theo tên file" value={search}
+        <Input size="small" allowClear prefix={<SearchOutlined />} placeholder={translate("Tìm theo tên file")} value={search}
           onChange={(event) => setSearch(event.target.value)} />
         <ul className="infer-file-list" data-testid="infer-batch-items">
           {visible.slice(0, SHOWN_GROUPS).map((group) => {
@@ -461,12 +463,12 @@ export default function InferReview({
                     <small>{group.items.filter((target) => target.review_status === "verified").length}/{
                       group.items.length} tr</small>}
                 </button>
-                <Tooltip title="Xoá khỏi lần chạy và dataset"><button type="button" className="infer-file-remove"
-                  aria-label={`Xoá ${group.name}`}
+                <Tooltip title={translate("Xoá khỏi lần chạy và dataset")}><button type="button" className="infer-file-remove"
+                  aria-label={formatMessage("Xoá {0}", [String(group.name)])}
                   onClick={() => remove(group.items, group.items.length > 1 ?
                     `${group.name} (${group.items.length} trang)` : group.name)}>×</button></Tooltip>
               </div>
-              {active && group.items.length > 1 && <div className="infer-pages" role="group" aria-label="Trang">
+              {active && group.items.length > 1 && <div className="infer-pages" role="group" aria-label={translate("Trang")}>
                 {group.items.map((target) => <button type="button" key={target.content_sha256}
                   className={`infer-page-chip ${target.review_status}${target.content_sha256 === hash ? " current" :
                     ""}`}
@@ -478,78 +480,80 @@ export default function InferReview({
               </div>}
             </li>;
           })}
-          {!visible.length && <li className="infer-file-empty">Không có file nào khớp bộ lọc.</li>}
-          {visible.length > SHOWN_GROUPS && <li className="infer-file-empty">Hiển thị {SHOWN_GROUPS}/{
-            visible.length} file; dùng ô tìm kiếm để thu hẹp.</li>}
+          {!visible.length && <li className="infer-file-empty">{translate("Không có file nào khớp bộ lọc.")}</li>}
+          {visible.length > SHOWN_GROUPS && <li className="infer-file-empty">{`${translate("Hiển thị")} `}{SHOWN_GROUPS}/{
+            visible.length}{` ${translate("file; dùng ô tìm kiếm để thu hẹp.")}`}</li>}
         </ul>
-        <p className="infer-shortcuts">← → file · ↑ ↓ khối · C duyệt · Del xoá khối · Ctrl+S lưu · Esc bỏ chọn</p>
+        <p className="infer-shortcuts">{translate("← → file · ↑ ↓ khối · C duyệt · Del xoá khối · Ctrl+S lưu · Esc bỏ chọn")}</p>
       </aside>
 
       <div className="infer-review-center">
-        {!current ? <div className="infer-review-empty"><p>Chọn một file ở danh sách bên trái.</p></div> :
+        {!current ? <div className="infer-review-empty"><p>{translate("Chọn một file ở danh sách bên trái.")}</p></div> :
           image.error ? <Alert type="error" showIcon message={image.error.message} /> :
             !image.data ? <div className="infer-review-empty"><Spin /></div> :
               <InferCanvas url={image.data.url} alt={current.original_name} regions={result?.status === "done" ?
                 regions : []}
               selection={selection} onSelect={select("canvas")} editable={editable} onChange={setDraft}
               toolbar={<>
-                <Button size="small" icon={<LeftOutlined />} aria-label="File trước" disabled={
+                <Button size="small" icon={<LeftOutlined />} aria-label={translate("File trước")} disabled={
                   order[0]?.content_sha256 === hash} onClick={() => step(-1)} />
-                <Button size="small" icon={<RightOutlined />} aria-label="File sau" disabled={order[order.length -
+                <Button size="small" icon={<RightOutlined />} aria-label={translate("File sau")} disabled={order[order.length -
                      1]?.content_sha256 === hash} onClick={() => step(1)} />
                 <span className="infer-canvas-title" title={current.original_name}>{currentGroup?.name ??
                      current.original_name}</span>
-                {pageIndex >= 0 && <span className="infer-canvas-meta">trang {pageIndex + 1}/{
+                {pageIndex >= 0 && <span className="infer-canvas-meta">{`${translate("trang")} `}{pageIndex + 1}/{
                   currentGroup!.items.length}</span>}
               </>}>
                 {result && result.status !== "done" && <div className={`infer-canvas-notice ${result.status}`} role=
                   "status">
-                  {result.status === "failed" ? <><span>Model lỗi trên ảnh này: {result.error_msg}</span>
+                  {result.status === "failed" ? <><span>{`${translate("Model lỗi trên ảnh này:")} `}{result.error_msg}</span>
                     <Button size="small" icon={<RedoOutlined />} onClick={() => { void retry(); }}
-                    >Chạy lại</Button></> :
-                    result.status === "claimed" ? <><Spin size="small" /> Model đang xử lý ảnh này…</> :
-                      "Đã đưa ảnh này lên đầu hàng đợi; kết quả hiện khi model chạy xong."}
+                    >{translate("Chạy lại")}</Button></> :
+                    result.status === "claimed" ? <><Spin size="small" />{` ${translate("Model đang xử lý ảnh này…")}`}</> :
+                      translate("Đã đưa ảnh này lên đầu hàng đợi; kết quả hiện khi model chạy xong.")}
                 </div>}
               </InferCanvas>}
         {result?.status === "done" && <div className="infer-statusbar">
-          <span>{regions.length} khối</span>
-          {result.elapsed_ms !== null && <span>{(result.elapsed_ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s</span>}
+          <span>{regions.length}{` ${translate("khối")}`}</span>
+          {result.elapsed_ms !== null && <span>{(result.elapsed_ms / 1000).toLocaleString(intlLocale, {
+            maximumFractionDigits: 1,
+          })} s</span>}
           {result.truncated && <span className=
-            "warning">Model dừng ở giới hạn token; khối cuối chưa hoàn chỉnh đã bị bỏ.</span>}
+            "warning">{translate("Model dừng ở giới hạn token; khối cuối chưa hoàn chỉnh đã bị bỏ.")}</span>}
           <span className="infer-canvas-spacer" />
-          <Tooltip title="Chạy lại ảnh này với cùng endpoint và prompt"><Button size="small" type="text" icon={
-            <RedoOutlined />} onClick={() => { void retry(); }}>Chạy lại</Button></Tooltip>
+          <Tooltip title={translate("Chạy lại ảnh này với cùng endpoint và prompt")}><Button size="small" type="text" icon={
+            <RedoOutlined />} onClick={() => { void retry(); }}>{translate("Chạy lại")}</Button></Tooltip>
         </div>}
       </div>
 
-      <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi độ rộng"
+      <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label={translate("Kéo để đổi độ rộng")}
         onPointerDown={startResize} />
 
-      <aside className="infer-side infer-inspector" aria-label="Các khối nhận diện">
+      <aside className="infer-side infer-inspector" aria-label={translate("Các khối nhận diện")}>
         {current && <div className="infer-inspector-head">
           <div className="infer-inspector-title">
-            <strong>Khối · {regions.length}</strong>
+            <strong>{`${translate("Khối ·")} `}{regions.length}</strong>
             <Tag color={REVIEW[status][1]} data-testid="infer-review-status">{REVIEW[status][0]}</Tag>
-            {status === "verified" && <small>{current.saved ? "Đã lưu vào dataset" : "Đang lưu vào dataset…"}</small>}
-            {draft && <small className="warning">Chưa lưu</small>}
+            {status === "verified" && <small>{current.saved ? translate("Đã lưu vào dataset") : translate("Đang lưu vào dataset…")}</small>}
+            {draft && <small className="warning">{translate("Chưa lưu")}</small>}
           </div>
           <div className="infer-inspector-actions">
             {draft && <Tooltip title="Ctrl+S"><Button icon={<SaveOutlined />} data-testid="infer-save" loading={
-              saving} onClick={() => { void saveDraft(); }}>Lưu</Button></Tooltip>}
-            {(draft || result?.edited) && <Tooltip title="Bỏ mọi chỉnh sửa, dùng lại kết quả model"><Button icon={
+              saving} onClick={() => { void saveDraft(); }}>{translate("Lưu")}</Button></Tooltip>}
+            {(draft || result?.edited) && <Tooltip title={translate("Bỏ mọi chỉnh sửa, dùng lại kết quả model")}><Button icon={
               <RollbackOutlined />}
             data-testid="infer-revert" onClick={() => (draft && !result?.edited ? setDraft(null) : revert())}
-            >Khôi phục</Button></Tooltip>}
+            >{translate("Khôi phục")}</Button></Tooltip>}
             {status === "verified" && !draft ?
               <Button icon={<UndoOutlined />} data-testid="infer-unverify" loading={saving}
                 onClick={() => { void review({ review_status: result?.edited ? "edited" : "new" }); }}
-              >Bỏ duyệt</Button> :
-              <Tooltip title="Lưu ảnh này vào dataset như một mẫu đã gán nhãn, rồi sang file tiếp theo (C)">
+              >{translate("Bỏ duyệt")}</Button> :
+              <Tooltip title={translate("Lưu ảnh này vào dataset như một mẫu đã gán nhãn, rồi sang file tiếp theo (C)")}>
                 <Button type="primary" icon={<CheckOutlined />} data-testid="infer-verify" loading={saving}
                   disabled={!editable}
-                  onClick={() => { void verify(); }}>Duyệt</Button></Tooltip>}
-            <Tooltip title="Xoá ảnh khỏi lần chạy và khỏi dataset"><Button danger icon={<DeleteOutlined />}
-              aria-label="Xoá ảnh" data-testid="infer-remove"
+                  onClick={() => { void verify(); }}>{translate("Duyệt")}</Button></Tooltip>}
+            <Tooltip title={translate("Xoá ảnh khỏi lần chạy và khỏi dataset")}><Button danger icon={<DeleteOutlined />}
+              aria-label={translate("Xoá ảnh")} data-testid="infer-remove"
               onClick={() => remove([current], current.original_name)} /></Tooltip>
           </div>
           {actionError && <Alert type="error" showIcon message={actionError} />}
@@ -557,47 +561,46 @@ export default function InferReview({
         {result?.status === "done" ? <>
           <InferBlocks regions={regions} selection={selection} onSelect={select("list")} editable={editable}
             onChange={setDraft} />
-          {result.raw_text && <details className="infer-raw"><summary>Kết quả thô của model</summary><pre>{
+          {result.raw_text && <details className="infer-raw"><summary>{translate("Kết quả thô của model")}</summary><pre>{
             result.raw_text}</pre></details>}
-        </> : current && <p className="infer-blocks-empty">{item.isPending ? "Đang tải…" :
-          "Chưa có kết quả cho ảnh này."}</p>}
+        </> : current && <p className="infer-blocks-empty">{item.isPending ? translate("Đang tải…") :
+          translate("Chưa có kết quả cho ảnh này.")}</p>}
       </aside>
     </div>}
 
-    <Drawer rootClassName="dataset-hub-page" title="Lần chạy mới" width="min(720px, 100vw)" open={creating} onClose=
+    <Drawer rootClassName="dataset-hub-page" title={translate("Lần chạy mới")} width="min(720px, 100vw)" open={creating} onClose=
       {() => setCreating(false)}
     styles={{ mask: { backgroundColor: "rgba(15, 23, 42, 0.42)" } }}>
       <div className="infer-new-run">
-        <p className="training-hint">Dataset: <strong>{datasetName ?? (datasetId || "chưa chọn")}
-        </strong>. Kết quả chờ bạn duyệt; chỉ ảnh đã duyệt được lưu vào dataset làm mẫu có nhãn.</p>
+        <p className="training-hint">{`${translate("Dataset:")} `}<strong>{datasetName ?? (datasetId || translate("chưa chọn"))}
+        </strong>{translate(". Kết quả chờ bạn duyệt; chỉ ảnh đã duyệt được lưu vào dataset làm mẫu có nhãn.")}</p>
         {config}
         {blocker && <Alert type="info" showIcon message={blocker} />}
         <div className="infer-new-run-actions">
           <Button type="primary" icon={<PlayCircleOutlined />} data-testid="infer-batch-start" loading={start.isPending}
-            disabled={!!blocker || !!progress} onClick={() => start.mutate()}>Chạy toàn bộ ảnh của dataset</Button>
+            disabled={!!blocker || !!progress} onClick={() => start.mutate()}>{translate("Chạy toàn bộ ảnh của dataset")}</Button>
         </div>
         {start.error && <Alert type="error" showIcon message={start.error.message} />}
-        <div className="infer-image-field"><span>Hoặc thêm file vào dataset rồi chỉ chạy các file này <span
-          className="infer-field-optional">Ảnh hoặc PDF</span></span>
+        <div className="infer-image-field"><span>{`${translate("Hoặc thêm file vào dataset rồi chỉ chạy các file này")} `}<span
+          className="infer-field-optional">{translate("Ảnh hoặc PDF")}</span></span>
         <label className="infer-upload" htmlFor="infer-batch-files"><UploadOutlined aria-hidden="true" />
-          <span><strong>{files.length ? `${files.length} file: ${files.map((file) => file.name).join(", ")}` :
-            "Chọn ảnh hoặc PDF"}</strong>
-          <small>Ảnh mới và các trang PDF được thêm vào bản đang làm của dataset, như khi cập nhật dataset.</small>
+          <span><strong>{files.length ? formatMessage("{0} file: {1}", [String(files.length), String(files.map((file) => file.name).join(", "))]) :
+            translate("Chọn ảnh hoặc PDF")}</strong>
+          <small>{translate("Ảnh mới và các trang PDF được thêm vào bản đang làm của dataset, như khi cập nhật dataset.")}</small>
           </span>
           <input id="infer-batch-files" data-testid="infer-batch-files" type="file" multiple accept=
             "image/*,application/pdf,.pdf" disabled={!!progress}
           onChange={(event) => { setFiles([...(event.target.files ?? [])]); setUploadError(""); }} />
         </label>
-        <label className="infer-dpi" htmlFor="infer-batch-dpi">DPI khi tách trang PDF
-          <InputNumber id="infer-batch-dpi" data-testid="infer-batch-dpi" size="small" min={72} max={600} step={
-            50} value={dpi} disabled={!!progress}
-          onChange={(value) => { if (value) setDpi(value); }} />
-          <small>Ảnh gửi nguyên bản; chỉ PDF được render theo DPI này.</small>
+        <label className="infer-dpi" htmlFor="infer-batch-dpi">{translate("DPI khi tách trang PDF")}<InputNumber id="infer-batch-dpi" data-testid="infer-batch-dpi" size="small" min={72} max={600} step={
+          50} value={dpi} disabled={!!progress}
+        onChange={(value) => { if (value) setDpi(value); }} />
+        <small>{translate("Ảnh gửi nguyên bản; chỉ PDF được render theo DPI này.")}</small>
         </label></div>
         <div className="infer-new-run-actions">
           <Button icon={<CloudUploadOutlined />} data-testid="infer-batch-upload" loading={!!progress} disabled={
             !!blocker || !files.length || start.isPending}
-          onClick={() => { void addAndRun(); }}>Thêm file và chạy</Button>
+          onClick={() => { void addAndRun(); }}>{translate("Thêm file và chạy")}</Button>
           {progress && <span className="training-hint" role="status">{progress}</span>}
         </div>
         {uploadError && <Alert type="error" showIcon data-testid="infer-batch-upload-error" message={uploadError} />}

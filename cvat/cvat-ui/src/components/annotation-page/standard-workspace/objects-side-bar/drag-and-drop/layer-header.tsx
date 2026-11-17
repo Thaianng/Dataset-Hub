@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 import { useDraggable } from '@dnd-kit/core';
@@ -44,7 +45,7 @@ function LayerHeader(props: LayerHeaderProps): JSX.Element {
     ].join(' ');
 
     const visibilityTooltip = `${visible ? 'Hide' : 'Show'} layer. Hold Shift when clicking to apply for lower layers`;
-    const selectLayerTooltip = selected ? 'Current layer' : 'Set as current layer';
+    const selectLayerTooltip = selected ? translate('Current layer') : translate('Set as current layer');
     return (
         <div
             ref={setNodeRef}
@@ -52,7 +53,7 @@ function LayerHeader(props: LayerHeaderProps): JSX.Element {
             style={style}
         >
             <div>
-                <CVATTooltip title={collapsed ? 'Expand layer' : 'Collapse layer'}>
+                <CVATTooltip title={collapsed ? translate('Expand layer') : translate('Collapse layer')}>
                     <Button
                         className='cvat-objects-sidebar-z-layer-collapse-button'
                         type='text'
@@ -72,7 +73,7 @@ function LayerHeader(props: LayerHeaderProps): JSX.Element {
                         onClick={(): void => selectLayer(zOrder)}
                     />
                 </CVATTooltip>
-                <CVATTooltip title='Drag layer'>
+                <CVATTooltip title={translate('Drag layer')}>
                     <Button
                         {...attributes}
                         {...listeners}

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Form from 'antd/lib/form';
 import Button from 'antd/lib/button';
@@ -45,12 +46,12 @@ function ResetPasswordFormComponent({ fetching, onSubmit }: Props): JSX.Element 
             </Row>
             <Row>
                 <Col>
-                    <Title level={2}> Forgot password? </Title>
+                    <Title level={2}>{` ${translate('Forgot password?')} `}</Title>
                 </Col>
             </Row>
             <Row>
                 <Col>
-                    <Title level={2}> Let&apos;s create a new one </Title>
+                    <Title level={2}>{` ${translate('Let\'s create a new one')} `}</Title>
                 </Col>
             </Row>
             <Form
@@ -69,23 +70,23 @@ function ResetPasswordFormComponent({ fetching, onSubmit }: Props): JSX.Element 
                     rules={[
                         {
                             type: 'email',
-                            message: 'The input is not valid E-mail!',
+                            message: translate('The input is not valid E-mail!'),
                         },
                         {
                             required: true,
-                            message: 'Please specify an email address',
+                            message: translate('Please specify an email address'),
                         },
                     ]}
                 >
                     <CVATSigningInput
                         autoComplete='email'
-                        placeholder='Email'
+                        placeholder={translate('Email')}
                         onReset={() => form.setFieldsValue({ email: '' })}
                     />
                 </Form.Item>
                 <Row>
                     <Col className='cvat-password-reset-tip'>
-                        <Text> We will send link to your email </Text>
+                        <Text>{` ${translate('We will send link to your email')} `}</Text>
                     </Col>
                 </Row>
                 <Form.Item>
@@ -93,9 +94,7 @@ function ResetPasswordFormComponent({ fetching, onSubmit }: Props): JSX.Element 
                         className='cvat-credentials-action-button'
                         loading={fetching}
                         htmlType='submit'
-                    >
-                        Send
-                    </Button>
+                    >{translate('Send')}</Button>
                 </Form.Item>
             </Form>
         </div>

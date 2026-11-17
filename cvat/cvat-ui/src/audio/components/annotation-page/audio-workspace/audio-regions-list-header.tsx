@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { Col, Row } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
@@ -60,24 +61,24 @@ function AudioRegionsListHeader(props: Props): JSX.Element {
         <div className='cvat-audio-regions-list-header'>
             <Row justify='space-between' align='middle'>
                 <Col>
-                    <Text>{`Items: ${count}`}</Text>
+                    <Text>{formatMessage('Items: {0}', [String(count)])}</Text>
                 </Col>
                 <Col className='cvat-audio-regions-list-header-actions'>
-                    <CVATTooltip title={`Switch lock for all ${switchLockAllShortcut}`}>
+                    <CVATTooltip title={formatMessage('Switch lock for all {0}', [String(switchLockAllShortcut)])}>
                         {allLocked ? (
                             <LockFilled onClick={onUnlockAll} />
                         ) : (
                             <UnlockOutlined onClick={onLockAll} />
                         )}
                     </CVATTooltip>
-                    <CVATTooltip title={`Switch pin for all ${switchPinAllShortcut}`}>
+                    <CVATTooltip title={formatMessage('Switch pin for all {0}', [String(switchPinAllShortcut)])}>
                         {allPinned ? (
                             <PushpinFilled onClick={onUnpinAll} />
                         ) : (
                             <PushpinOutlined onClick={onPinAll} />
                         )}
                     </CVATTooltip>
-                    <CVATTooltip title={`Switch hidden for all ${switchHiddenAllShortcut}`}>
+                    <CVATTooltip title={formatMessage('Switch hidden for all {0}', [String(switchHiddenAllShortcut)])}>
                         {allHidden ? (
                             <EyeInvisibleFilled onClick={onShowAll} />
                         ) : (
@@ -87,7 +88,7 @@ function AudioRegionsListHeader(props: Props): JSX.Element {
                 </Col>
             </Row>
             <Row className='cvat-audio-regions-list-ordering' align='middle'>
-                <Text>Sort by</Text>
+                <Text>{translate('Sort by')}</Text>
                 <Select
                     size='small'
                     className='cvat-audio-regions-list-ordering-selector'

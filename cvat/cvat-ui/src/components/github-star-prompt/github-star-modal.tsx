@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React, { useEffect, useRef } from 'react';
 import Modal from 'antd/lib/modal';
@@ -53,17 +54,11 @@ function GitHubStarModal(props: Props): JSX.Element {
                         <i />
                         <i />
                     </div>
-                    <Title level={1} className='cvat-github-star-modal-title'>
-                        Like labeling
-                        <br />
-                        with <span>CVAT?</span>
+                    <Title level={1} className='cvat-github-star-modal-title'>{translate('Like labeling')}<br />{`${translate('with')} `}<span>{translate('CVAT?')}</span>
                     </Title>
-                    <Title level={3} className='cvat-github-star-modal-subtitle'>
-                        Help others find it too. <StarFilled />
+                    <Title level={3} className='cvat-github-star-modal-subtitle'>{`${translate('Help others find it too.')} `}<StarFilled />
                     </Title>
-                    <Paragraph className='cvat-github-star-modal-text'>
-                        Your GitHub star helps more people discover CVAT.
-                    </Paragraph>
+                    <Paragraph className='cvat-github-star-modal-text'>{translate('Your GitHub star helps more people discover CVAT.')}</Paragraph>
                     <div className='cvat-github-star-modal-actions'>
                         <Button
                             type='primary'
@@ -74,16 +69,12 @@ function GitHubStarModal(props: Props): JSX.Element {
                                 onSupport();
                                 onClose();
                             }}
-                        >
-                            Star CVAT on GitHub
-                        </Button>
+                        >{translate('Star CVAT on GitHub')}</Button>
                         <Button
                             type='link'
                             className='cvat-github-star-prompt-not-now-button'
                             onClick={onClose}
-                        >
-                            Maybe later
-                        </Button>
+                        >{translate('Maybe later')}</Button>
                     </div>
                     <div className='cvat-github-star-modal-arrow' aria-hidden='true'>
                         <SVGGitHubStarPromptArrow />

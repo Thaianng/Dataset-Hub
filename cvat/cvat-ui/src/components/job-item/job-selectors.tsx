@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React from 'react';
 import Select from 'antd/lib/select';
 import { JobStage, JobState } from 'cvat-core-wrapper';
@@ -20,12 +22,12 @@ export function JobStateSelector({ value, onSelect }: Readonly<JobStateSelectorP
             value={value}
             onChange={onSelect}
             onKeyDown={handleDropdownKeyDown}
-            placeholder='Select a state'
+            placeholder={translate('Select a state')}
         >
-            <Select.Option value={JobState.NEW}>{JobState.NEW}</Select.Option>
-            <Select.Option value={JobState.IN_PROGRESS}>{JobState.IN_PROGRESS}</Select.Option>
-            <Select.Option value={JobState.REJECTED}>{JobState.REJECTED}</Select.Option>
-            <Select.Option value={JobState.COMPLETED}>{JobState.COMPLETED}</Select.Option>
+            <Select.Option value={JobState.NEW}>{translateValue(JobState.NEW)}</Select.Option>
+            <Select.Option value={JobState.IN_PROGRESS}>{translateValue(JobState.IN_PROGRESS)}</Select.Option>
+            <Select.Option value={JobState.REJECTED}>{translateValue(JobState.REJECTED)}</Select.Option>
+            <Select.Option value={JobState.COMPLETED}>{translateValue(JobState.COMPLETED)}</Select.Option>
         </Select>
     );
 }
@@ -43,16 +45,16 @@ export function JobStageSelector({ value, onSelect }: Readonly<JobStageSelectorP
             value={value}
             onChange={onSelect}
             onKeyDown={handleDropdownKeyDown}
-            placeholder='Select a stage'
+            placeholder={translate('Select a stage')}
         >
             <Select.Option value={JobStage.ANNOTATION}>
-                {JobStage.ANNOTATION}
+                {translateValue(JobStage.ANNOTATION)}
             </Select.Option>
             <Select.Option value={JobStage.VALIDATION}>
-                {JobStage.VALIDATION}
+                {translateValue(JobStage.VALIDATION)}
             </Select.Option>
             <Select.Option value={JobStage.ACCEPTANCE}>
-                {JobStage.ACCEPTANCE}
+                {translateValue(JobStage.ACCEPTANCE)}
             </Select.Option>
         </Select>
     );

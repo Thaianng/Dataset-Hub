@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { useSelector } from 'react-redux';
 import { CombinedState } from 'reducers';
@@ -11,7 +12,7 @@ function CVATLogo(): JSX.Element {
 
     return (
         <div className='cvat-logo-icon'>
-            <img src={logo} alt='DHaA — Dataset Hub & Annotation' />
+            <img src={logo} alt={translate('DHaA — Dataset Hub & Annotation')} />
         </div>
     );
 }

@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import {
     Button,
     Col,
@@ -43,10 +45,10 @@ function ShortcutsSettingsComponent(props: Props): JSX.Element {
 
     const onRestoreDefaults = useCallback(() => {
         Modal.confirm({
-            title: 'Are you sure you want to restore defaults?',
-            okText: 'Yes',
+            title: translate('Are you sure you want to restore defaults?'),
+            okText: translate('Yes'),
             className: 'cvat-shortcuts-settings-restore-modal',
-            cancelText: 'No',
+            cancelText: translate('No'),
             onOk: () => {
                 const currentSettings = localStorage.getItem('clientSettings');
                 dispatch(shortcutsActions.registerShortcuts({ ...shortcuts.defaultState }));
@@ -79,15 +81,8 @@ function ShortcutsSettingsComponent(props: Props): JSX.Element {
                 return null;
             }
 
-            let scopeTitle = scope.split('_').join(' ');
-            const firstAlphaIndex = scopeTitle.search(/[a-zA-Z]/);
-            if (firstAlphaIndex !== -1) {
-                scopeTitle = scopeTitle.slice(0, firstAlphaIndex) +
-                scopeTitle.charAt(firstAlphaIndex).toUpperCase() +
-                scopeTitle.slice(firstAlphaIndex + 1).toLowerCase();
-            }
             return {
-                label: <span className='cvat-shortcuts-settings-label'>{scopeTitle}</span>,
+                label: <span className='cvat-shortcuts-settings-label'>{translateValue(scope)}</span>,
                 key: scope,
                 showArrow: !searchValue,
                 children: (
@@ -136,18 +131,18 @@ function ShortcutsSettingsComponent(props: Props): JSX.Element {
                     <Flex gap={4}>
                         <Search
                             size='large'
-                            placeholder='Search for a shortcut here...'
+                            placeholder={translate('Search for a shortcut here...')}
                             allowClear
                             onChange={onSearchChange}
                             className='cvat-shortcuts-settings-search'
                         />
-                        <Button size='large' onClick={onRestoreDefaults} className='cvat-shortcuts-settings-restore'>Restore Defaults</Button>
+                        <Button size='large' onClick={onRestoreDefaults} className='cvat-shortcuts-settings-restore'>{translate('Restore Defaults')}</Button>
                     </Flex>
                 </Col>
             </Row>
             <Row className='cvat-shortcuts-setting'>
                 <Col span={24}>
-                    <Alert message='Shortcut may consist of any combination of modifiers (alt, ctrl, or shift) and one non-modifier at the end. Some key combinations may be reserved by the browser and cannot be overridden in CVAT.' type='warning' showIcon />
+                    <Alert message={translate('Shortcut may consist of any combination of modifiers (alt, ctrl, or shift) and one non-modifier at the end. Some key combinations may be reserved by the browser and cannot be overridden in CVAT.')} type='warning' showIcon />
                     {items ? (
                         <Collapse
                             items={items}

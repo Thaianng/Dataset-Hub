@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect } from 'react';
 import Layout from 'antd/lib/layout';
 import Spin from 'antd/lib/spin';
@@ -85,22 +86,16 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
                 const notificationKey = `cvat-notification-continue-job-${job.id}`;
                 notification.info({
                     key: notificationKey,
-                    message: `You finished working on frame ${latestFrame}`,
+                    message: formatMessage('You finished working on frame {0}', [String(latestFrame)]),
                     description: (
-                        <span>
-                            Press
-                            <Button
-                                className='cvat-notification-continue-job-button'
-                                type='link'
-                                onClick={() => {
-                                    changeFrame(latestFrame);
-                                    notification.destroy(notificationKey);
-                                }}
-                            >
-                                here
-                            </Button>
-                            if you would like to continue
-                        </span>
+                        <span>{translate('Press')}<Button
+                            className='cvat-notification-continue-job-button'
+                            type='link'
+                            onClick={() => {
+                                changeFrame(latestFrame);
+                                notification.destroy(notificationKey);
+                            }}
+                        >{translate('here')}</Button>{translate('if you would like to continue')}</span>
                     ),
                     placement: 'topRight',
                     className: 'cvat-notification-continue-job',
@@ -111,16 +106,12 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
 
             if (!job.labels.length) {
                 notification.warning({
-                    message: 'No labels',
+                    message: translate('No labels'),
                     description: (
                         <span>
-                            {`${job.projectId ? 'Project' : 'Task'} ${
-                                job.projectId || job.taskId
-                            } does not contain any labels. `}
-                            <a href={`/${job.projectId ? 'projects' : 'tasks'}/${job.projectId || job.taskId}/`}>
-                                Add
-                            </a>
-                            {' the first one for editing annotation.'}
+                            {formatMessage('{0} {1} does not contain any labels.', [String(job.projectId ? 'Project' : 'Task'), String(job.projectId || job.taskId)])}
+                            <a href={`/${job.projectId ? 'projects' : 'tasks'}/${job.projectId || job.taskId}/`}>{translate('Add')}</a>
+                            {` ${translate('the first one for editing annotation.')}`}
                         </span>
                     ),
                     placement: 'topRight',

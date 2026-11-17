@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 
 import React, { useState } from 'react';
@@ -38,9 +39,9 @@ function InvitationItem(props: Props): JSX.Element {
             >
                 {owner}
             </Text>
-            <Text>&nbsp;has invited you to join the&nbsp;</Text>
+            <Text>{`\u00a0${translate('has invited you to join the')}\u00a0`}</Text>
             <Text strong>{slug}</Text>
-            <Text>&nbsp;organization&nbsp;</Text>
+            <Text>{`\u00a0${translate('organization')}\u00a0`}</Text>
         </>
     );
 
@@ -50,7 +51,7 @@ function InvitationItem(props: Props): JSX.Element {
                 style={{ visibility: expired ? 'visible' : 'hidden' }}
                 className='cvat-invitation-item-ribbon'
                 placement='start'
-                text='Expired'
+                text={translate('Expired')}
                 color='gray'
             >
                 <Card className={`cvat-invitation-item ${declined ? 'cvat-invitation-item-declined' : ''}`}>
@@ -65,9 +66,7 @@ function InvitationItem(props: Props): JSX.Element {
                                 onClick={() => {
                                     onAccept(key);
                                 }}
-                            >
-                                Accept
-                            </Button>
+                            >{translate('Accept')}</Button>
                             {
                                 expired ? (
                                     <Button
@@ -78,9 +77,7 @@ function InvitationItem(props: Props): JSX.Element {
                                                 setDeclined(true);
                                             });
                                         }}
-                                    >
-                                        Remove
-                                    </Button>
+                                    >{translate('Remove')}</Button>
                                 ) : (
                                     <Button
                                         type='primary'
@@ -89,11 +86,9 @@ function InvitationItem(props: Props): JSX.Element {
                                             Modal.confirm({
                                                 title: (
                                                     <>
-                                                        <Text>
-                                                            Would you like to decline the invitation to the&nbsp;
-                                                        </Text>
+                                                        <Text>{`${translate('Would you like to decline the invitation to the')}\u00a0`}</Text>
                                                         <Text strong>{slug}</Text>
-                                                        <Text>&nbsp;organization&nbsp;</Text>
+                                                        <Text>{`\u00a0${translate('organization')}\u00a0`}</Text>
                                                     </>
                                                 ),
                                                 className: 'cvat-invitation-decline-modal',
@@ -102,13 +97,11 @@ function InvitationItem(props: Props): JSX.Element {
                                                         setDeclined(true);
                                                     });
                                                 },
-                                                okText: 'Decline',
+                                                okText: translate('Decline'),
                                                 okButtonProps: { danger: true },
                                             });
                                         }}
-                                    >
-                                        Decline
-                                    </Button>
+                                    >{translate('Decline')}</Button>
                                 )
                             }
                         </Col>

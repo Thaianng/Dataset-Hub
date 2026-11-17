@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { listTasks } from "../../api/client";
@@ -23,35 +24,34 @@ export default function DatasetTaskPicker({ selected, onChange, disabled }: {
   const categories = [...new Set(visible?.map((task) => task.category))];
   return <div className="metadata-task-picker" data-testid="dataset-task-picker">
     <div className="metadata-task-toolbar">
-      <label htmlFor="metadata-task-search">Tìm bài toán AI
-        <input id="metadata-task-search" data-testid="metadata-task-search" type="search" value={search} disabled={
-          disabled}
-        onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
-          if (event.key === "Enter") event.preventDefault();
-        }}
-        placeholder="OCR, detection, segmentation…" />
+      <label htmlFor="metadata-task-search">{translate("Tìm bài toán AI")}<input id="metadata-task-search" data-testid="metadata-task-search" type="search" value={search} disabled={
+        disabled}
+      onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      placeholder={translate("OCR, detection, segmentation…")} />
       </label>
-      <span>{selected.length} bài toán đã chọn</span>
+      <span>{selected.length}{` ${translate("bài toán đã chọn")}`}</span>
     </div>
-    {selected.length > 0 && <div className="metadata-task-selected" aria-label="Bài toán đã chọn">
+    {selected.length > 0 && <div className="metadata-task-selected" aria-label={translate("Bài toán đã chọn")}>
       {selected.map((key) => <button type="button" key={key} disabled={disabled} data-testid={
         `metadata-task-remove-${key}`}
-      aria-label={`Bỏ bài toán ${tasks.data?.find((task) => task.task === key)?.label ?? key}`}
+      aria-label={formatMessage("Bỏ bài toán {0}", [String(tasks.data?.find((task) => task.task === key)?.label ?? key)])}
       onClick={() => onChange(selected.filter((task) => task !== key))}>
         {tasks.data?.find((task) => task.task === key)?.label ?? key}<span aria-hidden="true">×</span>
       </button>)}
     </div>}
-    {tasks.isPending && <p role="status">Đang tải danh sách bài toán…</p>}
+    {tasks.isPending && <p role="status">{translate("Đang tải danh sách bài toán…")}</p>}
     {tasks.error && <div className="note error" role="alert">{tasks.error.message}
       <button type="button" className="btn" disabled={disabled || tasks.isFetching} onClick={() => {
         void tasks.refetch();
-      }}>Tải lại bài toán</button>
+      }}>{translate("Tải lại bài toán")}</button>
     </div>}
     {!tasks.error && categories.map((category, index) => {
       const items = visible!.filter((task) => task.category === category);
       return <details key={category} className="metadata-task-group"
         open={!!needle || (selected.length === 0 && index === 0) || items.some((task) => selected.includes(task.task))}>
-        <summary>{category}<span>{items.length} bài toán</span></summary>
+        <summary>{category}<span>{items.length}{` ${translate("bài toán")}`}</span></summary>
         <div className="task-visual-grid">
           {items.map((task) => <button type="button" key={task.task} data-testid={`metadata-task-${task.task}`}
             className={`task-visual-card${selected.includes(task.task) ? " selected" : ""}`} disabled={disabled}
@@ -63,6 +63,6 @@ export default function DatasetTaskPicker({ selected, onChange, disabled }: {
         </div>
       </details>;
     })}
-    {visible?.length === 0 && !tasks.error && <p role="status">Không tìm thấy bài toán phù hợp.</p>}
+    {visible?.length === 0 && !tasks.error && <p role="status">{translate("Không tìm thấy bài toán phù hợp.")}</p>}
   </div>;
 }

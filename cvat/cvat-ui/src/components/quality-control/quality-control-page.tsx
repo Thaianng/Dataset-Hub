@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 
 import React, {
@@ -256,7 +257,7 @@ function QualityControlPage(): JSX.Element {
             dispatch(reducerActions.setInstanceType(type));
         } catch (error: unknown) {
             notification.error({
-                message: `Could not receive requested ${type}`,
+                message: formatMessage('Could not receive requested {0}', [String(type)]),
                 description: `${error instanceof Error ? error.message : ''}`,
             });
             throw error;
@@ -296,7 +297,7 @@ function QualityControlPage(): JSX.Element {
             dispatch(reducerActions.setQualitySettings(settings, childrenSettings, parentSettings));
         } catch (error: unknown) {
             notification.error({
-                message: 'Could not receive quality settings',
+                message: translate('Could not receive quality settings'),
                 description: `${error instanceof Error ? error.message : ''}`,
             });
             throw error;
@@ -311,7 +312,7 @@ function QualityControlPage(): JSX.Element {
             await receiveSettings(requestedInstanceType, requestedInstanceID, receivedInstance);
             setActiveTab(getQualityTabFromHash());
         } catch (error: unknown) {
-            dispatch(reducerActions.setError(error instanceof Error ? error : new Error('Unknown error')));
+            dispatch(reducerActions.setError(error instanceof Error ? error : new Error(translate('Unknown error'))));
         } finally {
             dispatch(reducerActions.setFetching(false));
         }
@@ -345,11 +346,11 @@ function QualityControlPage(): JSX.Element {
             dispatch(reducerActions.setQualitySettings(
                 updatedInstanceSettings, updatedChildrenSettings, state.qualitySettings.parentSettings,
             ));
-            notification.info({ message: 'Settings have been updated' });
+            notification.info({ message: translate('Settings have been updated') });
         } catch (error: unknown) {
             notification.error({
-                message: 'Could not save quality settings',
-                description: error instanceof Error ? error.message : 'Unknown error',
+                message: translate('Could not save quality settings'),
+                description: error instanceof Error ? error.message : translate('Unknown error'),
             });
             throw error;
         } finally {
@@ -402,7 +403,7 @@ function QualityControlPage(): JSX.Element {
             .then(() => receiveInstance(requestedInstanceType, requestedInstanceID).catch(() => undefined))
             .catch((error: unknown) => {
                 notification.error({
-                    message: 'Could not update job',
+                    message: translate('Could not update job'),
                     description: error instanceof Error ? error.message : '',
                 });
             }).finally(() => {
@@ -459,7 +460,7 @@ function QualityControlPage(): JSX.Element {
                 <div className='cvat-quality-control-page-error'>
                     <Result
                         status='error'
-                        title='Could not open the page'
+                        title={translate('Could not open the page')}
                         subTitle={error.message}
                         extra={backNavigation}
                     />
@@ -482,7 +483,7 @@ function QualityControlPage(): JSX.Element {
         title = (
             <Col className='cvat-quality-page-header'>
                 <Title level={4} className='cvat-text-color'>
-                    {'Quality control for '}
+                    {`${translate('Quality control for')} `}
                     <ResourceLink resource={instance} />
                 </Title>
             </Col>
@@ -510,7 +511,7 @@ function QualityControlPage(): JSX.Element {
         if (!pluginTabs.length && qualitySettings) {
             tabsItems.push({
                 key: 'requirements',
-                label: 'Requirements',
+                label: translate('Requirements'),
                 children: (
                     <QualityRequirementsTab
                         instance={instance}
@@ -523,7 +524,7 @@ function QualityControlPage(): JSX.Element {
         if (isTaskWithGT && validationLayout && qualitySettings) {
             tabsItems.push({
                 key: 'management',
-                label: 'Management',
+                label: translate('Management'),
                 children: (
                     <QualityManagementTab
                         task={instance}
@@ -543,7 +544,7 @@ function QualityControlPage(): JSX.Element {
         if ((isTaskWithGT || isProject) && qualitySettings) {
             tabsItems.push({
                 key: 'settings',
-                label: 'Settings',
+                label: translate('Settings'),
                 children: (
                     <QualitySettingsTab
                         instance={instance}

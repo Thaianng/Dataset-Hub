@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, {
     useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
@@ -223,7 +224,7 @@ export default function AudioRegionsList(props: Props): JSX.Element {
     );
 
     if (!intervals.length) {
-        const description = filtersActive ? 'No intervals match filters' : 'No intervals created';
+        const description = filtersActive ? translate('No intervals match filters') : translate('No intervals created');
         return (
             <div className='cvat-audio-regions-list-wrapper'>
                 {header}

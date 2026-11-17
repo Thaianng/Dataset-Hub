@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useState } from "react";
 import { ApiError, freezeVersion, getCVATReviewSummary } from "../../api/client";
 import type { CVATReviewSummary, DatasetResponse } from "../../api/types";
@@ -75,7 +76,7 @@ export default function FreezeVersionDialog({
         split: { train: 100, val: 0, test: 0 },
       });
       toast.success(
-        "Đã tạo phiên bản — chờ admin duyệt",
+        translate("Đã tạo phiên bản — chờ admin duyệt"),
         `${datasetName} · ${datasetVersion.trim()}`,
       );
       onFrozen();
@@ -94,27 +95,24 @@ export default function FreezeVersionDialog({
     >
       <DialogContent hideClose={busy}>
         <DialogHeader>
-          <DialogTitle>Đóng băng phiên bản mới</DialogTitle>
-          <DialogDescription>
-            Lưu ảnh và nhãn đã nghiệm thu. Nhãn CVAT đang làm hoặc chờ duyệt không được đưa vào phiên bản.
-            Phiên bản sẽ chờ admin duyệt riêng để dùng cho train.
-          </DialogDescription>
+          <DialogTitle>{translate("Đóng băng phiên bản mới")}</DialogTitle>
+          <DialogDescription>{translate("Lưu ảnh và nhãn đã nghiệm thu. Nhãn CVAT đang làm hoặc chờ duyệt không được đưa vào phiên bản. Phiên bản sẽ chờ admin duyệt riêng để dùng cho train.")}</DialogDescription>
         </DialogHeader>
 
         <p role="status" aria-live="polite" data-testid="cvat-version-preview" className="mb-4 text-sm">
-          {reviewError ? `Không tải được trạng thái: ${reviewError}` : !review ? "Đang kiểm tra nhãn…" :
+          {reviewError ? formatMessage("Không tải được trạng thái: {0}", [String(reviewError)]) : !review ? translate("Đang kiểm tra nhãn…") :
             review.engagement_id !== null ? review.released_version ?
-              `Đợt giao đã có phiên bản ${review.released_version}. Kết thúc đợt giao trước khi tạo thêm phiên bản.` :
-              "Phiên bản sẽ tự tạo khi admin nghiệm thu hết đợt giao." : review.managed ?
-              `${dataset.n_assets} ảnh; chỉ dùng nhãn CVAT đã được admin nghiệm thu.` :
-              `${dataset.n_assets} ảnh sẽ được đưa vào version.`}
-          {review?.release_error && ` Lỗi phát hành: ${review.release_error}`}
-          {review && review.engagement_id === null && !synchronized && " Đang chờ đồng bộ CVAT."}
-          {dataset.n_assets === 0 && " Cần có ảnh trong dataset trước khi tạo phiên bản."}
+              formatMessage("Đợt giao đã có phiên bản {0}. Kết thúc đợt giao trước khi tạo thêm phiên bản.", [String(review.released_version)]) :
+              translate("Phiên bản sẽ tự tạo khi admin nghiệm thu hết đợt giao.") : review.managed ?
+              formatMessage("{0} ảnh; chỉ dùng nhãn CVAT đã được admin nghiệm thu.", [String(dataset.n_assets)]) :
+              formatMessage("{0} ảnh sẽ được đưa vào version.", [String(dataset.n_assets)])}
+          {review?.release_error && formatMessage("Lỗi phát hành: {0}", [String(review.release_error)])}
+          {review && review.engagement_id === null && !synchronized && ` ${translate("Đang chờ đồng bộ CVAT.")}`}
+          {dataset.n_assets === 0 && ` ${translate("Cần có ảnh trong dataset trước khi tạo phiên bản.")}`}
         </p>
 
         <div className="flex flex-col gap-3.5">
-          <Field label="Tên phiên bản" required htmlFor="freeze-version-name">
+          <Field label={translate("Tên phiên bản")} required htmlFor="freeze-version-name">
             <Input
               id="freeze-version-name"
               autoFocus
@@ -128,9 +126,9 @@ export default function FreezeVersionDialog({
           {/* createdBy lấy từ /v1/me. Trong lúc chờ, nút submit bị khoá —
               nói rõ lý do thay vì để người dùng nhìn một nút xám. */}
           <Field
-            label="Người tạo"
+            label={translate("Người tạo")}
             htmlFor="freeze-created-by"
-            hint={createdBy ? undefined : "Đang lấy thông tin tài khoản…"}
+            hint={createdBy ? undefined : translate("Đang lấy thông tin tài khoản…")}
           >
             <Input id="freeze-created-by" value={createdBy || "đang tải…"} readOnly disabled />
           </Field>
@@ -148,11 +146,9 @@ export default function FreezeVersionDialog({
         )}
 
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Huỷ
-          </Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>{translate("Huỷ")}</Button>
           <Button variant="primary" onClick={handleSubmit} disabled={busy || !valid} data-testid="cvat-freeze-version">
-            {busy ? "Đang chốt version…" : "Chốt version"}
+            {busy ? translate("Đang chốt version…") : translate("Chốt version")}
           </Button>
         </DialogFooter>
       </DialogContent>

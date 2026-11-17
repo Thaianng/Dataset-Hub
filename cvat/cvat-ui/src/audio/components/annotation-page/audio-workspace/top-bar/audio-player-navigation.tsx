@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Icon from '@ant-design/icons';
@@ -29,32 +30,32 @@ interface Props {
 
 const componentShortcuts = {
     PLAY_PAUSE_AUDIO: {
-        name: 'Play/Pause audio',
-        description: 'Play or pause audio playback',
+        name: translate('Play/Pause audio'),
+        description: translate('Play or pause audio playback'),
         sequences: ['space'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     AUDIO_BACKWARD: {
-        name: 'Audio backward',
-        description: 'Rewind audio by a short step',
+        name: translate('Audio backward'),
+        description: translate('Rewind audio by a short step'),
         sequences: ['d'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     AUDIO_FORWARD: {
-        name: 'Audio forward',
-        description: 'Forward audio by a short step',
+        name: translate('Audio forward'),
+        description: translate('Forward audio by a short step'),
         sequences: ['f'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     AUDIO_FAST_BACKWARD: {
-        name: 'Audio fast backward',
-        description: 'Rewind audio by a long step',
+        name: translate('Audio fast backward'),
+        description: translate('Rewind audio by a long step'),
         sequences: ['c'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     AUDIO_FAST_FORWARD: {
-        name: 'Audio fast forward',
-        description: 'Forward audio by a long step',
+        name: translate('Audio fast forward'),
+        description: translate('Forward audio by a long step'),
         sequences: ['v'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
@@ -80,19 +81,19 @@ type SeekButton = {
 
 const LEFT_BUTTONS: SeekButton[] = [
     {
-        title: 'Jump to start',
+        title: translate('Jump to start'),
         className: 'cvat-player-begin-button',
         icon: FirstIcon,
         intent: AUDIO_SEEK_INTENTS.START,
     },
     {
-        title: 'long-backward',
+        title: translate('long-backward'),
         className: 'cvat-player-long-jump-backward-button',
         icon: BackJumpIcon,
         intent: AUDIO_SEEK_INTENTS.LONG_BACKWARD,
     },
     {
-        title: 'short-backward',
+        title: translate('short-backward'),
         className: 'cvat-player-short-jump-backward-button',
         icon: PreviousIcon,
         intent: AUDIO_SEEK_INTENTS.SHORT_BACKWARD,
@@ -101,19 +102,19 @@ const LEFT_BUTTONS: SeekButton[] = [
 
 const RIGHT_BUTTONS: SeekButton[] = [
     {
-        title: 'short-forward',
+        title: translate('short-forward'),
         className: 'cvat-player-short-jump-forward-button',
         icon: NextIcon,
         intent: AUDIO_SEEK_INTENTS.SHORT_FORWARD,
     },
     {
-        title: 'long-forward',
+        title: translate('long-forward'),
         className: 'cvat-player-long-jump-forward-button',
         icon: ForwardJumpIcon,
         intent: AUDIO_SEEK_INTENTS.LONG_FORWARD,
     },
     {
-        title: 'Jump to end',
+        title: translate('Jump to end'),
         className: 'cvat-player-end-button',
         icon: LastIcon,
         intent: AUDIO_SEEK_INTENTS.END,
@@ -172,10 +173,10 @@ function AudioPlayerNavigation(props: Props): JSX.Element {
         title, icon, intent, className,
     }: SeekButton): JSX.Element => {
         let tooltip = title;
-        if (title === 'short-backward') tooltip = 'Short step backward';
-        if (title === 'short-forward') tooltip = 'Short step forward';
-        if (title === 'long-backward') tooltip = 'Long step backward';
-        if (title === 'long-forward') tooltip = 'Long step forward';
+        if (title === 'short-backward') tooltip = translate('Short step backward');
+        if (title === 'short-forward') tooltip = translate('Short step forward');
+        if (title === 'long-backward') tooltip = translate('Long step backward');
+        if (title === 'long-forward') tooltip = translate('Long step forward');
 
         return (
             <CVATTooltip key={title} title={tooltip}>
@@ -201,7 +202,7 @@ function AudioPlayerNavigation(props: Props): JSX.Element {
                 <Col>
                     <div style={blockStyle} className='cvat-player-buttons'>
                         {LEFT_BUTTONS.map(renderSeekButton)}
-                        <CVATTooltip title={playing ? 'Pause' : 'Play'}>
+                        <CVATTooltip title={playing ? translate('Pause') : translate('Play')}>
                             <Icon
                                 className={playing ? 'cvat-player-pause-button' : 'cvat-player-play-button'}
                                 component={playing ? PauseIcon : PlayIcon}

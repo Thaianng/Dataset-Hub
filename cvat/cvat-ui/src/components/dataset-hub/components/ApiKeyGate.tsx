@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert, Button, Card, Form, Input, Spin, Typography,
@@ -60,14 +61,13 @@ export default function ApiKeyGate({ children }: { children: ReactNode }): React
         {identity.isError && !linkRequired && <Alert type="error" message={identity.error.message} showIcon />}
         {error && <Alert type="error" message={error} showIcon />}
         {linkRequired && <>
-          <Typography.Paragraph>Liên kết tài khoản Hub hiện có bằng API token. Token và quyền dataset của bạn được
-            giữ nguyên. Nếu chưa có tài khoản Hub, hãy liên hệ admin.</Typography.Paragraph>
+          <Typography.Paragraph>{translate("Liên kết tài khoản Hub hiện có bằng API token. Token và quyền dataset của bạn được giữ nguyên. Nếu chưa có tài khoản Hub, hãy liên hệ admin.")}</Typography.Paragraph>
           <Form onFinish={linkAccount} layout="vertical">
-            <Form.Item name="apiKey" label="API token hiện có" rules={[{ required: true }]}>
+            <Form.Item name="apiKey" label={translate("API token hiện có")} rules={[{ required: true }]}>
               <Input.Password autoComplete="off" data-testid="hub-link-api-token" />
             </Form.Item>
             <Button type="primary" htmlType="submit" loading={busy} data-testid=
-              "hub-link-submit">Liên kết tài khoản</Button>
+              "hub-link-submit">{translate("Liên kết tài khoản")}</Button>
           </Form>
         </>}
       </Card>

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useCallback, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useSelector } from 'react-redux';
@@ -15,8 +16,8 @@ import { subKeyMap } from 'utils/component-subkeymap';
 
 const componentShortcuts = {
     TOGGLE_ANNOTATION_PAGE: {
-        name: 'Toggle layout grid',
-        description: 'The grid is used to UI development',
+        name: translate('Toggle layout grid'),
+        description: translate('The grid is used to UI development'),
         sequences: ['ctrl+alt+enter'],
         scope: ShortcutScope.GENERAL,
     },
