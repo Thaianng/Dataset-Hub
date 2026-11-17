@@ -15,7 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction, active_annotation_jobs
-from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, Job
+from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
 from cvat.apps.engine.serializers import JobWriteSerializer
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 from cvat.apps.dataset_hub.partner_statistics import engagement_image_statistics, empty_annotator_statistics
@@ -60,7 +60,7 @@ def administrator(request: Request) -> bool:
 def engagement_jobs(engagement: HubDatasetEngagement) -> QuerySet[Job]:
     database = hub_application.state.storage.database
     tasks = [task.task_id for task in database.cvat_tasks(engagement.dataset_id)]
-    return Job.objects.filter(type="annotation", segment__task_id__in=tasks).select_related("segment__task__data", "assignee")
+    return Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=tasks).select_related("segment__task__data", "assignee")
 
 
 def enforce_partner_capacity(dataset_id: UUID, job: Job, user_id: int) -> None:
@@ -125,8 +125,10 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         return {**engagement.summary, "partner_id": engagement.partner_id,
             "image_stats": engagement.summary.get("image_stats"),
             "members": [{**member, "image_stats": member.get("image_stats")} for member in engagement.summary["members"]],
-            "jobs": [{**job, "unlabeled": job.get("unlabeled")} for job in engagement.summary["jobs"]],
+            "groups": engagement.summary.get("groups", []),
+            "jobs": [{**job, "group_id": job.get("group_id"), "unlabeled": job.get("unlabeled")} for job in engagement.summary["jobs"]],
             "released_version": engagement.released_version, "release_error": engagement.release_error}
+    from cvat.apps.dataset_hub.partner_group_views import group_rows
     jobs = list(engagement_jobs(engagement))
     generation = database.working_state(engagement.dataset_id).generation
     job_ids = [job.pk for job in jobs]
@@ -155,7 +157,7 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         "image_stats": image_stats.model_dump(),
         "provision": {"state": provision[0], "error": provision[1], "configuration": provision[2]} if provision else None,
         "closed": engagement.closed_at is not None, "released_version": engagement.released_version,
-        "release_error": engagement.release_error, "max_active_jobs": engagement.max_active_jobs,
+        "release_error": engagement.release_error, "groups": group_rows(engagement.partner_id), "max_active_jobs": engagement.max_active_jobs,
         "max_rejections": engagement.max_rejections,
         "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator,
             "returned": returns.get(member.user_id, 0),
@@ -163,10 +165,12 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
             "worked": contributions.get(member.user_id, {}).get("worked", 0),
             "accepted": contributions.get(member.user_id, {}).get("accepted", 0)}
             for member in engagement.partner.hubpartnermember_set.select_related("user").filter(user__is_active=True)],
+        "history_jobs": [{"id": row[0], "task_id": row[1]} for row in Job.objects.filter(type="annotation",
+            segment__task_id__in={job.segment.task_id for job in jobs}).values_list("pk", "segment__task_id")],
         "quotas": [{"user_id": quota.user_id, "max_active_jobs": quota.max_active_jobs, "max_rejections": quota.max_rejections}
             for quota in HubEngagementQuota.objects.filter(engagement=engagement)],
         "jobs": [{"id": job.pk, "task_id": job.segment.task_id, "stage": job.stage, "state": job.state,
-            "assignee_id": job.assignee_id, "images": job.segment.frame_count,
+            "group_id": job.hub_group_id, "assignee_id": job.assignee_id, "images": job.segment.frame_count,
             "worked": progress.get(job.pk, 0),
             "unlabeled": job_empty.get(job.pk, 0),
             "accepted": reviews[job.pk]["accepted"] if job.pk in reviews else 0,
@@ -194,9 +198,12 @@ def engagements(request: Request) -> Response:
                 raise CapacityConflict("Close the current engagement before assigning another partner")
             task_ids = [task.task_id for task in database.cvat_tasks(values["dataset_id"])]
             members = HubPartnerMember.objects.filter(partner_id=values["partner_id"]).values_list("user_id", flat=True)
-            if Job.objects.filter(segment__task_id__in=task_ids, assignee_id__isnull=False).exclude(
+            if Job.objects.filter(segment__task_id__in=task_ids, assignee_id__isnull=False, hub_retired=False).exclude(
                     stage="acceptance", state="completed").exclude(assignee_id__in=members).exists():
                 raise CapacityConflict("Transfer or unassign existing jobs outside the selected partner before creating this engagement")
+            from django.db.models import F
+            Job.objects.filter(segment__task_id__in=task_ids).exclude(hub_group=None).exclude(
+                hub_group__partner_id=values["partner_id"]).update(hub_group=None, hub_assignment_revision=F("hub_assignment_revision")+1)
             HubDatasetEngagement.objects.create(**values, created_by=request.user.pk, closed_at=None)
             HubAllocation.objects.filter(dataset_id=values["dataset_id"]).delete()
     rows = HubDatasetEngagement.objects.select_related("partner").order_by("-created_at")
@@ -207,6 +214,17 @@ def engagements(request: Request) -> Response:
         if member is None or not member.reviewer:
             rows = rows.filter(closed_at=None)
     result = [engagement_summary(engagement) for engagement in rows]
+    if member is not None and member.reviewer and not member.administrator and \
+            HubPartnerGroup.objects.filter(partner_id=member.partner_id).exists():
+        from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
+        visible = set(scoped_review_jobs(Job.objects.filter(hub_retired=False, pk__in={job["id"] for item in result for job in item["jobs"]}), request.user.pk).values_list("pk", flat=True))
+        from cvat.apps.engine.models import HubPartnerGroupMember
+        managed = set(HubPartnerGroupMember.objects.filter(group__reviewers=member).values_list("member__user_id", flat=True))
+        ungrouped = HubPartnerMember.objects.filter(partner_id=member.partner_id, annotation_group__isnull=True).values_list("user_id", flat=True)
+        people_ids = managed | set(ungrouped) | {request.user.pk}
+        result = [{**item, "jobs": [job for job in item["jobs"] if job["id"] in visible or job["assignee_id"] == request.user.pk],
+            "members": [person for person in item["members"] if person["id"] in people_ids],
+            "quotas": [quota for quota in item["quotas"] if quota["user_id"] in people_ids], "image_stats": None} for item in result]
     if member is not None and not member.reviewer:
         result = [{**item, "jobs": [job for job in item["jobs"] if job["assignee_id"] == request.user.pk],
             "members": [person for person in item["members"] if person["id"] == request.user.pk],
@@ -219,6 +237,8 @@ def engagements(request: Request) -> Response:
                 "SELECT cvat_user_id,display_name FROM users WHERE disabled_at IS NULL AND cvat_user_id IS NOT NULL ORDER BY display_name").fetchall()]
             datasets = [{"id": str(row[0]), "name": row[1]} for row in db.execute(
                 "SELECT dataset_id,pretty_name FROM datasets ORDER BY pretty_name").fetchall()]
+    result = [{key: value for key, value in item.items() if key != "history_jobs"} for item in result]
+    result = [{**item, "can_manage_quota": admin or (member is not None and member.administrator) or not item.get("groups")} for item in result]
     return Response({"admin": admin, "items": result, "people": people, "datasets": datasets})
 
 
@@ -229,6 +249,10 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
         engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
         require_reviewer(request, engagement)
         if request.method == "PUT":
+            from cvat.apps.dataset_hub.partner_scope import partner_membership
+            member = partner_membership(request.user.pk)
+            if member is not None and not member.administrator and HubPartnerGroup.objects.filter(partner_id=member.partner_id).exists():
+                raise PermissionDenied("Only the partner administrator may change engagement-wide quotas; use individual quotas for your groups")
             draft = Quota(data=request.data)
             draft.is_valid(raise_exception=True)
             for key, value in draft.validated_data.items():
@@ -249,6 +273,9 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
             draft.is_valid(raise_exception=True)
             values = draft.validated_data
             job = get_object_or_404(engagement_jobs(engagement), pk=values["job_id"])
+            from cvat.apps.dataset_hub.partner_groups import require_job_manager, require_target_manager
+            require_job_manager(job, request.user.pk)
+            require_target_manager(engagement.partner_id, values["user_id"], request.user.pk)
             enforce_partner_capacity(engagement.dataset_id, job, values["user_id"])
             serializer = JobWriteSerializer(job, data={"assignee": values["user_id"]}, partial=True,
                 context={"hub_actor_id": request.user.pk})
@@ -268,6 +295,8 @@ def person_quota(request: Request, engagement_id: int) -> Response:
         values = body.validated_data
         if not HubPartnerMember.objects.filter(partner=engagement.partner, user_id=values["user_id"]).exists():
             raise ValidationError("Selected annotator is outside this partner")
+        from cvat.apps.dataset_hub.partner_groups import require_target_manager
+        require_target_manager(engagement.partner_id, values["user_id"], request.user.pk)
         HubEngagementQuota.objects.update_or_create(engagement=engagement, user_id=values["user_id"], defaults={
             "max_active_jobs": values["max_active_jobs"], "max_rejections": values["max_rejections"]})
         return Response({"ok": True})

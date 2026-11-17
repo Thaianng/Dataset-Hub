@@ -19802,5 +19802,161 @@
     "For {0} format only files with {1} extension can be used": {
         "vi": "Với định dạng {0}, chỉ dùng tệp có đuôi {1}",
         "en": "For {0} format only files with {1} extension can be used"
+    },
+    "Nhóm làm việc": {
+        "vi": "Nhóm làm việc",
+        "en": "Work groups"
+    },
+    "Reviewer & annotator · dùng chung cho các dataset được giao": {
+        "vi": "Reviewer & annotator · dùng chung cho các dataset được giao",
+        "en": "Reviewers and annotators across assigned datasets"
+    },
+    "Tạo nhóm": {
+        "vi": "Tạo nhóm",
+        "en": "Create group"
+    },
+    "Đang tải nhóm": {
+        "vi": "Đang tải nhóm",
+        "en": "Loading groups"
+    },
+    "Chưa có nhóm làm việc": {
+        "vi": "Chưa có nhóm làm việc",
+        "en": "No work groups yet"
+    },
+    "Cần thêm reviewer": {
+        "vi": "Cần thêm reviewer",
+        "en": "Reviewer needed"
+    },
+    "job đang mở": {
+        "vi": "job đang mở",
+        "en": "open jobs"
+    },
+    "Tạo nhóm làm việc": {
+        "vi": "Tạo nhóm làm việc",
+        "en": "Create work group"
+    },
+    "Chỉnh sửa nhóm": {
+        "vi": "Chỉnh sửa nhóm",
+        "en": "Edit group"
+    },
+    "Lưu nhóm": {
+        "vi": "Lưu nhóm",
+        "en": "Save group"
+    },
+    "Tên nhóm": {
+        "vi": "Tên nhóm",
+        "en": "Group name"
+    },
+    "Reviewer phụ trách": {
+        "vi": "Reviewer phụ trách",
+        "en": "Responsible reviewers"
+    },
+    "Sửa nhóm {0}": {
+        "vi": "Sửa nhóm {0}",
+        "en": "Edit group {0}"
+    },
+    "Xóa nhóm {0}": {
+        "vi": "Xóa nhóm {0}",
+        "en": "Delete group {0}"
+    },
+    "Xóa nhóm {0}?": {
+        "vi": "Xóa nhóm {0}?",
+        "en": "Delete group {0}?"
+    },
+    "Chia lại ảnh chưa hoàn tất": {
+        "vi": "Chia lại ảnh chưa hoàn tất",
+        "en": "Redistribute unfinished images"
+    },
+    "Chọn công việc": {
+        "vi": "Chọn công việc",
+        "en": "Select work"
+    },
+    "Xem phân bổ": {
+        "vi": "Xem phân bổ",
+        "en": "Preview allocation"
+    },
+    "Đã chuyển {0} ảnh vào {1} job mới": {
+        "vi": "Đã chuyển {0} ảnh vào {1} job mới",
+        "en": "Moved {0} images into {1} new jobs"
+    },
+    "Job mới": {
+        "vi": "Job mới",
+        "en": "New job"
+    },
+    "ảnh chuyển": {
+        "vi": "ảnh chuyển",
+        "en": "images to move"
+    },
+    "job mới": {
+        "vi": "job mới",
+        "en": "new jobs"
+    },
+    "ảnh giữ lại": {
+        "vi": "ảnh giữ lại",
+        "en": "images retained"
+    },
+    "Job nguồn": {
+        "vi": "Job nguồn",
+        "en": "Source jobs"
+    },
+    "Ảnh giữ ở job hiện tại": {
+        "vi": "Ảnh giữ ở job hiện tại",
+        "en": "Images retained in existing jobs"
+    },
+    "Điều chỉnh": {
+        "vi": "Điều chỉnh",
+        "en": "Adjust"
+    },
+    "Xác nhận chia lại": {
+        "vi": "Xác nhận chia lại",
+        "en": "Confirm redistribution"
+    },
+    "Ảnh đã duyệt và job đang chờ duyệt được giữ nguyên.": {
+        "vi": "Ảnh đã duyệt và job đang chờ duyệt được giữ nguyên.",
+        "en": "Approved images and jobs awaiting review stay in place."
+    },
+    "Tối đa ảnh/job mới": {
+        "vi": "Tối đa ảnh/job mới",
+        "en": "Maximum images per new job"
+    },
+    "Lọc nhóm làm việc": {
+        "vi": "Lọc nhóm làm việc",
+        "en": "Filter work groups"
+    },
+    "Tất cả nhóm": {
+        "vi": "Tất cả nhóm",
+        "en": "All groups"
+    },
+    "Chưa có nhóm": {
+        "vi": "Chưa có nhóm",
+        "en": "Ungrouped"
+    },
+    "Chọn job để giao nhóm": {
+        "vi": "Chọn job để giao nhóm",
+        "en": "Select jobs to assign a group"
+    },
+    "{0} job đã chọn": {
+        "vi": "{0} job đã chọn",
+        "en": "{0} jobs selected"
+    },
+    "Nhóm nhận công việc": {
+        "vi": "Nhóm nhận công việc",
+        "en": "Target work group"
+    },
+    "Nhóm phụ trách": {
+        "vi": "Nhóm phụ trách",
+        "en": "Responsible group"
+    },
+    "Giao nhóm": {
+        "vi": "Giao nhóm",
+        "en": "Assign group"
+    },
+    "Chia lại ảnh": {
+        "vi": "Chia lại ảnh",
+        "en": "Redistribute images"
+    },
+    "Nhóm": {
+        "vi": "Nhóm",
+        "en": "Group"
     }
 }

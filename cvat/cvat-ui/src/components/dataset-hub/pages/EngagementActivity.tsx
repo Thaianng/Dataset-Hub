@@ -43,7 +43,7 @@ export default function EngagementActivity({ item }: { item: DatasetEngagement }
         { title: translate("Người thực hiện"), dataIndex: "name" },
         {
           title: translate("Job"),
-          render: (_: object, row) => (item.closed ? `#${row.job_id}` :
+          render: (_: object, row) => (item.closed || !item.jobs.some((job) => job.id === row.job_id) ? `#${row.job_id}` :
             <Link to={`/tasks/${row.task_id}/jobs/${row.job_id}`}>#{row.job_id}</Link>),
         },
         { title: translate("Giai đoạn"), dataIndex: "stage", render: (stage: EngagementWorkTime["stage"]) => <Tag>{stages[stage]}</Tag> },

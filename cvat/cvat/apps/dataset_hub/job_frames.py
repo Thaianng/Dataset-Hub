@@ -7,5 +7,7 @@ if TYPE_CHECKING:
 
 
 def relative_frames(job: "Job") -> set[int]:
+    if job.hub_retired:
+        return set()
     data = job.segment.task.data
     return {(frame - data.start_frame) // data.get_frame_step() for frame in job.segment.frame_set}

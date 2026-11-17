@@ -125,3 +125,36 @@
   .partner-quota-form { gap: 12px; }
   .partner-quota-form .ant-form-item { margin-inline-end: 0; }
 }
+
+.partner-groups .partner-jobs-heading p,
+.partner-dialog-hint { color: var(--color-muted-foreground); }
+.partner-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.partner-group-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.partner-group-card header { display: flex; align-items: center; gap: 10px; }
+.partner-group-card header > .anticon { color: var(--color-primary-active); }
+.partner-group-card h3 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.partner-group-card small { color: var(--color-muted-foreground); }
+.partner-group-card p { margin: 5px 0 0; overflow-wrap: anywhere; }
+.partner-group-card footer { display: flex; gap: 20px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--color-border); color: var(--color-muted-foreground); }
+.partner-group-card footer strong { color: var(--color-foreground); }
+.partner-allocation-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 16px 0; padding: 12px; border-radius: 10px; background: var(--color-background); }
+.partner-allocation-toolbar > .ant-select { min-width: 160px; }
+.partner-allocation-selected { flex: 1; color: var(--color-muted-foreground); font-size: 12px; }
+.partner-redistribute-dialog .ant-steps { margin: 20px 0 28px; }
+.partner-redistribute-dialog .ant-alert { margin: 14px 0; }
+.partner-redistribute-dialog .ant-input-number { width: 100%; }
+.partner-allocation-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
+.partner-allocation-summary > div { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--color-border); border-radius: 10px; }
+.partner-allocation-summary strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+.partner-allocation-summary span { color: var(--color-muted-foreground); }
+.partner-retained-jobs { margin-top: 18px; color: var(--color-muted-foreground); }
+.partner-retained-jobs summary { cursor: pointer; padding: 10px 0; color: var(--color-foreground); }
+.partner-retained-jobs p { margin: 12px 0; font-size: 12px; }
+.partner-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+@media (max-width: 600px) {
+  .partner-allocation-toolbar > .ant-select { flex: 1 1 100%; }
+  .partner-allocation-summary { gap: 6px; }
+  .partner-allocation-summary > div { padding: 10px; }
+  .partner-allocation-summary strong { font-size: 22px; }
+  .partner-allocation-summary span { font-size: 12px; }
+}

@@ -34,7 +34,7 @@ def assert_checkpoint_current(storage: StorageContext, dataset_id: UUID) -> str:
 
 def engagement_jobs(storage: StorageContext, dataset_id: UUID) -> list[Job]:
     tasks = [row.task_id for row in storage.database.cvat_tasks(dataset_id)]
-    return list(Job.objects.filter(segment__task_id__in=tasks, type="annotation").select_related("segment__task__data"))
+    return list(Job.objects.filter(segment__task_id__in=tasks, type="annotation", hub_retired=False).select_related("segment__task__data"))
 
 
 def release_engagement(storage: StorageContext, engagement_id: int) -> None:

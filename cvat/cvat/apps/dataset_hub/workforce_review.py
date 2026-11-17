@@ -57,6 +57,19 @@ def teams_for_tasks(task_ids: list[int]) -> dict[int, ReviewTeam | None]:
     return {task_id: teams[dataset_id] for task_id, dataset_id, _ in rows}
 
 
+def teams_for_jobs(jobs: list["Job"]) -> dict[int, ReviewTeam | None]:
+    from cvat.apps.dataset_hub.partner_groups import group_reviewer_map
+    teams = teams_for_tasks(list({job.segment.task_id for job in jobs}))
+    groups = group_reviewer_map({job.hub_group_id for job in jobs if job.hub_group_id is not None})
+    return {job.pk: teams[job.segment.task_id].model_copy(update={"reviewers": [person for person in groups[job.hub_group_id]
+            if person in teams[job.segment.task_id].reviewers]})
+        if job.hub_group_id is not None and teams.get(job.segment.task_id) is not None
+        else teams.get(job.segment.task_id) for job in jobs}
+
+
+def team_for_job(job: "Job") -> ReviewTeam | None:
+    return teams_for_jobs([job]).get(job.pk)
+
 def _team_for_dataset(db: psycopg.Connection, dataset_id: UUID, limit: "HubWorkforceLimit | None",
     engagement: "HubDatasetEngagement | None", team: store.TeamDraft | None) -> ReviewTeam | None:
     if engagement:
@@ -128,7 +141,9 @@ def eligible_annotators(job: "Job", team: ReviewTeam) -> list[int]:
 def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict[str, object]:
     from cvat.apps.engine.models import HubJobReview
 
-    team = team_for_task(job.segment.task_id)
+    team = team_for_job(job)
+    if job.hub_retired:
+        raise CapacityConflict("This job was redistributed. Open its replacement jobs from the partner portal")
     if team is None:
         return values
     updated = dict(values)
@@ -153,6 +168,14 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
             if updated["assignee"] not in eligible_annotators(job, team):
                 raise CapacityConflict("This annotator has reached the rejection limit for this job")
         if "assignee" in updated and updated["assignee"] is not None:
+            from cvat.apps.dataset_hub.partner_groups import annotator_group, require_job_manager, require_target_manager
+            from cvat.apps.engine.models import HubDatasetEngagement
+            engagement = HubDatasetEngagement.objects.filter(dataset_id=team.dataset_id, closed_at=None).first()
+            if engagement is not None:
+                if actor is not None:
+                    require_job_manager(job, actor)
+                    require_target_manager(engagement.partner_id, updated["assignee"], actor)
+                updated["hub_group_id"] = annotator_group(engagement.partner_id, updated["assignee"])
             from cvat.apps.dataset_hub.partner_views import enforce_partner_capacity
             enforce_partner_capacity(team.dataset_id, job, updated["assignee"])
         return updated
@@ -240,8 +263,19 @@ def review_task_ids(actor: int) -> list[int]:
         datasets = list(HubDatasetEngagement.objects.filter(closed_at=None,
             partner__hubpartnermember__user_id=actor, partner__hubpartnermember__reviewer=True).values_list("dataset_id", flat=True))
         partner_rows = db.execute("SELECT t.task_id FROM cvat_tasks t JOIN datasets d USING(dataset_id) WHERE t.dataset_id=ANY(%s) AND NOT t.archived AND t.ready AND d.working_revert_version IS NULL", (datasets,)).fetchall()
-    return sorted({row[0] for row in [*rows, *partner_rows]})
+    from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
+    from cvat.apps.engine.models import Job
+    partner_tasks = list(scoped_review_jobs(Job.objects.filter(type="annotation", hub_retired=False,
+        segment__task_id__in=[row[0] for row in partner_rows]), actor).values_list("segment__task_id", flat=True))
+    return sorted({row[0] for row in rows} | set(partner_tasks))
 
+
+
+def review_job_ids(actor: int) -> list[int]:
+    from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
+    from cvat.apps.engine.models import Job
+    jobs = Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=review_task_ids(actor))
+    return list(scoped_review_jobs(jobs, actor).values_list("pk", flat=True))
 
 def sync_project_managers() -> None:
     from cvat.apps.engine.models import HubWorkforceLimit, Project

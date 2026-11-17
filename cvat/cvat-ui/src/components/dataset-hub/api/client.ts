@@ -1791,7 +1791,8 @@ export type AnnotatorImageStatistics = {
   assigned_images: number; accepted_images: number; rejected_images: number;
   returned_images: number; unlabeled_images: number;
 };
-export type EngagementJob = { id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
+export type EngagementJob = {
+  group_id: number | null; id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
   images: number; worked: number; accepted: number; rejected: number; unlabeled: number | null };
 
 export type EngagementWorkTime = {
@@ -1820,7 +1821,7 @@ export async function getEngagementActivity(id: number, days: number, page: numb
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
     configuration: { task: string; labels: string[]; target_jobs: number } } | null;
-  released_version: string | null; release_error: string;
+  released_version: string | null; release_error: string; groups: PartnerGroup[]; can_manage_quota: boolean;
   id: number; dataset_id: string; dataset_name: string; partner_id: number; partner_name: string;
   image_stats: EngagementImageStatistics | null;
   closed: boolean; max_active_jobs: number; max_rejections: number;
@@ -1840,6 +1841,7 @@ export async function getEngagements(signal: AbortSignal): Promise<EngagementPag
   const count = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
   if (!page || !Array.isArray(page.items) || page.items.some((item) => (
     !item || !Number.isSafeInteger(item.partner_id) || item.partner_id <= 0 || item.image_stats === undefined ||
+    !Array.isArray(item.groups) || typeof item.can_manage_quota !== "boolean" ||
     (item.image_stats !== null && imageKeys.some((key) => !count(item.image_stats![key]))) ||
     !Array.isArray(item.members) || item.members.some((member) => !member || member.image_stats === undefined ||
       (member.image_stats !== null && memberKeys.some((key) => !count(member.image_stats![key])))) ||
@@ -1913,4 +1915,76 @@ export function provisionEngagement(
 
 export function createPartnerAdministrator(id: number, account: PartnerAccount): Promise<AnnotationPartner> {
   return request(`/v1/partners/${id}/administrator`, { method: "POST", body: JSON.stringify(account) });
+}
+
+export type PartnerGroup = {
+  id: number; name: string; reviewer_ids: number[]; annotator_ids: number[]; active_jobs: number;
+};
+export type PartnerGroupDraft = Pick<PartnerGroup, "name" | "reviewer_ids" | "annotator_ids">;
+export type RedistributionDraft = { job_ids: number[]; user_ids: number[]; images_per_job: number };
+export type RedistributionPlan = {
+  signature: string; images: number; protected_images: number; conflicts: string[];
+  skipped: { job_id: number; images: number; reason: string }[];
+  allocations: {
+    task_id: number; user_id: number; group_id: number | null; sources: Record<string, number[]>; images: number;
+  }[];
+};
+export type RedistributionResult = {
+  operation_id: string; images: number; jobs: { job_id: number; task_id: number; user_id: number; images: number }[];
+};
+function validatePartnerGroups(page: { items: PartnerGroup[] }): { items: PartnerGroup[] } {
+  if (!page || !Array.isArray(page.items) || page.items.some((group) => (
+    !group || !Number.isSafeInteger(group.id) || group.id <= 0 || typeof group.name !== "string" || !group.name ||
+    ![group.reviewer_ids, group.annotator_ids].every((ids) => Array.isArray(ids) &&
+      ids.every((id) => Number.isSafeInteger(id) && id > 0)) ||
+    !Number.isSafeInteger(group.active_jobs) || group.active_jobs < 0
+  ))) throw new Error("Dữ liệu nhóm không hợp lệ. Kiểm tra phiên bản backend và migration.");
+  return page;
+}
+export async function getPartnerGroups(signal: AbortSignal): Promise<{ items: PartnerGroup[] }> {
+  return validatePartnerGroups(await request("/v1/partner-portal/groups", { signal }));
+}
+export async function savePartnerGroup(
+  id: number | null, draft: PartnerGroupDraft,
+): Promise<{ items: PartnerGroup[] }> {
+  return validatePartnerGroups(await request(`/v1/partner-portal/groups${id === null ? "" : `/${id}`}`, {
+    method: id === null ? "POST" : "PUT", body: JSON.stringify(draft),
+  }));
+}
+export function deletePartnerGroup(id: number): Promise<{ items: PartnerGroup[] }> {
+  return request(`/v1/partner-portal/groups/${id}`, { method: "DELETE" });
+}
+export function bindPartnerGroup(id: number, group_id: number, job_ids: number[]): Promise<{ ok: boolean }> {
+  return request(`/v1/engagements/${id}/groups`, { method: "POST", body: JSON.stringify({ group_id, job_ids }) });
+}
+export async function previewRedistribution(id: number, draft: RedistributionDraft): Promise<RedistributionPlan> {
+  const plan = await request<RedistributionPlan>(`/v1/engagements/${id}/redistribution/preview`, {
+    method: "POST", body: JSON.stringify(draft),
+  });
+  const count = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
+  if (!plan || !/^[a-f0-9]{64}$/.test(plan.signature) || !count(plan.images) || !count(plan.protected_images) ||
+    !Array.isArray(plan.conflicts) || plan.conflicts.some((message) => typeof message !== "string") ||
+    !Array.isArray(plan.allocations) || plan.allocations.some((entry) => !count(entry.images) || entry.images === 0 ||
+      !Number.isSafeInteger(entry.task_id) || entry.task_id <= 0 ||
+      !Number.isSafeInteger(entry.user_id) || entry.user_id <= 0 ||
+      !entry.sources || Object.values(entry.sources).some((frames) => (
+    !Array.isArray(frames) || frames.some((frame) => !count(frame))
+  ))) ||
+    !Array.isArray(plan.skipped) || plan.skipped.some((entry) => !count(entry.images) || typeof entry.reason !== "string")) {
+    throw new Error("Kết quả xem trước không hợp lệ. Chưa chuyển ảnh nào.");
+  }
+  return plan;
+}
+export async function redistributePartnerJobs(
+  id: number, draft: RedistributionDraft, signature: string, operation_id: string,
+): Promise<RedistributionResult> {
+  const result = await request<RedistributionResult>(`/v1/engagements/${id}/redistribution`, {
+    method: "POST", body: JSON.stringify({ ...draft, signature, operation_id }),
+  });
+  if (!result || result.operation_id !== operation_id || !Number.isSafeInteger(result.images) ||
+    !Array.isArray(result.jobs) || result.jobs.some((job) => ![job.job_id, job.task_id, job.user_id, job.images]
+    .every((value) => Number.isSafeInteger(value) && value > 0))) {
+    throw new Error("Phản hồi chia job không hợp lệ. Giữ nguyên cửa sổ và thử lại để lấy kết quả thao tác.");
+  }
+  return result;
 }

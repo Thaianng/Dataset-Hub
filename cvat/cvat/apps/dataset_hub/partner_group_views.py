@@ -1,0 +1,127 @@
+"""Manage reusable teams without silently changing the jobs they supervise."""
+
+from django.db.models import Count, Prefetch, Q
+from django.shortcuts import get_object_or_404
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from cvat.apps.dataset_hub.partner_scope import partner_membership
+from cvat.apps.dataset_hub.partner_groups import require_group_manager, require_job_manager
+from cvat.apps.dataset_hub.partner_views import engagement_jobs, require_reviewer
+from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction, CapacityConflict
+from cvat.apps.engine.models import HubPartnerGroup, HubPartnerGroupMember, HubPartnerMember, HubDatasetEngagement, Job
+
+
+class GroupDraft(serializers.Serializer):
+    name = serializers.CharField(max_length=150)
+    reviewer_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False, max_length=100)
+    annotator_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=1000)
+
+
+class GroupJobs(serializers.Serializer):
+    group_id = serializers.IntegerField(min_value=1)
+    job_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False, max_length=1000)
+
+
+def group_rows(partner_id: int) -> list[dict[str, object]]:
+    groups = HubPartnerGroup.objects.filter(partner_id=partner_id).annotate(open_jobs=Count("job",
+        filter=Q(job__hub_retired=False) & ~Q(job__stage="acceptance", job__state="completed")))
+    groups = groups.prefetch_related("reviewers", Prefetch("memberships",
+        queryset=HubPartnerGroupMember.objects.select_related("member")))
+    return [{"id": group.pk, "name": group.name,
+        "reviewer_ids": [member.user_id for member in group.reviewers.all()],
+        "annotator_ids": [entry.member.user_id for entry in group.memberships.all()],
+        "active_jobs": group.open_jobs} for group in groups.order_by("name")]
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def groups(request: Request) -> Response:
+    actor = partner_membership(request.user.pk)
+    if actor is None or not actor.reviewer:
+        raise PermissionDenied("Only partner reviewers may read their groups")
+    if request.method == "POST":
+        if not actor.administrator:
+            raise PermissionDenied("Only your partner administrator may create groups")
+        body = GroupDraft(data=request.data)
+        body.is_valid(raise_exception=True)
+        with capacity_transaction():
+            if HubPartnerGroup.objects.filter(partner_id=actor.partner_id, name=body.validated_data["name"]).exists():
+                raise CapacityConflict("A group with this name already exists in your partner")
+            group = HubPartnerGroup.objects.create(partner_id=actor.partner_id, name=body.validated_data["name"])
+            save_roster(group, body.validated_data)
+    return Response({"items": group_rows(actor.partner_id)})
+
+
+def save_roster(group: HubPartnerGroup, values: dict[str, object]) -> None:
+    reviewers = values["reviewer_ids"]
+    annotators = values["annotator_ids"]
+    if len(set(reviewers)) != len(reviewers) or len(set(annotators)) != len(annotators):
+        raise ValidationError("Choose distinct reviewers and annotators")
+    members = HubPartnerMember.objects.filter(partner_id=group.partner_id, user__is_active=True)
+    if members.filter(user_id__in=reviewers, reviewer=True).count() != len(reviewers):
+        raise ValidationError("Every reviewer must be an active reviewer in this partner")
+    if members.filter(user_id__in=annotators).count() != len(annotators):
+        raise ValidationError("Every annotator must be active and belong to this partner")
+    if HubPartnerGroupMember.objects.filter(member__user_id__in=annotators).exclude(group=group).exists():
+        raise CapacityConflict("An annotator already belongs to another group; remove their membership there first")
+    removed = group.memberships.exclude(member__user_id__in=annotators).values_list("member__user_id", flat=True)
+    if Job.objects.filter(hub_group=group, assignee_id__in=removed, hub_retired=False).exclude(stage="acceptance", state="completed").exists():
+        raise CapacityConflict("Reassign this annotator's unfinished group jobs before removing their group membership")
+    group.name = values["name"]
+    if HubPartnerGroup.objects.filter(partner=group.partner, name=group.name).exclude(pk=group.pk).exists():
+        raise CapacityConflict("A group with this name already exists in your partner")
+    group.save(update_fields=["name"])
+    group.reviewers.set(members.filter(user_id__in=reviewers))
+    group.memberships.exclude(member__user_id__in=annotators).delete()
+    for member in members.filter(user_id__in=annotators):
+        HubPartnerGroupMember.objects.get_or_create(group=group, member=member)
+
+
+@api_view(["PUT", "DELETE"])
+@permission_classes([IsAuthenticated])
+def manage_group(request: Request, group_id: int) -> Response:
+    actor = partner_membership(request.user.pk)
+    if actor is None or not actor.administrator:
+        raise PermissionDenied("Only your partner administrator may change group membership")
+    with capacity_transaction():
+        group = get_object_or_404(HubPartnerGroup, pk=group_id, partner_id=actor.partner_id)
+        if request.method == "DELETE":
+            if Job.objects.filter(hub_group=group).exists():
+                raise CapacityConflict("This group has job history and cannot be deleted")
+            group.delete()
+        else:
+            body = GroupDraft(data=request.data)
+            body.is_valid(raise_exception=True)
+            save_roster(group, body.validated_data)
+    return Response({"items": group_rows(actor.partner_id)})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def bind_jobs(request: Request, engagement_id: int) -> Response:
+    body = GroupJobs(data=request.data)
+    body.is_valid(raise_exception=True)
+    values = body.validated_data
+    with capacity_transaction():
+        engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None, released_version=None)
+        require_reviewer(request, engagement)
+        group = get_object_or_404(HubPartnerGroup, pk=values["group_id"], partner_id=engagement.partner_id)
+        require_group_manager(group, request.user.pk)
+        jobs = list(engagement_jobs(engagement).filter(pk__in=values["job_ids"]))
+        if len(jobs) != len(set(values["job_ids"])):
+            raise ValidationError("Every selected job must belong to this active engagement")
+        members = set(group.memberships.values_list("member__user_id", flat=True))
+        for job in jobs:
+            require_job_manager(job, request.user.pk)
+            if job.stage != "annotation":
+                raise CapacityConflict(f"Job #{job.pk} is under review; return it for corrections before changing its group")
+            if job.assignee_id is not None and job.assignee_id not in members:
+                raise CapacityConflict(f"Annotator of job #{job.pk} is outside the selected group")
+        from django.db.models import F
+        Job.objects.filter(pk__in=[job.pk for job in jobs]).update(hub_group=group, hub_assignment_revision=F("hub_assignment_revision")+1)
+    return Response({"ok": True})
