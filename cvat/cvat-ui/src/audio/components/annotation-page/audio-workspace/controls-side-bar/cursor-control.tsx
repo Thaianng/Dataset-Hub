@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import Icon from '@ant-design/icons';
 
@@ -22,8 +23,8 @@ export interface Props {
 
 const componentShortcuts = {
     CANCEL_AUDIO: {
-        name: 'Cancel',
-        description: 'Cancel any active audio control mode',
+        name: translate('Cancel'),
+        description: translate('Cancel any active audio control mode'),
         sequences: ['esc'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
@@ -54,7 +55,7 @@ function AudioCursorControl(props: Props): JSX.Element {
                 keyMap={subKeyMap(componentShortcuts, keyMap)}
                 handlers={handlers}
             />
-            <CVATTooltip title={`Cursor ${cursorShortkey}`} placement='right'>
+            <CVATTooltip title={formatMessage('Cursor {0}', [String(cursorShortkey)])} placement='right'>
                 <Icon
                     component={CursorIcon}
                     className={

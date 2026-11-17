@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback, useRef, useState } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import { CloseOutlined, MoreOutlined } from '@ant-design/icons';
@@ -65,18 +66,16 @@ function LayerPicker(props: LayerPickerProps): JSX.Element {
                     <Button
                         type='primary'
                         onClick={submitLayer}
-                    >
-                        OK
-                    </Button>
+                    >{translate('OK')}</Button>
                 </div>
             )}
             title={(
                 <Row justify='space-between' align='middle'>
                     <Col span={14}>
-                        <Text strong>Move to layer</Text>
+                        <Text strong>{translate('Move to layer')}</Text>
                     </Col>
                     <Col span={4}>
-                        <CVATTooltip title='Close'>
+                        <CVATTooltip title={translate('Close')}>
                             <Button
                                 className='cvat-object-item-menu-to-layer-close-button'
                                 type='link'
@@ -193,7 +192,7 @@ function ItemTopComponent(props: Props): JSX.Element {
     const [layerPopoverVisible, setLayerPopoverVisible] = useState(false);
     const [objectMenuVisible, setObjectMenuVisible] = useState(false);
     const selectedLabel = labels.find((label) => label.id === labelID);
-    if (!selectedLabel) throw new Error(`Object ${clientID} references missing label ${labelID}`);
+    if (!selectedLabel) throw new Error(formatMessage('Object {0} references missing label {1}', [String(clientID), String(labelID)]));
 
     let objectActions: JSX.Element | null = null;
 
@@ -288,7 +287,7 @@ function ItemTopComponent(props: Props): JSX.Element {
         <Row align='middle'>
             <Col span={6}>
                 <Text style={{ fontSize: 12 }}>{clientID}</Text>
-                {isGroundTruth ? <Text style={{ fontSize: 12 }}>&nbsp;GT</Text> : null}
+                {isGroundTruth ? <Text style={{ fontSize: 12 }}>{`\u00a0${translate('GT')}`}</Text> : null}
                 <br />
                 <Text
                     type='secondary'
@@ -305,7 +304,7 @@ function ItemTopComponent(props: Props): JSX.Element {
                     className='cvat-objects-sidebar-state-item-label-selector'>
                     <span className='cvat-label-color-dot' style={{ background: selectedLabel.color }} />
                     <span className='cvat-object-item-label-name'>{selectedLabel.name}</span>
-                </Button> : <CVATTooltip title='Change current label'>
+                </Button> : <CVATTooltip title={translate('Change current label')}>
                     <LabelSelector
                         disabled={locked || shapeType === ShapeType.SKELETON}
                         size='small'

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Text from 'antd/lib/typography/Text';
 import { Row, Col } from 'antd/lib/grid';
@@ -14,12 +15,12 @@ export default function EmptyListComponent(): JSX.Element {
                 <>
                     <Row justify='center' align='middle'>
                         <Col>
-                            <Text strong>No requests made yet ...</Text>
+                            <Text strong>{translate('No requests made yet ...')}</Text>
                         </Col>
                     </Row>
                     <Row justify='center' align='middle'>
                         <Col>
-                            <Text type='secondary'>Start importing/exporting your resources to see progress here</Text>
+                            <Text type='secondary'>{translate('Start importing/exporting your resources to see progress here')}</Text>
                         </Col>
                     </Row>
                 </>

@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { Config } from '@react-awesome-query-builder/antd';
 import asyncFetchUsers from 'components/resource-sorting-filtering/request-users';
 
 export const config: Partial<Config> = {
     fields: {
         user: {
-            label: 'User',
+            label: translate('User'),
             type: 'select',
             valueSources: ['value'],
             operators: ['select_equals'],
@@ -19,16 +20,16 @@ export const config: Partial<Config> = {
             },
         },
         role: {
-            label: 'Role',
+            label: translate('Role'),
             type: 'select',
             operators: ['select_equals'],
             valueSources: ['value'],
             fieldSettings: {
                 listValues: [
-                    { value: 'worker', title: 'Worker' },
-                    { value: 'supervisor', title: 'Supervisor' },
-                    { value: 'maintainer', title: 'Maintainer' },
-                    { value: 'owner', title: 'Owner' },
+                    { value: 'worker', title: translate('Worker') },
+                    { value: 'supervisor', title: translate('Supervisor') },
+                    { value: 'maintainer', title: translate('Maintainer') },
+                    { value: 'owner', title: translate('Owner') },
                 ],
             },
         },

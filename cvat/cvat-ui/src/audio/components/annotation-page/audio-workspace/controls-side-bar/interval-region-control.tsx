@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import Icon from '@ant-design/icons';
 import Popover from 'antd/lib/popover';
@@ -34,27 +35,27 @@ export interface Props {
 
 const componentShortcuts = {
     CREATE_AUDIO_REGION: {
-        name: 'Create audio interval',
-        description: 'Enable audio interval creation mode — drag on waveform to create an interval',
+        name: translate('Create audio interval'),
+        description: translate('Enable audio interval creation mode — drag on waveform to create an interval'),
         sequences: ['n'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     RECORD_AUDIO_REGION: {
-        name: 'Record audio interval',
+        name: translate('Record audio interval'),
         description: (
-            'Toggle live audio interval recording. ' +
-            'First press marks the interval start at the current playback position; ' +
-            'pressing again or pausing finalizes the end.'
+            `${translate('Toggle live audio interval recording.')} ${
+                translate('First press marks the interval start at the current playback position;')} ${
+                translate('pressing again or pausing finalizes the end.')}`
         ),
         sequences: ['shift+n'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
     EXTEND_AUDIO_REGION_FROM_LAST: {
-        name: 'Extend interval from last region',
+        name: translate('Extend interval from last region'),
         description: (
-            'Create a new audio interval that starts at the end of the most recently ' +
-            'added region (or at the audio start if none exists) and ends at the ' +
-            'current playback position.'
+            `${translate('Create a new audio interval that starts at the end of the most recently')} ${
+                translate('added region (or at the audio start if none exists) and ends at the')} ${
+                translate('current playback position.')}`
         ),
         sequences: ['shift+e'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
@@ -185,12 +186,12 @@ function IntervalRegionControl(props: Props): JSX.Element {
         <div className='cvat-audio-interval-region-popover-content'>
             <Row justify='start'>
                 <Col>
-                    <Text className='cvat-text-color' strong>Audio interval</Text>
+                    <Text className='cvat-text-color' strong>{translate('Audio interval')}</Text>
                 </Col>
             </Row>
             <Row justify='start' className='cvat-audio-interval-popover-label-row'>
                 <Col>
-                    <Text className='cvat-text-color'>Label</Text>
+                    <Text className='cvat-text-color'>{translate('Label')}</Text>
                 </Col>
             </Row>
             <Row justify='center'>
@@ -206,8 +207,8 @@ function IntervalRegionControl(props: Props): JSX.Element {
             <Row gutter={8} style={{ marginTop: 8 }}>
                 <Col span={8}>
                     {renderAction(
-                        'Draw',
-                        'Draw an interval on the waveform',
+                        translate('Draw'),
+                        translate('Draw an interval on the waveform'),
                         createRegionShortkey,
                         drawInterval,
                         selectedLabelId === null,
@@ -215,8 +216,8 @@ function IntervalRegionControl(props: Props): JSX.Element {
                 </Col>
                 <Col span={8}>
                     {renderAction(
-                        'Record',
-                        'Record an interval from playback position',
+                        translate('Record'),
+                        translate('Record an interval from playback position'),
                         recordRegionShortkey,
                         recordInterval,
                         selectedLabelId === null,
@@ -224,8 +225,8 @@ function IntervalRegionControl(props: Props): JSX.Element {
                 </Col>
                 <Col span={8}>
                     {renderAction(
-                        'Extend',
-                        'Create an interval from the previous interval end to current time',
+                        translate('Extend'),
+                        translate('Create an interval from the previous interval end to current time'),
                         extendRegionShortkey,
                         extendInterval,
                         selectedLabelId === null || recording,
@@ -252,8 +253,8 @@ function IntervalRegionControl(props: Props): JSX.Element {
                 <CVATTooltip
                     title={
                         noLabels ?
-                            'Add a label to the task to create intervals' :
-                            'Audio interval tools'
+                            translate('Add a label to the task to create intervals') :
+                            translate('Audio interval tools')
                     }
                     placement='right'
                 >

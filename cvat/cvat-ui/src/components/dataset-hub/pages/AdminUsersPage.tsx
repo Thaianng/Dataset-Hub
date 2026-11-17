@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useEffect, useRef, useState, type FormEvent,
@@ -36,7 +38,7 @@ function errorMessage(error: unknown): string {
 }
 
 function formatCreatedAt(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat(intlLocale, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -61,7 +63,7 @@ async function grantDatasetAccess(
   displayName: string,
   role: DatasetRole,
 ): Promise<void> {
-  let lastError: unknown = new Error("Dataset access request did not run");
+  let lastError: unknown = new Error(translate("Dataset access request did not run"));
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       await upsertDatasetMember(datasetId, { display_name: displayName, role });
@@ -209,7 +211,7 @@ export default function AdminUsersPage(): React.JSX.Element {
       setCopied(true);
     } catch (err) {
       setCopied(false);
-      setCopyError(`Không thể sao chép tự động: ${String(err)}`);
+      setCopyError(formatMessage("Không thể sao chép tự động: {0}", [String(String(err))]));
     }
   }
 
@@ -259,7 +261,7 @@ export default function AdminUsersPage(): React.JSX.Element {
       setGrantedDatasetIds((current) => [...new Set([...current, ...completedIds])]);
       setSelectedDatasetIds((current) => current.filter((id) => !completedIds.includes(id)));
       setGrantError(
-        `Đã cấp ${completedIds.length}/${selectedDatasetIds.length} dataset. Lỗi tiếp theo: ${errorMessage(err)}`,
+        formatMessage("Đã cấp {0}/{1} dataset. Lỗi tiếp theo: {2}", [String(completedIds.length), String(selectedDatasetIds.length), String(errorMessage(err))]),
       );
     } finally {
       setGrantBusy(false);
@@ -334,23 +336,23 @@ export default function AdminUsersPage(): React.JSX.Element {
     <div className="admin-users-page hub-management-page" data-testid="AdminUsersPage">
 
       <main className="admin-users-shell">
-        <DatasetTabHeader title="Tài khoản" description=
-          "Quản lý người dùng, API key và quyền truy cập chung cho Dataset Hub và CVAT."
-        actions={<><Link to="/profile" className="btn" data-testid="accounts-my-profile">Hồ sơ cá nhân</Link>
+        <DatasetTabHeader title={translate("Tài khoản")} description=
+          {translate("Quản lý người dùng, API key và quyền truy cập chung cho Dataset Hub và CVAT.")}
+        actions={<><Link to="/profile" className="btn" data-testid="accounts-my-profile">{translate("Hồ sơ cá nhân")}</Link>
           <button type="button" className="btn primary" data-testid="account-create-open" onClick={openCreateUser}
-          >+ Tạo tài khoản</button></>} />
+          >{translate("+ Tạo tài khoản")}</button></>} />
 
         <Tabs className="account-type-tabs" activeKey={accountSection} onChange={setAccountSection}
           items={[
             {
               key: "annotators",
-              label: <span>Annotator <strong>{annotatorUsers.length}</strong></span>,
+              label: <span>{`${translate("Annotator")} `}<strong>{annotatorUsers.length}</strong></span>,
               children:
                null,
             },
             {
               key: "hub-users",
-              label: <span>Người dùng Dataset Hub <strong>{hubUsers.length}</strong></span>,
+              label: <span>{`${translate("Người dùng Dataset Hub")} `}<strong>{hubUsers.length}</strong></span>,
               children: null,
             },
           ]} />
@@ -358,20 +360,20 @@ export default function AdminUsersPage(): React.JSX.Element {
         <section className="user-directory-card">
           <header className="user-directory-header">
             <div>
-              <h2>{accountSection === "annotators" ? "Danh sách annotator" : "Người dùng Dataset Hub"}</h2>
+              <h2>{accountSection === "annotators" ? translate("Danh sách annotator") : translate("Người dùng Dataset Hub")}</h2>
               <p>{accountSection === "annotators" ?
-                "Tài khoản chỉ vào CVAT và thực hiện những job được giao." :
-                "Tài khoản quản lý dataset, thành viên và API key dùng cho CLI."}</p>
+                translate("Tài khoản chỉ vào CVAT và thực hiện những job được giao.") :
+                translate("Tài khoản quản lý dataset, thành viên và API key dùng cho CLI.")}</p>
             </div>
             <div className="user-directory-stats">
-              <div><strong>{sectionUsers.filter((user) => user.is_active).length}</strong><span>Đang hoạt động</
+              <div><strong>{sectionUsers.filter((user) => user.is_active).length}</strong><span>{translate("Đang hoạt động")}</
                 span></div>
               {accountSection === "annotators" ? (
                 <div><strong>{sectionUsers.filter((user) => user.has_password_login).length}</
-                  strong><span>Có đăng nhập web</span></div>
+                  strong><span>{translate("Có đăng nhập web")}</span></div>
               ) : <>
-                <div><strong>{adminUsers}</strong><span>Admin Hub</span></div>
-                <div><strong>{datasetGrants}</strong><span>Liên kết dataset</span></div>
+                <div><strong>{adminUsers}</strong><span>{translate("Admin Hub")}</span></div>
+                <div><strong>{datasetGrants}</strong><span>{translate("Liên kết dataset")}</span></div>
               </>}
             </div>
           </header>
@@ -379,10 +381,10 @@ export default function AdminUsersPage(): React.JSX.Element {
           {usersError && <div className="user-form-error user-directory-error" role="alert">{usersError}</div>}
 
           {usersLoading ? (
-            <ListSkeleton rows={5} height={52} label="Đang tải danh sách người dùng" />
+            <ListSkeleton rows={5} height={52} label={translate("Đang tải danh sách người dùng")} />
           ) : sectionUsers.length === 0 ? (
-            <div className="user-directory-empty">{accountSection === "annotators" ? "Chưa có annotator nào." :
-              "Chưa có người dùng Dataset Hub nào."}</div>
+            <div className="user-directory-empty">{accountSection === "annotators" ? translate("Chưa có annotator nào.") :
+              translate("Chưa có người dùng Dataset Hub nào.")}</div>
           ) : (
             <div className="user-directory-list">
               {sectionUsers.map((user) => {
@@ -400,71 +402,71 @@ export default function AdminUsersPage(): React.JSX.Element {
                       <div className="user-directory-identity">
                         <div>
                           <strong>{user.display_name}</strong>
-                          {isCurrentUser && <span className="user-you-badge">Bạn</span>}
+                          {isCurrentUser && <span className="user-you-badge">{translate("Bạn")}</span>}
                           <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ?
                             "Admin Hub" : "User Hub"}</span>
-                          {!user.is_active && <span className="user-disabled-badge">Đã vô hiệu hoá</span>}
+                          {!user.is_active && <span className="user-disabled-badge">{translate("Đã vô hiệu hoá")}</span>}
                         </div>
                         <code>{user.user_id}</code>
-                        <small>Tạo {formatCreatedAt(user.created_at)}</small>
+                        <small>{`${translate("Tạo")} `}{formatCreatedAt(user.created_at)}</small>
                         <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
-                          "Tài khoản CVAT" : "Chỉ có API token"}</Tag>
+                          translate("Tài khoản CVAT") : translate("Chỉ có API token")}</Tag>
                       </div>
 
                       <div className="user-key-status">
-                        <span>{user.is_annotator ? "Đăng nhập CVAT" : "API key"}</span>
+                        <span>{user.is_annotator ? translate("Đăng nhập CVAT") : "API key"}</span>
                         <strong className={user.is_active && (user.is_annotator ? user.has_password_login :
                           user.has_api_key) ? "active" : "revoked"}>
                           <i />{user.is_annotator ?
-                            user.has_password_login ? "Sẵn sàng" : "Chưa thiết lập" :
-                            user.is_active && user.has_api_key ? "Đang hiệu lực" : "Đã thu hồi"}
+                            user.has_password_login ? translate("Sẵn sàng") : "Chưa thiết lập" :
+                            user.is_active && user.has_api_key ? translate("Đang hiệu lực") : translate("Đã thu hồi")}
                         </strong>
                       </div>
 
                       <div className="user-dataset-count">
-                        <span>{user.is_annotator ? "Phạm vi" : "Dataset có quyền"}</span>
-                        <strong>{user.is_annotator ? "Chỉ CVAT" : user.is_admin ? "Tất cả" : user.datasets.length}</
+                        <span>{user.is_annotator ? "Phạm vi" : translate("Dataset có quyền")}</span>
+                        <strong>{user.is_annotator ? translate("Chỉ CVAT") : user.is_admin ? "Tất cả" : user.datasets.length}</
                           strong>
                       </div>
 
                       {!editing && <div className="user-row-actions">
                         <button type="button" className="user-text-button" data-testid={
                           `account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={
-                          !user.is_active}>Sửa</button>
+                          !user.is_active}>{translate("Sửa")}</button>
                         {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={
                           !user.is_active} onClick={() => {
                           setKeyTarget(user); setNewKey(null); setKeyError(null);
-                        }}>Cấp lại API key</Button>}
+                        }}>{translate("Cấp lại API key")}</Button>}
                         {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={
-                          `setup-login-${user.user_id}`}>{user.has_password_login ? "Đặt lại mật khẩu" :
-                            "Thiết lập đăng nhập"}</Button>}
+                          `setup-login-${user.user_id}`}>{user.has_password_login ? translate("Đặt lại mật khẩu") :
+                            translate("Thiết lập đăng nhập")}</Button>}
                         <button type="button" className="user-text-button danger" onClick={() => {
                           setDeleteTargetId(user.user_id); setEditingUserId(null);
                         }} disabled={(!user.is_active &&
                            !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ?
-                            "Khoá nốt CVAT" : "Xoá"}</button>
+                            translate("Khoá nốt CVAT") : "Xoá"}</button>
                       </div>}
                     </div>
 
                     {editing && <div className="user-edit-panel" data-testid={`account-edit-panel-${user.user_id}`}>
                       <div className="user-inline-editor">
                         <label>
-                          <span>Tên hiển thị</span>
+                          <span>{translate("Tên hiển thị")}</span>
                           <input data-testid="account-edit-display-name" value={editDisplayName} onChange={
                             (event) => setEditDisplayName(event.target.value)} ref={editNameInput} />
                         </label>
                         <label>
-                          <span>Quyền hệ thống</span>
+                          <span>{translate("Quyền hệ thống")}</span>
                           <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(
                             event.target.value)}>
-                            <option value="annotator">Annotator</option><option value="user_hub">User Hub</
-                              option><option value="admin_hub">Admin Hub</option>
+                            <option value="annotator">{translate("Annotator")}</option><option value="user_hub">{translate("User Hub")}</
+                              option><option value="admin_hub">{translate("Admin Hub")}</option>
                           </select>
                         </label>
                       </div>
                       <div className="user-edit-actions">
                         <button type="button" className="user-text-button" data-testid="account-edit-cancel"
-                          onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>Huỷ</button>
+                          onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>{translate("Huỷ")}</button>
                         <button type="button" className="user-text-button primary" data-testid="account-edit-save"
                           onClick={() => { void saveUser(user.user_id); }} disabled={
                             savingUserId === user.user_id || editDisplayName.trim() === ""}>
@@ -476,14 +478,14 @@ export default function AdminUsersPage(): React.JSX.Element {
                     {!editing && !user.is_annotator && (
                       <details className="user-dataset-access">
                         <summary>
-                          <span><Icon name="stack" /> Dataset có thể truy cập</span>
-                          <small>{user.is_admin ? "Quyền admin áp dụng toàn hệ thống" :
+                          <span><Icon name="stack" />{` ${translate("Dataset có thể truy cập")}`}</span>
+                          <small>{user.is_admin ? translate("Quyền admin áp dụng toàn hệ thống") :
                             `${user.datasets.length} dataset`}</small>
                         </summary>
                         <div className="user-dataset-access-list">
                           {user.is_admin && <div className="user-global-access"><Icon name="globe" /
-                          ><span><strong>Toàn bộ Dataset Hub</
-                            strong><small>Có quyền đọc, sửa và quản trị mọi dataset.</small></span></div>}
+                          ><span><strong>{translate("Toàn bộ Dataset Hub")}</
+                            strong><small>{translate("Có quyền đọc, sửa và quản trị mọi dataset.")}</small></span></div>}
                           {user.datasets.map((dataset) => (
                             <Link to={`/datasets/${encodeURIComponent(dataset.dataset_id)}`} key={dataset.dataset_id}>
                               <span><strong>{dataset.pretty_name}</strong><small>{dataset.slug}</small></span>
@@ -492,35 +494,31 @@ export default function AdminUsersPage(): React.JSX.Element {
                             </Link>
                           ))}
                           {!user.is_admin && user.datasets.length === 0 &&
-                             <p>Chưa sở hữu hoặc được chia sẻ dataset nào.</p>}
+                             <p>{translate("Chưa sở hữu hoặc được chia sẻ dataset nào.")}</p>}
                         </div>
                       </details>
                     )}
 
                     {user.cvat_lockout_pending && !deleting && (
-                      <p className="user-lockout-pending" role="status">
-                        Quyền ở Hub đã thu hồi, nhưng chưa khoá được tài khoản CVAT. Bấm “Khoá nốt CVAT” để chạy lại.
-                      </p>
+                      <p className="user-lockout-pending" role="status">{translate("Quyền ở Hub đã thu hồi, nhưng chưa khoá được tài khoản CVAT. Bấm “Khoá nốt CVAT” để chạy lại.")}</p>
                     )}
 
                     {deleting && (
                       <div className="user-delete-confirm" role="alert">
                         <div>{user.cvat_lockout_pending ? (
-                          <><strong>Khoá nốt {user.display_name} bên CVAT?</
-                            strong><span>Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và
-                              chuyển công việc đang phụ trách.</span></>
+                          <><strong>{`${translate("Khoá nốt")} `}{user.display_name}{` ${translate("bên CVAT?")}`}</
+                            strong><span>{translate("Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và chuyển công việc đang phụ trách.")}</span></>
                         ) : (
-                          <><strong>Vô hiệu hoá {user.display_name}?</
-                            strong><span>API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về
-                              tài khoản admin của bạn.</span></>
+                          <><strong>{`${translate("Vô hiệu hoá")} `}{user.display_name}?</
+                            strong><span>{translate("API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về tài khoản admin của bạn.")}</span></>
                         )}</div>
                         <button type="button" onClick={() => setDeleteTargetId(null)} disabled={
-                          savingUserId === user.user_id}>Huỷ</button>
+                          savingUserId === user.user_id}>{translate("Huỷ")}</button>
                         <button type="button" className="danger" onClick={() => {
                           void confirmDelete(user.user_id);
                         }} disabled={savingUserId === user.user_id}>
                           {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ?
-                            "Khoá nốt CVAT" : "Xác nhận xoá"}
+                            translate("Khoá nốt CVAT") : translate("Xác nhận xoá")}
                         </button>
                       </div>
                     )}
@@ -534,14 +532,13 @@ export default function AdminUsersPage(): React.JSX.Element {
         {accountSection === "annotators" && <AnnotatorPerformancePanel />}
 
         <details className="hub-account-advanced" data-testid="accounts-advanced">
-          <summary data-testid="accounts-advanced-toggle">Quản trị kỹ thuật</summary>
-          <p>Công cụ quản trị nâng cao cho project, task và cấu hình CVAT. Quản lý tài khoản và quyền dataset tại
-            trang này.</p>
+          <summary data-testid="accounts-advanced-toggle">{translate("Quản trị kỹ thuật")}</summary>
+          <p>{translate("Công cụ quản trị nâng cao cho project, task và cấu hình CVAT. Quản lý tài khoản và quyền dataset tại trang này.")}</p>
           <Button href="/admin/" target="_blank" rel="noopener noreferrer" data-testid=
-            "accounts-technical-admin">Mở quản trị kỹ thuật CVAT</Button>
+            "accounts-technical-admin">{translate("Mở quản trị kỹ thuật CVAT")}</Button>
         </details>
 
-        <Modal title={created ? "Tài khoản đã tạo" : "Tạo tài khoản"} open={creating || created !== null}
+        <Modal title={created ? translate("Tài khoản đã tạo") : translate("Tạo tài khoản")} open={creating || created !== null}
           onCancel={() => setCreating(false)} closable={!busy && !created} maskClosable={!busy && !created}
           keyboard={!busy && !created}
           footer={null} width={800} getContainer={false}>
@@ -550,49 +547,49 @@ export default function AdminUsersPage(): React.JSX.Element {
               <div className="user-card-heading">
                 <span className="user-card-step">01</span>
                 <div>
-                  <h2>Thông tin người dùng</h2>
-                  <p>Chọn vai trò và thiết lập thông tin đăng nhập.</p>
+                  <h2>{translate("Thông tin người dùng")}</h2>
+                  <p>{translate("Chọn vai trò và thiết lập thông tin đăng nhập.")}</p>
                 </div>
               </div>
 
               <label className="user-name-field">
-                <span>Tên hiển thị</span>
+                <span>{translate("Tên hiển thị")}</span>
                 <input
                   data-testid="account-display-name" value={displayName}
                   onChange={(event) => setDisplayName(event.target.value)}
-                  placeholder="Ví dụ: nguyen-van-a"
+                  placeholder={translate("Ví dụ: nguyen-van-a")}
                   autoComplete="off"
                   disabled={busy}
                   required
                 />
-                <small>Tên này phải duy nhất, kể cả so với tài khoản đã vô hiệu hoá.</small>
+                <small>{translate("Tên này phải duy nhất, kể cả so với tài khoản đã vô hiệu hoá.")}</small>
               </label>
 
-              <label className="user-name-field"><span>Tên đăng nhập</span><input data-testid="account-username"
+              <label className="user-name-field"><span>{translate("Tên đăng nhập")}</span><input data-testid="account-username"
                 value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required
                 disabled={busy} /></label>
-              <label className="user-name-field"><span>Email</span><input data-testid="account-email" type="email"
+              <label className="user-name-field"><span>{translate("Email")}</span><input data-testid="account-email" type="email"
                 value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="off" disabled={busy}
               /></label>
-              <label className="user-name-field"><span>Mật khẩu ban đầu</span><input data-testid="account-password"
+              <label className="user-name-field"><span>{translate("Mật khẩu ban đầu")}</span><input data-testid="account-password"
                 type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete=
                   "new-password" minLength={8} required disabled={busy} /
-              ><small>Dùng để đăng nhập trực tiếp vào CVAT và Dataset Hub.</small></label>
+              ><small>{translate("Dùng để đăng nhập trực tiếp vào CVAT và Dataset Hub.")}</small></label>
               <fieldset className="user-role-fieldset" disabled={busy}>
-                <legend>Quyền hệ thống</legend>
+                <legend>{translate("Quyền hệ thống")}</legend>
                 {[
-                  { value: "annotator", name: "Annotator", detail: "Chỉ vào CVAT, xem và gán nhãn các job được giao." },
+                  { value: "annotator", name: translate("Annotator"), detail: translate("Chỉ vào CVAT, xem và gán nhãn các job được giao.") },
                   {
                     value: "user_hub",
-                    name: "User Hub",
+                    name: translate("User Hub"),
                     detail:
-                     "Quản lý dataset sở hữu hoặc được chia sẻ; có API key dùng CLI.",
+                     translate("Quản lý dataset sở hữu hoặc được chia sẻ; có API key dùng CLI."),
                   },
                   {
                     value: "admin_hub",
-                    name: "Admin Hub",
+                    name: translate("Admin Hub"),
                     detail:
-                     "Quản trị toàn hệ thống, tạo tài khoản và phân công công việc.",
+                     translate("Quản trị toàn hệ thống, tạo tài khoản và phân công công việc."),
                   },
                 ].map((option) => <label key={option.value} className={`user-role-option${role === option.value ?
                   " active" : ""}`}>
@@ -606,14 +603,14 @@ export default function AdminUsersPage(): React.JSX.Element {
               {error && <div className="user-form-error" role="alert">{error}</div>}
 
               <div className="user-create-actions">
-                <span>{role === "annotator" ? "Giao job trong tab Nhân sự sau khi tạo tài khoản." :
-                  "API token chỉ hiển thị một lần sau khi tạo."}</span>
+                <span>{role === "annotator" ? translate("Giao job trong tab Nhân sự sau khi tạo tài khoản.") :
+                  translate("API token chỉ hiển thị một lần sau khi tạo.")}</span>
                 <button
                   type="submit"
                   className="btn primary user-create-submit" data-testid="account-create-submit"
                   disabled={busy || displayName.trim() === ""}
                 >
-                  {busy ? "Đang tạo…" : "Tạo tài khoản"}
+                  {busy ? translate("Đang tạo…") : translate("Tạo tài khoản")}
                   {!busy && <Icon name="arrow" />}
                 </button>
               </div>
@@ -626,28 +623,28 @@ export default function AdminUsersPage(): React.JSX.Element {
               <header className="user-credential-heading">
                 <span className="user-success-icon"><Icon name="check" /></span>
                 <div>
-                  <h2>Tài khoản đã sẵn sàng</h2>
-                  <p><strong>{created.display_name}</strong> dùng chung một tài khoản đăng nhập.</p>
+                  <h2>{translate("Tài khoản đã sẵn sàng")}</h2>
+                  <p><strong>{created.display_name}</strong>{` ${translate("dùng chung một tài khoản đăng nhập.")}`}</p>
                 </div>
                 <span className={`user-role-badge${created.is_admin ? " admin" : ""}`}>
-                  {created.is_annotator ? "Annotator" : created.is_admin ? "Admin Hub" : "User Hub"}
+                  {created.is_annotator ? translate("Annotator") : created.is_admin ? translate("Admin Hub") : translate("User Hub")}
                 </span>
               </header>
 
               <div className="user-identity-grid">
-                <div><span>Tên hiển thị</span><strong>{created.display_name}</strong></div>
-                <div><span>User ID</span><code>{created.user_id}</code></div>
+                <div><span>{translate("Tên hiển thị")}</span><strong>{created.display_name}</strong></div>
+                <div><span>{translate("User ID")}</span><code>{created.user_id}</code></div>
               </div>
 
               {created.api_key && <div className="user-api-key-block">
                 <div>
-                  <span>API key · chỉ hiển thị lần này</span>
-                  <Input.TextArea data-testid="account-created-api-key" aria-label="API key tài khoản mới" readOnly
+                  <span>{translate("API key · chỉ hiển thị lần này")}</span>
+                  <Input.TextArea data-testid="account-created-api-key" aria-label={translate("API key tài khoản mới")} readOnly
                     value={created.api_key} autoSize />
                 </div>
                 <button type="button" className={`user-copy-button${copied ? " copied" : ""}`} onClick={handleCopy}>
                   <Icon name={copied ? "check" : "copy"} />
-                  {copied ? "Đã sao chép" : "Sao chép key"}
+                  {copied ? translate("Đã sao chép") : translate("Sao chép key")}
                 </button>
               </div>
 
@@ -658,19 +655,19 @@ export default function AdminUsersPage(): React.JSX.Element {
                 <header className="user-access-grant-heading">
                   <span className="user-card-step">02</span>
                   <div>
-                    <h3>Cấp quyền dataset</h3>
-                    <p>Chọn những dataset mà <strong>{created.display_name}</strong> được phép truy cập.</p>
+                    <h3>{translate("Cấp quyền dataset")}</h3>
+                    <p>{`${translate("Chọn những dataset mà")} `}<strong>{created.display_name}</strong>{` ${translate("được phép truy cập.")}`}</p>
                   </div>
                   {grantedDatasetIds.length > 0 && (
-                    <span className="user-granted-count"><Icon name="check" /> Đã cấp {grantedDatasetIds.length}</span>
+                    <span className="user-granted-count"><Icon name="check" />{` ${translate("Đã cấp")} `}{grantedDatasetIds.length}</span>
                   )}
                 </header>
 
                 {created.is_admin ? (
                   <div className="user-admin-global-access">
                     <Icon name="globe" />
-                    <div><strong>Admin đã có quyền trên toàn bộ dataset</
-                      strong><span>Không cần cấp quyền riêng cho từng dataset.</span></div>
+                    <div><strong>{translate("Admin đã có quyền trên toàn bộ dataset")}</
+                      strong><span>{translate("Không cần cấp quyền riêng cho từng dataset.")}</span></div>
                   </div>
                 ) : (
                   <>
@@ -678,22 +675,22 @@ export default function AdminUsersPage(): React.JSX.Element {
                       <label className="user-dataset-search">
                         <Icon name="search" />
                         <input value={datasetQuery} onChange={(event) => setDatasetQuery(event.target.value)}
-                          placeholder="Tìm theo tên hoặc slug dataset…" />
+                          placeholder={translate("Tìm theo tên hoặc slug dataset…")} />
                       </label>
-                      <div className="user-grant-role" aria-label="Quyền được cấp">
-                        <button type="button" className={grantRole === "viewer" ? "active" : ""} onClick={() => setGrantRole("viewer")}>Chỉ xem</button>
-                        <button type="button" className={grantRole === "editor" ? "active" : ""} onClick={() => setGrantRole("editor")}>Có thể sửa</button>
+                      <div className="user-grant-role" aria-label={translate("Quyền được cấp")}>
+                        <button type="button" className={grantRole === "viewer" ? "active" : ""} onClick={() => setGrantRole("viewer")}>{translate("Chỉ xem")}</button>
+                        <button type="button" className={grantRole === "editor" ? "active" : ""} onClick={() => setGrantRole("editor")}>{translate("Có thể sửa")}</button>
                       </div>
                     </div>
 
                     {datasetsError && <div className="user-form-error" role="alert">{datasetsError}</div>}
                     {datasetsLoading ? (
-                      <ListSkeleton rows={3} height={38} label="Đang tải danh sách dataset" />
+                      <ListSkeleton rows={3} height={38} label={translate("Đang tải danh sách dataset")} />
                     ) : availableDatasets.length === 0 ? (
                       <div className="user-dataset-picker-empty">
                         {grantedDatasetIds.length === datasets.length && datasets.length > 0 ?
-                          "User đã được cấp tất cả dataset hiện có." :
-                          "Không tìm thấy dataset phù hợp."}
+                          translate("User đã được cấp tất cả dataset hiện có.") :
+                          translate("Không tìm thấy dataset phù hợp.")}
                       </div>
                     ) : (
                       <div className="user-dataset-picker">
@@ -709,7 +706,7 @@ export default function AdminUsersPage(): React.JSX.Element {
                                 <strong>{dataset.pretty_name}</strong>
                                 <small>{dataset.slug} · {dataset.owner}</small>
                               </span>
-                              <span className="user-dataset-assets">{dataset.n_assets.toLocaleString("vi-VN")} ảnh</
+                              <span className="user-dataset-assets">{dataset.n_assets.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</
                                 span>
                             </label>
                           );
@@ -720,11 +717,11 @@ export default function AdminUsersPage(): React.JSX.Element {
                     {grantError && <div className="user-form-error" role="alert">{grantError}</div>}
 
                     <div className="user-access-actions">
-                      <span>{selectedDatasetIds.length > 0 ? `Đã chọn ${selectedDatasetIds.length} dataset` :
-                        "Chưa chọn dataset"}</span>
+                      <span>{selectedDatasetIds.length > 0 ? formatMessage("Đã chọn {0} dataset", [String(selectedDatasetIds.length)]) :
+                        translate("Chưa chọn dataset")}</span>
                       <button type="button" className="btn primary" onClick={() => { void handleGrantDatasets(); }}
                         disabled={grantBusy || selectedDatasetIds.length === 0}>
-                        {grantBusy ? "Đang cấp quyền…" : `Cấp quyền ${grantRole === "viewer" ? "xem" : "sửa"}`}
+                        {grantBusy ? translate("Đang cấp quyền…") : formatMessage("Cấp quyền {0}", [String(grantRole === "viewer" ? "xem" : "sửa")])}
                         {!grantBusy && <Icon name="arrow" />}
                       </button>
                     </div>
@@ -734,41 +731,39 @@ export default function AdminUsersPage(): React.JSX.Element {
 
               }
               {created.is_annotator &&
-                 <Typography.Paragraph>Dùng tên đăng nhập và mật khẩu ban đầu, chọn CVAT ·
-                   Gán nhãn. Admin giao job trong tab Nhân sự của dataset.</Typography.Paragraph>}
+                 <Typography.Paragraph>{translate("Dùng tên đăng nhập và mật khẩu ban đầu, chọn CVAT · Gán nhãn. Admin giao job trong tab Nhân sự của dataset.")}</Typography.Paragraph>}
               <footer className="user-credential-footer">
                 {created.api_key && <p><Icon name="lock" /
-                > Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.</p>}
+                >{` ${translate("Sau khi xác nhận, key này sẽ không còn hiển thị trong UI.")}`}</p>}
                 <button type="button" className="btn primary" data-testid="account-created-done" onClick={
-                  dismissCreatedUser}>
-                  Hoàn tất <Icon name="check" />
+                  dismissCreatedUser}>{`${translate("Hoàn tất")} `}<Icon name="check" />
                 </button>
               </footer>
             </section>
           )}
         </Modal>
-        <Modal open={keyTarget !== null} title={`API key · ${keyTarget?.display_name ?? ""}`} getContainer={false}
+        <Modal open={keyTarget !== null} title={formatMessage("API key · {0}", [String(keyTarget?.display_name ?? "")])} getContainer={false}
           closable={!keyBusy && !newKey} maskClosable={!keyBusy && !newKey} keyboard={!keyBusy && !newKey}
           onCancel={() => setKeyTarget(null)} footer={newKey ?
             <Button data-testid="account-api-key-done" type="primary" onClick={() => {
               setKeyTarget(null);
               setNewKey(null);
-            }}>Tôi đã lưu key</Button> : <>
-              <Button disabled={keyBusy} onClick={() => setKeyTarget(null)}>Huỷ</Button>
+            }}>{translate("Tôi đã lưu key")}</Button> : <>
+              <Button disabled={keyBusy} onClick={() => setKeyTarget(null)}>{translate("Huỷ")}</Button>
               <Button data-testid="account-api-key-confirm" type="primary" loading={keyBusy} onClick={() => {
                 void regenerateKey();
-              }}>Cấp key mới</Button>
+              }}>{translate("Cấp key mới")}</Button>
             </>}>
           {newKey ? <>
-            <Typography.Paragraph>Sao chép key vào biến DATASET_HUB_API_KEY để chạy CLI. Key chỉ hiển thị lần này.</
+            <Typography.Paragraph>{translate("Sao chép key vào biến DATASET_HUB_API_KEY để chạy CLI. Key chỉ hiển thị lần này.")}</
               Typography.Paragraph>
-            <Input.TextArea data-testid="account-api-key-value" aria-label="API key mới" readOnly value={newKey}
+            <Input.TextArea data-testid="account-api-key-value" aria-label={translate("API key mới")} readOnly value={newKey}
               autoSize />
-            <Typography.Paragraph copyable={{ text: newKey }} style={{ marginTop: 12 }}>Sao chép API key</
+            <Typography.Paragraph copyable={{ text: newKey }} style={{ marginTop: 12 }}>{translate("Sao chép API key")}</
               Typography.Paragraph>
-          </> : <Alert showIcon type="warning" message="Key cũ sẽ hết hiệu lực ngay khi cấp key mới."
+          </> : <Alert showIcon type="warning" message={translate("Key cũ sẽ hết hiệu lực ngay khi cấp key mới.")}
             description=
-              "Cập nhật key trong các CLI hoặc script đang dùng tài khoản này. Mật khẩu đăng nhập và quyền dataset được giữ nguyên." />}
+              {translate("Cập nhật key trong các CLI hoặc script đang dùng tài khoản này. Mật khẩu đăng nhập và quyền dataset được giữ nguyên.")} />}
           {keyError && <Alert type="error" showIcon message={keyError} />}
         </Modal>
       </main>

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, {
     useCallback, useEffect, useMemo,
 } from 'react';
@@ -30,8 +31,8 @@ const makeKey = (index: number): string => `SWITCH_LABEL_AUDIO_${index}`;
 
 for (const index of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) {
     componentShortcuts[makeKey(index)] = {
-        name: 'Switch label (audio)',
-        description: 'Change label of selected audio region, or default label for next created region',
+        name: translate('Switch label (audio)'),
+        description: translate('Change label of selected audio region, or default label for next created region'),
         sequences: [`ctrl+${index}`],
         nonActive: true,
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
@@ -142,9 +143,8 @@ function AudioLabelsList(): JSX.Element {
                 updated[key] = {
                     ...updated[key],
                     nonActive: false,
-                    name: `Switch audio label to ${labelName}`,
-                    description: `Change the label to ${labelName} for the active audio region,
-                        or set it as default for the next created region`,
+                    name: formatMessage('Switch audio label to {0}', [String(labelName)]),
+                    description: formatMessage('Change the label to {0} for the active audio region, or set it as default for the next created region', [String(labelName)]),
                 };
             }
         }
@@ -165,7 +165,7 @@ function AudioLabelsList(): JSX.Element {
         } else {
             dispatch(audioActions.setAudioActiveLabel(labelID));
             message.destroy();
-            message.success(`Default label has been changed to "${label.name}"`);
+            message.success(formatMessage('Default label has been changed to "{0}"', [String(label.name)]));
         }
     }, [dispatch, keyToLabelMapping, labels]);
 
@@ -183,7 +183,7 @@ function AudioLabelsList(): JSX.Element {
         <div className='cvat-objects-sidebar-labels-list'>
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
             <div className='cvat-objects-sidebar-labels-list-header'>
-                <Text>{`Items: ${labels.length}`}</Text>
+                <Text>{formatMessage('Items: {0}', [String(labels.length)])}</Text>
             </div>
             {labelIDs.map((labelID: number): JSX.Element => (
                 <MemoizedAudioLabelItem key={labelID} labelID={labelID} />

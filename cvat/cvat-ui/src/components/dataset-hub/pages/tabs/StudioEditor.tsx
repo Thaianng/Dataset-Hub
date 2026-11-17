@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useRef } from "react";
 
 const TOKENS =
@@ -11,7 +12,7 @@ export default function StudioEditor({ value, onChange, onRun }: {
     <pre ref={preview} aria-hidden="true">{value.split(TOKENS).map((part, index) => <span key={index}
       className={part.startsWith("--") ? "sql-comment" : part.startsWith("'") ? "sql-string" :
         /^(SELECT|DISTINCT|FROM|WHERE|AND|OR|NOT|NULL|IS|ILIKE|LIKE|LIMIT|OFFSET|ORDER|BY|GROUP|HAVING|AS|WITH|JOIN|ON|DESC|ASC|COUNT|AVG|SUM|MIN|MAX)$/i.test(part) ? "sql-keyword" : ""}>{part}</span>)}{"\n"}</pre>
-    <textarea data-testid="studio-sql-editor" aria-label="SQL query" value={value} spellCheck={false} maxLength={10000}
+    <textarea data-testid="studio-sql-editor" aria-label={translate("SQL query")} value={value} spellCheck={false} maxLength={10000}
       onChange={(event) => onChange(event.target.value)}
       onScroll={(event) => {
         if (preview.current) {

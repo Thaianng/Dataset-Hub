@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef } from "react";
 import { Tooltip } from "antd";
 import { CheckCircleOutlined, ExclamationCircleOutlined, SyncOutlined } from "@ant-design/icons";
@@ -29,8 +30,8 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
   if (!status && !error) return null;
   const failure = error || status?.error;
   const synced = !saving && status?.state === "synced";
-  const detail = failure ? `${failure} Hệ thống đang tự thử lại.` :
-    `Nhãn được tự đồng bộ về Dataset Hub sau khi Save. ${status?.approved_jobs}/${status?.total_jobs} job đã nghiệm thu. Bản đang làm giữ nhãn nháp. Với đợt giao đối tác, phiên bản chỉ tự tạo sau khi admin nghiệm thu hết các job.`;
+  const detail = failure ? formatMessage("{0} Hệ thống đang tự thử lại.", [String(failure)]) :
+    formatMessage("Nhãn được tự đồng bộ về Dataset Hub sau khi Save. {0}/{1} job đã nghiệm thu. Bản đang làm giữ nhãn nháp. Với đợt giao đối tác, phiên bản chỉ tự tạo sau khi admin nghiệm thu hết các job.", [String(status?.approved_jobs), String(status?.total_jobs)]);
   return <Tooltip title={detail} trigger={["hover", "focus"]}>
     <span role="status" aria-live="polite" tabIndex={0} data-testid={`cvat-sync-${taskId}`}
       style={{
@@ -48,7 +49,7 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
       }}>
       {failure ? <ExclamationCircleOutlined aria-hidden /> : synced ? <CheckCircleOutlined aria-hidden /> :
         <SyncOutlined aria-hidden />}
-      {failure ? "Lỗi đồng bộ" : synced ? "Đã đồng bộ" : "Đang đồng bộ…"}
+      {failure ? translate("Lỗi đồng bộ") : synced ? translate("Đã đồng bộ") : translate("Đang đồng bộ…")}
     </span>
   </Tooltip>;
 }

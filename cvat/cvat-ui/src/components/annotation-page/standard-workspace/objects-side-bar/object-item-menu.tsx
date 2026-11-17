@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import Button from 'antd/lib/button';
 import { MenuProps } from 'antd/lib/menu';
@@ -75,9 +77,7 @@ function CreateURLItem(props: ItemProps): JSX.Element {
             type='link'
             icon={<LinkOutlined />}
             onClick={createURL}
-        >
-            Create object URL
-        </Button>
+        >{translate('Create object URL')}</Button>
     );
 }
 
@@ -85,15 +85,13 @@ function MakeCopyItem(props: ItemProps): JSX.Element {
     const { toolProps } = props;
     const { copyShortcut, pasteShortcut, copy } = toolProps;
     return (
-        <CVATTooltip title={`${copyShortcut} and ${pasteShortcut}`}>
+        <CVATTooltip title={formatMessage('{0} and {1}', [String(copyShortcut), String(pasteShortcut)])}>
             <Button
                 className='cvat-object-item-menu-make-copy'
                 type='link'
                 icon={<CopyOutlined />}
                 onClick={copy}
-            >
-                Make a copy
-            </Button>
+            >{translate('Make a copy')}</Button>
         </CVATTooltip>
     );
 }
@@ -102,15 +100,13 @@ function EditMaskItem(props: ItemProps): JSX.Element {
     const { toolProps } = props;
     const { edit } = toolProps;
     return (
-        <CVATTooltip title='Shift + Double click'>
+        <CVATTooltip title={translate('Shift + Double click')}>
             <Button
                 type='link'
                 icon={<EditOutlined />}
                 onClick={edit}
                 className='cvat-object-item-menu-edit-object'
-            >
-                Edit
-            </Button>
+            >{translate('Edit')}</Button>
         </CVATTooltip>
     );
 }
@@ -119,15 +115,13 @@ function SliceItem(props: ItemProps): JSX.Element {
     const { toolProps } = props;
     const { slice, sliceShortcut } = toolProps;
     return (
-        <CVATTooltip title={`Cut the shape into two parts ${sliceShortcut}`}>
+        <CVATTooltip title={formatMessage('Cut the shape into two parts {0}', [String(sliceShortcut)])}>
             <Button
                 type='link'
                 icon={<Icon component={SliceIcon} />}
                 onClick={slice}
                 className='cvat-object-item-menu-slice-object'
-            >
-                Slice
-            </Button>
+            >{translate('Slice')}</Button>
         </CVATTooltip>
     );
 }
@@ -136,15 +130,13 @@ function SimplifyItem(props: ItemProps): JSX.Element {
     const { toolProps } = props;
     const { simplify } = toolProps;
     return (
-        <CVATTooltip title='Reduce the number of polygon points'>
+        <CVATTooltip title={translate('Reduce the number of polygon points')}>
             <Button
                 type='link'
                 icon={<Icon component={SimplifyIcon} />}
                 onClick={simplify}
                 className='cvat-object-item-menu-simplify-object'
-            >
-                Simplify
-            </Button>
+            >{translate('Simplify')}</Button>
         </CVATTooltip>
     );
 }
@@ -159,9 +151,7 @@ function PropagateItem(props: ItemProps): JSX.Element {
                 icon={<BlockOutlined />}
                 onClick={propagate}
                 className='cvat-object-item-menu-propagate-item'
-            >
-                Propagate
-            </Button>
+            >{translate('Propagate')}</Button>
         </CVATTooltip>
     );
 }
@@ -175,9 +165,7 @@ function SwitchOrientationItem(props: ItemProps): JSX.Element {
             icon={<RetweetOutlined />}
             onClick={switchOrientation}
             className='cvat-object-item-menu-switch-orientation'
-        >
-            Switch orientation
-        </Button>
+        >{translate('Switch orientation')}</Button>
     );
 }
 
@@ -190,9 +178,7 @@ function ResetPerspectiveItem(props: ItemProps): JSX.Element {
             onClick={resetCuboidPerspective}
             className='cvat-object-item-menu-reset-perspective'
         >
-            <Icon component={ResetPerspectiveIcon} />
-            Reset perspective
-        </Button>
+            <Icon component={ResetPerspectiveIcon} />{translate('Reset perspective')}</Button>
     );
 }
 
@@ -206,9 +192,7 @@ function ToBackgroundItem(props: ItemProps): JSX.Element {
                 onClick={toBackground}
                 className='cvat-object-item-menu-to-layer-background'
             >
-                <Icon component={BackgroundIcon} />
-                To background
-            </Button>
+                <Icon component={BackgroundIcon} />{translate('To background')}</Button>
         </CVATTooltip>
     );
 }
@@ -223,9 +207,7 @@ function ToForegroundItem(props: ItemProps): JSX.Element {
                 onClick={toForeground}
                 className='cvat-object-item-menu-to-layer-foreground'
             >
-                <Icon component={ForegroundIcon} />
-                To foreground
-            </Button>
+                <Icon component={ForegroundIcon} />{translate('To foreground')}</Button>
         </CVATTooltip>
     );
 }
@@ -240,9 +222,7 @@ function ToOneLayerBackwardItem(props: Readonly<ItemProps>): JSX.Element {
                 onClick={toOneLayerBackward}
                 className='cvat-object-item-menu-to-one-layer-backward'
             >
-                <Icon component={OneLayerBackwardIcon} />
-                To one layer backward
-            </Button>
+                <Icon component={OneLayerBackwardIcon} />{translate('To one layer backward')}</Button>
         </CVATTooltip>
     );
 }
@@ -257,9 +237,7 @@ function ToOneLayerForwardItem(props: Readonly<ItemProps>): JSX.Element {
                 onClick={toOneLayerForward}
                 className='cvat-object-item-menu-to-one-layer-forward'
             >
-                <Icon component={OneLayerForwardIcon} />
-                To one layer forward
-            </Button>
+                <Icon component={OneLayerForwardIcon} />{translate('To one layer forward')}</Button>
         </CVATTooltip>
     );
 }
@@ -277,9 +255,7 @@ function ToLayerItem(props: Readonly<ItemProps>): JSX.Element {
                 closeMenu();
             }}
             className='cvat-object-item-menu-move-to-layer'
-        >
-            Move to layer ...
-        </Button>
+        >{translate('Move to layer ...')}</Button>
     );
 }
 
@@ -291,7 +267,7 @@ function SwitchColorItem(props: ItemProps): JSX.Element {
         <CVATTooltip title={`${changeColorShortcut}`}>
             <Button onClick={() => setColorPickerVisible(true)} type='link' className='cvat-object-item-menu-change-color'>
                 <Icon component={ColorizeIcon} />
-                {`Change ${colorBy.toLowerCase()} color`}
+                {formatMessage('Change {0} color', [translateValue(colorBy)])}
             </Button>
         </CVATTooltip>
     );
@@ -307,9 +283,7 @@ function RemoveItem(props: ItemProps): JSX.Element {
                 icon={<DeleteOutlined />}
                 onClick={remove}
                 className='cvat-object-item-menu-remove-object'
-            >
-                Remove
-            </Button>
+            >{translate('Remove')}</Button>
         </CVATTooltip>
     );
 }
@@ -324,9 +298,7 @@ function RunAnnotationActionItem(props: ItemProps): JSX.Element {
                 icon={<FunctionOutlined />}
                 onClick={runAnnotationAction}
                 className='cvat-object-item-menu-remove-object'
-            >
-                Run annotation action
-            </Button>
+            >{translate('Run annotation action')}</Button>
         </CVATTooltip>
     );
 }

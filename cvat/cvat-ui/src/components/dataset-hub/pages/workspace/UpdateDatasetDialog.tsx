@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useState } from "react";
 import {
   Alert, Button, Modal, Select, message,
@@ -51,7 +52,7 @@ export default function UpdateDatasetDialog({
         await resumeWorkspaceUpdate(datasetId, state.reverting_to.slice(8));
       } else {
         for (let offset = 0; offset < images.length; offset += 20) {
-          setProgress(`Đang cập nhật ảnh ${offset + 1}–${Math.min(offset + 20, images.length)}/${images.length}`);
+          setProgress(formatMessage("Đang cập nhật ảnh {0}–{1}/{2}", [String(offset + 1), String(Math.min(offset + 20, images.length)), String(images.length)]));
           const landed = await uploadDirect(datasetId, "workspace-upload", images.slice(offset, offset + 20), false);
           const report = await commitIngest({
             dataset_id: datasetId,
@@ -61,17 +62,17 @@ export default function UpdateDatasetDialog({
           });
           const failed = report.items.filter((item) => item.status === "quarantined");
           if (failed.length) {
-            throw new Error(`Có ${failed.length} ảnh bị loại: ${failed.map((item) => item.error).join(
-              "; ")}. Các ảnh hợp lệ đã vào bản đang làm.`);
+            throw new Error(formatMessage("Có {0} ảnh bị loại: {1}. Các ảnh hợp lệ đã vào bản đang làm.", [String(failed.length), String(failed.map((item) => item.error).join(
+              "; "))]));
           }
         }
         const identifiers: string[] = [];
         if (labels) {
-          if (!activeFormat) throw new Error("Chọn tác vụ và định dạng nhãn trước khi upload.");
-          setProgress("Đang kiểm tra và cập nhật nhãn");
+          if (!activeFormat) throw new Error(translate("Chọn tác vụ và định dạng nhãn trước khi upload."));
+          setProgress(translate("Đang kiểm tra và cập nhật nhãn"));
           const landed = await uploadDirect(datasetId, "workspace-upload", [labels], false);
           const file = landed.items[0];
-          if (!file) throw new Error("Upload nhãn không trả về file đã lưu.");
+          if (!file) throw new Error(translate("Upload nhãn không trả về file đã lưu."));
           const validation = await validateAnnotation({
             dataset_id: datasetId,
             task,
@@ -81,7 +82,7 @@ export default function UpdateDatasetDialog({
                file.original_name,
           });
           if (!validation.supported ||
-             !validation.fits) throw new Error(`Nhãn không khớp ảnh: ${JSON.stringify(validation)}`);
+             !validation.fits) throw new Error(formatMessage("Nhãn không khớp ảnh: {0}", [String(JSON.stringify(validation))]));
           const annotation = await commitAnnotation({
             annotation_set_id: uuid4(),
             dataset_id: datasetId,
@@ -97,7 +98,7 @@ export default function UpdateDatasetDialog({
           });
           identifiers.push(annotation.annotation_set_id);
         }
-        setProgress("Đang áp dụng thay đổi và đồng bộ các task CVAT");
+        setProgress(translate("Đang áp dụng thay đổi và đồng bộ các task CVAT"));
         await applyWorkspaceUpdate(datasetId, {
           update_id: uuid4(),
           expected_generation: state.generation,
@@ -105,13 +106,13 @@ export default function UpdateDatasetDialog({
           annotation_set_ids: identifiers,
         });
       }
-      message.success(removing ? `Đã xóa ${removeHashes.length} ảnh khỏi bản đang làm.` :
-        "Đã cập nhật bản đang làm; các phiên bản đã chốt giữ nguyên.");
+      message.success(removing ? formatMessage("Đã xóa {0} ảnh khỏi bản đang làm.", [String(removeHashes.length)]) :
+        translate("Đã cập nhật bản đang làm; các phiên bản đã chốt giữ nguyên."));
       onUpdated();
     } catch (reason) {
       setError(String(reason));
       try { setState(await getWorkingState(datasetId)); } catch (refreshError) {
-        setError(`${String(reason)}. Không đọc được trạng thái cập nhật: ${String(refreshError)}`);
+        setError(formatMessage("{0}. Không đọc được trạng thái cập nhật: {1}", [String(String(reason)), String(String(refreshError))]));
       }
     } finally { setBusy(false); setProgress(""); }
   }
@@ -119,53 +120,52 @@ export default function UpdateDatasetDialog({
   const pending = state?.reverting_to?.startsWith("@update/");
   const unversioned = state !== null && !hasVersion;
   return <Modal open width={640} className="hub-workspace-update-dialog" data-testid="workspace-update-dialog"
-    title={removing ? `Xóa ${removeHashes.length} ảnh khỏi bản đang làm` : "Cập nhật ảnh và nhãn"} getContainer={false}
+    title={removing ? formatMessage("Xóa {0} ảnh khỏi bản đang làm", [String(removeHashes.length)]) : translate("Cập nhật ảnh và nhãn")} getContainer={false}
     onCancel={onClose} closable={!busy} maskClosable={!busy}
-    footer={<><Button data-testid="workspace-update-cancel" onClick={onClose} disabled={busy}>Hủy</Button><Button
+    footer={<><Button data-testid="workspace-update-cancel" onClick={onClose} disabled={busy}>{translate("Hủy")}</Button><Button
       type="primary" danger={removing} icon={removing ? <DeleteOutlined /> : undefined} loading={busy} data-testid=
         "workspace-update-submit"
       disabled={!state || (!!state.reverting_to && !pending) || (!pending && !removing && !images.length && !labels)}
-      onClick={() => { void submit(); }}>{pending ? "Tiếp tục cập nhật" : removing ?
-        `Xóa ${removeHashes.length} ảnh` : "Áp dụng thay đổi"}</Button></>}>
+      onClick={() => { void submit(); }}>{pending ? translate("Tiếp tục cập nhật") : removing ?
+        formatMessage("Xóa {0} ảnh", [String(removeHashes.length)]) : translate("Áp dụng thay đổi")}</Button></>}>
     {removing ? <Alert type="warning" showIcon data-testid={unversioned ? "image-remove-no-version" :
       "image-remove-version-info"}
-    message={unversioned ? "Dataset chưa có phiên bản để khôi phục" : "Xóa ảnh khỏi bản đang làm"}
+    message={unversioned ? translate("Dataset chưa có phiên bản để khôi phục") : translate("Xóa ảnh khỏi bản đang làm")}
     description={<><div>{unversioned ?
-      "Ảnh và nhãn sẽ bị loại khỏi bản đang làm và các task CVAT. Hãy tạo phiên bản đầu tiên trong tab Phiên bản trước khi xóa để có mốc khôi phục bằng revert." :
-      "Ảnh sẽ bị loại khỏi bản đang làm và các task CVAT. Các phiên bản đã chốt giữ nguyên ảnh và nhãn tại thời điểm chốt."}</div>
+      translate("Ảnh và nhãn sẽ bị loại khỏi bản đang làm và các task CVAT. Hãy tạo phiên bản đầu tiên trong tab Phiên bản trước khi xóa để có mốc khôi phục bằng revert.") :
+      translate("Ảnh sẽ bị loại khỏi bản đang làm và các task CVAT. Các phiên bản đã chốt giữ nguyên ảnh và nhãn tại thời điểm chốt.")}</div>
     {unversioned && <Button size="small" style={{ marginTop: 12 }} data-testid="image-remove-open-versions" href={
-      `/datasets/${datasetId}?tab=versions`}>Tạo phiên bản trước</Button>}</>} /> :
+      `/datasets/${datasetId}?tab=versions`}>{translate("Tạo phiên bản trước")}</Button>}</>} /> :
       <div className="hub-workspace-upload">
-        <section className="hub-workspace-upload-section"><h4><FileImageOutlined /> Ảnh</h4>
-          <label>Thêm ảnh hoặc thay thế ảnh cùng tên
-            <input type="file" multiple accept="image/*" data-testid="workspace-update-images" disabled={busy ||
+        <section className="hub-workspace-upload-section"><h4><FileImageOutlined />{` ${translate("Ảnh")}`}</h4>
+          <label>{translate("Thêm ảnh hoặc thay thế ảnh cùng tên")}<input type={"file"} multiple accept="image/*" data-testid="workspace-update-images" disabled={busy ||
                !!pending}
-            onChange={(event) => setImages(Array.from(event.target.files ?? []))} /></label>
+          onChange={(event) => setImages(Array.from(event.target.files ?? []))} /></label>
         </section>
         <section className=
-          "hub-workspace-upload-section"><h4><FileTextOutlined /> Nhãn <small>Không bắt buộc</small></h4>
-          <label>File nhãn {activeFormat?.label}
-            <input type="file" accept={activeFormat?.file_extensions.join(",")} data-testid=
+          "hub-workspace-upload-section"><h4><FileTextOutlined />{` ${translate("Nhãn")} `}<small>{translate("Không bắt buộc")}</small></h4>
+          <label>{`${translate("File nhãn")} `}{activeFormat?.label}
+            <input type={"file"} accept={activeFormat?.file_extensions.join(",")} data-testid=
               "workspace-update-labels" disabled={busy || !!pending}
             onChange={(event) => setLabels(event.target.files?.[0] ?? null)} /></label>
-          <label>Tác vụ nhãn<Select aria-label="Tác vụ nhãn" data-testid="workspace-update-task" value={task}
+          <label>{translate("Tác vụ nhãn")}<Select aria-label={translate("Tác vụ nhãn")} data-testid="workspace-update-task" value={task}
             disabled={busy || !!pending}
             onChange={(value) => {
               setTask(value); setLabels(null); const selected = tasks.find((entry) => entry.task === value);
               if (selected) setFormat(selected.default_format);
             }} options={
               tasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></label>
-          <label>Định dạng<Select data-testid="workspace-update-format" value={format} disabled={busy || !!pending}
+          <label>{translate("Định dạng")}<Select data-testid="workspace-update-format" value={format} disabled={busy || !!pending}
             onChange={(value) => { setFormat(value); setLabels(null); }}
             options={activeTask?.formats.map((entry) => ({
               value: entry.annotation_format, label: entry.label,
             }))} /></label>
           {activeTask && <AnnotationGuide key={task} task={activeTask} />}
-          <small>Chỉ cập nhật nhãn của các ảnh có trong file.</small></section>
+          <small>{translate("Chỉ cập nhật nhãn của các ảnh có trong file.")}</small></section>
       </div>}
     {pending && <Alert type="warning" message=
-      "Có cập nhật chưa hoàn tất. Tiếp tục để đồng bộ lại đúng dữ liệu đã nhận." />}
+      {translate("Có cập nhật chưa hoàn tất. Tiếp tục để đồng bộ lại đúng dữ liệu đã nhận.")} />}
     {progress && <p role="status">{progress}</p>}
-    {error && <Alert type="error" showIcon message="Chưa hoàn tất cập nhật" description={error} />}
+    {error && <Alert type="error" showIcon message={translate("Chưa hoàn tất cập nhật")} description={error} />}
   </Modal>;
 }

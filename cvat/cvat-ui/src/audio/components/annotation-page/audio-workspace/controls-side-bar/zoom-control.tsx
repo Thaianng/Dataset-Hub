@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { ZoomInOutlined } from '@ant-design/icons';
 
@@ -24,7 +25,7 @@ function ZoomControl(props: Props): JSX.Element {
     return (
         <AudioSliderControl
             icon={<ZoomInOutlined />}
-            tooltip='Zoom'
+            tooltip={translate('Zoom')}
             value={currentZoom}
             min={ZOOM_MIN}
             max={ZOOM_MAX}

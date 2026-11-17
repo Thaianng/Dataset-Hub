@@ -2,28 +2,29 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { QualityRequirement } from 'cvat-core-wrapper';
 import {
     QualityRequirementAnnotationType, QualityRequirementMetric, SerializedQualityRequirementSaveData,
 } from 'cvat-core/src/quality/server-response-types';
 
 export const ANNOTATION_TYPE_LABELS: Record<string, string> = {
-    [QualityRequirementAnnotationType.TAG]: 'Tag',
-    [QualityRequirementAnnotationType.RECTANGLE]: 'Rectangle',
-    [QualityRequirementAnnotationType.SKELETON]: 'Skeleton',
-    [QualityRequirementAnnotationType.SKELETON_KEYPOINT]: 'Skeleton keypoint',
-    [QualityRequirementAnnotationType.POINTS]: 'Points',
-    [QualityRequirementAnnotationType.POLYLINE]: 'Polyline',
-    [QualityRequirementAnnotationType.MASK]: 'Mask',
-    [QualityRequirementAnnotationType.POLYGON]: 'Polygon',
-    [QualityRequirementAnnotationType.ELLIPSE]: 'Ellipse',
+    [QualityRequirementAnnotationType.TAG]: translate('Tag'),
+    [QualityRequirementAnnotationType.RECTANGLE]: translate('Rectangle'),
+    [QualityRequirementAnnotationType.SKELETON]: translate('Skeleton'),
+    [QualityRequirementAnnotationType.SKELETON_KEYPOINT]: translate('Skeleton keypoint'),
+    [QualityRequirementAnnotationType.POINTS]: translate('Points'),
+    [QualityRequirementAnnotationType.POLYLINE]: translate('Polyline'),
+    [QualityRequirementAnnotationType.MASK]: translate('Mask'),
+    [QualityRequirementAnnotationType.POLYGON]: translate('Polygon'),
+    [QualityRequirementAnnotationType.ELLIPSE]: translate('Ellipse'),
 };
 
 export const METRIC_LABELS: Record<string, string> = {
-    [QualityRequirementMetric.ACCURACY]: 'Accuracy',
-    [QualityRequirementMetric.PRECISION]: 'Precision',
-    [QualityRequirementMetric.RECALL]: 'Recall',
-    f1_score: 'F1 Score',
+    [QualityRequirementMetric.ACCURACY]: translate('Accuracy'),
+    [QualityRequirementMetric.PRECISION]: translate('Precision'),
+    [QualityRequirementMetric.RECALL]: translate('Recall'),
+    f1_score: translate('F1 Score'),
 };
 
 export const ANNOTATION_TYPES: QualityRequirementAnnotationType[] = Object.values(QualityRequirementAnnotationType);

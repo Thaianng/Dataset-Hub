@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import Icon from '@ant-design/icons';
 
@@ -25,8 +26,8 @@ export interface Props {
 
 const componentShortcuts = {
     CANCEL: {
-        name: 'Cancel',
-        description: 'Cancel any active canvas mode',
+        name: translate('Cancel'),
+        description: translate('Cancel any active canvas mode'),
         sequences: ['esc'],
         scope: ShortcutScope.STANDARD_WORKSPACE_CONTROLS,
     },
@@ -60,7 +61,7 @@ function CursorControl(props: Props): JSX.Element {
                 keyMap={subKeyMap(componentShortcuts, keyMap)}
                 handlers={handlers}
             />
-            <CVATTooltip title={`Cursor ${cursorShortkey}`} placement='right'>
+            <CVATTooltip title={formatMessage('Cursor {0}', [String(cursorShortkey)])} placement='right'>
                 <Icon
                     component={CursorIcon}
                     className={

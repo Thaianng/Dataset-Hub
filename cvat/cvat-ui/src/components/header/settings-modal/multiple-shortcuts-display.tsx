@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useRef, useState, useEffect } from 'react';
 import { Select, Modal } from 'antd/lib';
 import { conflictDetector, unsetExistingShortcuts } from 'utils/conflict-detector';
@@ -42,25 +43,19 @@ function MultipleShortcutsDisplay(props: Props): JSX.Element {
         const conflictingShortcuts: Record<string, KeyMapItem> | null = conflictDetector(shortcut, keyMap);
         if (conflictingShortcuts) {
             Modal.confirm({
-                title: 'Conflicting shortcuts detected',
+                title: translate('Conflicting shortcuts detected'),
                 content: (
-                    <p>
-                        Added sequence conflicts with the following shortcuts:
-                        <br />
+                    <p>{translate('Added sequence conflicts with the following shortcuts:')}<br />
                         {Object.values(conflictingShortcuts).map((conflictingShortcut: KeyMapItem, idx) => (
                             <span key={`${idx} ${conflictingShortcut.name}`}>
                                 <strong>{conflictingShortcut.name}</strong>
-                                {' '}
-                                in the scope
-                                {' '}
+                                {' '}{translate('in the scope')}{' '}
                                 <strong>
                                     {ShortcutScope[conflictingShortcut.scope].split('_').join(' ')}
                                 </strong>
                                 <br />
                             </span>
-                        ))}
-                        Would you like to unset the conflicting shortcuts?
-                    </p>
+                        ))}{translate('Would you like to unset the conflicting shortcuts?')}</p>
                 ),
                 onOk: () => {
                     onKeySequenceUpdate(shortcutID, updatedSequence);
@@ -76,8 +71,8 @@ function MultipleShortcutsDisplay(props: Props): JSX.Element {
         const containsMoreThanOneNonModifierKey = pressedKeys.flat().filter((key) => !isModifier(key)).length > 1;
         if (containsMoreThanOneNonModifierKey) {
             Modal.error({
-                title: 'Invalid key combination',
-                content: 'Only one non-modifier key can be used in a combination',
+                title: translate('Invalid key combination'),
+                content: translate('Only one non-modifier key can be used in a combination'),
             });
             setPressedKeys([[]]);
             setCurrentIdx(0);
@@ -153,7 +148,7 @@ function MultipleShortcutsDisplay(props: Props): JSX.Element {
             suffixIcon={null}
             dropdownStyle={{ display: 'none' }}
             mode='multiple'
-            placeholder='Register shortcut...'
+            placeholder={translate('Register shortcut...')}
             value={sequences}
             className='cvat-shortcuts-settings-select'
             onKeyDown={handleKeyDown}

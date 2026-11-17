@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import Divider from 'antd/lib/divider';
 import Select from 'antd/lib/select';
@@ -39,12 +40,12 @@ export default function Location(props: Props): JSX.Element {
     const handleAddingRegion = (): void => {
         if (!newRegionKey || !newRegionName) {
             notification.warning({
-                message: 'Incorrect region',
+                message: translate('Incorrect region'),
                 className: 'cvat-incorrect-add-region-notification',
             });
         } else if (locations[newRegionKey]) {
             notification.warning({
-                message: 'This region already exists',
+                message: translate('This region already exists'),
                 className: 'cvat-incorrect-add-region-notification',
             });
         } else {
@@ -62,7 +63,7 @@ export default function Location(props: Props): JSX.Element {
             label={(
                 <>
                     {label}
-                    <Tooltip title='More information'>
+                    <Tooltip title={translate('More information')}>
                         <Button
                             className='cvat-cloud-storage-help-button'
                             type='link'
@@ -89,20 +90,18 @@ export default function Location(props: Props): JSX.Element {
                                 value={newRegionKey}
                                 onChange={(event: any) => setNewRegionKey(event.target.value)}
                                 maxLength={14}
-                                placeholder='key'
+                                placeholder={translate('key')}
                             />
                             <Input
                                 value={newRegionName}
                                 onChange={(event: any) => setNewRegionName(event.target.value)}
-                                placeholder='name'
+                                placeholder={translate('name')}
                             />
                             <Button
                                 className='cvat-cloud-storage-region-add-button'
                                 type='link'
                                 onClick={handleAddingRegion}
-                            >
-                                Add region
-                                <PlusCircleOutlined />
+                            >{translate('Add region')}<PlusCircleOutlined />
                             </Button>
                         </div>
                     </div>

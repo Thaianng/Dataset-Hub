@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useState } from 'react';
 import { useHistory } from 'react-router';
 import { useDispatch } from 'react-redux';
@@ -54,10 +55,10 @@ function CreateOrganizationForm(): JSX.Element {
             <Form.Item
                 hasFeedback
                 name='slug'
-                label='Short name'
+                label={translate('Short name')}
                 rules={[
-                    { required: true, message: 'Short name is a required field' },
-                    { max: MAX_SLUG_LEN, message: `Short name must not exceed ${MAX_SLUG_LEN} characters` },
+                    { required: true, message: translate('Short name is a required field') },
+                    { max: MAX_SLUG_LEN, message: formatMessage('Short name must not exceed {0} characters', [String(MAX_SLUG_LEN)]) },
                     { ...validationPatterns.validateOrganizationSlug },
                 ]}
             >
@@ -66,29 +67,27 @@ function CreateOrganizationForm(): JSX.Element {
             <Form.Item
                 hasFeedback
                 name='name'
-                label='Full name'
-                rules={[{ max: MAX_NAME_LEN, message: `Full name must not exceed ${MAX_NAME_LEN} characters` }]}
+                label={translate('Full name')}
+                rules={[{ max: MAX_NAME_LEN, message: formatMessage('Full name must not exceed {0} characters', [String(MAX_NAME_LEN)]) }]}
             >
                 <Input />
             </Form.Item>
-            <Form.Item hasFeedback name='description' label='Description'>
+            <Form.Item hasFeedback name='description' label={translate('Description')}>
                 <Input.TextArea rows={3} />
             </Form.Item>
-            <Form.Item hasFeedback name='email' label='Email' rules={[{ type: 'email', message: 'The input is not a valid E-mail' }]}>
+            <Form.Item hasFeedback name='email' label={translate('Email')} rules={[{ type: 'email', message: translate('The input is not a valid E-mail') }]}>
                 <Input autoComplete='email' placeholder='support@organization.com' />
             </Form.Item>
-            <Form.Item hasFeedback name='phoneNumber' label='Phone number' rules={[{ ...validationPatterns.validatePhoneNumber }]}>
+            <Form.Item hasFeedback name='phoneNumber' label={translate('Phone number')} rules={[{ ...validationPatterns.validatePhoneNumber }]}>
                 <Input autoComplete='phoneNumber' placeholder='+44 5555 555555' />
             </Form.Item>
-            <Form.Item hasFeedback name='location' label='Location'>
-                <Input autoComplete='location' placeholder='Country, State/Province, Address, Postal code' />
+            <Form.Item hasFeedback name='location' label={translate('Location')}>
+                <Input autoComplete='location' placeholder={translate('Country, State/Province, Address, Postal code')} />
             </Form.Item>
             <Form.Item>
                 <Space className='cvat-create-organization-form-buttons-block' align='end'>
-                    <Button className='cvat-cancel-new-organization-button' onClick={() => history.goBack()}>Cancel</Button>
-                    <Button className='cvat-submit-new-organization-button' loading={creating} disabled={creating} htmlType='submit' type='primary'>
-                        Submit
-                    </Button>
+                    <Button className='cvat-cancel-new-organization-button' onClick={() => history.goBack()}>{translate('Cancel')}</Button>
+                    <Button className='cvat-submit-new-organization-button' loading={creating} disabled={creating} htmlType='submit' type='primary'>{translate('Submit')}</Button>
                 </Space>
             </Form.Item>
         </Form>

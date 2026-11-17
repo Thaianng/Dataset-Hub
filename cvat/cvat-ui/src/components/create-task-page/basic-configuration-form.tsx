@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { RefObject } from 'react';
 import Input from 'antd/lib/input';
 import Text from 'antd/lib/typography/Text';
@@ -55,7 +56,7 @@ export default class BasicConfigurationForm extends React.PureComponent<Props> {
             return this.formRef.current.validateFields();
         }
 
-        return Promise.reject(new Error('Form ref is empty'));
+        return Promise.reject(new Error(translate('Form ref is empty')));
     }
 
     public resetFields(): void {
@@ -79,11 +80,11 @@ export default class BasicConfigurationForm extends React.PureComponent<Props> {
                     className={many ? 'cvat-task-name-field-has-tooltip' : ''}
                     hasFeedback
                     name='name'
-                    label={<span>Name</span>}
+                    label={<span>{translate('Name')}</span>}
                     rules={[
                         {
                             required: true,
-                            message: 'Task name cannot be empty',
+                            message: translate('Task name cannot be empty'),
                         },
                     ]}
                     initialValue={this.initialName}
@@ -96,34 +97,22 @@ export default class BasicConfigurationForm extends React.PureComponent<Props> {
                 {many ? (
                     <Text type='secondary'>
                         <Tooltip title={() => (
-                            <>
-                                You can use in the template:
-                                <ul>
-                                    <li>
-                                        some_text - any text
-                                    </li>
-                                    <li>
-                                        {'{{'}
-                                        index
-                                        {'}}'}
-                                        &nbsp;- index file in set
-                                    </li>
-                                    <li>
-                                        {'{{'}
-                                        file_name
-                                        {'}}'}
-                                        &nbsp;- name of file
-                                    </li>
-                                </ul>
-                                Example:&nbsp;
-                                <i>
-                                    {exampleMultiTaskName || 'Task name 1 - video_1.mp4'}
-                                </i>
+                            <>{translate('You can use in the template:')}<ul>
+                                <li>{translate('some_text - any text')}</li>
+                                <li>
+                                    {'{{'}
+                                    index
+                                    {'}}'}{`\u00a0${translate('- index file in set')}`}</li>
+                                <li>
+                                    {'{{'}
+                                    file_name
+                                    {'}}'}{`\u00a0${translate('- name of file')}`}</li>
+                            </ul>{`${translate('Example:')}\u00a0`}<i>
+                                {exampleMultiTaskName || translate('Task name 1 - video_1.mp4')}
+                            </i>
                             </>
                         )}
-                        >
-                            When forming the name, a template is used.
-                            {' '}
+                        >{translate('When forming the name, a template is used.')}{' '}
                             <QuestionCircleOutlined />
                         </Tooltip>
                     </Text>

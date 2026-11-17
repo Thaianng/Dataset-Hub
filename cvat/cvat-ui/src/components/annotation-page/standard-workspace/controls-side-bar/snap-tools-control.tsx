@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Row, Col } from 'antd/lib/grid';
@@ -32,14 +33,12 @@ function SnapToolsControlComponent(): JSX.Element {
         <div className='cvat-snap-tools-control-popover-content'>
             <Row justify='start'>
                 <Col>
-                    <Text className='cvat-text-color' strong>
-                        Snap Tools
-                    </Text>
+                    <Text className='cvat-text-color' strong>{translate('Snap Tools')}</Text>
                 </Col>
             </Row>
             <Row justify='start' className='cvat-snap-tools-row'>
                 <Col>
-                    <CVATTooltip title={`Snap to contour ${normalizedKeyMap.SWITCH_AUTOMATIC_BORDERING}`}>
+                    <CVATTooltip title={formatMessage('Snap to contour {0}', [String(normalizedKeyMap.SWITCH_AUTOMATIC_BORDERING)])}>
                         <Button
                             className={
                                 automaticBordering ?
@@ -55,7 +54,7 @@ function SnapToolsControlComponent(): JSX.Element {
                     </CVATTooltip>
                 </Col>
                 <Col>
-                    <CVATTooltip title={`Snap to point ${normalizedKeyMap.SWITCH_SNAP_TO_POINT}`}>
+                    <CVATTooltip title={formatMessage('Snap to point {0}', [String(normalizedKeyMap.SWITCH_SNAP_TO_POINT)])}>
                         <Button
                             className={
                                 snapToPoint ?
@@ -80,7 +79,7 @@ function SnapToolsControlComponent(): JSX.Element {
             overlayClassName='cvat-snap-tools-control-popover'
             content={popoverContent}
         >
-            <CVATTooltip title='Snap tools' placement='right'>
+            <CVATTooltip title={translate('Snap tools')} placement='right'>
                 <Icon
                     className={`cvat-snap-tools-control ${isAnySnapEnabled ? 'cvat-snap-tools-active' : ''}`}
                     component={SnapToolsIcon}

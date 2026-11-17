@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert, Button, Form, Select, Skeleton, Table, Tag,
@@ -39,7 +40,7 @@ function PlanningForms({ datasetId, data, onShowJobs }: { datasetId: string; dat
       const saved = await saveWorkforceTeam(datasetId, { ...values, revision: teamRevision });
       setTeamRevision(saved.revision); setTeamDirty(false);
       setNotice(data.auto_allocation ?
-        "Đã lưu đội ngũ. Hệ thống tự cân bằng phần việc chưa làm khi thêm annotator." : "Đã lưu đội ngũ.");
+        translate("Đã lưu đội ngũ. Hệ thống tự cân bằng phần việc chưa làm khi thêm annotator.") : translate("Đã lưu đội ngũ."));
       void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId, "workforce"] });
     } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
@@ -54,37 +55,34 @@ function PlanningForms({ datasetId, data, onShowJobs }: { datasetId: string; dat
     try {
       const result = await applyWorkforceAllocation(datasetId, teamRevision, quotaRevision);
       setPreview(null);
-      setNotice(`Đã giao ${result.assigned} job. ${result.waiting} job trong hàng chờ sẽ tự được giao khi có quota.`);
+      setNotice(formatMessage("Đã giao {0} job. {1} job trong hàng chờ sẽ tự được giao khi có quota.", [String(result.assigned), String(result.waiting)]));
       void client.invalidateQueries({ queryKey: ["workforce-planning", user?.user_id, datasetId] });
       void client.invalidateQueries({ queryKey: ["dataset", user?.user_id, datasetId, "workforce"] });
     } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
   return <div className="workforce-planning" data-testid="workforce-planning">
     <details className="workforce-planning-card" data-testid="workforce-assignment-policy">
-      <summary>Quy tắc giao việc & thay đổi nhân sự</summary>
+      <summary>{translate("Quy tắc giao việc & thay đổi nhân sự")}</summary>
       <ul>
-        <li>Thêm annotator: tự cân bằng job chưa bắt đầu và ảnh chưa làm có tracking đầy đủ. Ảnh đã sửa hoặc đã
-          kiểm tra giữ ở người cũ; không tách tài liệu.</li>
-        <li>Bỏ annotator: job chưa bắt đầu tự chuyển cho người còn quota hoặc vào hàng chờ. Job đã bắt đầu phải
-          được người phụ trách chuyển giao trong tab Công việc trước khi bỏ người.</li>
-        <li>Reject dưới ngưỡng: người cũ sửa tiếp. Chạm ngưỡng: chuyển cả job cho người đủ điều kiện.</li>
-        <li>Không còn người đủ quota: job vào hàng chờ, tự giao khi có chỗ.</li>
-        <li>Xóa phân công: lưu nhãn đã Save trước khi xóa task; giữ ảnh, phiên bản và bộ đếm reject.</li>
+        <li>{translate("Thêm annotator: tự cân bằng job chưa bắt đầu và ảnh chưa làm có tracking đầy đủ. Ảnh đã sửa hoặc đã kiểm tra giữ ở người cũ; không tách tài liệu.")}</li>
+        <li>{translate("Bỏ annotator: job chưa bắt đầu tự chuyển cho người còn quota hoặc vào hàng chờ. Job đã bắt đầu phải được người phụ trách chuyển giao trong tab Công việc trước khi bỏ người.")}</li>
+        <li>{translate("Reject dưới ngưỡng: người cũ sửa tiếp. Chạm ngưỡng: chuyển cả job cho người đủ điều kiện.")}</li>
+        <li>{translate("Không còn người đủ quota: job vào hàng chờ, tự giao khi có chỗ.")}</li>
+        <li>{translate("Xóa phân công: lưu nhãn đã Save trước khi xóa task; giữ ảnh, phiên bản và bộ đếm reject.")}</li>
       </ul>
     </details>
-    {error && <Alert type="error" showIcon message={error} action={error.includes("Chuyển giao job đã bắt đầu") ?
+    {error && <Alert type="error" showIcon message={error} action={error.includes(translate("Chuyển giao job đã bắt đầu")) ?
       <Button size="small" onClick={onShowJobs} data-testid=
-        "workforce-open-handoff">Mở Công việc để chuyển giao</Button> : undefined} />}
+        "workforce-open-handoff">{translate("Mở Công việc để chuyển giao")}</Button> : undefined} />}
     {notice && <Alert type="success" showIcon message={notice} />}
-    {data.allocation_error && <Alert type="error" showIcon message="Phân công tự động đang chờ xử lý" description={
+    {data.allocation_error && <Alert type="error" showIcon message={translate("Phân công tự động đang chờ xử lý")} description={
       data.allocation_error} />}
     <div className="workforce-planning-grid">
       <section className="workforce-planning-card">
-        <h3>Đội ngũ dataset</h3><p>Người phụ trách có thể đồng thời duyệt nhãn. Annotator cần là người khác để có
-          bước kiểm tra độc lập.</p>
+        <h3>{translate("Đội ngũ dataset")}</h3><p>{translate("Người phụ trách có thể đồng thời duyệt nhãn. Annotator cần là người khác để có bước kiểm tra độc lập.")}</p>
         {data.auto_allocation && <p role="status" data-testid="workforce-allocation-status">{
-          data.allocated_team_revision === teamRevision ? "Tự động phân công đang bật" :
-            "Đang áp dụng đội ngũ mới…"}</p>}
+          data.allocated_team_revision === teamRevision ? translate("Tự động phân công đang bật") :
+            translate("Đang áp dụng đội ngũ mới…")}</p>}
         <Form form={teamForm} layout="vertical" initialValues={data.team ?? undefined} onFinish={saveTeam} disabled=
           {busy}
         onValuesChange={(changed) => {
@@ -95,11 +93,11 @@ function PlanningForms({ datasetId, data, onShowJobs }: { datasetId: string; dat
           }
           setTeamDirty(true); setPreview(null); setNotice(null); setError(null);
         }}>
-          <Form.Item name="manager_id" label="Người phụ trách" extra=
-            "Nghiệm thu sau khi reviewer hoàn tất kiểm tra." rules={[{
+          <Form.Item name="manager_id" label={translate("Người phụ trách")} extra=
+            {translate("Nghiệm thu sau khi reviewer hoàn tất kiểm tra.")} rules={[{
             required: true,
             message:
-             "Chọn người phụ trách dataset.",
+             translate("Chọn người phụ trách dataset."),
           }]}>
             <Select data-testid="workforce-team-manager" showSearch optionFilterProp="label" options={
               data.people.filter((person) => !person.annotator_only).map((person) => ({
@@ -109,58 +107,56 @@ function PlanningForms({ datasetId, data, onShowJobs }: { datasetId: string; dat
                 "data-testid": `workforce-manager-option-${person.id}`,
               }))} />
           </Form.Item>
-          <Form.Item name="reviewer_ids" label="Reviewer" extra=
-            "Kiểm tra nhãn và chuyển job sang người phụ trách nghiệm thu."
+          <Form.Item name="reviewer_ids" label={translate("Reviewer")} extra=
+            {translate("Kiểm tra nhãn và chuyển job sang người phụ trách nghiệm thu.")}
           rules={[{
-            required: true, type: "array", min: 1, message: "Chọn ít nhất một reviewer.",
+            required: true, type: "array", min: 1, message: translate("Chọn ít nhất một reviewer."),
           }]}>
             <Select data-testid="workforce-team-reviewers" mode="multiple" optionFilterProp="label"
               options={roleOptions(annotatorIds)} />
           </Form.Item>
-          <Form.Item name="annotator_ids" label="Annotator" extra=
-            "Nhận job để gán nhãn; không đồng thời giữ vai trò duyệt trong dataset này."
+          <Form.Item name="annotator_ids" label={translate("Annotator")} extra=
+            {translate("Nhận job để gán nhãn; không đồng thời giữ vai trò duyệt trong dataset này.")}
           rules={[{
-            required: true, type: "array", min: 1, message: "Chọn ít nhất một annotator.",
+            required: true, type: "array", min: 1, message: translate("Chọn ít nhất một annotator."),
           }]}>
             <Select data-testid="workforce-team-annotators" mode="multiple" optionFilterProp="label"
               options={roleOptions([managerId, ...reviewerIds].filter((id): id is string => Boolean(id)))} />
           </Form.Item>
-          <Button htmlType="submit" loading={busy} data-testid="workforce-team-save">Lưu đội ngũ</Button>
+          <Button htmlType="submit" loading={busy} data-testid="workforce-team-save">{translate("Lưu đội ngũ")}</Button>
         </Form>
       </section>
       <section className="workforce-planning-card">
-        <h3>Giới hạn phân công</h3>
-        <p data-testid="workforce-capacity-status">{activeLimit === null ? "Chưa áp dụng quota chung." :
-          `Tối đa ${activeLimit} job active / người, kèm quota ảnh riêng của từng người.`}</p>
-        <p>Quota dùng chung trên mọi dataset. Job đang gán nhãn và cần sửa được tính vào tải; job chờ duyệt không
-          chiếm quota.</p>
+        <h3>{translate("Giới hạn phân công")}</h3>
+        <p data-testid="workforce-capacity-status">{activeLimit === null ? translate("Chưa áp dụng quota chung.") :
+          formatMessage("Tối đa {0} job active / người, kèm quota ảnh riêng của từng người.", [String(activeLimit)])}</p>
+        <p>{translate("Quota dùng chung trên mọi dataset. Job đang gán nhãn và cần sửa được tính vào tải; job chờ duyệt không chiếm quota.")}</p>
         {data.can_edit_quota ? <Link to="/admin/users" className="btn" data-testid=
-          "workforce-capacity-accounts">Quản lý quota tại Tài khoản</Link> :
-          <p>Liên hệ Admin Hub để điều chỉnh quota.</p>}
+          "workforce-capacity-accounts">{translate("Quản lý quota tại Tài khoản")}</Link> :
+          <p>{translate("Liên hệ Admin Hub để điều chỉnh quota.")}</p>}
       </section>
     </div>
     <section className="workforce-planning-card">
-      <div className="workforce-toolbar"><h3>Xem trước phân công</h3><Button data-testid="workforce-preview"
+      <div className="workforce-toolbar"><h3>{translate("Xem trước phân công")}</h3><Button data-testid="workforce-preview"
         disabled={!teamRevision || !quotaRevision || teamDirty || busy} loading={busy} onClick={() => {
           void showPreview();
-        }}>Tính phương án</Button></div>
-      {(teamDirty) && <p role="status">Có thay đổi chưa lưu. Lưu đội ngũ trước khi tính phương án.</p>}
-      <p>Chia theo tải ảnh, quota ảnh và quota job tại thời điểm tính, chưa giữ chỗ hay giao việc. Lưu các thay đổi
-        trước khi tính.</p>
-      {preview && <><p>{preview.items.length} job chưa giao · {preview.waiting} job chờ vì hết quota</p>
+        }}>{translate("Tính phương án")}</Button></div>
+      {(teamDirty) && <p role="status">{translate("Có thay đổi chưa lưu. Lưu đội ngũ trước khi tính phương án.")}</p>}
+      <p>{translate("Chia theo tải ảnh, quota ảnh và quota job tại thời điểm tính, chưa giữ chỗ hay giao việc. Lưu các thay đổi trước khi tính.")}</p>
+      {preview && <><p>{preview.items.length}{` ${translate("job chưa giao ·")} `}{preview.waiting}{` ${translate("job chờ vì hết quota")}`}</p>
         <Table data-testid="workforce-preview-table" rowKey="job_id" dataSource={preview.items} pagination={{ pageSize: 20, showSizeChanger: false }} columns={[
-          { title: "Job", dataIndex: "job_id", render: (id: number) => `#${id}` },
-          { title: "Ảnh / trang", dataIndex: "images" },
+          { title: translate("Job"), dataIndex: "job_id", render: (id: number) => `#${id}` },
+          { title: translate("Ảnh / trang"), dataIndex: "images" },
           {
-            title: "Annotator đề xuất",
+            title: translate("Annotator đề xuất"),
             key: "person",
             render: (_, row) => (row.assignee_id ?
-              data.people.find((person) => person.id === row.assignee_id)?.name : <Tag color="orange">Hàng chờ</Tag>),
+              data.people.find((person) => person.id === row.assignee_id)?.name : <Tag color="orange">{translate("Hàng chờ")}</Tag>),
           },
         ]} />
         <Button type="primary" data-testid="workforce-allocate" loading={busy}
           disabled={activeLimit === null || teamDirty || busy || !preview.items.length}
-          onClick={() => { void allocate(); }}>Phân công tự động</Button>
+          onClick={() => { void allocate(); }}>{translate("Phân công tự động")}</Button>
       </>}
     </section>
   </div>;

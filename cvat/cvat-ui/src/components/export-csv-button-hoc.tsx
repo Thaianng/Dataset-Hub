@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import Button from 'antd/lib/button';
@@ -76,16 +77,16 @@ function createCSVExportButton<T, Q>(
                 resourceName: config.resourceName,
                 onSuccess: (totalCount: number, exportedFilename: string) => {
                     notification.success({
-                        message: 'Export completed',
+                        message: translate('Export completed'),
                         description: (
-                            `Successfully exported ${totalCount} ${config.resourceName} to ${exportedFilename}`
+                            formatMessage('Successfully exported {0} {1} to {2}', [String(totalCount), String(config.resourceName), String(exportedFilename)])
                         ),
                     });
                 },
                 onError: (error: Error) => {
                     notification.error({
-                        message: 'CSV export failed',
-                        description: error.message || 'An unknown error occurred during export',
+                        message: translate('CSV export failed'),
+                        description: error.message || translate('An unknown error occurred during export'),
                     });
                 },
             }));

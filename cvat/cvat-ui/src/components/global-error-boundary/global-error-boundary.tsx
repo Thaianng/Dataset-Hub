@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React from 'react';
 import { connect } from 'react-redux';
@@ -106,19 +107,19 @@ class GlobalErrorBoundary extends React.PureComponent<Props, State> {
                 <div className='cvat-global-boundary'>
                     <Result
                         status='error'
-                        title='Oops, something went wrong'
-                        subTitle='More likely there are some issues with the tool'
+                        title={translate('Oops, something went wrong')}
+                        subTitle={translate('More likely there are some issues with the tool')}
                     >
                         <div>
                             <Paragraph>
-                                <Paragraph strong>What has happened?</Paragraph>
-                                <Paragraph>Program error has just occurred</Paragraph>
+                                <Paragraph strong>{translate('What has happened?')}</Paragraph>
+                                <Paragraph>{translate('Program error has just occurred')}</Paragraph>
                                 <Collapse
                                     accordion
                                     defaultActiveKey={['errorMessage']}
                                     items={[{
                                         key: 'errorMessage',
-                                        label: 'Exception details',
+                                        label: translate('Exception details'),
                                         children: (
                                             <Text type='danger'>
                                                 <TextArea
@@ -133,46 +134,34 @@ class GlobalErrorBoundary extends React.PureComponent<Props, State> {
                             </Paragraph>
 
                             <Paragraph>
-                                <Text strong>What should I do?</Text>
+                                <Text strong>{translate('What should I do?')}</Text>
                             </Paragraph>
                             <ul>
-                                <li>
-                                    Notify an administrator or submit the issue directly on
-                                    <a href={config.GITHUB_URL}> GitHub. </a>
-                                    Please, provide also:
+                                <li>{translate('Notify an administrator or submit the issue directly on')}<a href={config.GITHUB_URL}> GitHub. </a>{translate('Please, provide also:')}<ul>
+                                    <li>{translate('Full error message above')}</li>
+                                    <li>{translate('Steps to reproduce the issue')}</li>
+                                    <li>{translate('Your operating system and browser version')}</li>
+                                    <li>{translate('CVAT version')}</li>
                                     <ul>
-                                        <li>Full error message above</li>
-                                        <li>Steps to reproduce the issue</li>
-                                        <li>Your operating system and browser version</li>
-                                        <li>CVAT version</li>
-                                        <ul>
-                                            <li>
-                                                <Text strong>Server: </Text>
-                                                {serverVersion}
-                                            </li>
-                                            <li>
-                                                <Text strong>UI: </Text>
-                                                {uiVersion}
-                                            </li>
-                                        </ul>
+                                        <li>
+                                            <Text strong>{`${translate('Server:')} `}</Text>
+                                            {serverVersion}
+                                        </li>
+                                        <li>
+                                            <Text strong>{`${translate('UI:')} `}</Text>
+                                            {uiVersion}
+                                        </li>
                                     </ul>
+                                </ul>
                                 </li>
                                 {job ? (
-                                    <li>
-                                        Press
-                                        {/* eslint-disable-next-line */}
-                                        <a onClick={restoreGlobalState}> here </a>
-                                        if you wish CVAT tried to restore your annotation progress or
-                                        {/* eslint-disable-next-line */}
-                                        <a onClick={() => window.location.reload()}> update </a>
-                                        the page
-                                    </li>
+                                    <li>{translate('Press')}{/* eslint-disable-next-line */}
+                                        <a onClick={restoreGlobalState}>{" " + translate('here') + " "}</a>{translate('if you wish CVAT tried to restore your annotation progress or')}{/* eslint-disable-next-line */}
+                                        <a onClick={() => window.location.reload()}>{" " + translate('update') + " "}</a>{translate('the page')}</li>
                                 ) : (
                                     <li>
                                         {/* eslint-disable-next-line */}
-                                        <a onClick={() => window.location.reload()}>Update </a>
-                                        the page
-                                    </li>
+                                        <a onClick={() => window.location.reload()}>{translate('Update') + " "}</a>{translate('the page')}</li>
                                 )}
                             </ul>
                         </div>

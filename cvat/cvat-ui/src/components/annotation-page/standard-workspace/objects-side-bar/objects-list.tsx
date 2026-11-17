@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -310,7 +311,7 @@ function ObjectListComponent(props: Props): JSX.Element {
 
         return (
             <div className='cvat-objects-sidebar-z-layer-mark cvat-objects-sidebar-z-layer-mark-dragging'>
-                <Text strong>Layer {zOrder}</Text>
+                <Text strong>{`${translate('Layer')} `}{zOrder}</Text>
                 <span className='cvat-objects-sidebar-z-layer-visibility-indicator'>
                     {visible ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                 </span>
@@ -352,8 +353,8 @@ function ObjectListComponent(props: Props): JSX.Element {
                             />
                         ))}
                         <div className='cvat-objects-sidebar-z-layers-title'>
-                            <Text strong>Layer stack</Text>
-                            <CVATTooltip title='Compact layers'>
+                            <Text strong>{translate('Layer stack')}</Text>
+                            <CVATTooltip title={translate('Compact layers')}>
                                 <Button
                                     className='cvat-objects-sidebar-z-layers-compact-button'
                                     type='text'
@@ -362,7 +363,7 @@ function ObjectListComponent(props: Props): JSX.Element {
                                     onClick={compactLayers}
                                 />
                             </CVATTooltip>
-                            <CVATTooltip title={allLayersCollapsed ? 'Expand all layers' : 'Collapse all layers'}>
+                            <CVATTooltip title={allLayersCollapsed ? translate('Expand all layers') : translate('Collapse all layers')}>
                                 <Button
                                     className='cvat-objects-sidebar-z-layers-collapse-all-button'
                                     type='text'

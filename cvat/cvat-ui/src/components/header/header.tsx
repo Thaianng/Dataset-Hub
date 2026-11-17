@@ -3,8 +3,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, { useCallback, useEffect } from 'react';
+import LanguageSelector from 'i18n/language-selector';
 import { connect } from 'react-redux';
 import { useHistory, useLocation } from 'react-router';
 import { Row, Col } from 'antd/lib/grid';
@@ -71,14 +73,14 @@ interface DispatchToProps {
 
 const componentShortcuts = {
     SWITCH_SHORTCUTS: {
-        name: 'Show shortcuts',
-        description: 'Open/hide the list of available shortcuts',
+        name: translate('Show shortcuts'),
+        description: translate('Open/hide the list of available shortcuts'),
         sequences: ['f1'],
         scope: ShortcutScope.GENERAL,
     },
     SWITCH_SETTINGS: {
-        name: 'Show settings',
-        description: 'Open/hide settings dialog',
+        name: translate('Show settings'),
+        description: translate('Open/hide settings dialog'),
         sequences: ['f2'],
         scope: ShortcutScope.GENERAL,
     },
@@ -203,23 +205,17 @@ function HeaderComponent(props: Props): JSX.Element {
     const aboutLinks: [JSX.Element, number][] = [];
     aboutLinks.push([(
         <Col key='changelog'>
-            <a href={CHANGELOG_URL} target='_blank' rel='noopener noreferrer'>
-                What&apos;s new?
-            </a>
+            <a href={CHANGELOG_URL} target='_blank' rel='noopener noreferrer'>{translate('What\'s new?')}</a>
         </Col>
     ), 0]);
     aboutLinks.push([(
         <Col key='license'>
-            <a href={LICENSE_URL} target='_blank' rel='noopener noreferrer'>
-                MIT License
-            </a>
+            <a href={LICENSE_URL} target='_blank' rel='noopener noreferrer'>{translate('MIT License')}</a>
         </Col>
     ), 10]);
     aboutLinks.push([(
         <Col key='discord'>
-            <a href={DISCORD_URL} target='_blank' rel='noopener noreferrer'>
-                Find us on Discord
-            </a>
+            <a href={DISCORD_URL} target='_blank' rel='noopener noreferrer'>{translate('Find us on Discord')}</a>
         </Col>
     ), 20]);
 
@@ -234,11 +230,11 @@ function HeaderComponent(props: Props): JSX.Element {
                 <div>
                     <p>{`${about.server.description}`}</p>
                     <p>
-                        <Text strong>Server version:</Text>
+                        <Text strong>{translate('Server version:')}</Text>
                         <Text type='secondary'>{` ${about.server.version}`}</Text>
                     </p>
                     <p>
-                        <Text strong>UI version:</Text>
+                        <Text strong>{translate('UI version:')}</Text>
                         <Text type='secondary'>{` ${about.packageVersion.ui}`}</Text>
                     </p>
                     <Row justify='space-around'>
@@ -299,7 +295,7 @@ function HeaderComponent(props: Props): JSX.Element {
         onClick: (): void => {
             history.push('/profile');
         },
-        label: <span data-testid='header-personal-profile'>Hồ sơ cá nhân</span>,
+        label: <span data-testid='header-personal-profile'>{translate('Hồ sơ cá nhân')}</span>,
     }, 10]);
 
     if (isDatasetHub) {
@@ -309,7 +305,7 @@ function HeaderComponent(props: Props): JSX.Element {
             onClick: (): void => {
                 window.location.assign('/api/dataset-hub/v1/client/python');
             },
-            label: <span data-testid='hub-download-cli'>Tải Dataset Hub CLI</span>,
+            label: <span data-testid='hub-download-cli'>{translate('Tải Dataset Hub CLI')}</span>,
         }, 15]);
     }
 
@@ -318,31 +314,31 @@ function HeaderComponent(props: Props): JSX.Element {
     menuItems.push([{
         key: 'organization',
         icon: organizationFetching || organizationsListFetching ? <LoadingOutlined /> : <TeamOutlined />,
-        label: 'Organization',
+        label: translate('Organization'),
         disabled: organizationFetching || organizationsListFetching,
         children: [
             ...(currentOrganization ? [{
                 key: 'open_organization',
                 icon: <SettingOutlined />,
-                label: 'Settings',
+                label: translate('Settings'),
                 className: 'cvat-header-menu-open-organization',
                 onClick: () => history.push('/organization'),
             }] : []), {
                 key: 'invitations',
                 icon: <MailOutlined />,
-                label: 'Invitations',
+                label: translate('Invitations'),
                 className: 'cvat-header-menu-organization-invitations-item',
                 onClick: () => history.push('/invitations'),
             }, {
                 key: 'create_organization',
                 icon: <PlusOutlined />,
-                label: 'Create',
+                label: translate('Create'),
                 className: 'cvat-header-menu-create-organization',
                 onClick: () => history.push('/organizations/create'),
             },
             ...(!!organizationsList && viewType === 'list' ? [{
                 key: 'switch_organization',
-                label: 'Switch organization',
+                label: translate('Switch organization'),
                 onClick: () => {
                     openSelectOrganizationModal(setNewOrganization);
                 },
@@ -351,7 +347,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 type: 'divider' as const,
             }, {
                 key: '$personal',
-                label: 'Personal workspace',
+                label: translate('Personal workspace'),
                 className: !currentOrganization ? 'cvat-header-menu-active-organization-item' :
                     'cvat-header-menu-organization-item',
                 onClick: resetOrganization,
@@ -369,22 +365,22 @@ function HeaderComponent(props: Props): JSX.Element {
         key: 'settings',
         icon: <SettingOutlined />,
         onClick: () => switchSettingsModalVisible(true),
-        title: `Press ${switchSettingsShortcut} to switch`,
-        label: 'Settings',
+        title: formatMessage('Press {0} to switch', [String(switchSettingsShortcut)]),
+        label: translate('Settings'),
     }, 30]);
 
     menuItems.push([{
         key: 'about',
         icon: <InfoCircleOutlined />,
         onClick: () => showAboutModal(),
-        label: 'About',
+        label: translate('About'),
     }, 40]);
 
     menuItems.push([{
         key: 'switch-account',
         icon: <SwapOutlined />,
         onClick: () => history.push(`/auth/logout?mode=switch&next=${encodeURIComponent(workspaceHome)}`),
-        label: <span data-testid='switch-account'>Đổi tài khoản</span>,
+        label: <span data-testid='switch-account'>{translate('Đổi tài khoản')}</span>,
         disabled: logoutFetching,
     }, 49]);
 
@@ -392,7 +388,7 @@ function HeaderComponent(props: Props): JSX.Element {
         key: 'logout',
         icon: logoutFetching ? <LoadingOutlined /> : <LogoutOutlined />,
         onClick: () => history.push(`/auth/logout?next=${encodeURIComponent(workspaceHome)}`),
-        label: <span data-testid='logout-all'>Đăng xuất</span>,
+        label: <span data-testid='logout-all'>{translate('Đăng xuất')}</span>,
         disabled: logoutFetching,
     }, 50]);
 
@@ -417,23 +413,23 @@ function HeaderComponent(props: Props): JSX.Element {
         <>
             <Button type='link' className={getHubButtonClassName('/datasets')} data-testid='hub-datasets'
                 aria-current={location.pathname === '/datasets' ? 'page' : undefined}
-                onClick={() => history.push('/datasets')}>Danh sách dataset</Button>
+                onClick={() => history.push('/datasets')}>{translate('Danh sách dataset')}</Button>
             <Button type='link' className={getHubButtonClassName('/docs/guide')} data-testid='hub-guide'
                 aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
-                onClick={() => history.push('/docs/guide')}>Hướng dẫn</Button>
-            {(user.isSuperuser || user.accountType === 'admin_hub') && <Button type='link' className={getHubButtonClassName('/admin/partners')} data-testid='hub-partners' onClick={() => history.push('/admin/partners')}>Đối tác</Button>}
+                onClick={() => history.push('/docs/guide')}>{translate('Hướng dẫn')}</Button>
+            {(user.isSuperuser || user.accountType === 'admin_hub') && <Button type='link' className={getHubButtonClassName('/admin/partners')} data-testid='hub-partners' onClick={() => history.push('/admin/partners')}>{translate('Đối tác')}</Button>}
             {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')}
                 data-testid='hub-training'
                 aria-current={location.pathname === '/training' ? 'page' : undefined}
-                onClick={() => history.push('/training')}>Training</Button>}
+                onClick={() => history.push('/training')}>{translate('Training')}</Button>}
             {user.isStaff && <Button type='link' className={getHubButtonClassName('/infer')}
                 data-testid='hub-infer'
                 aria-current={location.pathname === '/infer' ? 'page' : undefined}
-                onClick={() => history.push('/infer')}>Infer</Button>}
+                onClick={() => history.push('/infer')}>{translate('Infer')}</Button>}
             <Button type='link' className={getHubButtonClassName('/datasets/trash')} data-testid='hub-trash'
                 aria-current={location.pathname === '/datasets/trash' ? 'page' : undefined}
-                onClick={() => history.push('/datasets/trash')}>Thùng rác</Button>
-            <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>Tạo dataset</Button>
+                onClick={() => history.push('/datasets/trash')}>{translate('Thùng rác')}</Button>
+            <Button type='primary' data-testid='hub-create-dataset' onClick={() => history.push('/datasets/new')}>{translate('Tạo dataset')}</Button>
         </>
     ) : <>
         <Button
@@ -445,9 +441,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 event.preventDefault();
                 history.push('/projects');
             }}
-        >
-            Projects
-        </Button>
+        >{translate('Projects')}</Button>
         <Button
             className={getButtonClassName('tasks')}
             type='link'
@@ -457,9 +451,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 event.preventDefault();
                 history.push('/tasks');
             }}
-        >
-            Tasks
-        </Button>
+        >{translate('Tasks')}</Button>
         <Button
             className={getButtonClassName('jobs')}
             type='link'
@@ -469,9 +461,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 event.preventDefault();
                 history.push('/jobs');
             }}
-        >
-            Jobs
-        </Button>
+        >{translate('Jobs')}</Button>
         <Button
             className={getButtonClassName('requests')}
             type='link'
@@ -481,9 +471,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 event.preventDefault();
                 history.push('/requests');
             }}
-        >
-            Requests
-        </Button>
+        >{translate('Requests')}</Button>
         <Button
             className={getButtonClassName('models')}
             type='link'
@@ -493,9 +481,7 @@ function HeaderComponent(props: Props): JSX.Element {
                 event.preventDefault();
                 history.push('/models');
             }}
-        >
-            Models
-        </Button>
+        >{translate('Models')}</Button>
     </>;
 
     return (
@@ -503,7 +489,7 @@ function HeaderComponent(props: Props): JSX.Element {
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
             <div className='cvat-left-header'>
                 <Button type='link' href={workspaceHome} className='cvat-header-button' data-testid='hub-home'
-                    title='Về trang chủ DHaA'
+                    title={translate('Về trang chủ DHaA')}
                     onClick={(event: React.MouseEvent): void => {
                         event.preventDefault();
                         history.push(workspaceHome);
@@ -511,7 +497,7 @@ function HeaderComponent(props: Props): JSX.Element {
                     DHaA
                 </Button>
                 {!annotator && <Switch
-                    aria-label='Chuyển giữa Dataset Hub và DHaA Annotation'
+                    aria-label={translate('Chuyển giữa Dataset Hub và DHaA Annotation')}
                     checked={!isDatasetHub}
                     checkedChildren='DHaA'
                     className='cvat-workspace-switch'
@@ -520,13 +506,14 @@ function HeaderComponent(props: Props): JSX.Element {
                     onChange={(checked: boolean): void => history.push(checked ? '/projects' : '/datasets')}
                 />}
                 {annotator ? <Button type='link' className='cvat-header-button' data-testid='annotator-my-jobs'
-                    onClick={() => history.push(workspaceHome)}>{user.partner ? 'Không gian đối tác' : 'Việc của tôi'}</Button> : workspaceNavigation}
+                    onClick={() => history.push(workspaceHome)}>{user.partner ? translate('Không gian đối tác') : translate('Việc của tôi')}</Button> : workspaceNavigation}
                 {user.isStaff && <Button type='link' className={isDatasetHub ?
                     getHubButtonClassName('/admin/users') : 'cvat-header-button'}
                 aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'
-                onClick={() => history.push('/admin/users')}>Tài khoản</Button>}
+                onClick={() => history.push('/admin/users')}>{translate('Tài khoản')}</Button>}
             </div>
             <div className='cvat-right-header'>
+                <LanguageSelector />
                 <ReviewNotifications key={user.id} administrator={!!user.isStaff} />
                 <Dropdown
                     trigger={['click']}

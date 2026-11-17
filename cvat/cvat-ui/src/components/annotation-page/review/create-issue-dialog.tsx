@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, {
     useState, ReactPortal, useRef, useEffect,
 } from 'react';
@@ -75,9 +76,9 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
             >
                 <Form.Item
                     name='issue_description'
-                    rules={[{ required: true, message: 'Nhập nội dung lỗi cần sửa' }]}
+                    rules={[{ required: true, message: translate('Nhập nội dung lỗi cần sửa') }]}
                 >
-                    <Input ref={inputRef} autoComplete='off' placeholder='Mô tả lỗi cần sửa'
+                    <Input ref={inputRef} autoComplete='off' placeholder={translate('Mô tả lỗi cần sửa')}
                         data-testid='issue-create-message' />
                 </Form.Item>
                 <Row justify='space-between'>
@@ -86,9 +87,7 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
                             onClick={cancel}
                             disabled={fetching}
                             className='cvat-create-issue-dialog-cancel-button'
-                        >
-                            Hủy
-                        </Button>
+                        >{translate('Hủy')}</Button>
                     </Col>
                     <Col>
                         <Button
@@ -98,9 +97,7 @@ function MessageForm(props: Readonly<FormProps>): JSX.Element {
                             htmlType='submit'
                             data-testid='issue-create-submit'
                             className='cvat-create-issue-dialog-submit-button'
-                        >
-                            Báo lỗi
-                        </Button>
+                        >{translate('Báo lỗi')}</Button>
                     </Col>
                 </Row>
             </Form>

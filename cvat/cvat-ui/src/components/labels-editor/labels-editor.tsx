@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React from 'react';
 import Tabs from 'antd/lib/tabs';
@@ -234,8 +235,8 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
             modal.confirm({
                 className: 'cvat-modal-delete-label',
                 icon: <ExclamationCircleOutlined />,
-                title: `Do you want to delete "${label.name}" label?`,
-                content: 'This action cannot be undone. All annotations associated to the label will be deleted.',
+                title: formatMessage('Do you want to delete "{0}" label?', [String(label.name)]),
+                content: translate('This action cannot be undone. All annotations associated to the label will be deleted.'),
                 type: 'warning',
                 okButtonProps: { type: 'primary', danger: true },
                 onOk: deleteLabel,
@@ -340,7 +341,7 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
                     label: (
                         <span>
                             <EditOutlined />
-                            <Text>Raw</Text>
+                            <Text>{translate('Raw')}</Text>
                         </span>
                     ),
                     children: (
@@ -356,7 +357,7 @@ export default class LabelsEditor extends React.PureComponent<LabelsEditorProps,
                     label: (
                         <span>
                             <BuildOutlined />
-                            <Text>Constructor</Text>
+                            <Text>{translate('Constructor')}</Text>
                         </span>
                     ),
                     children: configuratorContent,

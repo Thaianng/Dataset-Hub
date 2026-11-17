@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -26,8 +27,8 @@ import JobReviewButtons from './job-review-buttons';
 
 const componentShortcuts = {
     SAVE_JOB: {
-        name: 'Save the job',
-        description: 'Submit unsaved changes of annotations to the server',
+        name: translate('Save the job'),
+        description: translate('Submit unsaved changes of annotations to the server'),
         sequences: ['ctrl+s'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
@@ -65,7 +66,7 @@ function SaveAnnotationsButton(): React.JSX.Element {
     return (
         <>
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
-            <CVATTooltip overlay={`Save current changes ${normKeyMap.SAVE_JOB}`}>
+            <CVATTooltip overlay={formatMessage('Save current changes {0}', [String(normKeyMap.SAVE_JOB)])}>
                 <Button
                     type='link'
                     onClick={isSaving ? undefined : () => dispatch(saveAnnotationsAsync())}
@@ -73,14 +74,14 @@ function SaveAnnotationsButton(): React.JSX.Element {
                         'cvat-annotation-header-save-button cvat-annotation-header-button'}
                 >
                     <Icon component={SaveIcon} />
-                    {isSaving ? 'Saving...' : 'Save'}
+                    {isSaving ? translate('Saving...') : translate('Save')}
                 </Button>
             </CVATTooltip>
             <Popover trigger={[]} open={reviewOpen} placement='bottomLeft' overlayClassName='cvat-review-popover' title={
                 <Space style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Gán nhãn & duyệt ảnh</span>
+                    <span>{translate('Gán nhãn & duyệt ảnh')}</span>
                     <Button type='text' size='small' icon={<CloseOutlined />} data-testid='cvat-review-close'
-                        aria-label='Đóng bảng gán nhãn và duyệt ảnh' onClick={() => {
+                        aria-label={translate('Đóng bảng gán nhãn và duyệt ảnh')} onClick={() => {
                             setReviewOpen(false);
                             reviewButton.current?.focus();
                         }} />
@@ -96,10 +97,10 @@ function SaveAnnotationsButton(): React.JSX.Element {
             }>
                 <Button ref={reviewButton} size='small' icon={<CheckSquareOutlined />} data-testid='cvat-review-menu'
                     type={reviewOpen ? 'primary' : 'default'} aria-expanded={reviewOpen} aria-controls='cvat-review-panel'
-                    onClick={() => setReviewOpen(!reviewOpen)}>Duyệt</Button>
+                    onClick={() => setReviewOpen(!reviewOpen)}>{translate('Duyệt')}</Button>
             </Popover>
             {!annotator && taskId !== undefined && (
-                <Popover trigger='click' placement='bottomLeft' title='Đồng bộ & lịch sử' content={
+                <Popover trigger='click' placement='bottomLeft' title={translate('Đồng bộ & lịch sử')} content={
                     <HubQueryProvider key={cacheSession}>
                         <Space direction='vertical'>
                             <CVATSyncBadge taskId={taskId} saving={isSaving} />
@@ -107,7 +108,7 @@ function SaveAnnotationsButton(): React.JSX.Element {
                         </Space>
                     </HubQueryProvider>
                 }>
-                    <Button size='small' icon={<InfoCircleOutlined />} aria-label='Đồng bộ và lịch sử nhãn'
+                    <Button size='small' icon={<InfoCircleOutlined />} aria-label={translate('Đồng bộ và lịch sử nhãn')}
                         data-testid='cvat-label-info-menu' />
                 </Popover>
             )}

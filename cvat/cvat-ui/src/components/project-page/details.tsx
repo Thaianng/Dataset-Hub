@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useState } from 'react';
 import dayjs from 'dayjs';
 import { Row, Col } from 'antd/lib/grid';
@@ -61,9 +62,9 @@ export default function DetailsComponent(props: DetailsComponentProps): JSX.Elem
             <Row justify='space-between' className='cvat-project-description'>
                 <Col>
                     <Text type='secondary'>
-                        {`Project #${project.id} created`}
-                        {project.owner ? ` by ${project.owner.username}` : null}
-                        {` on ${dayjs(project.createdDate).format('MMMM Do YYYY')}`}
+                        {formatMessage('Project #{0} created', [String(project.id)])}
+                        {project.owner ? formatMessage('by {0}', [String(project.owner.username)]) : null}
+                        {formatMessage('on {0}', [String(dayjs(project.createdDate).format('MMMM Do YYYY'))])}
                     </Text>
                     <MdGuideControl instanceType='project' id={project.id} />
                     <BugTrackerEditor
@@ -75,7 +76,7 @@ export default function DetailsComponent(props: DetailsComponentProps): JSX.Elem
                     />
                 </Col>
                 <Col>
-                    <Text type='secondary'>Assigned to</Text>
+                    <Text type='secondary'>{translate('Assigned to')}</Text>
                     <UserSelector
                         value={project.assignee}
                         onSelect={(user) => {

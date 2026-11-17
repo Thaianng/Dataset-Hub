@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React, { useEffect, useState } from 'react';
 import Select from 'antd/lib/select';
@@ -33,7 +34,7 @@ export default function StorageField(props: Props): JSX.Element {
     const [storageType, setStorageType] = useState('');
 
     useEffect(() => {
-        setStorageType(locationName[0].replace('Storage', '-storage'));
+        setStorageType(locationName[0].replace(translate('Storage'), '-storage'));
     }, [locationName]);
 
     function renderCloudStorage(): JSX.Element {
@@ -83,16 +84,12 @@ export default function StorageField(props: Props): JSX.Element {
                         value={StorageLocation.LOCAL}
                         key={`${storageType}-${StorageLocation.LOCAL.toLowerCase()}`}
                         className={`cvat-select-${storageType}-location`}
-                    >
-                        Local
-                    </Option>
+                    >{translate('Local')}</Option>
                     <Option
                         value={StorageLocation.CLOUD_STORAGE}
                         key={`${storageType}-${StorageLocation.CLOUD_STORAGE.toLowerCase()}`}
                         className={`cvat-select-${storageType}-location`}
-                    >
-                        Cloud storage
-                    </Option>
+                    >{translate('Cloud storage')}</Option>
                 </Select>
             </Form.Item>
             {locationValue === StorageLocation.CLOUD_STORAGE && renderCloudStorage()}

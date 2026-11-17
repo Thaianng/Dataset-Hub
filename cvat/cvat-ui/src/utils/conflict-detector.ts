@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import { isEqual, cloneDeep } from 'lodash';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { KeyMap, KeyMapItem } from './mousetrap-react';
@@ -182,7 +183,7 @@ export function conflictDetector(
                 if (conflict(sequence, existingSequence)) {
                     const conflictingActions = Object.keys(flatKeyMapUpdated.items)
                         .filter((a) => flatKeyMapUpdated.items[a].sequences.includes(existingSequence));
-                    console.warn(`The shortcut: ${sequence} of ${label} have conflicts with these shortcuts: ${conflictingActions.join(', ')}`);
+                    console.warn(formatMessage('The shortcut: {0} of {1} have conflicts with these shortcuts: {2}', [String(sequence), String(label), String(conflictingActions.join(', '))]));
                     conflictingActions.forEach((conflictingAction) => {
                         conflictingItems[conflictingAction] = flatKeyMapUpdated.items[conflictingAction];
                     });

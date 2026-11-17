@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'react-redux';
 import { useHistory } from 'react-router';
@@ -73,7 +74,7 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
                             }}
                             defaultValue={query.search ?? ''}
                             className='cvat-tasks-page-search-bar'
-                            placeholder='Search ...'
+                            placeholder={translate('Search ...')}
                         />
                         <ResourceSelectionInfo selectedCount={selectedCount} onSelectAll={onSelectAll} />
                     </div>
@@ -84,7 +85,7 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
                                 setVisibility({ ...defaultVisibility, sorting: visible })
                             )}
                             defaultFields={query.sort?.split(',') || ['-ID']}
-                            sortingFields={['ID', 'Owner', 'Status', 'Assignee', 'Updated date', 'Subset',
+                            sortingFields={['ID', 'Owner', 'Status', 'Assignee', translate('Updated date'), 'Subset',
                                 'Mode', 'Dimension', 'Project ID', 'Name', 'Project name']}
                             onApplySorting={onApplySorting}
                         />
@@ -119,34 +120,26 @@ export default function TopBarComponent(props: Readonly<VisibleTopBarProps>): JS
                                     type='primary'
                                     onClick={(): void => history.push('/tasks/create')}
                                     icon={<PlusOutlined />}
-                                >
-                                    Create a new task
-                                </Button>
+                                >{translate('Create a new task')}</Button>
                                 <Button
                                     className='cvat-create-audio-task-button'
                                     type='primary'
                                     onClick={(): void => history.push('/tasks/create?type=audio')}
                                     icon={<SoundOutlined />}
-                                >
-                                    Create a new audio task
-                                </Button>
+                                >{translate('Create a new audio task')}</Button>
                                 <Button
                                     className='cvat-create-multi-tasks-button'
                                     type='primary'
                                     onClick={(): void => history.push('/tasks/create?many=true')}
                                     icon={<span className='anticon'><MultiPlusIcon /></span>}
-                                >
-                                    Create multi tasks
-                                </Button>
+                                >{translate('Create multi tasks')}</Button>
                                 <Button
                                     className='cvat-import-task-button'
                                     type='primary'
                                     disabled={importing}
                                     icon={importing ? <LoadingOutlined /> : <UploadOutlined />}
                                     onClick={() => dispatch(importActions.openImportBackupModal('task'))}
-                                >
-                                    Create from backup
-                                </Button>
+                                >{translate('Create from backup')}</Button>
                             </CvatDropdownMenuPaper>
                         )}
                     >

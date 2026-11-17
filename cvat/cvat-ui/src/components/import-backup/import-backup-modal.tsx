@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import Modal from 'antd/lib/modal';
@@ -50,6 +52,7 @@ function ImportBackupModal(): JSX.Element {
 
         return { instanceType: instanceT, modalVisible: visible };
     }, shallowEqual);
+    const instanceTypeLabel = instanceType ? translateValue(instanceType) : '';
 
     const dispatch = useDispatch();
     const [selectedSourceStorage, setSelectedSourceStorage] = useState<StorageData>({
@@ -65,14 +68,14 @@ function ImportBackupModal(): JSX.Element {
                 return e?.fileList[0];
             }}
             name='dragger'
-            rules={[{ required: true, message: 'The file is required' }]}
+            rules={[{ required: true, message: translate('The file is required') }]}
         >
             <Upload.Dragger
                 listType='text'
                 fileList={file ? [file] : ([] as any[])}
                 beforeUpload={(_file: RcFile): boolean => {
                     if (!['application/zip', 'application/x-zip-compressed'].includes(_file.type)) {
-                        message.error('Only ZIP archive is supported');
+                        message.error(translate('Only ZIP archive is supported'));
                     } else {
                         setFile(_file);
                     }
@@ -85,7 +88,7 @@ function ImportBackupModal(): JSX.Element {
                 <p className='ant-upload-drag-icon'>
                     <InboxOutlined />
                 </p>
-                <p className='ant-upload-text'>Click or drag file to this area</p>
+                <p className='ant-upload-text'>{translate('Click or drag file to this area')}</p>
             </Upload.Dragger>
         </Form.Item>
     );
@@ -94,7 +97,7 @@ function ImportBackupModal(): JSX.Element {
         if (value) {
             const extension = value.toLowerCase().split('.')[1];
             if (extension !== 'zip') {
-                return Promise.reject(new Error('Only ZIP archive is supported'));
+                return Promise.reject(new Error(translate('Only ZIP archive is supported')));
             }
         }
 
@@ -103,12 +106,12 @@ function ImportBackupModal(): JSX.Element {
 
     const renderCustomName = (): JSX.Element => (
         <Form.Item
-            label={<Text strong>File name</Text>}
+            label={<Text strong>{translate('File name')}</Text>}
             name='fileName'
-            rules={[{ validator: validateFileName }, { required: true, message: 'Please, specify a name' }]}
+            rules={[{ validator: validateFileName }, { required: true, message: translate('Please, specify a name') }]}
         >
             <Input
-                placeholder='Backup file name'
+                placeholder={translate('Backup file name')}
                 className='cvat-modal-import-filename-input'
             />
         </Form.Item>
@@ -127,7 +130,7 @@ function ImportBackupModal(): JSX.Element {
         (values: FormValues): void => {
             if (file === null && !values.fileName) {
                 Notification.error({
-                    message: 'No backup file specified',
+                    message: translate('No backup file specified'),
                 });
                 return;
             }
@@ -145,7 +148,7 @@ function ImportBackupModal(): JSX.Element {
             );
 
             Notification.info({
-                message: `The ${instanceType} creating from the backup has been started`,
+                message: formatMessage('The {0} creating from the backup has been started', [instanceTypeLabel]),
                 className: 'cvat-notification-notice-import-backup-start',
             });
             closeModal();
@@ -157,7 +160,7 @@ function ImportBackupModal(): JSX.Element {
         <Modal
             title={(
                 <Text strong>
-                    {`Create ${instanceType} from backup`}
+                    {formatMessage('Create {0} from backup', [instanceTypeLabel])}
                 </Text>
             )}
             open={modalVisible}
@@ -174,7 +177,7 @@ function ImportBackupModal(): JSX.Element {
             >
                 <SourceStorageField
                     instanceId={null}
-                    storageDescription='Specify source storage with backup'
+                    storageDescription={translate('Specify source storage with backup')}
                     locationValue={selectedSourceStorage.location}
                     onChangeStorage={(value: StorageData) => setSelectedSourceStorage(new Storage(value))}
                     onChangeLocationValue={(value: StorageLocation) => {

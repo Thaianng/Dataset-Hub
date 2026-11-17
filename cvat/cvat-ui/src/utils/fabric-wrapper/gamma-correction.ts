@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import { fabric } from 'fabric';
 import { SerializedImageFilter } from 'cvat-core-wrapper';
 import { ImageFilterAlias } from 'utils/image-processing';
@@ -19,7 +20,7 @@ export default class GammaCorrection extends FabricFilter {
 
         const { gamma } = options;
         if (!Array.isArray(gamma) || gamma.length !== 3) {
-            throw Error(`Incorrect option for gamma filter, expected array: [R, G, B] got ${gamma}`);
+            throw Error(formatMessage('Incorrect option for gamma filter, expected array: [R, G, B] got {0}', [String(gamma)]));
         }
 
         // @ts-ignore: Some filters are not typed yet https://github.com/DefinitelyTyped/DefinitelyTyped/issues/62371

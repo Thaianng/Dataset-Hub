@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React, { Dispatch } from 'react';
 import { AnyAction } from 'redux';
 import { connect } from 'react-redux';
@@ -24,8 +26,8 @@ import { subKeyMap } from 'utils/component-subkeymap';
 
 const componentShortcuts = {
     SWITCH_COLOR_BY_APPEARANCE_AUDIO: {
-        name: 'Switch objects appearance setting "Color by" (audio)',
-        description: 'Audio region color mode may be by label or instance',
+        name: translate('Switch objects appearance setting "Color by" (audio)'),
+        description: translate('Audio region color mode may be by label or instance'),
         sequences: [],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
@@ -122,25 +124,23 @@ function AudioAppearanceBlock(props: Props): JSX.Element {
             className='cvat-objects-appearance-collapse'
             items={[{
                 label: (
-                    <Text strong className='cvat-objects-appearance-collapse-header'>
-                        Appearance
-                    </Text>
+                    <Text strong className='cvat-objects-appearance-collapse-header'>{translate('Appearance')}</Text>
                 ),
                 key: 'appearance',
                 children: (
                     <div className='cvat-objects-appearance-content cvat-appearance-block'>
                         <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
-                        <Text type='secondary'>Color by</Text>
+                        <Text type='secondary'>{translate('Color by')}</Text>
                         <Radio.Group
                             className='cvat-appearance-color-by-radio-group'
                             value={effectiveColorBy}
                             onChange={(event: RadioChangeEvent) => changeShapesColorBy(event.target.value)}
                         >
                             {colorByOptions.map((val) => (
-                                <Radio.Button value={val} key={val}>{val}</Radio.Button>
+                                <Radio.Button value={val} key={val}>{translateValue(val)}</Radio.Button>
                             ))}
                         </Radio.Group>
-                        <Text type='secondary'>Opacity</Text>
+                        <Text type='secondary'>{translate('Opacity')}</Text>
                         <Slider
                             className='cvat-appearance-opacity-slider'
                             onChange={changeShapesOpacity}
@@ -148,7 +148,7 @@ function AudioAppearanceBlock(props: Props): JSX.Element {
                             min={0}
                             max={100}
                         />
-                        <Text type='secondary'>Selected opacity</Text>
+                        <Text type='secondary'>{translate('Selected opacity')}</Text>
                         <Slider
                             className='cvat-appearance-selected-opacity-slider'
                             onChange={changeSelectedShapesOpacity}

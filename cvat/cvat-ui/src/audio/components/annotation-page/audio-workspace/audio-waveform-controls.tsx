@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Button from 'antd/lib/button';
 import { AimOutlined } from '@ant-design/icons';
@@ -17,13 +18,13 @@ function AudioWaveformControls({
 }: Props): JSX.Element {
     return (
         <div className='cvat-audio-waveform-controls'>
-            <CVATTooltip title='Center waveform on playback position' placement='left'>
+            <CVATTooltip title={translate('Center waveform on playback position')} placement='left'>
                 <Button
                     className='cvat-audio-btn'
                     type='text'
                     size='small'
                     icon={<AimOutlined />}
-                    aria-label='Center waveform on playback position'
+                    aria-label={translate('Center waveform on playback position')}
                     onClick={centerPlaybackPosition}
                 />
             </CVATTooltip>

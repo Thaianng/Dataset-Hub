@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import type { ModelVersionCatalog } from "./training-model-versions";
 import { ApiError, responseErrorDetail } from "./errors";
 import type {
@@ -374,7 +375,7 @@ async function hubFetch(path: string, init: RequestInit): Promise<Response> {
     return await fetch(`/api/dataset-hub${path}`, { ...init, headers, credentials: "same-origin" });
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    throw new TypeError(`Không nhận được phản hồi từ Hub: ${init.method ?? "GET"} ${path}. Kiểm tra kết nối mạng và trạng thái server. Với thao tác ghi, kiểm tra tiến trình trước khi gửi lại. Nguyên nhân: ${error.message}`);
+    throw new TypeError(formatMessage("Không nhận được phản hồi từ Hub: {0} {1}. Kiểm tra kết nối mạng và trạng thái server. Với thao tác ghi, kiểm tra tiến trình trước khi gửi lại. Nguyên nhân: {2}", [String(init.method ?? "GET"), String(path), String(error.message)]));
   }
 }
 
@@ -384,7 +385,7 @@ const RETRYABLE_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 
 async function responseErrorMessage(response: Response): Promise<string> {
   const detail = responseErrorDetail(await response.text(), response.statusText);
-  return `${detail}\nĐường dẫn: ${new URL(response.url).pathname}`;
+  return formatMessage("{0} Đường dẫn: {1}", [String(detail), String(new URL(response.url).pathname)]);
 }
 
 export function getStoredApiKey(): string | null {
@@ -595,7 +596,7 @@ export async function fetchImageThumbnail(
   const contentType = response.headers.get("Content-Type") ?? "";
   if (!contentType.startsWith("image/")) {
     throw new TypeError(
-      `Thumbnail response for image ${contentSha256} has invalid Content-Type: ${contentType || "missing"}`,
+      formatMessage("Thumbnail response for image {0} has invalid Content-Type: {1}", [String(contentSha256), String(contentType || "missing")]),
     );
   }
   return response.blob();
@@ -1018,7 +1019,7 @@ export async function previewPrelabel(
     preview = await request<Progress>(`${path}/${encodeURIComponent(preview.preview_id)}`, { signal });
   }
   if (preview.status === "failed" || preview.result === null) {
-    throw new ApiError(422, preview.error_msg ?? `Preview ${preview.preview_id} finished without a result`);
+    throw new ApiError(422, preview.error_msg ?? formatMessage("Preview {0} finished without a result", [String(preview.preview_id)]));
   }
   return {
     preview_id: preview.preview_id,
@@ -1055,7 +1056,7 @@ export async function getPrelabelFailures(
         Number.isSafeInteger(item.retry_count) && item.retry_count >= 0 &&
         (item.error_msg === null || typeof item.error_msg === "string") &&
         (item.failed_at === null || (typeof item.failed_at === "string" && Number.isFinite(Date.parse(item.failed_at)))))) {
-    throw new Error(`Invalid Prelabel failures response: run_id=${runId}, limit=${limit}, offset=${offset}; expected total and image diagnostics`);
+    throw new Error(formatMessage("Invalid Prelabel failures response: run_id={0}, limit={1}, offset={2}; expected total and image diagnostics", [String(runId), String(limit), String(offset)]));
   }
   return result;
 }
@@ -1078,7 +1079,7 @@ export async function getPrelabelResults(
         (item.width === null || (Number.isSafeInteger(item.width) && item.width > 0)) &&
         (item.height === null || (Number.isSafeInteger(item.height) && item.height > 0)) &&
         (item.completed_at === null || (typeof item.completed_at === "string" && Number.isFinite(Date.parse(item.completed_at)))))) {
-    throw new Error(`Invalid Prelabel results response: run_id=${runId}, limit=${limit}, offset=${offset}`);
+    throw new Error(formatMessage("Invalid Prelabel results response: run_id={0}, limit={1}, offset={2}", [String(runId), String(limit), String(offset)]));
   }
   return result;
 }
@@ -1523,17 +1524,17 @@ export interface PendingVersionReview {
 }
 
 export const workNotificationTitles = {
-  assigned: "Job mới được giao",
-  submitted: "Job chờ review",
-  returned: "Job bị trả sửa",
-  reviewed: "Job chờ admin nghiệm thu",
-  accepted: "Job đã nghiệm thu",
+  assigned: translate("Job mới được giao"),
+  submitted: translate("Job chờ review"),
+  returned: translate("Job bị trả sửa"),
+  reviewed: translate("Job chờ admin nghiệm thu"),
+  accepted: translate("Job đã nghiệm thu"),
   frame_rejected: "Ảnh cần sửa",
-  issue_opened: "Issue mới",
-  help_requested: "Cần hỗ trợ",
-  issue_commented: "Trao đổi mới",
-  issue_resolved: "Issue đã xử lý",
-  issue_reopened: "Issue được mở lại",
+  issue_opened: translate("Issue mới"),
+  help_requested: translate("Cần hỗ trợ"),
+  issue_commented: translate("Trao đổi mới"),
+  issue_resolved: translate("Issue đã xử lý"),
+  issue_reopened: translate("Issue được mở lại"),
 };
 
 export interface WorkNotification {
@@ -1579,7 +1580,7 @@ export async function getWorkNotifications(offset: number, unread: boolean): Pro
     !(item.actor === null || typeof item.actor === "string") || typeof item.message !== "string" ||
     typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
     !(item.read_at === null || (typeof item.read_at === "string" && Number.isFinite(Date.parse(item.read_at)))))) {
-    throw new Error("Thông báo công việc: dữ liệu API không hợp lệ.");
+    throw new Error(translate("Thông báo công việc: dữ liệu API không hợp lệ."));
   }
   return response;
 }
@@ -1602,7 +1603,7 @@ PendingVersionReview[] }> {
     typeof item.dataset_version !== "string" || typeof item.created_by !== "string" ||
     typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
     !Number.isInteger(item.member_count) || item.member_count < 0)) {
-    throw new Error("Thông báo duyệt phiên bản: dữ liệu API không hợp lệ.");
+    throw new Error(translate("Thông báo duyệt phiên bản: dữ liệu API không hợp lệ."));
   }
   return response;
 }
@@ -1706,7 +1707,7 @@ Promise<CVATProjectLabelSettings | null> {
   if (!result || typeof result.dataset_id !== "string" || typeof result.can_edit !== "boolean" ||
     !Array.isArray(result.task_categories) || !result.task_categories.every((task) => typeof task === "string")) {
     throw new Error(
-      `Invalid project label settings: project_id=${projectId}; expected dataset_id, task_categories and can_edit`);
+      formatMessage("Invalid project label settings: project_id={0}; expected dataset_id, task_categories and can_edit", [String(projectId)]));
   }
   return { dataset_id: result.dataset_id, task_categories: result.task_categories, can_edit: result.can_edit };
 }
@@ -1715,7 +1716,7 @@ export async function prepareCVATObjects(jobId: number): Promise<CVATObjectPrepa
   const result = await request<Partial<CVATObjectPreparation>>(`/v1/cvat/jobs/${jobId}/objects`, { method: "POST" });
   if (!result || typeof result.migrated !== "number" || !Number.isInteger(result.migrated) || result.migrated < 0 ||
     !Array.isArray(result.task_categories) || !result.task_categories.every((task) => typeof task === "string")) {
-    throw new Error(`Invalid CVAT object preparation response: job_id=${jobId}; expected migrated and task_categories`);
+    throw new Error(formatMessage("Invalid CVAT object preparation response: job_id={0}; expected migrated and task_categories", [String(jobId)]));
   }
   return { migrated: result.migrated, task_categories: result.task_categories };
 }
@@ -1744,7 +1745,7 @@ export async function getFrameReview(job: number, frame: number, signal: AbortSi
     !issue || !Number.isInteger(issue.id) || !Number.isInteger(issue.frame))) ||
     !["annotation", "validation", "acceptance"].includes(review.job_stage) ||
     !["new", "in progress", "rejected", "completed"].includes(review.job_state))) {
-    throw new Error(`Phản hồi duyệt ảnh không có danh sách issue hợp lệ: job=${job}, frame=${frame}. Cập nhật backend và UI cùng phiên bản.`);
+    throw new Error(formatMessage("Phản hồi duyệt ảnh không có danh sách issue hợp lệ: job={0}, frame={1}. Cập nhật backend và UI cùng phiên bản.", [String(job), String(frame)]));
   }
   return review;
 }
@@ -1767,7 +1768,7 @@ function validateProvisionLabels(value: ProvisionLabelOptions): ProvisionLabelOp
   if (!value || !strings(value.task_categories) || !strings(value.configured_labels) ||
     typeof value.has_annotation_sources !== "boolean" || !value.builtin_labels ||
     typeof value.builtin_labels !== "object" || Array.isArray(value.builtin_labels) || !Object.values(value.builtin_labels).every(strings)) {
-    throw new Error("Invalid CVAT label options: expected task categories, class names, source status and built-in classes");
+    throw new Error(translate("Invalid CVAT label options: expected task categories, class names, source status and built-in classes"));
   }
   return value;
 }
@@ -1812,7 +1813,7 @@ export async function getEngagementActivity(id: number, days: number, page: numb
   );
   if (!Number.isSafeInteger(result.total) || result.total < 0 ||
     !Array.isArray(result.items) || result.items.some(invalidRow)) {
-    throw new Error(`Invalid activity response for engagement #${id}`);
+    throw new Error(formatMessage("Invalid activity response for engagement #{0}", [String(id)]));
   }
   return result;
 }
@@ -1844,7 +1845,7 @@ export async function getEngagements(signal: AbortSignal): Promise<EngagementPag
       (member.image_stats !== null && memberKeys.some((key) => !count(member.image_stats![key])))) ||
     !Array.isArray(item.jobs) || item.jobs.some((job) => !job || (job.unlabeled !== null && !count(job.unlabeled)))
   ))) {
-    throw new Error("Thống kê ảnh đối tác không hợp lệ. Cập nhật backend, migration và UI cùng phiên bản.");
+    throw new Error(translate("Thống kê ảnh đối tác không hợp lệ. Cập nhật backend, migration và UI cùng phiên bản."));
   }
   return page;
 }

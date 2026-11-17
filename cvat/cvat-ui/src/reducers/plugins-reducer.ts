@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { PluginsActionTypes, PluginActions } from 'actions/plugins-actions';
 import { PluginComponent, PluginsState } from '.';
 
@@ -145,12 +146,12 @@ function findContainerFromPath(
         }
         updatedStateSegment = updatedStateSegment[pathSegment];
         if (typeof updatedStateSegment === 'undefined') {
-            throw new Error('The specified plugins path is not supported by the core application');
+            throw new Error(translate('The specified plugins path is not supported by the core application'));
         }
     }
 
     if (!Array.isArray(updatedStateSegment)) {
-        throw new Error('Could not add plugin component. Target path is not array');
+        throw new Error(translate('Could not add plugin component. Target path is not array'));
     }
 
     return updatedStateSegment;

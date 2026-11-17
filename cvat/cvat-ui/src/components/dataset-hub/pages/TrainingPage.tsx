@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { Link, useHistory, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,13 +29,13 @@ import TrainingSetupForm from "./TrainingSetupForm";
 import "./training.css";
 
 const RUN_LABELS = {
-  waiting_data: "Đang tải dữ liệu",
-  starting: "Đang khởi động",
-  training: "Đang train",
-  evaluating: "Đang eval",
-  finished: "Hoàn tất",
-  failed: "Lỗi",
-  stopped: "Đã dừng",
+  waiting_data: translate("Đang tải dữ liệu"),
+  starting: translate("Đang khởi động"),
+  training: translate("Đang train"),
+  evaluating: translate("Đang eval"),
+  finished: translate("Hoàn tất"),
+  failed: translate("Lỗi"),
+  stopped: translate("Đã dừng"),
 };
 type TrainingItem = { key: string; name: string; plan?: TrainingPlan; run?: TrainingRun; script?: ScriptTrainingRun;
   date: string };
@@ -84,8 +86,8 @@ export default function TrainingPage(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
-  if (!user) return <p role="status">Đang tải tài khoản…</p>;
-  if (!user.is_admin) return <Alert type="info" message="Training hiện dành cho Admin Hub sử dụng workspace chung." />;
+  if (!user) return <p role="status">{translate("Đang tải tài khoản…")}</p>;
+  if (!user.is_admin) return <Alert type="info" message={translate("Training hiện dành cho Admin Hub sử dụng workspace chung.")} />;
   const items: TrainingItem[] = [
     ...(runs.data ?? []).map((run) => ({
       key: run.name,
@@ -120,10 +122,10 @@ export default function TrainingPage(): React.JSX.Element {
     let count = 0;
     try {
       for (const item of selected) { await deleteTrainingRun(item.key); count += 1; }
-      setSaved(`Đã xoá ${count} job khỏi danh sách Training.`);
+      setSaved(formatMessage("Đã xoá {0} job khỏi danh sách Training.", [String(count)]));
     } catch (reason) {
-      setError(`Đã xoá ${count}/${selected.length} job. ${reason instanceof Error ? reason.message :
-        String(reason)}`);
+      setError(formatMessage("Đã xoá {0}/{1} job. {2}", [String(count), String(selected.length), String(reason instanceof Error ? reason.message :
+        String(reason))]));
     } finally { await cache.invalidateQueries({ queryKey: ["training"] }); setBusy(false); }
   }
   async function synchronize(id: string): Promise<void> {
@@ -142,31 +144,31 @@ export default function TrainingPage(): React.JSX.Element {
     } finally { setBusy(false); }
   }
   return <main className="hub-management-page training-page training-workspace" data-testid="training-page">
-    <DatasetTabHeader title="Training" description={null}
-      actions={<>{workspaceTab && <Popconfirm title={`Xoá ${oldJobs.length} job cũ khỏi danh sách?`} description=
-        "Checkpoint, log và model trên IVP được giữ lại."
-      onConfirm={() => removeJobs(oldJobs)} okText="Xoá job cũ" cancelText="Huỷ" okButtonProps={{
+    <DatasetTabHeader title={translate("Training")} description={null}
+      actions={<>{workspaceTab && <Popconfirm title={formatMessage("Xoá {0} job cũ khỏi danh sách?", [String(oldJobs.length)])} description=
+        {translate("Checkpoint, log và model trên IVP được giữ lại.")}
+      onConfirm={() => removeJobs(oldJobs)} okText={translate("Xoá job cũ")} cancelText={translate("Huỷ")} okButtonProps={{
         danger: true,
         "data-testid": "training-clear-confirm",
       }}>
         <Button danger icon={<DeleteOutlined />} data-testid="training-clear-old" disabled={!oldJobs.length ||
            busy || runs.isPending || scripts.isPending || !!runs.error || !!scripts.error} loading={busy}
-        >Dọn job cũ</Button>
+        >{translate("Dọn job cũ")}</Button>
       </Popconfirm>}<Button icon={<ReloadOutlined />} data-testid="training-refresh" onClick={() => {
         void cache.invalidateQueries({ queryKey: ["training"] });
-      }}>Làm mới</Button>
+      }}>{translate("Làm mới")}</Button>
       {!["setup", "scripts"].includes(tab) && <Button type="primary" icon={<PlusOutlined />} data-testid=
         "training-create" onClick={() => {
         setSetupDraft(null); setSetupKey((key) => key + 1);
         history.push("/training?tab=setup");
-      }}>Tạo lượt training</Button>}</>} />
+      }}>{translate("Tạo lượt training")}</Button>}</>} />
     <Tabs activeKey={tab} onChange={(next) => history.push(`/training?tab=${next}`)} items={[
-      { key: "runs", label: <span data-testid="training-tab-runs">Lượt training</span> },
-      { key: "setup", label: <span data-testid="training-tab-setup">Thiết lập training</span> },
-      { key: "scripts", label: <span data-testid="training-tab-scripts">Upload .sh</span> },
-      { key: "models", label: <span data-testid="training-tab-models">Model & Eval</span> },
-      { key: "versions", label: <span data-testid="training-tab-versions">Phiên bản DLA / KIE</span> },
-      { key: "registry", label: <span data-testid="training-tab-registry">Version IVP</span> },
+      { key: "runs", label: <span data-testid="training-tab-runs">{translate("Lượt training")}</span> },
+      { key: "setup", label: <span data-testid="training-tab-setup">{translate("Thiết lập training")}</span> },
+      { key: "scripts", label: <span data-testid="training-tab-scripts">{translate("Upload .sh")}</span> },
+      { key: "models", label: <span data-testid="training-tab-models">{translate("Model & Eval")}</span> },
+      { key: "versions", label: <span data-testid="training-tab-versions">{translate("Phiên bản DLA / KIE")}</span> },
+      { key: "registry", label: <span data-testid="training-tab-registry">{translate("Version IVP")}</span> },
     ]} />
     {workspaceTab && <TrainingGpuPanel connection={connection} gpus={gpus} />}
     {workspaceTab && (error || runs.error || scripts.error || plans.error) && <Alert type="error" showIcon message={error ||
@@ -175,7 +177,7 @@ export default function TrainingPage(): React.JSX.Element {
     {tab === "setup" && <TrainingSetupForm key={setupKey} gpus={gpus.error ? undefined : gpus.data} connected={
       !!connection.data}
     initialDraft={setupDraft} onSaved={() => {
-      setSaved("Đã lưu lượt training dưới dạng nháp.");
+      setSaved(translate("Đã lưu lượt training dưới dạng nháp."));
       history.push("/training?tab=runs");
     }}
     onStarted={(run) => history.push(`/training?tab=runs&run=${encodeURIComponent(run)}`)} />}
@@ -189,31 +191,31 @@ export default function TrainingPage(): React.JSX.Element {
     {tab === "registry" && <ModelRegistry />}
     {tab === "runs" && <section className="training-card" data-testid="training-list">
       <div className=
-        "training-list-heading"><div><h3>Lượt chạy</h3></div><span>{items.filter(active).length} đang hoạt động · {items.length} lượt</span></div>
-      <div className="training-list-toolbar"><Input aria-label="Tìm lượt training" data-testid="training-search"
+        "training-list-heading"><div><h3>{translate("Lượt chạy")}</h3></div><span>{items.filter(active).length}{` ${translate("đang hoạt động ·")} `}{items.length}{` ${translate("lượt")}`}</span></div>
+      <div className="training-list-toolbar"><Input aria-label={translate("Tìm lượt training")} data-testid="training-search"
         prefix={<SearchOutlined />} value={search} onChange={(event) => setSearch(event.target.value)} placeholder=
-          "Tìm tên script, lượt chạy…" />
-      <Select<TrainingFilter> aria-label="Lọc trạng thái training" data-testid="training-filter" value={filter}
+          {translate("Tìm tên script, lượt chạy…")} />
+      <Select<TrainingFilter> aria-label={translate("Lọc trạng thái training")} data-testid="training-filter" value={filter}
         onChange={setFilter} options={[
-          { value: "all", label: "Tất cả" }, { value: "active", label: "Đang hoạt động" }, {
+          { value: "all", label: translate("Tất cả") }, { value: "active", label: translate("Đang hoạt động") }, {
             value: "finished",
-            label: "Train hoàn tất",
+            label: translate("Train hoàn tất"),
             "data-testid": "training-filter-option-finished",
           }, {
             value: "draft",
             label:
-             "Bản nháp",
+             translate("Bản nháp"),
             "data-testid": "training-filter-option-draft",
           }, {
             value: "attention",
             label:
-             "Lỗi / đã dừng",
+             translate("Lỗi / đã dừng"),
           }]} /></div>
-      <Table<TrainingItem> rowKey="key" dataSource={visibleItems} loading={runs.isPending || scripts.isPending}
+      <Table<TrainingItem> rowKey={translate("key")} dataSource={visibleItems} loading={runs.isPending || scripts.isPending}
         scroll={{ x: 900 }} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        locale={{ emptyText: "Chưa có lượt chạy. Upload script .sh để bắt đầu." }} columns={[
+        locale={{ emptyText: translate("Chưa có lượt chạy. Upload script .sh để bắt đầu.") }} columns={[
           {
-            title: "Lượt training",
+            title: translate("Lượt training"),
             key: "name",
             width: 260,
             render: (_, item) => <div className=
@@ -221,7 +223,7 @@ export default function TrainingPage(): React.JSX.Element {
                 `GPU ${item.script.gpu_devices.join(", ")}` : item.plan?.config.model}</small></div>,
           },
           {
-            title: "Training",
+            title: translate("Training"),
             key: "phase",
             width: 140,
             render: (_, item) => <Tag data-testid={
@@ -230,59 +232,59 @@ export default function TrainingPage(): React.JSX.Element {
                 RUN_LABELS[phase(item)!] : "Nháp"}</Tag>,
           },
           {
-            title: "Data → Hub",
+            title: translate("Data → Hub"),
             key: "sync",
             width: 180,
             render: (_, item) => (item.script ? <div><Tag data-testid=
               {`training-sync-state-${item.key}`} color={item.script.sync?.state === "succeeded" ? "success" :
               item.script.sync?.state === "failed" ? "error" : "processing"}>{
                 item.script.sync?.state === "succeeded" ? "Đã đồng bộ" : item.script.sync?.state === "failed" ?
-                  "Đồng bộ lỗi" : "Đang đồng bộ"}</Tag><small>{item.script.sync?.datasets.length ??
-               0} dataset</small></div> : "—"),
+                  translate("Đồng bộ lỗi") : translate("Đang đồng bộ")}</Tag><small>{item.script.sync?.datasets.length ??
+               0}{` ${translate("dataset")}`}</small></div> : "—"),
           },
           {
-            title: "Thời gian",
+            title: translate("Thời gian"),
             key: "date",
             width: 180,
-            render: (_, item) => new Date(item.date).toLocaleString("vi-VN"),
+            render: (_, item) => new Date(item.date).toLocaleString(intlLocale),
           },
           {
             title: "",
             key: "actions",
             width: 230,
             render: (_, item) => <div className="training-list-actions"><Button data-testid={
-              `training-open-${item.key}`} onClick={() => openRun(item.key)}>Chi tiết</Button>
+              `training-open-${item.key}`} onClick={() => openRun(item.key)}>{translate("Chi tiết")}</Button>
             {!item.run && item.plan && <Button data-testid={`training-train-${item.key}`} disabled={busy} onClick=
-              {() => { void launch(item.key); }}>Chạy</Button>}
+              {() => { void launch(item.key); }}>{translate("Chạy")}</Button>}
             {item.plan && <Button data-testid={`training-reuse-${item.key}`} disabled={busy} onClick={() => {
-              setSetupDraft({ ...item.plan!.draft, name: `${item.plan!.draft.name} · bản sao` });
+              setSetupDraft({ ...item.plan!.draft, name: formatMessage("{0} · bản sao", [String(item.plan!.draft.name)]) });
               setSetupKey((key) => key + 1); history.push("/training?tab=setup");
-            }}>{item.run ? "Chạy lại" : "Bản sao"}</Button>}
-            <Popconfirm title="Xoá job khỏi danh sách?" description=
-              "Checkpoint, log và model trên IVP được giữ lại." onConfirm={() => removeJobs([item])} okText="Xoá"
-            cancelText="Huỷ" okButtonProps={{ danger: true, "data-testid": `training-delete-confirm-${item.key}` }}>
-              <Button danger icon={<DeleteOutlined />} aria-label="Xoá job training" data-testid={
+            }}>{item.run ? "Chạy lại" : translate("Bản sao")}</Button>}
+            <Popconfirm title={translate("Xoá job khỏi danh sách?")} description=
+              {translate("Checkpoint, log và model trên IVP được giữ lại.")} onConfirm={() => removeJobs([item])} okText={translate("Xoá")}
+            cancelText={translate("Huỷ")} okButtonProps={{ danger: true, "data-testid": `training-delete-confirm-${item.key}` }}>
+              <Button danger icon={<DeleteOutlined />} aria-label={translate("Xoá job training")} data-testid={
                 `training-delete-${item.key}`} disabled={active(item) || busy} /></Popconfirm></div>,
           },
         ]} /></section>}
     <Drawer rootClassName="dataset-hub-page" closeIcon={<CloseOutlined data-testid="training-detail-close" />}
-      title={selectedScript?.filename ?? "Chi tiết lượt training"} width="min(1120px, 100vw)" open={!!watched}
+      title={selectedScript?.filename ?? translate("Chi tiết lượt training")} width="min(1120px, 100vw)" open={!!watched}
       onClose={() => history.push(tabPath)} destroyOnClose>
       {selectedScript && <section className="training-card training-sync-detail" data-testid="training-sync-detail">
-        <div className="training-list-heading"><div><h3>Đồng bộ Data</h3><p>{selectedScript.data_root}
+        <div className="training-list-heading"><div><h3>{translate("Đồng bộ Data")}</h3><p>{selectedScript.data_root}
         </p></div><Button data-testid="training-sync-retry" icon={<ReloadOutlined />} disabled={busy ||
            selectedScript.sync_running} onClick={() => { void synchronize(selectedScript.id); }}
-        >Đồng bộ lại</Button></div>
+        >{translate("Đồng bộ lại")}</Button></div>
         {selectedScript.launch_error && <Alert type="error" message={selectedScript.launch_error} />}
         {selectedScript.sync?.error && <Alert type="error" message={selectedScript.sync.error} />}
         {selectedScript.sync?.state === "succeeded" && <Alert type="success" message=
-          "Data đã đồng bộ. Các version dưới đây ghi nhận thư mục Data đã đồng bộ." />}
+          {translate("Data đã đồng bộ. Các version dưới đây ghi nhận thư mục Data đã đồng bộ.")} />}
         {(selectedScript.sync?.datasets ?? []).map((dataset) => <div key={dataset.dataset_id} className=
           "training-sync-version"><Link to={`/datasets/${dataset.dataset_id}?tab=versions`}>{dataset.directory}
-          </Link><code>{dataset.version}</code><span>{dataset.images.toLocaleString()} ảnh · {dataset.reused ?
-            "Dùng lại version" : `${dataset.uploaded_files.toLocaleString()} file upload`}</span></div>)}
-        <details><summary data-testid="training-sync-log-toggle">Log đồng bộ</summary><pre className=
-          "training-script-preview" data-testid="training-sync-log">{selectedScript.sync_log || "Đang chờ log…"}
+          </Link><code>{dataset.version}</code><span>{dataset.images.toLocaleString(intlLocale)}{` ${translate("ảnh ·")} `}{dataset.reused ?
+            translate("Dùng lại version") : `${dataset.uploaded_files.toLocaleString(intlLocale)} file upload`}</span></div>)}
+        <details><summary data-testid="training-sync-log-toggle">{translate("Log đồng bộ")}</summary><pre className=
+          "training-script-preview" data-testid="training-sync-log">{selectedScript.sync_log || translate("Đang chờ log…")}
         </pre></details>
       </section>}
       {watched && <TrainingMonitor selected={watched} />}

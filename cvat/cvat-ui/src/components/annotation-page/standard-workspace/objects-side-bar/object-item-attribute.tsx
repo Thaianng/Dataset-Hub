@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { Col } from 'antd/lib/grid';
 import Select from 'antd/lib/select';
@@ -192,19 +193,19 @@ function ItemAttributeComponent(props: Props): JSX.Element {
             onKeyDownCapture={attributeKeydown}>
             <div className='cvat-object-item-content-heading'>
                 <span className='cvat-object-item-text-attribute-label' id={`attribute-label-${clientID}-${attrID}`}>
-                    {attrName === 'content' ? 'Nội dung' : attrName}
+                    {attrName === 'content' ? translate('Nội dung') : attrName}
                 </span>
                 <Segmented className='cvat-annotation-view-switch' size='small' value={view} aria-label=
-                    'Cách hiển thị nội dung'
+                    {translate('Cách hiển thị nội dung')}
                 options={[
                     {
                         value: 'rendered',
                         label: <span data-testid={
-                            `attribute-view-rendered-${clientID}-${attrID}`}>Hiển thị</span>,
+                            `attribute-view-rendered-${clientID}-${attrID}`}>{translate('Hiển thị')}</span>,
                     },
                     {
                         value: 'raw',
-                        label: <span data-testid={`attribute-view-raw-${clientID}-${attrID}`}>Raw</
+                        label: <span data-testid={`attribute-view-raw-${clientID}-${attrID}`}>{translate('Raw')}</
                             span>,
                     },
                 ]}
@@ -228,7 +229,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
             />}
             {view === 'rendered' && !readonly && !/<table[\s>]/i.test(localAttrValue) && <AnnotationTextEditor
                 key={`${clientID}-${attrID}`} value={localAttrValue} disabled={readonly}
-                label={attrName === 'content' ? 'Nội dung' : attrName}
+                label={attrName === 'content' ? translate('Nội dung') : attrName}
                 testId={`object-attribute-editor-${clientID}-${attrID}`} onChange={setAttributeValue}
             />}
             {view === 'rendered' && (readonly || /<table[\s>]/i.test(localAttrValue)) && <div
@@ -237,7 +238,7 @@ function ItemAttributeComponent(props: Props): JSX.Element {
                 data-testid={hasAnnotationHtml(localAttrValue) ? 'attribute-html-preview' :
                     `attribute-value-preview-${clientID}-${attrID}`}>
                 {localAttrValue ? <AnnotationContent content={localAttrValue} /> : <span className=
-                    'cvat-object-item-value-empty'>Chưa có nội dung</span>}
+                    'cvat-object-item-value-empty'>{translate('Chưa có nội dung')}</span>}
             </div>}
             <TableAttributeEditor clientID={clientID} attributeName={attrName} value={localAttrValue}
                 disabled={readonly} onChange={setAttributeValue} />

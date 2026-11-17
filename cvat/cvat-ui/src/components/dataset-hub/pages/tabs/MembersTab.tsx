@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert, Button, Form, Input, Modal, Select,
@@ -16,43 +18,43 @@ import type { DatasetRole } from "../../api/types";
 import { Icon } from "../../components/hf/icons";
 
 const AUDIT_ACTION_LABEL: Record<string, string> = {
-  "dataset.created": "Tạo dataset",
-  "dataset.deleted": "Xoá dataset",
-  "member.upserted": "Thêm/đổi role thành viên",
-  "member.removed": "Gỡ thành viên",
-  "user.created": "Tạo user",
-  "publish_request.created": "Gửi yêu cầu publish",
-  "publish_request.approved": "Duyệt yêu cầu publish",
-  "publish_request.rejected": "Từ chối yêu cầu publish",
+  "dataset.created": translate("Tạo dataset"),
+  "dataset.deleted": translate("Xoá dataset"),
+  "member.upserted": translate("Thêm/đổi role thành viên"),
+  "member.removed": translate("Gỡ thành viên"),
+  "user.created": translate("Tạo user"),
+  "publish_request.created": translate("Gửi yêu cầu publish"),
+  "publish_request.approved": translate("Duyệt yêu cầu publish"),
+  "publish_request.rejected": translate("Từ chối yêu cầu publish"),
 };
 
 /** Nhãn tiếng Việt cho các khoá trong AuditLogEntry.detail. Khoá lạ thì
  * hiện nguyên tên, không nuốt mất thông tin. */
 const AUDIT_DETAIL_LABEL: Record<string, string> = {
-  slug: "Slug",
-  role: "Vai trò",
-  user_id: "User",
-  delete_at: "Hạn xoá",
-  status: "Trạng thái",
-  visibility: "Hiển thị",
-  note: "Ghi chú",
-  request_id: "Mã yêu cầu",
-  reviewed_by: "Người duyệt",
-  requested_by: "Người gửi",
+  slug: translate("Slug"),
+  role: translate("Vai trò"),
+  user_id: translate("User"),
+  delete_at: translate("Hạn xoá"),
+  status: translate("Trạng thái"),
+  visibility: translate("Hiển thị"),
+  note: translate("Ghi chú"),
+  request_id: translate("Mã yêu cầu"),
+  reviewed_by: translate("Người duyệt"),
+  requested_by: translate("Người gửi"),
 };
 
 function formatAuditValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "boolean") return value ? "có" : "không";
+  if (typeof value === "boolean") return value ? translate("có") : translate("không");
   if (typeof value === "string") {
     // Chuỗi ISO -> giờ địa phương; các chuỗi khác giữ nguyên.
     const asDate = Date.parse(value);
     if (/^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(asDate)) {
-      return new Date(asDate).toLocaleString("vi-VN");
+      return new Date(asDate).toLocaleString(intlLocale);
     }
     return value;
   }
-  if (typeof value === "number") return value.toLocaleString("vi-VN");
+  if (typeof value === "number") return value.toLocaleString(intlLocale);
   return JSON.stringify(value);
 }
 
@@ -135,34 +137,34 @@ export default function MembersTab({ datasetId }: { datasetId: string }): React.
 
   return (
     <div className="sharing-panel">
-      <DatasetTabHeader title="Quyền truy cập dữ liệu" description={null}
-        actions={<><span className="hub-tab-count">{members?.length ?? "—"} thành viên</span>
-          <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>+ Thêm thành viên</button></>} />
+      <DatasetTabHeader title={translate("Quyền truy cập dữ liệu")} description={null}
+        actions={<><span className="hub-tab-count">{members?.length ?? "—"}{` ${translate("thành viên")}`}</span>
+          <button type="button" className="btn primary" data-testid="member-invite-open" onClick={() => setInviting(true)}>{translate("+ Thêm thành viên")}</button></>} />
 
       <div className="sharing-content">
         {actionError && !inviting && <div className="sharing-error" role="alert">{actionError}</div>}
-        <Modal title="Thêm thành viên" visible={inviting} onCancel={() => setInviting(false)} footer={null}
+        <Modal title={translate("Thêm thành viên")} visible={inviting} onCancel={() => setInviting(false)} footer={null}
           closable={!busy} maskClosable={!busy} keyboard={!busy}>
-          <p>Chọn tài khoản đã được quản trị viên tạo.</p>
+          <p>{translate("Chọn tài khoản đã được quản trị viên tạo.")}</p>
           <Form layout="vertical" onFinish={() => { void handleAdd(); }}>
-            <Form.Item label="Tên hiển thị" htmlFor="member-invite-name">
+            <Form.Item label={translate("Tên hiển thị")} htmlFor="member-invite-name">
               <Input id="member-invite-name" data-testid="member-invite-name" value={displayName} onChange={
-                (event) => setDisplayName(event.target.value)} placeholder="Nhập chính xác tên user" disabled={busy} />
+                (event) => setDisplayName(event.target.value)} placeholder={translate("Nhập chính xác tên user")} disabled={busy} />
             </Form.Item>
-            <Form.Item label="Vai trò" htmlFor="member-invite-role">
+            <Form.Item label={translate("Vai trò")} htmlFor="member-invite-role">
               <Select<DatasetRole> id="member-invite-role" data-testid="member-invite-role" value={role} onChange={
                 setRole} disabled={busy}
-              options={[{ value: "viewer", label: "Viewer · chỉ xem" }, {
+              options={[{ value: "viewer", label: translate("Viewer · chỉ xem") }, {
                 value: "editor",
                 label:
-                   "Editor · xem và sửa",
+                   translate("Editor · xem và sửa"),
               }]} />
             </Form.Item>
             {actionError && <Alert type="error" showIcon message={actionError} style={{ marginBottom: 16 }} />}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <Button disabled={busy} onClick={() => setInviting(false)}>Hủy</Button>
+              <Button disabled={busy} onClick={() => setInviting(false)}>{translate("Hủy")}</Button>
               <Button type="primary" htmlType="submit" loading={busy} disabled={!displayName.trim()} data-testid=
-                "member-invite-submit">Thêm thành viên</Button>
+                "member-invite-submit">{translate("Thêm thành viên")}</Button>
             </div>
           </Form>
         </Modal>
@@ -170,32 +172,31 @@ export default function MembersTab({ datasetId }: { datasetId: string }): React.
         <section className="sharing-members-card">
           <div className="sharing-section-heading">
             <span><Icon name="users" /></span>
-            <div><h3>Danh sách thành viên</h3><p>Chủ sở hữu và admin luôn có toàn quyền.</p></div>
+            <div><h3>{translate("Danh sách thành viên")}</h3><p>{translate("Chủ sở hữu và admin luôn có toàn quyền.")}</p></div>
           </div>
 
           {loadError && <div className="sharing-error" role="alert">{loadError}</div>}
-          {!members && !loadError && <div className="sharing-empty">Đang tải danh sách thành viên…</div>}
+          {!members && !loadError && <div className="sharing-empty">{translate("Đang tải danh sách thành viên…")}</div>}
           {members?.length === 0 && <div className="sharing-empty"><Icon name=
-            "users" /><strong>Chưa chia sẻ cho ai</strong><p>Bấm “Thêm thành viên” để cấp quyền.</p></div>}
+            "users" /><strong>{translate("Chưa chia sẻ cho ai")}</strong><p>{translate("Bấm “Thêm thành viên” để cấp quyền.")}</p></div>}
           {members && members.length > 0 && (
             <div className="sharing-member-list">
               {members.map((member) => (
                 <article className="sharing-member-row" key={member.user_id}>
                   <span className="sharing-member-avatar">{member.display_name.slice(0, 1).toUpperCase()}</span>
                   <div className="sharing-member-identity"><strong>{member.display_name}
-                  </strong><small>Được thêm bởi {member.added_by} · {
-                    new Date(member.created_at).toLocaleString("vi-VN")}</small></div>
+                  </strong><small>{`${translate("Được thêm bởi")} `}{member.added_by} · {
+                    new Date(member.created_at).toLocaleString(intlLocale)}</small></div>
                   <label className="sharing-role-select">
-                    <span>Vai trò</span>
+                    <span>{translate("Vai trò")}</span>
                     <select value={member.role} onChange={(event) => handleRoleChange(member.user_id,
                       event.target.value as DatasetRole)}>
-                      <option value="viewer">Viewer</option>
-                      <option value="editor">Editor</option>
+                      <option value="viewer">{translate("Viewer")}</option>
+                      <option value="editor">{translate("Editor")}</option>
                     </select>
                   </label>
-                  <button type="button" className="sharing-remove-button" onClick={() => handleRemove(member.user_id)} aria-label={`Gỡ ${member.display_name}`}>
-                    <Icon name="trash" /> Gỡ
-                  </button>
+                  <button type="button" className="sharing-remove-button" onClick={() => handleRemove(member.user_id)} aria-label={formatMessage("Gỡ {0}", [String(member.display_name)])}>
+                    <Icon name="trash" />{` ${translate("Gỡ")}`}</button>
                 </article>
               ))}
             </div>
@@ -203,21 +204,21 @@ export default function MembersTab({ datasetId }: { datasetId: string }): React.
         </section>
 
         <details className="sharing-audit-card">
-          <summary data-testid="member-audit-toggle">Nhật ký thay đổi quyền</summary>
+          <summary data-testid="member-audit-toggle">{translate("Nhật ký thay đổi quyền")}</summary>
           {auditError && <div className="sharing-error" role="alert">{auditError}</div>}
           {auditForbidden && <div className="sharing-audit-locked"><Icon name=
-            "lock" /><span><strong>Nhật ký được bảo vệ</strong><small>Chỉ chủ sở hữu hoặc admin có thể xem.</small></span></div>}
-          {auditEntries?.length === 0 && <div className="sharing-empty">Chưa có thay đổi quyền nào được ghi nhận.</div>}
+            "lock" /><span><strong>{translate("Nhật ký được bảo vệ")}</strong><small>{translate("Chỉ chủ sở hữu hoặc admin có thể xem.")}</small></span></div>}
+          {auditEntries?.length === 0 && <div className="sharing-empty">{translate("Chưa có thay đổi quyền nào được ghi nhận.")}</div>}
           {auditEntries && auditEntries.length > 0 && (
             <div className="sharing-audit-list">
               {auditEntries.map((entry) => (
                 <article key={entry.audit_id} className="sharing-audit-row">
                   <span className="sharing-audit-dot" />
                   <div><strong>{AUDIT_ACTION_LABEL[entry.action] ?? entry.action}</strong><small>{entry.actor ??
-                     "Service key"} · {new Date(entry.at).toLocaleString("vi-VN")}</small></div>
+                     translate("Service key")} · {new Date(entry.at).toLocaleString(intlLocale)}</small></div>
                   {Object.keys(entry.detail).length > 0 && (
                     <details className="sharing-audit-detail">
-                      <summary>Chi tiết</summary>
+                      <summary>{translate("Chi tiết")}</summary>
                       <dl>
                         {Object.entries(entry.detail).map(([key, value]) => (
                           <div key={key}>

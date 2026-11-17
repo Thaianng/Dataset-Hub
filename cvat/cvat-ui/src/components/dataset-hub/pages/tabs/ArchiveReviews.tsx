@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -17,20 +18,20 @@ interface FolderPage { items: Entry[]; next_offset: number | null; data_count: n
   ignored_count: number; total_count: number }
 interface Preview { kind: string; url?: string; text?: string; truncated?: boolean }
 const STATES: Record<string, string> = {
-  queued: "Chờ giải nén",
-  extracting: "Đang giải nén và lưu file",
-  review: "Chọn dữ liệu",
-  importing: "Đang nhập",
-  done: "Đã nhập",
-  failed: "Cần kiểm tra",
+  queued: translate("Chờ giải nén"),
+  extracting: translate("Đang giải nén và lưu file"),
+  review: translate("Chọn dữ liệu"),
+  importing: translate("Đang nhập"),
+  done: translate("Đã nhập"),
+  failed: translate("Cần kiểm tra"),
 };
-const ROLES = [{ value: "ignore", label: <span data-testid="archive-option-ignore">Bỏ qua</span> }, {
+const ROLES = [{ value: "ignore", label: <span data-testid="archive-option-ignore">{translate("Bỏ qua")}</span> }, {
   value: "data",
-  label: <span data-testid="archive-option-data">Dữ liệu</span>,
+  label: <span data-testid="archive-option-data">{translate("Dữ liệu")}</span>,
 }, {
   value: "label",
   label: <span data-testid=
-    "archive-option-label">Nhãn</span>,
+    "archive-option-label">{translate("Nhãn")}</span>,
 }];
 
 export default function ArchiveReviews({ datasetId, onSourceCreated }: { datasetId: string; onSourceCreated: () =>
@@ -92,10 +93,10 @@ void }): JSX.Element {
     } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   }
   return <div className="hub-archive-reviews">
-    <Card size="small" title="Tải gói dữ liệu từ URL">
+    <Card size="small" title={translate("Tải gói dữ liệu từ URL")}>
       <Space.Compact className="hub-archive-url">
         <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://…/dataset.zip"
-          aria-label="URL gói dữ liệu" data-testid="archive-url" />
+          aria-label={translate("URL gói dữ liệu")} data-testid="archive-url" />
         <Button icon={<UploadOutlined />} loading={busy} disabled={!url.trim()} data-testid="archive-download"
           onClick={() => {
             void action(async () => {
@@ -103,59 +104,59 @@ void }): JSX.Element {
                 kind: "http", uri: url.trim(), source_system: "url-review", created_by: "web", auto_start: true,
               }); setUrl(""); onSourceCreated();
             });
-          }}>Tải về để chọn</Button>
+          }}>{translate("Tải về để chọn")}</Button>
       </Space.Compact>
-      <p>ZIP, TAR, TAR.GZ, TAR.ZST · Tải và giải nén trước. Chỉ nhập những file bạn chọn vào dataset.</p>
+      <p>{translate("ZIP, TAR, TAR.GZ, TAR.ZST · Tải và giải nén trước. Chỉ nhập những file bạn chọn vào dataset.")}</p>
     </Card>
     {error && <Alert type="error" showIcon message={error} />}
     {reviews.map((review) => <Card key={review.review_id} size="small" className="hub-archive-card" title={
       <Space><FolderOpenOutlined />{review.filename}<Tag>{STATES[review.status]}</Tag></Space>}
     extra={<Button data-testid={`archive-review-open-${review.review_id}`} onClick={() => {
       setSelected(review.review_id); setFormat("auto"); setDirectory(""); setOffset(0);
-    }}>Xem thư mục</Button>}>
+    }}>{translate("Xem thư mục")}</Button>}>
       {review.duplicate_files > 0 && <Alert type="info" showIcon message={
-        `Đã gộp ${review.duplicate_files} mục trùng tên và cùng nội dung.`} />}
+        formatMessage("Đã gộp {0} mục trùng tên và cùng nội dung.", [String(review.duplicate_files)])} />}
       {review.error && <Alert type="error" message={review.error} action={<Button onClick={() => {
         void action(() => archiveReviewRequest(datasetId, `/${review.review_id}/retry`, { method: "POST" }));
       }}
-      >Thử lại / sửa lựa chọn</Button>} />}
+      >{translate("Thử lại / sửa lựa chọn")}</Button>} />}
       {selected === review.review_id && <>
         <Space wrap className="hub-archive-toolbar"><Button icon={<ArrowLeftOutlined />} disabled={!directory}
           onClick={() => { setDirectory(directory.split("/").slice(0, -1).join("/")); setOffset(0); }}
-        >Lên thư mục</Button>
+        >{translate("Lên thư mục")}</Button>
         <strong data-testid="archive-directory">/{directory}</strong>
-        <Select aria-label="Vai trò cả thư mục" placeholder="Chọn cả thư mục…" disabled={busy ||
+        <Select aria-label={translate("Vai trò cả thư mục")} placeholder={translate("Chọn cả thư mục…")} disabled={busy ||
              review.status !== "review"} options={ROLES} onChange={(role) => assign(directory, true, role)} value={
           null} style={{ minWidth: 180 }} />
         </Space>
-        {page && <Space wrap><Tag>{review.status === "extracting" ? `${page.total_count} / ${review.total_files ??
-           "…"} file đã lưu` : `${page.total_count} file`}</Tag><Tag color="blue">{
-          page.data_count} dữ liệu</Tag><Tag color="gold">{page.label_count} nhãn</Tag><Tag>{
-          page.ignored_count} bỏ qua</Tag></Space>}
+        {page && <Space wrap><Tag>{review.status === "extracting" ? formatMessage("{0} / {1} file đã lưu", [String(page.total_count), String(review.total_files ??
+           "…")]) : `${page.total_count} file`}</Tag><Tag color="blue">{
+          page.data_count}{` ${translate("dữ liệu")}`}</Tag><Tag color="gold">{page.label_count}{` ${translate("nhãn")}`}</Tag><Tag>{
+          page.ignored_count}{` ${translate("bỏ qua")}`}</Tag></Space>}
         <Table<Entry> size="small" rowKey="path" dataSource={page?.items ?? []} loading={folderQuery.isPending &&
            !folderQuery.isError} pagination={false} columns={[
           {
-            title: "Thư mục / File",
+            title: translate("Thư mục / File"),
             key: "path",
             render: (_, entry) => <Button type="link" data-testid={`archive-entry-${entry.path}`} icon={
               entry.directory ? <FolderOpenOutlined /> : <FileOutlined />} onClick={() => {
               if (entry.directory) { setDirectory(entry.path); setOffset(0); } else void openPreview(entry.path);
             }}>{entry.path.split("/").pop()}</Button>,
           },
-          { title: "Số file", dataIndex: "files", width: 80 },
+          { title: translate("Số file"), dataIndex: "files", width: 80 },
           {
-            title: "Dung lượng",
+            title: translate("Dung lượng"),
             key: "size",
             width: 110,
             render: (_, entry) => `${(entry.size_bytes / 1024).toFixed(1)} KB`,
           },
           {
-            title: "Sử dụng làm",
+            title: translate("Sử dụng làm"),
             key: "role",
             width: 150,
             render: (_, entry) => <Select data-testid={
-              `archive-role-${entry.path}`} aria-label={`Vai trò ${entry.path}`} value={entry.role === "mixed" ?
-              null : entry.role} placeholder="Nhiều lựa chọn" disabled={busy || review.status !== "review"}
+              `archive-role-${entry.path}`} aria-label={formatMessage("Vai trò {0}", [String(entry.path)])} value={entry.role === "mixed" ?
+              null : entry.role} placeholder={translate("Nhiều lựa chọn")} disabled={busy || review.status !== "review"}
             options={ROLES} onChange={(role) => assign(entry.path, entry.directory, role)} style={{
               width:
                "100%",
@@ -163,23 +164,23 @@ void }): JSX.Element {
           },
         ]} />
         <Space className="hub-archive-toolbar"><Button disabled={offset === 0} onClick={() => setOffset(Math.max(0,
-          offset - 100))}>Trang trước</Button><Button disabled={page?.next_offset == null} onClick={() => setOffset(
-          page!.next_offset!)}>Trang sau</Button></Space>
+          offset - 100))}>{translate("Trang trước")}</Button><Button disabled={page?.next_offset == null} onClick={() => setOffset(
+          page!.next_offset!)}>{translate("Trang sau")}</Button></Space>
         {review.status === "review" && <Space wrap className="hub-archive-toolbar">
-          <Select aria-label="Định dạng nhãn" data-testid="archive-label-format" value={format} onChange={setFormat}
-            options={[{ value: "auto", label: "Tự nhận diện định dạng" }, { value: "coco", label: "COCO" }, {
+          <Select aria-label={translate("Định dạng nhãn")} data-testid="archive-label-format" value={format} onChange={setFormat}
+            options={[{ value: "auto", label: translate("Tự nhận diện định dạng") }, { value: "coco", label: "COCO" }, {
               value:
                "yolo",
-              label: "YOLO TXT · data.yaml",
+              label: translate("YOLO TXT · data.yaml"),
             }, {
               value: "custom",
               label: <span data-testid=
-                "archive-option-custom">Custom · bbox 0–1000</span>,
+                "archive-option-custom">{translate("Custom · bbox 0–1000")}</span>,
             }]} />
-          <Select aria-label="Tác vụ nhãn" value={task} onChange={setTask} options={[{
+          <Select aria-label={translate("Tác vụ nhãn")} value={task} onChange={setTask} options={[{
             value: "object-detection",
-            label: "Object detection",
-          }, { value: "image-segmentation", label: "Segmentation" }]} />
+            label: translate("Object detection"),
+          }, { value: "image-segmentation", label: translate("Segmentation") }]} />
           <Button type="primary" data-testid="archive-import" disabled={busy || !page?.data_count} loading={busy}
             onClick={() => {
               void action(() => archiveReviewRequest(datasetId, `/${selected}/import`, {
@@ -187,7 +188,7 @@ void }): JSX.Element {
              "POST",
                 body: JSON.stringify({ task, label_format: format }),
               }));
-            }}>Nhập phần đã chọn</Button>
+            }}>{translate("Nhập phần đã chọn")}</Button>
         </Space>}
       </>}
     </Card>)}
@@ -195,7 +196,7 @@ void }): JSX.Element {
       onCancel={() => setPreview(null)} width={900}>
       {preview?.kind === "image" ? <img src={preview.url} alt={previewName} className=
         "hub-archive-preview-image" /> : <pre className="hub-archive-preview-text">{preview?.text}</pre>}
-      {preview?.truncated && <p>Đang xem 64 KB đầu của file.</p>}
+      {preview?.truncated && <p>{translate("Đang xem 64 KB đầu của file.")}</p>}
     </Modal>
   </div>;
 }

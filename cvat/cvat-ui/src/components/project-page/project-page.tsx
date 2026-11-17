@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, {
     useCallback, useEffect, useRef, useState,
@@ -102,7 +103,7 @@ export default function ProjectPageComponent(): JSX.Element {
                 }).catch((error: Error) => {
                     if (mounted.current) {
                         notification.error({
-                            message: 'Could not receive the requested project from the server',
+                            message: translate('Could not receive the requested project from the server'),
                             description: error.toString(),
                         });
                     }
@@ -113,8 +114,8 @@ export default function ProjectPageComponent(): JSX.Element {
                 });
         } else {
             notification.error({
-                message: 'Could not receive the requested project from the server',
-                description: `Requested project id "${id}" is not valid`,
+                message: translate('Could not receive the requested project from the server'),
+                description: formatMessage('Requested project id "{0}" is not valid', [String(id)]),
             });
             setFetchingProject(false);
         }
@@ -238,7 +239,7 @@ export default function ProjectPageComponent(): JSX.Element {
             )}
         </BulkWrapper>
     ) : (
-        <Empty description='No tasks found' />
+        <Empty description={translate('No tasks found')} />
     );
 
     return (
@@ -275,7 +276,7 @@ export default function ProjectPageComponent(): JSX.Element {
                                     }}
                                     defaultValue={tasksQuery.search ?? ''}
                                     className='cvat-project-page-tasks-search-bar'
-                                    placeholder='Search ...'
+                                    placeholder={translate('Search ...')}
                                 />
                                 <ResourceSelectionInfo
                                     selectedCount={selectedCount}
@@ -289,7 +290,7 @@ export default function ProjectPageComponent(): JSX.Element {
                                         setVisibility({ ...defaultVisibility, sorting: visible })
                                     )}
                                     defaultFields={tasksQuery.sort?.split(',') || ['-ID']}
-                                    sortingFields={['ID', 'Owner', 'Status', 'Assignee', 'Updated date', 'Subset', 'Mode', 'Dimension', 'Name']}
+                                    sortingFields={['ID', 'Owner', 'Status', 'Assignee', translate('Updated date'), 'Subset', 'Mode', 'Dimension', 'Name']}
                                     onApplySorting={(sorting: string | null) => {
                                         dispatch(getProjectTasksAsync({
                                             ...tasksQuery,
@@ -340,17 +341,13 @@ export default function ProjectPageComponent(): JSX.Element {
                                         icon={<PlusOutlined />}
                                         className='cvat-create-task-button'
                                         onClick={() => history.push(`/tasks/create?projectId=${id}`)}
-                                    >
-                                        Create a new task
-                                    </Button>
+                                    >{translate('Create a new task')}</Button>
                                     <Button
                                         type='primary'
                                         icon={<span className='anticon'><MultiPlusIcon /></span>}
                                         className='cvat-create-multi-tasks-button'
                                         onClick={() => history.push(`/tasks/create?projectId=${id}&many=true`)}
-                                    >
-                                        Create multi tasks
-                                    </Button>
+                                    >{translate('Create multi tasks')}</Button>
                                 </CvatDropdownMenuPaper>
                             )}
                         >

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -61,7 +62,7 @@ function ObjectItemElementComponent(props: OwnProps): JSX.Element {
                 style={{ fontSize: 10 }}
                 className='cvat-objects-sidebar-state-item-object-type-text'
             >
-                {`${element.label.name} [${element.shapeType.toUpperCase()}]`}
+                {`${element.label.name} [${translateValue(element.shapeType).toUpperCase()}]`}
             </Text>
             <ObjectButtonsContainer clientID={element.clientID} />
             {!!element.label.attributes.length && (

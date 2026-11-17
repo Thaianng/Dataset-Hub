@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
   Alert, Button, Collapse, Form, InputNumber, Modal, Select, Space, Table, Tabs, Tag,
@@ -27,29 +29,29 @@ export default function Engagement({
     {(admin || canManage) && <PartnerImageOverview items={[item]} />}
     {item.provision && <Alert showIcon
       type={item.provision.state === "failed" ? "error" : item.provision.state === "queued" ? "info" : "success"}
-      message={item.provision.state === "failed" ? "Tạo job đã dừng" : item.provision.state === "queued" ? "Đang tạo job" : "Đã tạo xong job"}
+      message={item.provision.state === "failed" ? translate("Tạo job đã dừng") : item.provision.state === "queued" ? translate("Đang tạo job") : translate("Đã tạo xong job")}
       description={item.provision.error} />}
-    {item.release_error && <Alert type="error" showIcon message="Chưa phát hành được phiên bản" description={item.release_error} />}
-    {item.released_version ? <Tag color="green">Phiên bản: {item.released_version}</Tag> :
+    {item.release_error && <Alert type="error" showIcon message={translate("Chưa phát hành được phiên bản")} description={item.release_error} />}
+    {item.released_version ? <Tag color="green">{`${translate("Phiên bản:")} `}{item.released_version}</Tag> :
       item.jobs.length > 0 && item.jobs.every((job) => job.stage === "acceptance" && job.state === "completed") &&
-        <Tag color="processing">Đã nghiệm thu · đang tạo phiên bản</Tag>}
+        <Tag color="processing">{translate("Đã nghiệm thu · đang tạo phiên bản")}</Tag>}
     {error && <Alert type="error" message={error} showIcon />}
     {admin && !item.closed && <Button className="partner-close-engagement" data-testid={`engagement-close-${item.id}`} disabled={busy || !item.released_version} onClick={() => Modal.confirm({
-      title: "Kết thúc đợt giao dataset?",
-      content: "Các job phải được nghiệm thu trước khi đóng đợt giao. Lịch sử được giữ lại.",
+      title: translate("Kết thúc đợt giao dataset?"),
+      content: translate("Các job phải được nghiệm thu trước khi đóng đợt giao. Lịch sử được giữ lại."),
       onOk: () => perform(() => closeEngagement(item.id)),
-    })}>Kết thúc đợt giao</Button>}
+    })}>{translate("Kết thúc đợt giao")}</Button>}
     {!admin && canManage && <Form className="partner-quota-form" layout="inline" initialValues={{ jobs: item.max_active_jobs, rejects: item.max_rejections }}
       disabled={busy || item.closed} onFinish={(values: { jobs: number; rejects: number }) => {
         void perform(() => saveEngagementQuota(item.id, values.jobs, values.rejects));
       }}>
-      <Form.Item name="jobs" label="Job/người" rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
-      <Form.Item name="rejects" label="Ngưỡng trả sửa" rules={[{ required: true }]}><InputNumber min={1} max={100} /></Form.Item>
-      <Button htmlType="submit" data-testid={`engagement-quota-${item.id}`} loading={busy}>Lưu quota</Button>
+      <Form.Item name="jobs" label={translate("Job/người")} rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
+      <Form.Item name="rejects" label={translate("Ngưỡng trả sửa")} rules={[{ required: true }]}><InputNumber min={1} max={100} /></Form.Item>
+      <Button htmlType="submit" data-testid={`engagement-quota-${item.id}`} loading={busy}>{translate("Lưu quota")}</Button>
     </Form>}
     {!admin && canManage && <Collapse items={[{
       key: "team",
-      label: `Đội ngũ & quota · ${item.members.length} người`,
+      label: formatMessage("Đội ngũ & quota · {0} người", [String(item.members.length)]),
       children:
       <Space direction="vertical" style={{ width: "100%" }}>{item.members.map((member) => {
         const quota = item.quotas.find((entry) => entry.user_id === member.id);
@@ -61,35 +63,35 @@ export default function Engagement({
           onFinish={(values: { jobs: number; rejects: number }) => {
             void perform(() => savePartnerPersonQuota(item.id, member.id, values.jobs, values.rejects));
           }}>
-          <Form.Item><strong>{member.name}</strong>{member.reviewer && <Tag>Reviewer</Tag>}</Form.Item>
-          <Form.Item name="jobs" label="Job" rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
-          <Form.Item name="rejects" label="Lượt trả sửa" rules={[{ required: true }]}><InputNumber min={1} max={100} /></Form.Item>
-          <Button htmlType="submit" data-testid={`person-quota-${member.id}`}>Lưu</Button>
+          <Form.Item><strong>{member.name}</strong>{member.reviewer && <Tag>{translate("Reviewer")}</Tag>}</Form.Item>
+          <Form.Item name="jobs" label={translate("Job")} rules={[{ required: true }]}><InputNumber min={1} max={1000} /></Form.Item>
+          <Form.Item name="rejects" label={translate("Lượt trả sửa")} rules={[{ required: true }]}><InputNumber min={1} max={100} /></Form.Item>
+          <Button htmlType="submit" data-testid={`person-quota-${member.id}`}>{translate("Lưu")}</Button>
         </Form>;
       })}</Space>,
     }]} />}
     <Tabs className="partner-work-tabs" data-testid={`engagement-tabs-${item.id}`} items={[{
       key: "jobs",
-      label: `Công việc (${item.jobs.length})`,
+      label: formatMessage("Công việc ({0})", [String(item.jobs.length)]),
       children: <>
-        <div className="partner-jobs-heading"><h3>Công việc</h3><Select aria-label="Trạng thái công việc" value={filter} onChange={setFilter} style={{ width: 220 }} options={[
-          { value: "validation", label: "Chờ review" }, { value: "annotation", label: "Gán nhãn / cần sửa" },
-          { value: "acceptance", label: "Nghiệm thu" }, { value: "all", label: "Tất cả" },
+        <div className="partner-jobs-heading"><h3>{translate("Công việc")}</h3><Select aria-label={translate("Trạng thái công việc")} value={filter} onChange={setFilter} style={{ width: 220 }} options={[
+          { value: "validation", label: translate("Chờ review") }, { value: "annotation", label: translate("Gán nhãn / cần sửa") },
+          { value: "acceptance", label: translate("Nghiệm thu") }, { value: "all", label: translate("Tất cả") },
         ]} /></div>
         <Table className="partner-jobs-table" rowKey="id" size="small" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 700 }} columns={[
-          { title: "Job", dataIndex: "id", render: (id: number, job: EngagementJob) => <Link to={`/tasks/${job.task_id}/jobs/${id}`}>#{id}</Link> },
-          { title: "Ảnh", dataIndex: "images" }, { title: "Đã gán", dataIndex: "worked" }, { title: "Đã duyệt", dataIndex: "accepted" }, { title: "Cần sửa", dataIndex: "rejected" },
-          { title: "Không nhãn", dataIndex: "unlabeled", render: (count: number | null) => (count === null ? "—" : count.toLocaleString("vi-VN")) },
+          { title: translate("Job"), dataIndex: "id", render: (id: number, job: EngagementJob) => <Link to={`/tasks/${job.task_id}/jobs/${id}`}>#{id}</Link> },
+          { title: translate("Ảnh"), dataIndex: "images" }, { title: translate("Đã gán"), dataIndex: "worked" }, { title: translate("Đã duyệt"), dataIndex: "accepted" }, { title: translate("Cần sửa"), dataIndex: "rejected" },
+          { title: translate("Không nhãn"), dataIndex: "unlabeled", render: (count: number | null) => (count === null ? "—" : count.toLocaleString(intlLocale)) },
           {
-            title: "Trạng thái",
+            title: translate("Trạng thái"),
             render: (_: string, job: EngagementJob) => <Tag>{job.state === "completed" ? "Hoàn thành" :
-              job.state === "rejected" ? job.assignee_id ? "Cần sửa" : "Chờ chuyển người" :
-                job.stage === "validation" ? "Chờ review" : job.stage === "acceptance" ? "Chờ nghiệm thu" : "Gán nhãn"}</Tag>,
+              job.state === "rejected" ? job.assignee_id ? "Cần sửa" : translate("Chờ chuyển người") :
+                job.stage === "validation" ? "Chờ review" : job.stage === "acceptance" ? "Chờ nghiệm thu" : translate("Gán nhãn")}</Tag>,
           },
           {
-            title: "Annotator",
+            title: translate("Annotator"),
             render: (_: string, job: EngagementJob) => <Select style={{ width: 200 }} value={job.assignee_id}
-              placeholder="Chọn người nhận" disabled={!canManage || busy || item.closed || (job.stage !== "annotation" && job.assignee_id !== null)}
+              placeholder={translate("Chọn người nhận")} disabled={!canManage || busy || item.closed || (job.stage !== "annotation" && job.assignee_id !== null)}
               data-testid={`engagement-assignee-${job.id}`} options={item.members.map((member) => ({ value: member.id, label: member.name }))}
               onChange={(id: number) => { void perform(() => assignEngagementJob(item.id, job.id, id)); }} />,
           },
@@ -97,11 +99,11 @@ export default function Engagement({
       </>,
     }, ...((admin || canManage) ? [{
       key: "performance",
-      label: <span data-testid={`engagement-performance-tab-${item.id}`}>Hiệu suất</span>,
+      label: <span data-testid={`engagement-performance-tab-${item.id}`}>{translate("Hiệu suất")}</span>,
       children: <PartnerAnnotatorStatistics partnerName={item.partner_name}
         items={[item]} members={item.members} renderActions={null} />,
     }, {
-      key: "activity", label: "Thời gian", children: <EngagementActivity item={item} />,
+      key: "activity", label: translate("Thời gian"), children: <EngagementActivity item={item} />,
     }] : [])]} />
   </div>;
 }

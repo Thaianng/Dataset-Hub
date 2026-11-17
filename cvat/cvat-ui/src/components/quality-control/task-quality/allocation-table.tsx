@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useCallback } from 'react';
 import { useHistory } from 'react-router';
 import { useSelector } from 'react-redux';
@@ -95,7 +96,7 @@ function AllocationTable(props: Readonly<Props>): JSX.Element | null {
 
     const columns = [
         {
-            title: 'Frame',
+            title: translate('Frame'),
             dataIndex: 'frame',
             key: 'frame',
             align: 'center' as const,
@@ -116,7 +117,7 @@ function AllocationTable(props: Readonly<Props>): JSX.Element | null {
             ),
         },
         {
-            title: 'Name',
+            title: translate('Name'),
             dataIndex: 'name',
             key: 'name',
             align: 'center' as const,
@@ -143,12 +144,12 @@ function AllocationTable(props: Readonly<Props>): JSX.Element | null {
             },
         },
         {
-            title: 'Actions',
+            title: translate('Actions'),
             dataIndex: 'active',
             key: 'actions',
             filters: [
-                { text: 'Active', value: true },
-                { text: 'Excluded', value: false },
+                { text: translate('Active'), value: true },
+                { text: translate('Excluded'), value: false },
             ],
             align: 'center' as const,
             sorter: sorter('active'),
@@ -172,7 +173,7 @@ function AllocationTable(props: Readonly<Props>): JSX.Element | null {
 
     return (
         <CVATTable
-            tableTitle='Frames'
+            tableTitle={translate('Frames')}
             searchDataIndex={['name']}
             csvExport={{ filename: `allocation-table-task_${task.id}.csv` }}
             className='cvat-frame-allocation-table'

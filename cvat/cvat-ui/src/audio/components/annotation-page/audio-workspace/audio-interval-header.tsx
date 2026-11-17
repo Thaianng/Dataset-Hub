@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage } from 'i18n';
 import React from 'react';
 
 import { AudioIntervalState, Label } from 'cvat-core-wrapper';
@@ -48,8 +50,8 @@ export default function AudioIntervalHeader({
                         onChangeLabel={onChangeLabel}
                     />
                     {source ? (
-                        <span className='cvat-audio-interval-header-source' title={`Source: ${source}`}>
-                            ({source})
+                        <span className='cvat-audio-interval-header-source' title={formatMessage('Source: {0}', [translateValue(source)])}>
+                            ({translateValue(source)})
                         </span>
                     ) : null}
                 </div>

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useCallback } from 'react';
 import Text from 'antd/lib/typography/Text';
 import Form from 'antd/lib/form';
@@ -31,7 +32,7 @@ function ConsensusSettingsTab(props: Readonly<Props>): JSX.Element | null {
             setSettings(values);
         } catch (error) {
             notification.error({
-                message: 'Could not save consensus settings',
+                message: translate('Could not save consensus settings'),
                 description: formFieldsError(error).map((text: string): JSX.Element => <div>{text}</div>),
                 className: 'cvat-notification-save-consensus-settings-failed',
             });
@@ -56,7 +57,7 @@ function ConsensusSettingsTab(props: Readonly<Props>): JSX.Element | null {
                     settings={settings}
                     onSave={onSave}
                 />
-            ) : <Text>No consensus settings found</Text> }
+            ) : <Text>{translate('No consensus settings found')}</Text> }
         </div>
     );
 }

@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React, { useEffect, useCallback } from 'react';
 import { Col } from 'antd/lib/grid';
 import Icon, { InfoCircleOutlined } from '@ant-design/icons';
@@ -64,8 +66,8 @@ function AudioRightGroup(props: Props): JSX.Element {
             }
         }).catch((error: unknown) => {
             notification.error({
-                message: 'Could not receive annotation guide',
-                description: error instanceof Error ? error.message : 'Unknown error',
+                message: translate('Could not receive annotation guide'),
+                description: error instanceof Error ? error.message : translate('Unknown error'),
             });
         });
     }, [jobInstance]);
@@ -83,7 +85,7 @@ function AudioRightGroup(props: Props): JSX.Element {
             try {
                 seenGuides = JSON.parse(localStorage.getItem('seenGuides') || '[]');
                 if (!Array.isArray(seenGuides) || seenGuides.some((el) => !Number.isInteger(el))) {
-                    throw new Error('Wrong structure stored in local storage');
+                    throw new Error(translate('Wrong structure stored in local storage'));
                 }
             } catch (_error: unknown) {
                 seenGuides = [];
@@ -116,27 +118,21 @@ function AudioRightGroup(props: Props): JSX.Element {
                     }
                 }}
             >
-                <Icon component={FullscreenIcon} />
-                Fullscreen
-            </Button>
+                <Icon component={FullscreenIcon} />{translate('Fullscreen')}</Button>
             { jobInstance.guideId !== null && (
                 <Button
                     type='link'
                     className='cvat-annotation-header-guide-button cvat-annotation-header-button'
                     onClick={openGuide}
                 >
-                    <Icon component={GuideIcon} />
-                    Guide
-                </Button>
+                    <Icon component={GuideIcon} />{translate('Guide')}</Button>
             )}
             <Button
                 type='link'
                 className='cvat-annotation-header-info-button cvat-annotation-header-button'
                 onClick={showStatistics}
             >
-                <InfoCircleOutlined />
-                Info
-            </Button>
+                <InfoCircleOutlined />{translate('Info')}</Button>
             <Button
                 type='link'
                 className={`cvat-annotation-header-filters-button cvat-annotation-header-button ${filters ?
@@ -144,9 +140,7 @@ function AudioRightGroup(props: Props): JSX.Element {
                 }`}
                 onClick={showFilters}
             >
-                <Icon component={FilterIcon} />
-                Filters
-            </Button>
+                <Icon component={FilterIcon} />{translate('Filters')}</Button>
             <div>
                 <Select
                     popupClassName='cvat-workspace-selector-dropdown'
@@ -155,7 +149,7 @@ function AudioRightGroup(props: Props): JSX.Element {
                     value={workspace}
                 >
                     <Select.Option key={Workspace.AUDIO} value={Workspace.AUDIO}>
-                        {Workspace.AUDIO}
+                        {translateValue(Workspace.AUDIO)}
                     </Select.Option>
                 </Select>
             </div>

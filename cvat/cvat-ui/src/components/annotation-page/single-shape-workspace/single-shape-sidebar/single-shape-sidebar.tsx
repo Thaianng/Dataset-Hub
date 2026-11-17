@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import {
     useDispatch, useSelector, useStore,
 } from 'react-redux';
@@ -56,20 +58,14 @@ function cancelCurrentCanvasOp(state: CombinedState): void {
 }
 
 function makeMessage(label: Label, labelType: State['labelType'], pointsCount: number): JSX.Element {
-    let readableShape = '';
-    if (labelType === LabelType.POINTS) {
-        readableShape = pointsCount === 1 ? 'one point' : `${pointsCount} points`;
-    } else if (labelType === LabelType.ELLIPSE) {
-        readableShape = 'an ellipse';
-    } else {
-        readableShape = `a ${labelType}`;
-    }
+    const readableShape = labelType === LabelType.POINTS ?
+        formatMessage('{0} points', [String(pointsCount)]) : translateValue(labelType);
 
     return (
         <>
-            <Text>Annotate</Text>
+            <Text>{translate('Annotate')}</Text>
             <Text strong>{` ${label.name} `}</Text>
-            <Text>on the image, using</Text>
+            <Text>{translate('on the image, using')}</Text>
             <Text strong>{` ${readableShape} `}</Text>
         </>
     );
@@ -174,27 +170,27 @@ const reducer = (state: State, action: ActionUnion<typeof actionCreators>): Stat
 
 const componentShortcuts = {
     SWITCH_DRAW_MODE_SINGLE_SHAPE: {
-        name: 'Draw mode',
+        name: translate('Draw mode'),
         description:
-            'Repeat the latest procedure of drawing with the same parameters',
+            translate('Repeat the latest procedure of drawing with the same parameters'),
         sequences: ['n'],
         scope: ShortcutScope.SINGLE_SHAPE_ANNOTATION_WORKSPACE,
     },
     CANCEL_SINGLE_SHAPE: {
-        name: 'Cancel',
-        description: 'Cancel any active canvas mode',
+        name: translate('Cancel'),
+        description: translate('Cancel any active canvas mode'),
         sequences: ['esc'],
         scope: ShortcutScope.SINGLE_SHAPE_ANNOTATION_WORKSPACE,
     },
     DELETE_OBJECT_SINGLE_SHAPE: {
-        name: 'Delete object',
-        description: 'Delete an active object. Use shift to force delete of locked objects',
+        name: translate('Delete object'),
+        description: translate('Delete an active object. Use shift to force delete of locked objects'),
         sequences: ['del', 'shift+del'],
         scope: ShortcutScope.SINGLE_SHAPE_ANNOTATION_WORKSPACE,
     },
     HIDE_MASK_SINGLE_SHAPE: {
-        name: 'Hide mask',
-        description: 'Hide currently edited mask',
+        name: translate('Hide mask'),
+        description: translate('Hide currently edited mask'),
         sequences: ['h'],
         scope: ShortcutScope.SINGLE_SHAPE_ANNOTATION_WORKSPACE,
     },
@@ -308,7 +304,7 @@ function SingleShapeSidebar(): JSX.Element {
                 message.open({
                     duration: 1,
                     type: 'success',
-                    content: 'You tagged the job as completed',
+                    content: translate('You tagged the job as completed'),
                     className: 'cvat-annotation-job-finished-success',
                 });
             })).finally(() => {
@@ -430,7 +426,7 @@ function SingleShapeSidebar(): JSX.Element {
         return (
             <Layout.Sider {...siderProps}>
                 <div className='cvat-single-shape-annotation-sidebar-not-found-wrapper'>
-                    <Text strong>No available labels found</Text>
+                    <Text strong>{translate('No available labels found')}</Text>
                 </div>
             </Layout.Sider>
         );
@@ -454,13 +450,9 @@ function SingleShapeSidebar(): JSX.Element {
                         <Row justify='start' className='cvat-single-shape-annotation-sidebar-finish-frame-wrapper'>
                             <Col>
                                 {typeof state.nextFrame === 'number' ? (
-                                    <Button size='large' onClick={() => finishOnThisFrame(false)}>
-                                        Skip
-                                    </Button>
+                                    <Button size='large' onClick={() => finishOnThisFrame(false)}>{translate('Skip')}</Button>
                                 ) : (
-                                    <Button size='large' type='primary' onClick={() => finishOnThisFrame(true)}>
-                                        Submit Results
-                                    </Button>
+                                    <Button size='large' type='primary' onClick={() => finishOnThisFrame(true)}>{translate('Submit Results')}</Button>
                                 )}
                             </Col>
                         </Row>
@@ -471,73 +463,45 @@ function SingleShapeSidebar(): JSX.Element {
                                 <ul>
                                     { typeof state.nextFrame === 'number' ? (
                                         <li>
-                                            <Text>
-                                                Click
-                                                <Text strong>{' Skip '}</Text>
-                                                if there is nothing to annotate
-                                            </Text>
+                                            <Text>{translate('Click')}<Text strong>{` ${translate('Skip')} `}</Text>{translate('if there is nothing to annotate')}</Text>
                                         </li>
                                     ) : (
                                         <li>
-                                            <Text>
-                                                Click
-                                                <Text strong>{' Submit Results '}</Text>
-                                                to finish the job
-                                            </Text>
+                                            <Text>{translate('Click')}<Text strong>{` ${translate('Submit Results')} `}</Text>{translate('to finish the job')}</Text>
                                         </li>
                                     )}
                                     <li>
-                                        <Text>
-                                            Hold
-                                            <Text strong>{' [Alt] '}</Text>
-                                            button to avoid drag the image and avoid drawing
-                                        </Text>
+                                        <Text>{translate('Hold')}<Text strong>{' [Alt] '}</Text>{translate('button to avoid drag the image and avoid drawing')}</Text>
                                     </li>
                                     <li>
-                                        <Text>
-                                            Press
-                                            <Text strong>{` ${normalizedKeyMap.UNDO} `}</Text>
-                                            to undo a created object
-                                        </Text>
+                                        <Text>{translate('Press')}<Text strong>{` ${normalizedKeyMap.UNDO} `}</Text>{translate('to undo a created object')}</Text>
                                     </li>
                                     { (!isPolylabel || !state.pointsCountIsPredefined || state.pointsCount > 1) && (
                                         <li>
-                                            <Text>
-                                                Press
-                                                <Text strong>
-                                                    {` ${
-                                                        normalizedKeyMap.CANCEL_SINGLE_SHAPE
-                                                    } `}
-                                                </Text>
-                                                to reset drawing process
-                                            </Text>
+                                            <Text>{translate('Press')}<Text strong>
+                                                {` ${
+                                                    normalizedKeyMap.CANCEL_SINGLE_SHAPE
+                                                } `}
+                                            </Text>{translate('to reset drawing process')}</Text>
                                         </li>
                                     ) }
 
                                     { (isPolylabel && (!state.pointsCountIsPredefined || state.pointsCount > 1)) && (
                                         <li>
-                                            <Text>
-                                                Press
-                                                <Text strong>
-                                                    {` ${
-                                                        normalizedKeyMap.SWITCH_DRAW_MODE_SINGLE_SHAPE
-                                                    } `}
-                                                </Text>
-                                                to finish drawing process
-                                            </Text>
+                                            <Text>{translate('Press')}<Text strong>
+                                                {` ${
+                                                    normalizedKeyMap.SWITCH_DRAW_MODE_SINGLE_SHAPE
+                                                } `}
+                                            </Text>{translate('to finish drawing process')}</Text>
                                         </li>
                                     ) }
                                     { activatedStateID !== null && (
                                         <li>
-                                            <Text>
-                                                Press
-                                                <Text strong>
-                                                    {` ${
-                                                        normalizedKeyMap.DELETE_OBJECT_SINGLE_SHAPE
-                                                    } `}
-                                                </Text>
-                                                to delete current object
-                                            </Text>
+                                            <Text>{translate('Press')}<Text strong>
+                                                {` ${
+                                                    normalizedKeyMap.DELETE_OBJECT_SINGLE_SHAPE
+                                                } `}
+                                            </Text>{translate('to delete current object')}</Text>
                                         </li>
                                     )}
                                 </ul>
@@ -550,7 +514,7 @@ function SingleShapeSidebar(): JSX.Element {
                 <>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-label'>
                         <Col>
-                            <Text strong>Label selector</Text>
+                            <Text strong>{translate('Label selector')}</Text>
                         </Col>
                     </Row>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-label-select'>
@@ -568,7 +532,7 @@ function SingleShapeSidebar(): JSX.Element {
                 <>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-label-type'>
                         <Col>
-                            <Text strong>Label type selector</Text>
+                            <Text strong>{translate('Label type selector')}</Text>
                         </Col>
                     </Row>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-label-type-selector'>
@@ -599,9 +563,7 @@ function SingleShapeSidebar(): JSX.Element {
                             (window.document.activeElement as HTMLInputElement)?.blur();
                             dispatch(actionCreators.switchAutoNextFrame(!state.autoNextFrame));
                         }}
-                    >
-                        Automatically go to the next frame
-                    </Checkbox>
+                    >{translate('Automatically go to the next frame')}</Checkbox>
                 </Col>
             </Row>
             <Row className='cvat-single-shape-annotation-sidebar-auto-save-checkbox'>
@@ -612,9 +574,7 @@ function SingleShapeSidebar(): JSX.Element {
                             (window.document.activeElement as HTMLInputElement)?.blur();
                             dispatch(actionCreators.switchAutoSaveOnFinish());
                         }}
-                    >
-                        Automatically save when finish
-                    </Checkbox>
+                    >{translate('Automatically save when finish')}</Checkbox>
                 </Col>
             </Row>
             <Row className='cvat-single-shape-annotation-sidebar-navigate-empty-checkbox'>
@@ -629,9 +589,7 @@ function SingleShapeSidebar(): JSX.Element {
                                 appDispatch(setNavigationType(NavigationType.REGULAR));
                             }
                         }}
-                    >
-                        Navigate only empty frames
-                    </Checkbox>
+                    >{translate('Navigate only empty frames')}</Checkbox>
                 </Col>
             </Row>
             { isPolylabel && (
@@ -643,9 +601,7 @@ function SingleShapeSidebar(): JSX.Element {
                                 (window.document.activeElement as HTMLInputElement)?.blur();
                                 dispatch(actionCreators.switchCountOfPointsIsPredefined());
                             }}
-                        >
-                            Predefined number of points
-                        </Checkbox>
+                        >{translate('Predefined number of points')}</Checkbox>
                     </Col>
                 </Row>
             )}
@@ -653,7 +609,7 @@ function SingleShapeSidebar(): JSX.Element {
                 <>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-points-count'>
                         <Col>
-                            <Text strong>Number of points</Text>
+                            <Text strong>{translate('Number of points')}</Text>
                         </Col>
                     </Row>
                     <Row justify='start' className='cvat-single-shape-annotation-sidebar-points-count-input'>

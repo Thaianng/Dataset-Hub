@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FormEvent, useEffect, useMemo, useRef, useState,
@@ -29,10 +31,10 @@ import {
   NO_SYNTHETIC_FILTERS, pageSynthetic, syntheticAttrs, type SyntheticFilters, type SyntheticSummary,
 } from "../workspace/synthetic";
 
-const IMAGE_STATUS = { unlabeled: "Chưa có nhãn", labeled: "Có nhãn" };
+const IMAGE_STATUS = { unlabeled: translate("Chưa có nhãn"), labeled: translate("Có nhãn") };
 function ImageStatus({ summary }: { summary: ImageSummary | undefined }): React.JSX.Element {
   return <span className={`hub-image-status ${summary?.status ?? "loading"}`}>{summary ?
-    IMAGE_STATUS[summary.status] : "Đang tải…"}</span>;
+    IMAGE_STATUS[summary.status] : translate("Đang tải…")}</span>;
 }
 
 function formatBytes(value: number): string {
@@ -84,14 +86,14 @@ function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }
       ref={container as React.RefObject<HTMLButtonElement>}
       className="dataset-image-preview"
       onClick={onOpen}
-      title={`Xem ${item.original_name}`}
-      aria-label={`Xem ${item.original_name}`}
+      title={formatMessage("Xem {0}", [String(item.original_name)])}
+      aria-label={formatMessage("Xem {0}", [String(item.original_name)])}
     >
       {thumbnail.src !== null ? (
         <img src={thumbnail.src} alt={item.original_name} decoding="async" loading="lazy" />
       ) : (
         <span className="dataset-image-placeholder" title={thumbnail.error ?? undefined}>
-          {thumbnail.error === null ? "IMG" : "ERR"}
+          {thumbnail.error === null ? "IMG" : translate("ERR")}
         </span>
       )}
     </button>
@@ -113,7 +115,7 @@ function GridCell({
       <figcaption title={item.original_name}>{item.original_name}</figcaption>
       <SyntheticCaption item={item} />
       <div className="hub-grid-label-state"><ImageStatus summary={summary} /><span>{summary?.label_count ??
-         "—"} nhãn</span></div>
+         "—"}{` ${translate("nhãn")}`}</span></div>
     </figure>
   );
 }
@@ -122,17 +124,17 @@ function SyntheticCaption({ item }: { item: AliasItem }): React.JSX.Element {
   const synthetic = pageSynthetic(item);
   if (!synthetic) return null;
   return <small className="hub-synthetic-caption" title={synthetic.degradations.join(", ")}>
-    {synthetic.form} · tr.{synthetic.page}{synthetic.degradations.length > 0 ?
+    {synthetic.form}{` ${translate("· tr.")}`}{synthetic.page}{synthetic.degradations.length > 0 ?
       ` · ${synthetic.degradations.join(", ")}` : ""}
   </small>;
 }
 
 const SYNTHETIC_SELECTS: { key: keyof SyntheticFilters; options: keyof SyntheticSummary["filters"]; label:
 string }[] = [
-  { key: "form", options: "forms", label: "form" },
-  { key: "degradation", options: "degradations", label: "degradation" },
-  { key: "profile", options: "profiles", label: "profile" },
-  { key: "characteristic", options: "characteristics", label: "characteristic" },
+  { key: "form", options: "forms", label: translate("form") },
+  { key: "degradation", options: "degradations", label: translate("degradation") },
+  { key: "profile", options: "profiles", label: translate("profile") },
+  { key: "characteristic", options: "characteristics", label: translate("characteristic") },
 ];
 
 export default function ViewerTab({
@@ -293,7 +295,7 @@ export default function ViewerTab({
   }
   function imageSelection(item: AliasItem): React.ReactNode {
     return canSelect ? <Checkbox data-testid={`image-select-${item.content_sha256}`} aria-label={
-      `Chọn ${item.original_name}`}
+      formatMessage("Chọn {0}", [String(item.original_name)])}
     checked={checkedHashes.has(item.content_sha256)} onChange={(event) => selectImage(item.content_sha256,
       event.target.checked,
       event.nativeEvent.shiftKey)} /> : null;
@@ -388,16 +390,14 @@ export default function ViewerTab({
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(initialForm));
 
   return (
-    <section className="dataset-viewer" aria-label="Dataset rows">
-      <DatasetTabHeader title="Dữ liệu" description=""
-        actions={<span className="hub-tab-count">{displayTotal.toLocaleString()} ảnh</span>} />
+    <section className="dataset-viewer" aria-label={translate("Dataset rows")}>
+      <DatasetTabHeader title={translate("Dữ liệu")} description=""
+        actions={<span className="hub-tab-count">{displayTotal.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</span>} />
       {isLive && <div className="hub-workspace-actions">
         {working?.can_edit && <Button data-testid="workspace-update-open" onClick={() => setUpdating(true)}>{
-          working?.reverting_to?.startsWith("@update/") ? "Tiếp tục cập nhật" : "Cập nhật ảnh và nhãn"}</Button>}
-        {working?.can_edit && <Button data-testid="dataset-schema-open" onClick={() => setSchemaOpen(true)}>
-          Schema KIE</Button>}
-        <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>So sánh
-          phiên bản</Button>
+          working?.reverting_to?.startsWith("@update/") ? translate("Tiếp tục cập nhật") : translate("Cập nhật ảnh và nhãn")}</Button>}
+        {working?.can_edit && <Button data-testid="dataset-schema-open" onClick={() => setSchemaOpen(true)}>{translate("Schema KIE")}</Button>}
+        <Button data-testid="workspace-diff-open" disabled={!working} onClick={() => setWorkingDiff(true)}>{translate("So sánh phiên bản")}</Button>
       </div>}
       {schemaOpen && <DatasetSchemaDialog datasetId={datasetId} onClose={() => setSchemaOpen(false)}
         onUpdated={() => { setSchemaOpen(false); refreshAssets(); onUpdated(); }} />}
@@ -414,9 +414,9 @@ export default function ViewerTab({
       <div className="viewer-bar">
         <div className="dataset-viewer-config">
           <div>
-            <span>Phiên bản</span>
+            <span>{translate("Phiên bản")}</span>
             <select
-              className="version-select" aria-label="Phiên bản dữ liệu" data-testid="viewer-version"
+              className="version-select" aria-label={translate("Phiên bản dữ liệu")} data-testid="viewer-version"
               value={prelabelRunId ? `@prelabel/${prelabelRunId}` : versionContext.kind === "live" ? "live" : versionContext.dataset_version}
               onChange={(event) => {
                 const { value } = event.target;
@@ -430,26 +430,24 @@ export default function ViewerTab({
                 );
               }}
             >
-              <option value="live">Bản đang làm</option>
+              <option value="live">{translate("Bản đang làm")}</option>
               {(prelabelRuns.data ?? []).map((run) => <option key={run.run_id} value={`@prelabel/${run.run_id}`}>
-                {run.status === "paused" ? "Prelabel tạm dừng" : ["pending", "running", "merging"].includes(run.status) ? "Prelabel đang chạy" : "Prelabel"} · {run.run_id.slice(0, 8)} ({run.n_done}/{run.n_total} ảnh)
-              </option>)}
+                {run.status === "paused" ? "Prelabel tạm dừng" : ["pending", "running", "merging"].includes(run.status) ? "Prelabel đang chạy" : "Prelabel"} · {run.run_id.slice(0, 8)} ({run.n_done}/{run.n_total}{` ${translate("ảnh)")}`}</option>)}
               {versions.map((version) => (
                 <option key={version.dataset_version} value={version.dataset_version}>
-                  {version.dataset_version} ({version.member_count.toLocaleString()} ảnh)
-                </option>
+                  {version.dataset_version} ({version.member_count.toLocaleString(intlLocale)}{` ${translate("ảnh)")}`}</option>
               ))}
             </select>
-            <small>{displayTotal.toLocaleString()} ảnh</small>
+            <small>{displayTotal.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</small>
           </div>
         </div>
 
         {prelabelRunId === null && <div className="viewer-controls">
-          <div className="dh-view-switch" role="group" aria-label="Kiểu hiển thị">
+          <div className="dh-view-switch" role="group" aria-label={translate("Kiểu hiển thị")}>
             {([
-              { key: "table" as const, label: "Bảng", Icon: Rows3 },
-              { key: "grid" as const, label: "Lưới", Icon: LayoutGrid },
-              ...(isLive ? [{ key: "documents" as const, label: "Tài liệu", Icon: FileStack }] : []),
+              { key: "table" as const, label: translate("Bảng"), Icon: Rows3 },
+              { key: "grid" as const, label: translate("Lưới"), Icon: LayoutGrid },
+              ...(isLive ? [{ key: "documents" as const, label: translate("Tài liệu"), Icon: FileStack }] : []),
             ]).map(({ key, label, Icon }) => (
               <button
                 key={key}
@@ -471,8 +469,8 @@ export default function ViewerTab({
             không có bộ lọc nào chạy ngầm mà nhìn không thấy. */}
           {isLive && view !== "documents" && <form className="viewer-toolbar" onSubmit={onSubmit}>
             <input
-              placeholder="Tên file..."
-              aria-label="Tìm theo tên file" data-testid="viewer-search"
+              placeholder={translate("Tên file...")}
+              aria-label={translate("Tìm theo tên file")} data-testid="viewer-search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -482,35 +480,33 @@ export default function ViewerTab({
               onClick={() => setAdvancedOpen((open) => !open)}
               data-testid="viewer-filter-toggle" aria-expanded={advancedOpen}
               aria-controls="viewer-advanced"
-            >
-              Lọc
-              {advancedCount > 0 && <span className="viewer-more-count">{advancedCount}</span>}
+            >{translate("Lọc")}{advancedCount > 0 && <span className="viewer-more-count">{advancedCount}</span>}
             </button>
             <button className="btn btn-primary" data-testid="viewer-search-submit" type="submit" disabled={loading}>
-              {loading ? "Đang tìm..." : "Tìm"}
+              {loading ? translate("Đang tìm...") : translate("Tìm")}
             </button>
             <div className="viewer-advanced" id="viewer-advanced" hidden={!advancedOpen}>
               <input
-                placeholder="source_system"
-                aria-label="Lọc theo source system"
+                placeholder={translate("source_system")}
+                aria-label={translate("Lọc theo source system")}
                 value={sourceSystem}
                 onChange={(event) => setSourceSystem(event.target.value)}
               />
               <input
-                placeholder="mime (image/jpeg)"
-                aria-label="Lọc theo MIME type"
+                placeholder={translate("mime (image/jpeg)")}
+                aria-label={translate("Lọc theo MIME type")}
                 value={mime}
                 onChange={(event) => setMime(event.target.value)}
               />
               {synthetic && SYNTHETIC_SELECTS
                 .filter(({ options }) => synthetic.filters[options].length > 0)
                 .map(({ key, options, label }) => (
-                  <select key={key} aria-label={`Lọc theo ${label}`} data-testid={`viewer-synthetic-${key}`}
+                  <select key={key} aria-label={formatMessage("Lọc theo {0}", [String(label)])} data-testid={`viewer-synthetic-${key}`}
                     value={syntheticFilters[key]}
                     onChange={(event) => setSyntheticFilters((previous) => ({
                       ...previous, [key]: event.target.value,
                     }))}>
-                    <option value="">Mọi {label}</option>
+                    <option value="">{`${translate("Mọi")} `}{label}</option>
                     {synthetic.filters[options].map((value) => <option key={value} value={value}>{value}</option>)}
                   </select>
                 ))}
@@ -519,20 +515,19 @@ export default function ViewerTab({
         </div>}
       </div>
 
-      {prelabelRunId === null && prelabelRuns.error && <div role="alert" className="error-banner">
-        Không tải được danh sách lượt Prelabel: {prelabelRuns.error.message}</div>}
+      {prelabelRunId === null && prelabelRuns.error && <div role="alert" className="error-banner">{`${translate("Không tải được danh sách lượt Prelabel:")} `}{prelabelRuns.error.message}</div>}
       {prelabelRunId && (prelabelRuns.error ? <div role="alert" className="error-banner">{prelabelRuns.error.message}</div> :
         prelabelRun ? <PrelabelRunViewer key={prelabelRunId} run={prelabelRun} /> :
-          <div className="empty-state">{prelabelRuns.isPending ? "Đang tải lượt Prelabel…" : "Lượt Prelabel không thuộc dataset này hoặc không còn tồn tại."}</div>)}
+          <div className="empty-state">{prelabelRuns.isPending ? translate("Đang tải lượt Prelabel…") : translate("Lượt Prelabel không thuộc dataset này hoặc không còn tồn tại.")}</div>)}
       {prelabelRunId === null && view === "documents" && <DocumentsView key={datasetId} datasetId={datasetId}
         versions={versions} onAssignment={onAssignment} onUpdated={onUpdated} />}
       {prelabelRunId === null && view !== "documents" && <>
-        <div className="hub-data-status-filter"><label htmlFor="viewer-label-status">Trạng thái nhãn</label>
+        <div className="hub-data-status-filter"><label htmlFor="viewer-label-status">{translate("Trạng thái nhãn")}</label>
           <select id="viewer-label-status" data-testid="viewer-label-status" value={statusFilter} onChange={
             (event) => { setStatusFilter(event.target.value); setLightboxIndex(null); }}>
-            <option value="">Tất cả ảnh đã tải ({items.length})</option>{Object.entries(IMAGE_STATUS).map(([value,
+            <option value="">{translate("Tất cả ảnh đã tải (")}{items.length})</option>{Object.entries(IMAGE_STATUS).map(([value,
               label]) => <option key={value} value={value}>{label}</option>)}
-          </select><span>{versionName ? "Phiên bản chỉ xem" : "Bản đang làm · có thể gồm nhãn chưa nghiệm thu"}</span></div>
+          </select><span>{versionName ? translate("Phiên bản chỉ xem") : translate("Bản đang làm · có thể gồm nhãn chưa nghiệm thu")}</span></div>
         {canSelect && items.length > 0 && <div className={cn("hub-image-selection", checkedHashes.size > 0 &&
           "has-selection")} data-testid="viewer-selection-bar">
           <div className="hub-image-selection-bar">
@@ -550,46 +545,43 @@ export default function ViewerTab({
                     }
                     return next;
                   });
-                }}>Chọn <strong>{filteredItems.length}</strong> ảnh đang hiển thị</Checkbox>
-              <span className="hub-image-selection-count" role="status" data-testid="image-selection-count">
-                Đã chọn <strong>{checkedHashes.size}</strong> ảnh
-              </span>
+                }}>{`${translate("Chọn")} `}<strong>{filteredItems.length}</strong>{` ${translate("ảnh đang hiển thị")}`}</Checkbox>
+              <span className="hub-image-selection-count" role="status" data-testid="image-selection-count">{`${translate("Đã chọn")} `}<strong>{checkedHashes.size}</strong>{` ${translate("ảnh")}`}</span>
               {checkedHashes.size > 0 && <Button type="text" data-testid="image-selection-clear" onClick={
-                clearImageSelection}>Bỏ chọn</Button>}
+                clearImageSelection}>{translate("Bỏ chọn")}</Button>}
             </div>
             <Button danger icon={<DeleteOutlined />} data-testid="images-remove" disabled={checkedHashes.size === 0}
-              onClick={() => setRemoving(true)}>Xóa {checkedHashes.size > 0 ? `${checkedHashes.size} ảnh` :
-                "ảnh đã chọn"}</Button>
+              onClick={() => setRemoving(true)}>{`${translate("Xóa")} `}{checkedHashes.size > 0 ? formatMessage("{0} ảnh", [String(checkedHashes.size)]) :
+                translate("ảnh đã chọn")}</Button>
           </div>
           <div className="hub-image-selection-hint">
-            <span><kbd>Shift</kbd> + click để chọn dải</span>
-            <span><kbd>Ctrl/Cmd</kbd> + click để chọn thêm</span>
-            {view === "grid" && <span>Kéo chuột để quét chọn</span>}
+            <span><kbd>Shift</kbd>{` ${translate("+ click để chọn dải")}`}</span>
+            <span><kbd>Ctrl/Cmd</kbd>{` ${translate("+ click để chọn thêm")}`}</span>
+            {view === "grid" && <span>{translate("Kéo chuột để quét chọn")}</span>}
           </div>
         </div>}
-        {summaryError && <div className="error-banner" role="alert">Không tải được trạng thái nhãn: {
+        {summaryError && <div className="error-banner" role="alert">{`${translate("Không tải được trạng thái nhãn:")} `}{
           summaryError}</div>}
         {statusFilter && filteredItems.length === 0 && <div className=
-          "empty-state">Không có ảnh khớp trạng thái trong các ảnh đã tải.</div>}
+          "empty-state">{translate("Không có ảnh khớp trạng thái trong các ảnh đã tải.")}</div>}
         {versionsError !== null && (
-          <div className="error-banner">Không tải được danh sách version: {versionsError}</div>
+          <div className="error-banner">{`${translate("Không tải được danh sách version:")} `}{versionsError}</div>
         )}
 
         {error && (
-          <div className="error-banner">
-            Lỗi gọi {isLive ? "/v1/assets/search" : "/v1/versions/.../members"}: {error}
+          <div className="error-banner">{`${translate("Lỗi gọi")} `}{isLive ? "/v1/assets/search" : "/v1/versions/.../members"}: {error}
           </div>
         )}
 
         {searched && items.length === 0 && !error && (
           <div className="empty-state">
-            {isLive ? "Không tìm thấy ảnh nào cho dataset này." : "Phiên bản này không có ảnh."}
+            {isLive ? translate("Không tìm thấy ảnh nào cho dataset này.") : translate("Phiên bản này không có ảnh.")}
           </div>
         )}
 
         {!searched && loading && !error && (
           view === "grid" ? (
-            <div className="dh-grid" role="status" aria-busy="true" aria-label="Đang tải ảnh">
+            <div className="dh-grid" role="status" aria-busy="true" aria-label={translate("Đang tải ảnh")}>
               {Array.from({ length: 12 }).map((_, i) => (
                 <div key={i} className="dh-grid-cell">
                   <Skeleton style={{ height: 160, borderRadius: "var(--radius-md)" }} />
@@ -598,7 +590,7 @@ export default function ViewerTab({
               ))}
             </div>
           ) : (
-            <ListSkeleton rows={6} height={52} label="Đang tải dữ liệu" />
+            <ListSkeleton rows={6} height={52} label={translate("Đang tải dữ liệu")} />
           )
         )}
 
@@ -633,17 +625,17 @@ export default function ViewerTab({
             <table className="dataset-viewer-table">
               <thead>
                 <tr>
-                  {canSelect && <th className="hub-image-selection-column" aria-label="Chọn ảnh" />}
+                  {canSelect && <th className="hub-image-selection-column" aria-label={translate("Chọn ảnh")} />}
                   <th className="row-number">#</th>
-                  <th>Ảnh</th>
-                  <th>Tên file</th>
-                  <th>Nhãn</th>
-                  <th>Trạng thái</th>
-                  <th>Kích thước</th>
-                  <th>Định dạng</th>
-                  <th>Nguồn</th>
-                  {synthetic && <th>Synthetic</th>}
-                  <th>Dung lượng</th>
+                  <th>{translate("Ảnh")}</th>
+                  <th>{translate("Tên file")}</th>
+                  <th>{translate("Nhãn")}</th>
+                  <th>{translate("Trạng thái")}</th>
+                  <th>{translate("Kích thước")}</th>
+                  <th>{translate("Định dạng")}</th>
+                  <th>{translate("Nguồn")}</th>
+                  {synthetic && <th>{translate("Synthetic")}</th>}
+                  <th>{translate("Dung lượng")}</th>
                   <th>sha256</th>
                 </tr>
               </thead>
@@ -683,9 +675,9 @@ export default function ViewerTab({
 
         {items.length > 0 && <div className="viewer-pagination" data-testid="viewer-pagination">
           <div className="viewer-pagination-summary">
-            <span data-testid="viewer-visible-count">Đang hiển thị <strong>{filteredItems.length}</strong> ảnh</span>
+            <span data-testid="viewer-visible-count">{`${translate("Đang hiển thị")} `}<strong>{filteredItems.length}</strong>{` ${translate("ảnh")}`}</span>
             <small>{activeQuery.hasNextPage || activeQuery.data?.pageParams[0] !== null ?
-              "Tối đa 180 ảnh mỗi lượt." : "Đã tải hết ảnh."}</small>
+              translate("Tối đa 180 ảnh mỗi lượt.") : translate("Đã tải hết ảnh.")}</small>
           </div>
           <div className="viewer-pagination-actions">
             {activeQuery.data && activeQuery.data.pageParams[0] !== null && (
@@ -694,12 +686,12 @@ export default function ViewerTab({
                   void client.resetQueries({
                     queryKey: ["dataset", user?.user_id, datasetId, isLive ? "assets" : "members"],
                   });
-                }}>Về đầu danh sách</Button>
+                }}>{translate("Về đầu danh sách")}</Button>
             )}
             {activeQuery.hasNextPage && <Button type="primary" icon={<ArrowDown size={15} aria-hidden />}
               data-testid={isLive ? "viewer-live-next" : "viewer-frozen-next"} loading={loading} disabled={loading}
               onClick={() => { void activeQuery.fetchNextPage(); }}>
-              {loading ? "Đang tải..." : "Xem thêm"}
+              {loading ? translate("Đang tải...") : translate("Xem thêm")}
             </Button>}
           </div>
         </div>}

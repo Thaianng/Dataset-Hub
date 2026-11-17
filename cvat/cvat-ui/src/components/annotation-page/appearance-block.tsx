@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React, { Dispatch } from 'react';
 import { AnyAction } from 'redux';
 import { connect } from 'react-redux';
@@ -35,14 +37,14 @@ import { subKeyMap } from 'utils/component-subkeymap';
 
 const componentShortcuts = {
     SWITCH_COLOR_BY_APPEARANCE: {
-        name: 'Switch objects appearance setting "Color by"',
-        description: 'Objects color mode may be by object, label, or group',
+        name: translate('Switch objects appearance setting "Color by"'),
+        description: translate('Objects color mode may be by object, label, or group'),
         sequences: [],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
     TOGGLE_SHOW_BITMAP_APPEARANCE: {
-        name: 'Switch objects appearance setting "Show bitmap"',
-        description: 'Show or hide the bitmap layer on the canvas',
+        name: translate('Switch objects appearance setting "Show bitmap"'),
+        description: translate('Show or hide the bitmap layer on the canvas'),
         sequences: [],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
@@ -190,25 +192,23 @@ function AppearanceBlock(props: Props): JSX.Element {
             className='cvat-objects-appearance-collapse'
             items={[{
                 label: (
-                    <Text strong className='cvat-objects-appearance-collapse-header'>
-                        Appearance
-                    </Text>
+                    <Text strong className='cvat-objects-appearance-collapse-header'>{translate('Appearance')}</Text>
                 ),
                 key: 'appearance',
                 children: (
                     <div className='cvat-objects-appearance-content cvat-appearance-block'>
                         <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
-                        <Text type='secondary'>Color by</Text>
+                        <Text type='secondary'>{translate('Color by')}</Text>
                         <Radio.Group
                             className='cvat-appearance-color-by-radio-group'
                             value={colorBy}
                             onChange={(event: RadioChangeEvent) => changeShapesColorBy(event.target.value)}
                         >
                             {Object.keys(nextColorBy).map((val) => (
-                                <Radio.Button value={val} key={val}>{val}</Radio.Button>
+                                <Radio.Button value={val} key={val}>{translateValue(val)}</Radio.Button>
                             ))}
                         </Radio.Group>
-                        <Text type='secondary'>Opacity</Text>
+                        <Text type='secondary'>{translate('Opacity')}</Text>
                         <Slider
                             className='cvat-appearance-opacity-slider'
                             onChange={changeShapesOpacity}
@@ -216,7 +216,7 @@ function AppearanceBlock(props: Props): JSX.Element {
                             min={0}
                             max={100}
                         />
-                        <Text type='secondary'>Selected opacity</Text>
+                        <Text type='secondary'>{translate('Selected opacity')}</Text>
                         <Slider
                             className='cvat-appearance-selected-opacity-slider'
                             onChange={changeSelectedShapesOpacity}
@@ -230,9 +230,7 @@ function AppearanceBlock(props: Props): JSX.Element {
                                 changeShapesOutlinedBorders(event.target.checked, outlineColor);
                             }}
                             checked={outlined}
-                        >
-                            Outlined borders
-                            <ColorPicker
+                        >{translate('Outlined borders')}<ColorPicker
                                 onChange={(color) => changeShapesOutlinedBorders(outlined, color)}
                                 value={outlineColor}
                                 placement='top'
@@ -254,9 +252,7 @@ function AppearanceBlock(props: Props): JSX.Element {
                                             z: event.target.checked,
                                         });
                                     }}
-                                >
-                                    Cuboid orientation
-                                </Checkbox>
+                                >{translate('Cuboid orientation')}</Checkbox>
                             </div>
                         )}
                         {is2D && (
@@ -266,18 +262,14 @@ function AppearanceBlock(props: Props): JSX.Element {
                                     changeShowBitmap(event.target.checked);
                                 }}
                                 checked={showBitmap}
-                            >
-                                Show bitmap
-                            </Checkbox>
+                            >{translate('Show bitmap')}</Checkbox>
                         )}
                         {is2D && (
                             <Checkbox
                                 className='cvat-appearance-cuboid-projections-checkbox'
                                 onChange={changeShowProjections}
                                 checked={showProjections}
-                            >
-                                Show projections
-                            </Checkbox>
+                            >{translate('Show projections')}</Checkbox>
                         )}
                     </div>
                 ),

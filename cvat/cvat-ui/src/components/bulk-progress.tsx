@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { useHistory } from 'react-router';
 import { useSelector, useDispatch } from 'react-redux';
@@ -23,7 +24,7 @@ export default function BulkProgress(): JSX.Element | null {
     }));
 
     const percent = status?.percent ?? 0;
-    const message = status?.message ?? 'Processing...';
+    const message = status?.message ?? translate('Processing...');
 
     const handleRetry = (): void => {
         if (bulkError?.retryPayload) {
@@ -38,12 +39,10 @@ export default function BulkProgress(): JSX.Element | null {
         const description = (
             <>
                 {remainingItemsCount > 0 ? (
-                    <>
-                        Some items failed to process. You can retry the operation for the remaining
-                        {` ${remainingItemsCount} items.`}
+                    <>{translate('Some items failed to process. You can retry the operation for the remaining')}{` ${remainingItemsCount} items.`}
                     </>
                 ) : (
-                    'An error occurred during the bulk operation.'
+                    translate('An error occurred during the bulk operation.')
                 )}
                 {remainingItemsCount > 0 && (
                     <>
@@ -55,9 +54,7 @@ export default function BulkProgress(): JSX.Element | null {
                                 notification.destroy();
                                 handleRetry();
                             }}
-                        >
-                            Retry
-                        </Button>
+                        >{translate('Retry')}</Button>
                     </>
                 )}
             </>
@@ -86,9 +83,7 @@ export default function BulkProgress(): JSX.Element | null {
                 className='cvat-bulk-progress-cancel'
                 onClick={() => dispatch(bulkActions.cancelBulkAction())}
                 type='primary'
-            >
-                Cancel
-            </Button>
+            >{translate('Cancel')}</Button>
         </div>
     );
 }

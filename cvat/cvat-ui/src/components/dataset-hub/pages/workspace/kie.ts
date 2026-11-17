@@ -1,3 +1,4 @@
+import { formatMessage } from "i18n";
 import type { LabelObject } from "./labelObjects";
 
 // Trường KIE của một trang synthetic: attrs.synthetic.fields là đáp án (JSON lồng nhau),
@@ -119,7 +120,7 @@ function valueNode(key: string, value: unknown, field: KieField | undefined, pat
   if (type === "table" && Array.isArray(value)) {
     const rows = value.map((row, index) => ({
       path: `${path}/${index}`,
-      key: `Hàng ${index + 1}`,
+      key: formatMessage("Hàng {0}", [String(index + 1)]),
       type: "object" as const,
       empty: false,
       children: isObject(row) ? Object.entries(row).map(([childKey, child]) => valueNode(childKey, child, fieldAt(

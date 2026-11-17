@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { RefObject } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Input from 'antd/lib/input';
@@ -58,7 +59,7 @@ function validateLabels(_: RuleObject, value: string): Promise<void> {
     try {
         const parsed = JSON.parse(replaceTrailingCommas(value));
         if (!Array.isArray(parsed)) {
-            return Promise.reject(new Error('Field is expected to be a JSON array'));
+            return Promise.reject(new Error(translate('Field is expected to be a JSON array')));
         }
 
         for (const label of parsed) {
@@ -71,7 +72,7 @@ function validateLabels(_: RuleObject, value: string): Promise<void> {
 
         const labelNames = parsed.map((label: SerializedLabel) => label.name.trim());
         if (new Set(labelNames).size !== labelNames.length) {
-            return Promise.reject(new Error('Label name must be unique'));
+            return Promise.reject(new Error(translate('Label name must be unique')));
         }
     } catch (error) {
         return Promise.reject(error);
@@ -183,36 +184,32 @@ export default class RawViewer extends React.PureComponent<Props> {
 
         if (deletedLabels.length || deletedAttributes.length) {
             Modal.confirm({
-                title: 'You are going to remove existing labels/attributes',
+                title: translate('You are going to remove existing labels/attributes'),
                 className: 'cvat-modal-confirm-remove-existing-labels',
                 content: (
                     <>
                         {deletedLabels.length ? (
-                            <Paragraph>
-                                Following labels are going to be removed:
-                                <div className='cvat-modal-confirm-content-remove-existing-labels'>
-                                    {deletedLabels
-                                        .map((_label: LabelOptColor): JSX.Element => (
-                                            <Tag key={_label.id as number} color={_label.color}>{_label.name}</Tag>
-                                        ))}
-                                </div>
+                            <Paragraph>{translate('Following labels are going to be removed:')}<div className='cvat-modal-confirm-content-remove-existing-labels'>
+                                {deletedLabels
+                                    .map((_label: LabelOptColor): JSX.Element => (
+                                        <Tag key={_label.id as number} color={_label.color}>{_label.name}</Tag>
+                                    ))}
+                            </div>
 
                             </Paragraph>
                         ) : null}
                         {deletedAttributes.length ? (
-                            <Paragraph>
-                                Following attributes are going to be removed:
-                                <div className='cvat-modal-confirm-content-remove-existing-attributes'>
-                                    {deletedAttributes.map(({ attribute, labelPath }: AttributeWithLabelPath) => (
-                                        <Tag key={attribute.id as number}>{`${labelPath}: ${attribute.name}`}</Tag>
-                                    ))}
-                                </div>
+                            <Paragraph>{translate('Following attributes are going to be removed:')}<div className='cvat-modal-confirm-content-remove-existing-attributes'>
+                                {deletedAttributes.map(({ attribute, labelPath }: AttributeWithLabelPath) => (
+                                    <Tag key={attribute.id as number}>{`${labelPath}: ${attribute.name}`}</Tag>
+                                ))}
+                            </div>
                             </Paragraph>
                         ) : null}
-                        <Paragraph type='danger'>All related annotations will be destroyed. Continue?</Paragraph>
+                        <Paragraph type='danger'>{translate('All related annotations will be destroyed. Continue?')}</Paragraph>
                     </>
                 ),
-                okText: 'Delete existing data',
+                okText: translate('Delete existing data'),
                 okButtonProps: {
                     danger: true,
                 },
@@ -268,7 +265,7 @@ export default class RawViewer extends React.PureComponent<Props> {
                         return (
                             <Row justify='start' align='middle'>
                                 <Col>
-                                    <CVATTooltip title='Save labels'>
+                                    <CVATTooltip title={translate('Save labels')}>
                                         <Button
                                             className='cvat-submit-raw-labels-conf-button'
                                             style={{ width: '150px' }}
@@ -276,13 +273,11 @@ export default class RawViewer extends React.PureComponent<Props> {
                                             htmlType='submit'
                                             loading={submitting}
                                             disabled={!hasChanges || hasErrors || submitting}
-                                        >
-                                            Save
-                                        </Button>
+                                        >{translate('Save')}</Button>
                                     </CVATTooltip>
                                 </Col>
                                 <Col offset={1}>
-                                    <CVATTooltip title='Reset all changes'>
+                                    <CVATTooltip title={translate('Reset all changes')}>
                                         <Button
                                             className='cvat-reset-raw-labels-conf-button'
                                             type='primary'
@@ -294,9 +289,7 @@ export default class RawViewer extends React.PureComponent<Props> {
                                                     this.formRef.current.resetFields();
                                                 }
                                             }}
-                                        >
-                                            Cancel
-                                        </Button>
+                                        >{translate('Cancel')}</Button>
                                     </CVATTooltip>
                                 </Col>
                             </Row>

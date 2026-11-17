@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -58,7 +59,7 @@ function ContextImage(props: Props): JSX.Element {
             if (!unmounted) {
                 setHasError(true);
                 notification.error({
-                    message: `Could not fetch context images. Frame: ${frameIndex}`,
+                    message: formatMessage('Could not fetch context images. Frame: {0}', [String(frameIndex)]),
                     description: error.toString(),
                 });
             }
@@ -107,7 +108,7 @@ function ContextImage(props: Props): JSX.Element {
                 </div>
             </div>
             { (hasError ||
-                (!fetching && contextImageOffset >= Object.keys(contextImageData).length)) && <Text> No data </Text>}
+                (!fetching && contextImageOffset >= Object.keys(contextImageData).length)) && <Text>{` ${translate('No data')} `}</Text>}
             { fetching && <Spin size='small' /> }
             {
                 contextImageOffset < Object.keys(contextImageData).length &&

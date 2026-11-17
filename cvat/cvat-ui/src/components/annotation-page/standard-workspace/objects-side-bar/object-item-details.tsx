@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Text from 'antd/lib/typography/Text';
@@ -53,19 +54,19 @@ const sizeFields: {
         key: 'length',
         type: SizeType.LENGTH,
         label: 'L',
-        tooltip: 'Length along X axis',
+        tooltip: translate('Length along X axis'),
     },
     {
         key: 'width',
         type: SizeType.WIDTH,
         label: 'W',
-        tooltip: 'Width along Y axis',
+        tooltip: translate('Width along Y axis'),
     },
     {
         key: 'height',
         type: SizeType.HEIGHT,
         label: 'H',
-        tooltip: 'Height along Z axis',
+        tooltip: translate('Height along Z axis'),
     },
 ];
 
@@ -122,7 +123,7 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
 
     const scoreTag = withScore ? (
         <CVATTooltip
-            title='Consensus score'
+            title={translate('Consensus score')}
             align={{
                 ...baseTooltipAlign,
                 targetOffset: ['25%', '40%'],
@@ -135,7 +136,7 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
     ) : null;
     const votesTag = withVotes ? (
         <CVATTooltip
-            title='Number of votes'
+            title={translate('Number of votes')}
             align={{
                 ...baseTooltipAlign,
                 targetOffset: ['40%', '40%'],
@@ -173,7 +174,7 @@ function ItemAttributesComponent(props: Props): JSX.Element | null {
                         key: 'details',
                         label: (
                             <Row style={{ width: '100%' }} align='middle' justify='space-between'>
-                                <Text style={{ fontSize: 10 }} type='secondary'>DETAILS</Text>
+                                <Text style={{ fontSize: 10 }} type='secondary'>{translate('DETAILS')}</Text>
                                 {scoreVotesElement}
                             </Row>
                         ),

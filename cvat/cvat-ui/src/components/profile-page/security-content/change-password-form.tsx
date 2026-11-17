@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 import Form from 'antd/lib/form';
@@ -24,11 +25,11 @@ function ChangePasswordFormComponent({ onSubmit, onCancel }: Props): JSX.Element
             <Form.Item
                 hasFeedback
                 name='oldPassword'
-                label='Mật khẩu hiện tại'
+                label={translate('Mật khẩu hiện tại')}
                 rules={[
                     {
                         required: true,
-                        message: 'Nhập mật khẩu hiện tại.',
+                        message: translate('Nhập mật khẩu hiện tại.'),
                     },
                 ]}
             >
@@ -36,18 +37,18 @@ function ChangePasswordFormComponent({ onSubmit, onCancel }: Props): JSX.Element
                     autoComplete='current-password'
                     data-testid='profile-old-password'
                     prefix={<LockOutlined style={{ color: 'rgba(0, 0, 0, 0.25)' }} />}
-                    placeholder='Mật khẩu hiện tại'
+                    placeholder={translate('Mật khẩu hiện tại')}
                 />
             </Form.Item>
 
             <Form.Item
                 hasFeedback
                 name='newPassword1'
-                label='Mật khẩu mới'
+                label={translate('Mật khẩu mới')}
                 rules={[
                     {
                         required: true,
-                        message: 'Nhập mật khẩu mới.',
+                        message: translate('Nhập mật khẩu mới.'),
                     },
                     validatePassword,
                 ]}
@@ -56,19 +57,19 @@ function ChangePasswordFormComponent({ onSubmit, onCancel }: Props): JSX.Element
                     autoComplete='new-password'
                     data-testid='profile-new-password'
                     prefix={<LockOutlined style={{ color: 'rgba(0, 0, 0, 0.25)' }} />}
-                    placeholder='Mật khẩu mới'
+                    placeholder={translate('Mật khẩu mới')}
                 />
             </Form.Item>
 
             <Form.Item
                 hasFeedback
                 name='newPassword2'
-                label='Nhập lại mật khẩu mới'
+                label={translate('Nhập lại mật khẩu mới')}
                 dependencies={['newPassword1']}
                 rules={[
                     {
                         required: true,
-                        message: 'Nhập lại mật khẩu mới.',
+                        message: translate('Nhập lại mật khẩu mới.'),
                     },
                     validateConfirmation('newPassword1'),
                 ]}
@@ -77,7 +78,7 @@ function ChangePasswordFormComponent({ onSubmit, onCancel }: Props): JSX.Element
                     autoComplete='new-password'
                     data-testid='profile-confirm-password'
                     prefix={<LockOutlined style={{ color: 'rgba(0, 0, 0, 0.25)' }} />}
-                    placeholder='Nhập lại mật khẩu mới'
+                    placeholder={translate('Nhập lại mật khẩu mới')}
                 />
             </Form.Item>
 
@@ -87,17 +88,13 @@ function ChangePasswordFormComponent({ onSubmit, onCancel }: Props): JSX.Element
                         className='cvat-change-password-cancel-button'
                         onClick={onCancel}
                         data-testid='profile-password-cancel'
-                    >
-                        Huỷ
-                    </Button>
+                    >{translate('Huỷ')}</Button>
                     <Button
                         type='primary'
                         htmlType='submit'
                         data-testid='profile-password-submit'
                         className='cvat-change-password-form-button'
-                    >
-                        Lưu mật khẩu
-                    </Button>
+                    >{translate('Lưu mật khẩu')}</Button>
                 </Row>
             </Form.Item>
         </Form>

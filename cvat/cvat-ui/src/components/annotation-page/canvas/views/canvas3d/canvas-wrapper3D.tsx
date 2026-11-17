@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { connect, useDispatch, useSelector } from 'react-redux';
@@ -52,74 +53,74 @@ const cvat = getCore();
 
 const componentShortcuts = {
     TILT_UP: {
-        name: 'Camera Roll Angle Up',
-        description: 'Increases camera roll angle',
+        name: translate('Camera Roll Angle Up'),
+        description: translate('Increases camera roll angle'),
         sequences: ['shift+up'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     TILT_DOWN: {
-        name: 'Camera Roll Angle Down',
-        description: 'Decreases camera roll angle',
+        name: translate('Camera Roll Angle Down'),
+        description: translate('Decreases camera roll angle'),
         sequences: ['shift+down'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     ROTATE_LEFT: {
-        name: 'Camera Pitch Angle Left',
-        description: 'Decreases camera pitch angle',
+        name: translate('Camera Pitch Angle Left'),
+        description: translate('Decreases camera pitch angle'),
         sequences: ['shift+left'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     ROTATE_RIGHT: {
-        name: 'Camera Pitch Angle Right',
-        description: 'Increases camera pitch angle',
+        name: translate('Camera Pitch Angle Right'),
+        description: translate('Increases camera pitch angle'),
         sequences: ['shift+right'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     MOVE_UP: {
-        name: 'Camera Move Up',
-        description: 'Move the camera up',
+        name: translate('Camera Move Up'),
+        description: translate('Move the camera up'),
         sequences: ['alt+u'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     MOVE_DOWN: {
-        name: 'Camera Move Down',
-        description: 'Move the camera down',
+        name: translate('Camera Move Down'),
+        description: translate('Move the camera down'),
         sequences: ['alt+o'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     MOVE_LEFT: {
-        name: 'Camera Move Left',
-        description: 'Move the camera left',
+        name: translate('Camera Move Left'),
+        description: translate('Move the camera left'),
         sequences: ['alt+j'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     MOVE_RIGHT: {
-        name: 'Camera Move Right',
-        description: 'Move the camera right',
+        name: translate('Camera Move Right'),
+        description: translate('Move the camera right'),
         sequences: ['alt+l'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     ZOOM_IN: {
-        name: 'Camera Zoom In',
-        description: 'Performs zoom in',
+        name: translate('Camera Zoom In'),
+        description: translate('Performs zoom in'),
         sequences: ['alt+i'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     ZOOM_OUT: {
-        name: 'Camera Zoom Out',
-        description: 'Performs zoom out',
+        name: translate('Camera Zoom Out'),
+        description: translate('Performs zoom out'),
         sequences: ['alt+k'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE'],
     },
     NEXT_OBJECT: {
-        name: 'Next object',
-        description: 'Go to the next object and center it on the canvas',
+        name: translate('Next object'),
+        description: translate('Go to the next object and center it on the canvas'),
         sequences: ['tab'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
     PREVIOUS_OBJECT: {
-        name: 'Previous object',
-        description: 'Go to the previous object and center it on the canvas',
+        name: translate('Previous object'),
+        description: translate('Go to the previous object and center it on the canvas'),
         sequences: ['shift+tab'],
         scope: ShortcutScope.ANNOTATION_PAGE,
     },
@@ -519,7 +520,7 @@ export const TopViewComponent = React.memo(
         return (
             <div className='cvat-canvas3d-orthographic-view cvat-canvas3d-topview'>
                 {!canvasIsReady && <Spinner />}
-                <div className='cvat-canvas3d-header'>Top</div>
+                <div className='cvat-canvas3d-header'>{translate('Top')}</div>
                 <div
                     className='cvat-canvas3d-fullsize'
                     ref={ref}
@@ -546,7 +547,7 @@ export const SideViewComponent = React.memo(
         return (
             <div className='cvat-canvas3d-orthographic-view cvat-canvas3d-sideview'>
                 {!canvasIsReady && <Spinner />}
-                <div className='cvat-canvas3d-header'>Side</div>
+                <div className='cvat-canvas3d-header'>{translate('Side')}</div>
                 <div
                     className='cvat-canvas3d-fullsize'
                     ref={ref}
@@ -573,7 +574,7 @@ export const FrontViewComponent = React.memo(
         return (
             <div className='cvat-canvas3d-orthographic-view cvat-canvas3d-frontview'>
                 {!canvasIsReady && <Spinner />}
-                <div className='cvat-canvas3d-header'>Front</div>
+                <div className='cvat-canvas3d-header'>{translate('Front')}</div>
                 <div
                     className='cvat-canvas3d-fullsize'
                     ref={ref}

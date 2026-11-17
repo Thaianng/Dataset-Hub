@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 
 import React, {
@@ -21,7 +22,7 @@ import GoBackButton from 'components/common/go-back-button';
 import dimensions from 'utils/dimensions';
 
 const core = getCore();
-const confirmationMessage = 'You have unsaved changes, please confirm leaving this page.';
+const confirmationMessage = translate('You have unsaved changes, please confirm leaving this page.');
 
 function AnnotationGuidePage(): JSX.Element {
     const mdEditorRef = useRef<typeof MDEditor & { commandOrchestrator: commands.TextAreaCommandOrchestrator }>(null);
@@ -99,7 +100,7 @@ function AnnotationGuidePage(): JSX.Element {
                 updateGuide(guideInstance);
             }).catch((error: unknown) => {
                 notification.error({
-                    message: `Could not receive guide for the ${instanceType} ${id}`,
+                    message: formatMessage('Could not receive guide for the {0} {1}', [String(instanceType), String(id)]),
                     description: error instanceof Error ? error.message : '',
                 });
             }).finally(() => {
@@ -121,10 +122,10 @@ function AnnotationGuidePage(): JSX.Element {
             updatedGuide.save().then((result: AnnotationGuide) => {
                 updateValue(result.markdown);
                 updateGuide(result);
-                notification.info({ message: 'Annotation guide was saved successfully' });
+                notification.info({ message: translate('Annotation guide was saved successfully') });
             }).catch((error: unknown) => {
                 notification.error({
-                    message: 'Could not save guide on the server',
+                    message: translate('Could not save guide on the server'),
                     description: error instanceof Error ? error.message : '',
                 });
             }).finally(() => {
@@ -171,7 +172,7 @@ function AnnotationGuidePage(): JSX.Element {
                         updateValue(computeNewValue());
                     } catch (error: any) {
                         notification.error({
-                            message: 'Could not create a server asset',
+                            message: translate('Could not create a server asset'),
                             description: error.toString(),
                         });
                     } finally {
@@ -232,9 +233,7 @@ function AnnotationGuidePage(): JSX.Element {
                         type='primary'
                         disabled={fetching || !guide?.id || !hasUnsavedChanges}
                         onClick={() => submit(value)}
-                    >
-                        Submit
-                    </Button>
+                    >{translate('Submit')}</Button>
                 </Space>
             </Col>
         </Row>

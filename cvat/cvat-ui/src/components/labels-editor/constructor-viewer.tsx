@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { PlusCircleOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -32,9 +33,7 @@ function ConstructorViewer(props: ConstructorViewerProps): JSX.Element {
     } = props;
 
     const list: JSX.Element[] = [
-        <Button key='create' onClick={() => onCreate('basic')} className='cvat-constructor-viewer-new-item'>
-            Add label
-            <PlusCircleOutlined />
+        <Button key='create' onClick={() => onCreate('basic')} className='cvat-constructor-viewer-new-item'>{translate('Add label')}<PlusCircleOutlined />
         </Button>,
     ];
 
@@ -44,9 +43,7 @@ function ConstructorViewer(props: ConstructorViewerProps): JSX.Element {
                 key='create_skeleton'
                 onClick={() => onCreate('skeleton')}
                 className='cvat-constructor-viewer-new-skeleton-item'
-            >
-                Setup skeleton
-                <PlusCircleOutlined />
+            >{translate('Setup skeleton')}<PlusCircleOutlined />
             </Button>,
         );
     }
@@ -57,9 +54,7 @@ function ConstructorViewer(props: ConstructorViewerProps): JSX.Element {
                 key='from_model'
                 onClick={() => onCreate('model')}
                 className='cvat-constructor-viewer-new-from-model-item'
-            >
-                From model
-                <PlusCircleOutlined />
+            >{translate('From model')}<PlusCircleOutlined />
             </Button>,
         );
     }

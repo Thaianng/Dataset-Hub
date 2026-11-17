@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import Card from 'antd/lib/card';
@@ -23,7 +24,7 @@ function PrivacyConsentCard(): JSX.Element {
     const isChanged = !!data && promotionNotificationsAllowed !== data.promotionNotificationsAllowed;
 
     return (
-        <Card title='Privacy & consent' className='cvat-profile-privacy-consent-card'>
+        <Card title={translate('Privacy & consent')} className='cvat-profile-privacy-consent-card'>
             <div className='cvat-profile-privacy-consent-item'>
                 <Switch
                     checked={promotionNotificationsAllowed}
@@ -32,10 +33,8 @@ function PrivacyConsentCard(): JSX.Element {
                     onChange={setPromotionNotificationsAllowed}
                 />
                 <div className='cvat-profile-privacy-consent-item-copy'>
-                    <div className='cvat-profile-privacy-consent-item-title'>Allow promotional notifications</div>
-                    <div className='cvat-profile-privacy-consent-item-description'>
-                        Occasional product and community updates from CVAT.
-                    </div>
+                    <div className='cvat-profile-privacy-consent-item-title'>{translate('Allow promotional notifications')}</div>
+                    <div className='cvat-profile-privacy-consent-item-description'>{translate('Occasional product and community updates from CVAT.')}</div>
                 </div>
             </div>
             <div className='cvat-profile-privacy-consent-actions'>
@@ -44,9 +43,7 @@ function PrivacyConsentCard(): JSX.Element {
                     disabled={!isChanged}
                     loading={fetching}
                     onClick={() => dispatch(updateGrowthDataAsync({ promotionNotificationsAllowed }))}
-                >
-                    Save changes
-                </Button>
+                >{translate('Save changes')}</Button>
             </div>
         </Card>
     );

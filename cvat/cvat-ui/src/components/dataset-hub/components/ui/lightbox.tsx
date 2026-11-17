@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
@@ -92,16 +93,16 @@ export function Lightbox({
                 href={current.href}
                 target="_blank"
                 rel="noreferrer"
-                title="Mở ảnh gốc trong tab mới"
+                title={translate("Mở ảnh gốc trong tab mới")}
                 className="shrink-0 rounded-[var(--radius-sm)] p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
               >
                 <ExternalLink className="size-4" />
-                <span className="sr-only">Mở ảnh gốc</span>
+                <span className="sr-only">{translate("Mở ảnh gốc")}</span>
               </a>
             )}
             <DialogPrimitive.Close className="shrink-0 cursor-pointer rounded-[var(--radius-sm)] p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white">
               <X className="size-4" />
-              <span className="sr-only">Đóng</span>
+              <span className="sr-only">{translate("Đóng")}</span>
             </DialogPrimitive.Close>
           </header>
 
@@ -175,7 +176,7 @@ function NavButton({ side, onClick }: { side: "left" | "right"; onClick: () => v
     <button
       type="button"
       onClick={onClick}
-      aria-label={side === "left" ? "Ảnh trước" : "Ảnh sau"}
+      aria-label={side === "left" ? translate("Ảnh trước") : translate("Ảnh sau")}
       className={cn(
         "absolute top-1/2 grid size-10 -translate-y-1/2 cursor-pointer place-items-center",
         "rounded-full bg-white/10 text-white backdrop-blur transition-colors hover:bg-white/20",

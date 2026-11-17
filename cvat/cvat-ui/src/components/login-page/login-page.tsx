@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { RouteComponentProps, useHistory } from 'react-router';
 import { withRouter } from 'react-router-dom';
@@ -43,7 +44,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                     <Col {...formSizes.form}>
                         <div className='hub-login-panel' data-testid='login-panel'>
                             <Radio.Group value={workspace} buttonStyle='solid' size='large'
-                                aria-label='Không gian đăng nhập' data-testid='login-workspace-switch'
+                                aria-label={translate('Không gian đăng nhập')} data-testid='login-workspace-switch'
                                 className='hub-login-workspace'
                                 onChange={(event) => history.replace({
                                     pathname: '/auth/login',
@@ -53,11 +54,11 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                                     }).toString(),
                                 })}>
                                 <Radio.Button value='hub' data-testid='login-hub'>Dataset Hub</Radio.Button>
-                                <Radio.Button value='cvat' data-testid='login-cvat'>CVAT · Gán nhãn</Radio.Button>
+                                <Radio.Button value='cvat' data-testid='login-cvat'>{translate('CVAT · Gán nhãn')}</Radio.Button>
                             </Radio.Group>
                             <Typography.Paragraph type='secondary'>
-                                {workspace === 'cvat' ? 'Đăng nhập để mở các job được giao.' :
-                                    'Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.'}
+                                {workspace === 'cvat' ? translate('Đăng nhập để mở các job được giao.') :
+                                    translate('Quản lý dữ liệu, phiên bản và đội ngũ gán nhãn.')}
                             </Typography.Paragraph>
                             {renderKeycloakLoginComponent && <Button
                                 block
@@ -70,9 +71,7 @@ function LoginPageComponent(props: LoginPageComponentProps & RouteComponentProps
                                         `/api/auth/oidc/keycloak/login/?process=login&next=${encodeURIComponent(
                                             next)}`);
                                 }}
-                            >
-                                Đăng nhập bằng Viettel SSO
-                            </Button>}
+                            >{translate('Đăng nhập bằng Viettel SSO')}</Button>}
                             <LoginForm
                                 fetching={fetching}
                                 renderResetPassword={renderResetPassword}

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import Form from 'antd/lib/form';
@@ -43,14 +44,14 @@ function ResetPasswordConfirmFormComponent({ fetching, onSubmit }: Props): JSX.E
                 rules={[
                     {
                         required: true,
-                        message: 'Please input new password!',
+                        message: translate('Please input new password!'),
                     }, validatePassword,
                 ]}
             >
                 <Input.Password
                     autoComplete='new-password'
                     prefix={<LockOutlined style={{ color: 'rgba(0, 0, 0, 0.25)' }} />}
-                    placeholder='New password'
+                    placeholder={translate('New password')}
                 />
             </Form.Item>
 
@@ -61,14 +62,14 @@ function ResetPasswordConfirmFormComponent({ fetching, onSubmit }: Props): JSX.E
                 rules={[
                     {
                         required: true,
-                        message: 'Please confirm your new password!',
+                        message: translate('Please confirm your new password!'),
                     }, validateConfirmation('newPassword1'),
                 ]}
             >
                 <Input.Password
                     autoComplete='new-password'
                     prefix={<LockOutlined style={{ color: 'rgba(0, 0, 0, 0.25)' }} />}
-                    placeholder='Confirm new password'
+                    placeholder={translate('Confirm new password')}
                 />
             </Form.Item>
 
@@ -79,9 +80,7 @@ function ResetPasswordConfirmFormComponent({ fetching, onSubmit }: Props): JSX.E
                     className='cvat-reset-password-confirm-form-button'
                     loading={fetching}
                     disabled={fetching}
-                >
-                    Change password
-                </Button>
+                >{translate('Change password')}</Button>
             </Form.Item>
         </Form>
     );

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import dayjs from 'dayjs';
 
@@ -56,7 +57,7 @@ function ApiTokenForm({
     };
 
     const initialValues = {
-        name: token?.name || (tokenCount === 0 ? 'New token' : `New token ${tokenCount + 1}`),
+        name: token?.name || (tokenCount === 0 ? translate('New token') : formatMessage('New token {0}', [String(tokenCount + 1)])),
         expirationDate: getInitialExpirationDate(),
         isReadOnly: token?.readOnly || false,
     };
@@ -69,29 +70,29 @@ function ApiTokenForm({
             initialValues={initialValues}
         >
             <Typography.Title level={5}>
-                {isEditing ? 'Edit API Token' : 'Create API Token'}
+                {isEditing ? translate('Edit API Token') : translate('Create API Token')}
             </Typography.Title>
             <Form.Item
                 className='cvat-api-token-form-name'
-                label='Token Name'
+                label={translate('Token Name')}
                 name='name'
                 rules={[
-                    { required: true, message: 'Please enter a token name' },
-                    { min: 3, message: 'Token name must be at least 3 characters' },
-                    { max: 50, message: 'Token name must not exceed 50 characters' },
+                    { required: true, message: translate('Please enter a token name') },
+                    { min: 3, message: translate('Token name must be at least 3 characters') },
+                    { max: 50, message: translate('Token name must not exceed 50 characters') },
                 ]}
             >
-                <Input placeholder='Enter a descriptive name for this token' allowClear />
+                <Input placeholder={translate('Enter a descriptive name for this token')} allowClear />
             </Form.Item>
             <Form.Item
                 className='cvat-api-token-form-expiration-date'
-                label='Expiration Date'
+                label={translate('Expiration Date')}
                 name='expirationDate'
-                help='Leave this field empty if you do not want token to expire'
+                help={translate('Leave this field empty if you do not want token to expire')}
             >
                 <DatePicker
                     style={{ width: '100%' }}
-                    placeholder='Select expiration date'
+                    placeholder={translate('Select expiration date')}
                     disabledDate={(current) => current && current.valueOf() < Date.now()}
                     format='DD/MM/YYYY'
                 />
@@ -101,9 +102,7 @@ function ApiTokenForm({
                 name='isReadOnly'
                 valuePropName='checked'
             >
-                <Checkbox>
-                    Read-only
-                </Checkbox>
+                <Checkbox>{translate('Read-only')}</Checkbox>
             </Form.Item>
             <Row gutter={8} justify='end'>
                 <Col>
@@ -111,9 +110,7 @@ function ApiTokenForm({
                         className='cvat-api-token-form-cancel'
                         onClick={onCancel}
                         disabled={submitting}
-                    >
-                        Cancel
-                    </Button>
+                    >{translate('Cancel')}</Button>
                 </Col>
                 <Col>
                     <Button
@@ -122,7 +119,7 @@ function ApiTokenForm({
                         onClick={handleSubmit}
                         loading={submitting}
                     >
-                        {isEditing ? 'Update' : 'Save'}
+                        {isEditing ? translate('Update') : translate('Save')}
                     </Button>
                 </Col>
             </Row>

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { MoreOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -33,13 +34,13 @@ export default function CloudStorageActionsMenu(props: Props): JSX.Element {
     const items = [
         {
             key: 'update',
-            label: withCount('Update', 'update'),
+            label: withCount(translate('Update'), translate('update')),
             onClick: onUpdate,
             disabled: isDisabled('update'),
         },
         {
             key: 'delete',
-            label: withCount('Delete', 'delete'),
+            label: withCount(translate('Delete'), translate('delete')),
             onClick: onDelete,
             disabled: isDisabled('delete'),
         },

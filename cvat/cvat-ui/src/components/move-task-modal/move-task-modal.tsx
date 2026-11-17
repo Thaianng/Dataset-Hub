@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, {
     useState, useEffect, useCallback, useRef,
@@ -72,17 +73,17 @@ function MoveTaskModal({
 
     const submitMove = async (): Promise<void> => {
         if (!taskInstance) {
-            throw new Error('Task to move is not specified');
+            throw new Error(translate('Task to move is not specified'));
         }
 
         if (!projectId) {
-            notification.error({ message: 'Please, select a project' });
+            notification.error({ message: translate('Please, select a project') });
             return;
         }
 
         if (Object.values(labelMap).some((map) => map.newLabelName === null)) {
             notification.error({
-                message: 'Please, specify mapping for all the labels',
+                message: translate('Please, specify mapping for all the labels'),
             });
             return;
         }
@@ -112,7 +113,7 @@ function MoveTaskModal({
                     setIsUpdating(false);
                 }
             }).catch((error: Error) => notification.error({
-                message: 'Could not update the task',
+                message: translate('Could not update the task'),
                 className: 'cvat-notification-notice-update-task-failed',
                 description: error.toString(),
             }));
@@ -132,7 +133,7 @@ function MoveTaskModal({
                     }
                 })
                 .catch((error: Error) => notification.error({
-                    message: 'Could not fetch task from the server',
+                    message: translate('Could not fetch task from the server'),
                     description: error.toString(),
                 })).finally(() => {
                     if (mounted.current) {
@@ -185,9 +186,9 @@ function MoveTaskModal({
             okButtonProps={{ disabled: isUpdating }}
             title={(
                 <span>
-                    {`Move task ${taskInstance?.id} to project`}
+                    {formatMessage('Move task {0} to project', [String(taskInstance?.id)])}
                     {/* TODO: replace placeholder */}
-                    <CVATTooltip title='Some moving process description here'>
+                    <CVATTooltip title={translate('Some moving process description here')}>
                         <QuestionCircleOutlined className='ant-typography-secondary' />
                     </CVATTooltip>
                 </span>
@@ -196,7 +197,7 @@ function MoveTaskModal({
         >
             { taskFetching && <CVATLoadingSpinner size='large' /> }
             <Row align='middle'>
-                <Col>Project:</Col>
+                <Col>{translate('Project:')}</Col>
                 <Col>
                     <ProjectSearch
                         value={projectId}
@@ -205,7 +206,7 @@ function MoveTaskModal({
                     />
                 </Col>
             </Row>
-            <Divider orientation='left'>Label mapping</Divider>
+            <Divider orientation='left'>{translate('Label mapping')}</Divider>
             {!!Object.keys(labelMap).length &&
                 !isUpdating &&
                 taskInstance?.labels.map((label: any) => (

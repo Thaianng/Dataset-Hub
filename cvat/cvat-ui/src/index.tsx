@@ -8,6 +8,8 @@ import { createRoot } from 'react-dom/client';
 import { connect, Provider } from 'react-redux';
 import { BrowserRouter } from 'react-router-dom';
 import ConfigProvider from 'antd/lib/config-provider';
+import viVN from 'antd/lib/locale/vi_VN';
+import enUS from 'antd/lib/locale/en_US';
 import dayjs from 'dayjs';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
@@ -17,6 +19,8 @@ import weekday from 'dayjs/plugin/weekday';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import weekYear from 'dayjs/plugin/weekYear';
 import duration from 'dayjs/plugin/duration';
+import 'dayjs/locale/vi';
+import { language, LANGUAGE_STORAGE_KEY } from 'i18n/language';
 
 import { getAboutAsync } from 'actions/about-actions';
 import { authenticatedAsync } from 'actions/auth-actions';
@@ -55,6 +59,9 @@ dayjs.extend(localeData);
 dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
 dayjs.extend(duration);
+dayjs.locale(language);
+window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+document.documentElement.lang = language;
 
 interface StateToProps {
     pluginsInitialized: boolean;
@@ -165,7 +172,7 @@ const ReduxAppWrapper = connect(mapStateToProps, mapDispatchToProps)(CVATApplica
 const root = createRoot(document.getElementById('root') as HTMLDivElement);
 root.render((
     <Provider store={cvatStore}>
-        <ConfigProvider theme={{ token: { colorPrimary: '#e60028' } }}>
+        <ConfigProvider locale={language === 'vi' ? viVN : enUS} theme={{ token: { colorPrimary: '#e60028' } }}>
             <BrowserRouter>
                 <PluginsEntrypoint />
                 <ReduxAppWrapper />

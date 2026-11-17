@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ export default function ModelRegistry(): JSX.Element {
     try {
       await deleteIvpRevision(repository, revision);
       await cache.invalidateQueries({ queryKey: ["mlops"] });
-      setSuccess(`Đã gỡ version ${revision}.`);
+      setSuccess(formatMessage("Đã gỡ version {0}.", [String(revision)]));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(""); }
   }
   async function removeRepository(repository: string): Promise<void> {
@@ -46,72 +47,72 @@ export default function ModelRegistry(): JSX.Element {
       await deleteIvpRepository(repository);
       setSelected("");
       await cache.invalidateQueries({ queryKey: ["mlops"] });
-      setSuccess(`Đã gỡ model ${repository}.`);
+      setSuccess(formatMessage("Đã gỡ model {0}.", [String(repository)]));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(""); }
   }
   return <section className="training-card model-registry" data-testid="model-registry">
     <div className=
-      "training-list-heading"><div><h3>Version trên IVP</h3><p>Chọn model để xem, triển khai hoặc gỡ phiên bản.</p>
+      "training-list-heading"><div><h3>{translate("Version trên IVP")}</h3><p>{translate("Chọn model để xem, triển khai hoặc gỡ phiên bản.")}</p>
       </div>
       <Button icon={<ReloadOutlined />} data-testid="registry-refresh" disabled={!!busy} onClick={() => {
         void cache.invalidateQueries({ queryKey: ["mlops"] });
-      }}>Làm mới</Button></div>
+      }}>{translate("Làm mới")}</Button></div>
     {(models.error || identity.error || deployments.error || publications.error) && <Alert type="error" showIcon
       message={models.error?.message ?? identity.error?.message ?? deployments.error?.message ??
          publications.error?.message} />}
     {error && <Alert type="error" showIcon data-testid="registry-error" message={error} />}
     {success && <Alert type="success" showIcon data-testid="registry-success" message={success} />}
-    <label htmlFor="registry-model">Model<Select id="registry-model" data-testid="registry-model" showSearch
+    <label htmlFor="registry-model">{translate("Model")}<Select id="registry-model" data-testid="registry-model" showSearch
       optionFilterProp="label"
-      placeholder="Chọn repository trên IVP" value={selected || undefined} loading={models.isFetching} disabled={!!busy}
+      placeholder={translate("Chọn repository trên IVP")} value={selected || undefined} loading={models.isFetching} disabled={!!busy}
       options={models.data?.map((item) => ({
         value: item.repository,
         label: item.repository,
         "data-testid": `registry-model-option-${item.repository}`,
       }))} onChange={(value: string) => { setSelected(value); setError(""); setSuccess(""); }} /></label>
     {model && <>
-      <div className="training-list-actions"><Tag>{model.revisions.length} version</Tag>
-        <Popconfirm title={`Gỡ ${model.repository}?`} description=
-          "Xoá toàn bộ version trên IVP. Checkpoint local được giữ nếu chưa giải phóng."
-        okText="Gỡ model" cancelText="Huỷ" okButtonProps={{
+      <div className="training-list-actions"><Tag>{model.revisions.length}{` ${translate("version")}`}</Tag>
+        <Popconfirm title={formatMessage("Gỡ {0}?", [String(model.repository)])} description=
+          {translate("Xoá toàn bộ version trên IVP. Checkpoint local được giữ nếu chưa giải phóng.")}
+        okText={translate("Gỡ model")} cancelText={translate("Huỷ")} okButtonProps={{
           danger: true,
           "data-testid":
              "registry-confirm-model",
         }} onConfirm={() => removeRepository(model.repository)}>
           <Button danger icon={<DeleteOutlined />} data-testid="registry-delete-model" disabled={blocked ||
              model.revisions.some((revision) => references(revision).length > 0)} loading={
-            busy === model.repository}>Gỡ model</Button>
+            busy === model.repository}>{translate("Gỡ model")}</Button>
         </Popconfirm>
-        {uploading && <span className="training-hint">Đang upload.</span>}
+        {uploading && <span className="training-hint">{translate("Đang upload.")}</span>}
       </div>
       <Table<IvpRevision> rowKey="id" dataSource={model.revisions} scroll={{ x: 640 }} pagination={{
         pageSize: 8,
         hideOnSinglePage: true,
       }}
-      locale={{ emptyText: "Model chưa có version." }} columns={[
-        { title: "Version", key: "revision", render: (_, revision) => <code>{revision.revision_id}</code> },
+      locale={{ emptyText: translate("Model chưa có version.") }} columns={[
+        { title: translate("Version"), key: "revision", render: (_, revision) => <code>{revision.revision_id}</code> },
         {
-          title: "Trạng thái",
+          title: translate("Trạng thái"),
           key: "status",
           render: (_, revision) => <Tag color={
             revision.status === "COMPLETED" ? "success" : "default"}>{revision.status}</Tag>,
         },
         {
-          title: "Dung lượng",
+          title: translate("Dung lượng"),
           key: "size",
           render: (_, revision) => `${(revision.manifest.total_size / 1024 ** 2).toFixed(1)} MB`,
         },
         {
-          title: "Thao tác",
+          title: translate("Thao tác"),
           key: "actions",
           render: (_, revision) => <div className="training-list-actions">
             {revision.status === "COMPLETED" && <Link data-testid={`registry-infer-${revision.revision_id}`}
               to={
                 `/infer?repository=${encodeURIComponent(revision.repository)}&revision=${encodeURIComponent(
-                  revision.revision_id)}`}>Deploy & infer</Link>}
-            <Popconfirm title={`Gỡ version ${revision.revision_id}?`} description={
-              `Xoá version này khỏi ${revision.repository}.`}
-            okText="Gỡ version" cancelText="Huỷ" okButtonProps={{
+                  revision.revision_id)}`}>{translate("Deploy & infer")}</Link>}
+            <Popconfirm title={formatMessage("Gỡ version {0}?", [String(revision.revision_id)])} description={
+              formatMessage("Xoá version này khỏi {0}.", [String(revision.repository)])}
+            okText={translate("Gỡ version")} cancelText={translate("Huỷ")} okButtonProps={{
               danger: true,
               "data-testid":
                    "registry-confirm-revision",
@@ -119,10 +120,10 @@ export default function ModelRegistry(): JSX.Element {
             onConfirm={() => removeRevision(revision.repository, revision.revision_id)}>
               <Button danger data-testid={`registry-delete-revision-${revision.revision_id}`} disabled={blocked ||
                    references(revision).length > 0}
-              loading={busy === revision.revision_id}>Gỡ version</Button>
+              loading={busy === revision.revision_id}>{translate("Gỡ version")}</Button>
             </Popconfirm>
             {references(revision).length > 0 && <Link to={
-              `/infer?deployment=${encodeURIComponent(references(revision)[0].id)}`}>Gỡ deployment trước</Link>}
+              `/infer?deployment=${encodeURIComponent(references(revision)[0].id)}`}>{translate("Gỡ deployment trước")}</Link>}
           </div>,
         },
       ]} />

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { getCVATStore } from 'cvat-store';
 import { connect } from 'react-redux';
@@ -291,7 +292,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
                 location.pathname !== `/tasks/${taskID}/jobs/${jobID}` &&
                 !forceExit
             ) {
-                return 'You have unsaved changes, please confirm leaving this page.';
+                return translate('You have unsaved changes, please confirm leaving this page.');
             }
 
             if (forceExit) {
@@ -682,7 +683,7 @@ class AnnotationTopBarContainer extends React.PureComponent<Props> {
 
         writeLatestFrame(jobInstance.id, frameNumber);
         if (jobInstance.annotations.hasUnsavedChanges() && !forceExit) {
-            const confirmationMessage = 'You have unsaved changes, please confirm leaving this page.';
+            const confirmationMessage = translate('You have unsaved changes, please confirm leaving this page.');
 
             // eslint-disable-next-line no-param-reassign
             event.returnValue = confirmationMessage;

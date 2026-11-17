@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery } from "@tanstack/react-query";
 import { AppstoreOutlined, BarsOutlined } from "@ant-design/icons";
 import { Button } from "antd";
@@ -58,11 +60,11 @@ const TASK_ICON: Record<string, IconName> = {
 
 const PRIMARY_TASK_LABELS: Record<string, string> = {
   "key-information-extraction": "KIE",
-  "object-detection": "Detection",
+  "object-detection": translate("Detection"),
   "text-recognition": "OCR",
-  "visual-question-answering": "QA / VQA",
-  "image-text-to-text": "Image-to-Text",
-  "image-segmentation": "Segmentation",
+  "visual-question-answering": translate("QA / VQA"),
+  "image-text-to-text": translate("Image-to-Text"),
+  "image-segmentation": translate("Segmentation"),
 };
 
 interface Filters {
@@ -192,7 +194,7 @@ export default function DatasetListPage(): React.JSX.Element {
   const filterGroups: FilterGroup[] = [
     {
       id: "tasks",
-      label: "Loại task",
+      label: translate("Loại task"),
       mode: "multi",
       searchable: true,
       groupBy: taskCategory,
@@ -203,13 +205,13 @@ export default function DatasetListPage(): React.JSX.Element {
         label: PRIMARY_TASK_LABELS[t.task] ?? t.label,
         icon: TASK_ICON[t.task] ?? "text",
         color: CATEGORY_COLOR[t.category] ?? "var(--blue)",
-        hint: `${t.label} · Định dạng nhãn: ${t.allowed_formats.join(", ")}`,
+        hint: formatMessage("{0} · Định dạng nhãn: {1}", [String(t.label), String(t.allowed_formats.join(", "))]),
       })),
-      hint: tasksError ? `Không tải được /v1/tasks: ${tasksError}` : "Bài toán đã khai báo hoặc task của bộ nhãn đã nộp.",
+      hint: tasksError ? formatMessage("Không tải được /v1/tasks: {0}", [String(tasksError)]) : translate("Bài toán đã khai báo hoặc task của bộ nhãn đã nộp."),
     },
     {
       id: "owners",
-      label: "User · Chủ sở hữu",
+      label: translate("User · Chủ sở hữu"),
       mode: "multi",
       searchable: true,
       selected: filters.owners,
@@ -218,18 +220,18 @@ export default function DatasetListPage(): React.JSX.Element {
     },
     {
       id: "modalities",
-      label: "Kiểu dữ liệu",
+      label: translate("Kiểu dữ liệu"),
       mode: "multi",
       selected: filters.modalities,
       onToggle: (k) => setFilters({ ...filters, modalities: toggle(filters.modalities, k) }),
       options: MODALITIES.map((o) => ({
         key: o.key, label: o.label, icon: o.icon, color: o.color,
       })),
-      hint: "Suy ra từ dữ liệu thật, không phải khai báo.",
+      hint: translate("Suy ra từ dữ liệu thật, không phải khai báo."),
     },
     {
       id: "readiness",
-      label: "Tình trạng",
+      label: translate("Tình trạng"),
       mode: "multi",
       selected: filters.readiness,
       onToggle: (k) => setFilters({ ...filters, readiness: toggle(filters.readiness, k as Readiness) }),
@@ -240,11 +242,11 @@ export default function DatasetListPage(): React.JSX.Element {
         color: o.color,
         hint: o.hint,
       })),
-      hint: "Bậc thang tính từ dữ liệu: có ảnh chưa → có nhãn chưa → duyệt hết chưa.",
+      hint: translate("Bậc thang tính từ dữ liệu: có ảnh chưa → có nhãn chưa → duyệt hết chưa."),
     },
     {
       id: "size",
-      label: "Kích thước",
+      label: translate("Kích thước"),
       mode: "multi",
       selected: filters.sizeBuckets,
       onToggle: (k) => setFilters({ ...filters, sizeBuckets: toggle(filters.sizeBuckets, k as SizeBucket) }),
@@ -252,7 +254,7 @@ export default function DatasetListPage(): React.JSX.Element {
     },
     {
       id: "formats",
-      label: "Định dạng nhãn",
+      label: translate("Định dạng nhãn"),
       mode: "multi",
       selected: filters.formats,
       onToggle: (k) => setFilters({ ...filters, formats: toggle(filters.formats, k) }),
@@ -262,7 +264,7 @@ export default function DatasetListPage(): React.JSX.Element {
     },
     {
       id: "status",
-      label: "Vòng đời",
+      label: translate("Vòng đời"),
       mode: "single",
       selected: filters.status ? [filters.status] : [],
       onToggle: (k) => setFilters({ ...filters, status: filters.status === k ? null : (k as DatasetStatus) }),
@@ -272,7 +274,7 @@ export default function DatasetListPage(): React.JSX.Element {
       // "Chỉ synthetic" là cờ boolean riêng nhưng người dùng nghĩ về nó cùng
       // nhóm phân loại nhạy cảm, nên gộp chung một menu thay vì tách nút lẻ.
       id: "visibility",
-      label: "Nhạy cảm",
+      label: translate("Nhạy cảm"),
       mode: "multi",
       selected: [
         ...(filters.visibility ? [filters.visibility] : []),
@@ -287,12 +289,12 @@ export default function DatasetListPage(): React.JSX.Element {
       },
       options: [
         ...VISIBILITY.map((o) => ({ key: o.key, label: o.label })),
-        { key: "__synthetic", label: "Chỉ synthetic" },
+        { key: "__synthetic", label: translate("Chỉ synthetic") },
       ],
     },
     {
       id: "languages",
-      label: "Ngôn ngữ",
+      label: translate("Ngôn ngữ"),
       mode: "multi",
       selected: filters.languages,
       onToggle: (k) => setFilters({ ...filters, languages: toggle(filters.languages, k) }),
@@ -302,7 +304,7 @@ export default function DatasetListPage(): React.JSX.Element {
     },
     {
       id: "license",
-      label: "License",
+      label: translate("License"),
       mode: "single",
       selected: filters.license ? [filters.license] : [],
       onToggle: (k) => setFilters({ ...filters, license: filters.license === k ? null : k }),
@@ -325,35 +327,33 @@ export default function DatasetListPage(): React.JSX.Element {
 
         <main className="main catalog-main">
           <header className="catalog-hero" data-testid="catalog-heading">
-            <h1>
-              Kho dữ liệu
-              <span className="catalog-total">{total.toLocaleString("vi-VN")}</span>
+            <h1>{translate("Kho dữ liệu")}<span className="catalog-total">{total.toLocaleString(intlLocale)}</span>
             </h1>
             <div className="catalog-toolbar"><label className="search catalog-search">
               <Icon name="search" />
               <input
                 data-testid="catalog-search"
-                aria-label="Tìm dataset"
-                placeholder="Tìm theo tên, slug hoặc chủ sở hữu…"
+                aria-label={translate("Tìm dataset")}
+                placeholder={translate("Tìm theo tên, slug hoặc chủ sở hữu…")}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
               {query && (
-                <button type="button" onClick={() => setQuery("")} aria-label="Xoá tìm kiếm">
+                <button type="button" onClick={() => setQuery("")} aria-label={translate("Xoá tìm kiếm")}>
                   ×
                 </button>
               )}
             </label>
-            <div className="catalog-view-switch" role="group" aria-label="Cách hiển thị dataset">
-              <Button data-testid="catalog-view-cards" icon={<AppstoreOutlined />} type={view === "cards" ? "primary" : "default"} aria-pressed={view === "cards"} onClick={() => setView("cards")}>Card</Button>
-              <Button data-testid="catalog-view-table" icon={<BarsOutlined />} type={view === "table" ? "primary" : "default"} aria-pressed={view === "table"} onClick={() => setView("table")}>Bảng</Button>
+            <div className="catalog-view-switch" role="group" aria-label={translate("Cách hiển thị dataset")}>
+              <Button data-testid="catalog-view-cards" icon={<AppstoreOutlined />} type={view === "cards" ? "primary" : "default"} aria-pressed={view === "cards"} onClick={() => setView("cards")}>{translate("Card")}</Button>
+              <Button data-testid="catalog-view-table" icon={<BarsOutlined />} type={view === "table" ? "primary" : "default"} aria-pressed={view === "table"} onClick={() => setView("table")}>{translate("Bảng")}</Button>
             </div>
             </div>
           </header>
 
-          {error && <div className="note">Lỗi gọi /v1/datasets/search: {error}</div>}
-          {tasksError && <div className="note" role="alert">Không tải được loại task để lọc: {tasksError}</div>}
-          {ownersQuery.error && <div className="note" role="alert">Không tải được User để lọc: {ownersQuery.error.message}</div>}
+          {error && <div className="note">{`${translate("Lỗi gọi /v1/datasets/search:")} `}{error}</div>}
+          {tasksError && <div className="note" role="alert">{`${translate("Không tải được loại task để lọc:")} `}{tasksError}</div>}
+          {ownersQuery.error && <div className="note" role="alert">{`${translate("Không tải được User để lọc:")} `}{ownersQuery.error.message}</div>}
 
           <div className="cards catalog-cards">
             {/* Ba trạng thái loại trừ nhau. Trước đây bảng vẫn được vẽ
@@ -364,8 +364,8 @@ export default function DatasetListPage(): React.JSX.Element {
             ) : datasets.length === 0 && !error ? (
               <div className="catalog-empty">
                 <span><Icon name="search" /></span>
-                <strong>Không tìm thấy dataset</strong>
-                <p>Thử thay đổi từ khoá hoặc xoá bớt bộ lọc đang chọn.</p>
+                <strong>{translate("Không tìm thấy dataset")}</strong>
+                <p>{translate("Thử thay đổi từ khoá hoặc xoá bớt bộ lọc đang chọn.")}</p>
                 <button
                   type="button"
                   className="btn"
@@ -373,9 +373,7 @@ export default function DatasetListPage(): React.JSX.Element {
                     setFilters(EMPTY_FILTERS);
                     setQuery("");
                   }}
-                >
-                  Đặt lại bộ lọc
-                </button>
+                >{translate("Đặt lại bộ lọc")}</button>
               </div>
             ) : (
               view === "cards" ? <DatasetCards datasets={datasets} /> : <DatasetList datasets={datasets} />

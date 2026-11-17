@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { connect } from 'react-redux';
 
@@ -25,68 +26,68 @@ import { AudioIntervalState, Label } from 'cvat-core-wrapper';
 
 const componentShortcuts = {
     AUDIO_SWITCH_ALL_LOCK: {
-        name: 'Lock/unlock all intervals',
-        description: 'Change locked state for all audio intervals in the side bar',
+        name: translate('Lock/unlock all intervals'),
+        description: translate('Change locked state for all audio intervals in the side bar'),
         sequences: ['t l'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SWITCH_LOCK: {
-        name: 'Lock/unlock an interval',
-        description: 'Change locked state for the active audio interval',
+        name: translate('Lock/unlock an interval'),
+        description: translate('Change locked state for the active audio interval'),
         sequences: ['l'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SWITCH_ALL_PINNED: {
-        name: 'Pin/unpin all intervals',
-        description: 'Change pinned state for all unlocked audio intervals in the side bar',
+        name: translate('Pin/unpin all intervals'),
+        description: translate('Change pinned state for all unlocked audio intervals in the side bar'),
         sequences: ['t p'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SWITCH_PINNED: {
-        name: 'Pin/unpin an interval',
-        description: 'Change pinned state for the active audio interval',
+        name: translate('Pin/unpin an interval'),
+        description: translate('Change pinned state for the active audio interval'),
         sequences: ['p'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SWITCH_ALL_HIDDEN: {
-        name: 'Hide/show all intervals',
-        description: 'Change hidden state for all audio intervals in the side bar',
+        name: translate('Hide/show all intervals'),
+        description: translate('Change hidden state for all audio intervals in the side bar'),
         sequences: ['t h'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SWITCH_HIDDEN: {
-        name: 'Hide/show an interval',
-        description: 'Change hidden state for the active audio interval',
+        name: translate('Hide/show an interval'),
+        description: translate('Change hidden state for the active audio interval'),
         sequences: ['h'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_DELETE_REGION: {
-        name: 'Delete interval',
-        description: 'Delete the active audio interval. Use shift to force delete of locked intervals',
+        name: translate('Delete interval'),
+        description: translate('Delete the active audio interval. Use shift to force delete of locked intervals'),
         sequences: ['del', 'shift+del'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SET_PLAYBACK_TO_INTERVAL_START: {
-        name: 'Set playback to interval start',
-        description: 'Set the playback position to the selected interval start without starting or stopping playback',
+        name: translate('Set playback to interval start'),
+        description: translate('Set the playback position to the selected interval start without starting or stopping playback'),
         sequences: ['shift+d'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_SET_PLAYBACK_TO_INTERVAL_END: {
-        name: 'Set playback to interval end',
-        description: 'Set the playback position to the selected interval end without starting or stopping playback',
+        name: translate('Set playback to interval end'),
+        description: translate('Set the playback position to the selected interval end without starting or stopping playback'),
         sequences: ['shift+f'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_PLAY_INTERVAL_ONCE: {
-        name: 'Play interval as range',
-        description: 'Play the active audio interval once',
+        name: translate('Play interval as range'),
+        description: translate('Play the active audio interval once'),
         sequences: ['shift+space'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },
     AUDIO_FIT_INTERVAL: {
-        name: 'Fit interval',
-        description: 'Fit the active audio interval into the waveform viewport',
+        name: translate('Fit interval'),
+        description: translate('Fit the active audio interval into the waveform viewport'),
         sequences: ['i'],
         scope: ShortcutScope.OBJECTS_SIDEBAR,
     },

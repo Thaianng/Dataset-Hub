@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useLocation } from "react-router";
 import { Alert, Tag } from "antd";
 import {
@@ -77,21 +79,21 @@ export default function VersionsTab({
 
   return (
     <section className="versions-panel version-workspace" data-testid="dataset-versions">
-      <DatasetTabHeader title="Phiên bản" description={null}
+      <DatasetTabHeader title={translate("Phiên bản")} description={null}
         actions={<button type="button" className="btn primary" onClick={() => setFreezing(true)} data-testid=
-          "dataset-freeze-open"><PlusOutlined aria-hidden /> Tạo phiên bản</button>} />
+          "dataset-freeze-open"><PlusOutlined aria-hidden />{` ${translate("Tạo phiên bản")}`}</button>} />
 
       {working?.reverting_to && !working.reverting_to.startsWith("@update/") && <Alert type="warning" showIcon
-        message={`Khôi phục về ${working.reverting_to} chưa hoàn tất`}
-        description="Dữ liệu đang được khóa để tránh lệch nhãn. Tiếp tục khôi phục để hoàn tất."
-        action={canRevert && <button className="btn" type="button" onClick={() => setRestoring(working.reverting_to)}>Tiếp tục khôi phục</button>} />}
+        message={formatMessage("Khôi phục về {0} chưa hoàn tất", [String(working.reverting_to)])}
+        description={translate("Dữ liệu đang được khóa để tránh lệch nhãn. Tiếp tục khôi phục để hoàn tất.")}
+        action={canRevert && <button className="btn" type="button" onClick={() => setRestoring(working.reverting_to)}>{translate("Tiếp tục khôi phục")}</button>} />}
       {!loading && !error && items.length > 0 && (
         <>
           <div className="versions-overview">
-            <div><span>Tổng phiên bản</span><strong>{items.length}</strong></div>
-            <div><span>Mới nhất</span><strong>{latest?.dataset_version ?? "—"}</strong></div>
+            <div><span>{translate("Tổng phiên bản")}</span><strong>{items.length}</strong></div>
+            <div><span>{translate("Mới nhất")}</span><strong>{latest?.dataset_version ?? "—"}</strong></div>
             <div>
-              <span>Ảnh trong bản mới nhất</span>
+              <span>{translate("Ảnh trong bản mới nhất")}</span>
               <strong>{latest?.member_count.toLocaleString() ?? "—"}</strong>
             </div>
           </div>
@@ -104,16 +106,10 @@ export default function VersionsTab({
             <p className="versions-drift">
               <Icon name="spark" />
               {drift > 0 ? (
-                <span>
-                  Live đang có thêm <strong>{drift.toLocaleString("vi-VN")} ảnh</strong> so với{" "}
-                  {latest?.dataset_version}. Đóng băng phiên bản mới nếu muốn train trên dữ liệu
-                  hiện tại.
-                </span>
+                <span>{`${translate("Live đang có thêm")} `}<strong>{drift.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</strong>{` ${translate("so với")}`}{" "}
+                  {latest?.dataset_version}{translate(". Đóng băng phiên bản mới nếu muốn train trên dữ liệu hiện tại.")}</span>
               ) : (
-                <span>
-                  Live đang ít hơn <strong>{Math.abs(drift).toLocaleString("vi-VN")} ảnh</strong> so
-                  với {latest?.dataset_version} — có ảnh đã bị gỡ sau lần đóng băng đó.
-                </span>
+                <span>{`${translate("Live đang ít hơn")} `}<strong>{Math.abs(drift).toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</strong>{` ${translate("so với")} `}{latest?.dataset_version}{` ${translate("— có ảnh đã bị gỡ sau lần đóng băng đó.")}`}</span>
               )}
             </p>
           )}
@@ -121,20 +117,18 @@ export default function VersionsTab({
       )}
 
       {loading && (
-        <div className="versions-loading" aria-label="Đang tải version">
+        <div className="versions-loading" aria-label={translate("Đang tải version")}>
           <i /><i /><i />
         </div>
       )}
       {error && (
-        <div className="error-banner">Lỗi gọi /v1/versions/{datasetId}: {error}</div>
+        <div className="error-banner">{translate("Lỗi gọi /v1/versions/")}{datasetId}: {error}</div>
       )}
       {!loading && !error && items.length === 0 && (
         <div className="versions-empty">
           <span><Icon name="stack" /></span>
-          <strong>Chưa có phiên bản</strong>
-          <button type="button" className="btn primary" onClick={() => setFreezing(true)}>
-            + Tạo phiên bản đầu tiên
-          </button>
+          <strong>{translate("Chưa có phiên bản")}</strong>
+          <button type="button" className="btn primary" onClick={() => setFreezing(true)}>{translate("+ Tạo phiên bản đầu tiên")}</button>
         </div>
       )}
 
@@ -142,7 +136,7 @@ export default function VersionsTab({
         <>
           <div className={`version-comparison ${selected.length > 0 ? "has-selection" : ""}`}>
             <div className="version-comparison-prompt">
-              <span>Chọn 2 phiên bản để so sánh</span>
+              <span>{translate("Chọn 2 phiên bản để so sánh")}</span>
               <strong>{selected.length}/2</strong>
             </div>
             <div className="version-comparison-selection">
@@ -156,9 +150,7 @@ export default function VersionsTab({
               onClick={() => {
                 if (selected.length === 2) setComparing([selected[0], selected[1]]);
               }}
-            >
-              So sánh
-            </button>
+            >{translate("So sánh")}</button>
           </div>
 
           <div className="versions-list">
@@ -178,7 +170,7 @@ export default function VersionsTab({
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => toggleSelected(item.dataset_version)}
-                      aria-label={`Chọn ${item.dataset_version} để so sánh`}
+                      aria-label={formatMessage("Chọn {0} để so sánh", [String(item.dataset_version)])}
                     />
                     <span>{isSelected && <Icon name="check" />}</span>
                   </label>
@@ -187,30 +179,30 @@ export default function VersionsTab({
                     <div className="version-entry-heading">
                       <h3>{item.dataset_version}</h3>
                       {item.dataset_version === latest?.dataset_version && (
-                        <span className="version-entry-latest">Mới nhất</span>
+                        <span className="version-entry-latest">{translate("Mới nhất")}</span>
                       )}
                     </div>
                     <div className="version-entry-status">
                       <Tag color={item.release_status === "approved" ? "green" :
                         item.release_status === "rejected" ? "red" : "gold"}>
-                        {item.release_status === "approved" ? "Được dùng cho train" :
-                          item.release_status === "rejected" ? "Không phát hành" : "Chờ duyệt"}
+                        {item.release_status === "approved" ? translate("Được dùng cho train") :
+                          item.release_status === "rejected" ? translate("Không phát hành") : "Chờ duyệt"}
                       </Tag>
-                      <span className="version-entry-frozen">{item.frozen ? "Đã chốt" : "Nháp"}</span>
+                      <span className="version-entry-frozen">{item.frozen ? translate("Đã chốt") : "Nháp"}</span>
                       {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 &&
                         <span className="version-entry-warning"><WarningOutlined
-                          aria-hidden /> Có nhãn chưa duyệt lúc chốt</span>}
+                          aria-hidden />{` ${translate("Có nhãn chưa duyệt lúc chốt")}`}</span>}
                     </div>
                     <dl className="version-entry-meta">
-                      <div><dt>Ảnh</dt><dd>{item.member_count.toLocaleString("vi-VN")}</dd></div>
-                      <div><dt>Tạo bởi</dt><dd>{item.created_by}</dd></div>
-                      <div><dt>Ngày tạo</dt><dd><time dateTime={item.created_at}>{
-                        new Date(item.created_at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" },
+                      <div><dt>{translate("Ảnh")}</dt><dd>{item.member_count.toLocaleString(intlLocale)}</dd></div>
+                      <div><dt>{translate("Tạo bởi")}</dt><dd>{item.created_by}</dd></div>
+                      <div><dt>{translate("Ngày tạo")}</dt><dd><time dateTime={item.created_at}>{
+                        new Date(item.created_at).toLocaleString(intlLocale, { dateStyle: "short", timeStyle: "short" },
                         )}</time></dd></div>
                     </dl>
                     {item.reviewed_at && <div className="version-entry-review">
                       <p>{item.reviewed_by} · <time dateTime={item.reviewed_at}>{
-                        new Date(item.reviewed_at).toLocaleString("vi-VN", {
+                        new Date(item.reviewed_at).toLocaleString(intlLocale, {
                           dateStyle: "short",
                           timeStyle:
                          "short",
@@ -221,20 +213,18 @@ export default function VersionsTab({
 
                   <footer className="version-entry-actions">
                     <button type="button" className="btn" data-testid={`version-view-${item.dataset_version}`}
-                      onClick={() => onOpenInViewer(item.dataset_version)}>
-                      Xem dữ liệu <ArrowRightOutlined aria-hidden />
+                      onClick={() => onOpenInViewer(item.dataset_version)}>{`${translate("Xem dữ liệu")} `}<ArrowRightOutlined aria-hidden />
                     </button>
                     <VersionReleaseActions item={item} isAdmin={user?.is_admin === true} onReviewed={load} />
                     {canRevert && <button type="button" className="btn" data-testid={
                       `version-revert-${item.dataset_version}`}
                     disabled={working?.reverting_to != null && working.reverting_to !== item.dataset_version}
                     onClick={() => setRestoring(item.dataset_version)}>
-                      <RollbackOutlined /> Khôi phục về đây
-                    </button>}
+                      <RollbackOutlined />{` ${translate("Khôi phục về đây")}`}</button>}
                     <details className="hub-tab-technical version-entry-technical">
-                      <summary>Chi tiết kỹ thuật</summary>
-                      <dl><dt>Watermark</dt><dd>#{item.seq_watermark.toLocaleString("vi-VN")}</dd>
-                        <dt>Content digest</dt><dd>{item.content_digest}</dd></dl>
+                      <summary>{translate("Chi tiết kỹ thuật")}</summary>
+                      <dl><dt>{translate("Watermark")}</dt><dd>#{item.seq_watermark.toLocaleString(intlLocale)}</dd>
+                        <dt>{translate("Content digest")}</dt><dd>{item.content_digest}</dd></dl>
                     </details>
                   </footer>
                 </article>

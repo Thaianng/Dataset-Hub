@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -86,8 +87,8 @@ function JobActionsComponent(
     const onMergeConsensusJob = useCallback(() => {
         if (jobInstance.replicasCount > 0) {
             Modal.confirm({
-                title: 'The consensus job will be merged',
-                content: 'Existing annotations in the parent job will be updated. Continue?',
+                title: translate('The consensus job will be merged'),
+                content: translate('Existing annotations in the parent job will be updated. Continue?'),
                 className: 'cvat-modal-confirm-consensus-merge-job',
                 onOk: () => {
                     dispatch(mergeConsensusJobsAsync(jobInstance));
@@ -96,7 +97,7 @@ function JobActionsComponent(
                     type: 'primary',
                     danger: true,
                 },
-                okText: 'Merge',
+                okText: translate('Merge'),
             });
         }
     }, [jobInstance]);
@@ -104,11 +105,11 @@ function JobActionsComponent(
     const onDeleteJob = useCallback(() => {
         Modal.confirm({
             title: isBulkMode ?
-                `Delete ${jobsToAct.length} selected jobs` :
-                `The job ${jobInstance.id} will be deleted`,
+                formatMessage('Delete {0} selected jobs', [String(jobsToAct.length)]) :
+                formatMessage('The job {0} will be deleted', [String(jobInstance.id)]),
             content: isBulkMode ?
-                'All related data (annotations) for all selected jobs will be lost. Continue?' :
-                'All related data (annotations) will be lost. Continue?',
+                translate('All related data (annotations) for all selected jobs will be lost. Continue?') :
+                translate('All related data (annotations) will be lost. Continue?'),
             className: 'cvat-modal-confirm-delete-job',
             onOk: () => {
                 setTimeout(() => {
@@ -119,7 +120,7 @@ function JobActionsComponent(
                                 await dispatch(deleteJobAsync(job));
                             }
                         },
-                        (job, idx, total) => `Deleting job #${job.id} (${idx + 1}/${total})`,
+                        (job, idx, total) => formatMessage('Deleting job #{0} ({1}/{2})', [String(job.id), String(idx + 1), String(total)]),
                     ));
                 }, 0);
             },
@@ -127,7 +128,7 @@ function JobActionsComponent(
                 type: 'primary',
                 danger: true,
             },
-            okText: isBulkMode ? 'Delete selected' : 'Delete',
+            okText: isBulkMode ? translate('Delete selected') : translate('Delete'),
         });
     }, [jobInstance, isBulkMode, jobsToAct, dispatch]);
 
@@ -181,7 +182,7 @@ function JobActionsComponent(
             async (job) => {
                 await dispatch(updateJobAsync(job, fields));
             },
-            (job, idx, total) => `Updating job #${job.id} (${idx + 1}/${total})`,
+            (job, idx, total) => formatMessage('Updating job #{0} ({1}/{2})', [String(job.id), String(idx + 1), String(total)]),
         ));
     }, [jobsToAct, dispatch, stopEditField]);
 

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import {
     SerializedLabel, SerializedAttribute, getCore, LabelType,
 } from 'cvat-core-wrapper';
@@ -49,36 +50,36 @@ export function validateNumberAttributeValues(values: string[]): void {
 
 function validateParsedAttribute(attr: SerializedAttribute): void {
     if (typeof attr !== 'object' || attr === null) {
-        throw new Error('Attribute must be a JSON object');
+        throw new Error(translate('Attribute must be a JSON object'));
     }
 
     if (typeof attr.name !== 'string') {
-        throw new Error('Attribute name must be a string');
+        throw new Error(translate('Attribute name must be a string'));
     }
 
     if (attr.name.trim().length === 0) {
-        throw new Error('Attribute name must not be empty');
+        throw new Error(translate('Attribute name must not be empty'));
     }
 
     if (typeof attr.id !== 'undefined' && !Number.isInteger(attr.id)) {
-        throw new Error(`Attribute: "${attr.name}": id must be an integer or undefined`);
+        throw new Error(formatMessage('Attribute: "{0}": id must be an integer or undefined', [String(attr.name)]));
     }
 
     if (!['checkbox', 'number', 'text', 'radio', 'select'].includes((attr.input_type ?? '').toLowerCase())) {
-        throw new Error(`Attribute: "${attr.name}": unknown input type: ${attr.input_type}`);
+        throw new Error(formatMessage('Attribute: "{0}": unknown input type: {1}', [String(attr.name), String(attr.input_type)]));
     }
 
     if (typeof attr.mutable !== 'boolean') {
-        throw new Error(`Attribute: "${attr.name}": mutable property must be a boolean`);
+        throw new Error(formatMessage('Attribute: "{0}": mutable property must be a boolean', [String(attr.name)]));
     }
 
     if (!Array.isArray(attr.values) || !attr.values.length) {
-        throw new Error(`Attribute: "${attr.name}": attribute values must be a non-empty array`);
+        throw new Error(formatMessage('Attribute: "{0}": attribute values must be a non-empty array', [String(attr.name)]));
     }
 
     for (const value of attr.values) {
         if (typeof value !== 'string') {
-            throw new Error(`Attribute: "${attr.name}": each attribute value must be a string`);
+            throw new Error(formatMessage('Attribute: "{0}": each attribute value must be a string', [String(attr.name)]));
         }
     }
 
@@ -87,16 +88,16 @@ function validateParsedAttribute(attr: SerializedAttribute): void {
         try {
             validateNumberAttributeValues(attrValues);
         } catch (error: any) {
-            throw new Error(`Attribute: "${attr.name}": ${error.message}`);
+            throw new Error(formatMessage('Attribute: "{0}": {1}', [String(attr.name), String(error.message)]));
         }
     } else if (new Set(attrValues).size !== attrValues.length) {
-        throw new Error(`Attribute: "${attr.name}": attribute values must be unique`);
+        throw new Error(formatMessage('Attribute: "{0}": attribute values must be unique', [String(attr.name)]));
     }
 
     if (attr.default_value) {
         if (!core.utils.validateAttributeValue(attr.default_value, new core.classes.Attribute(attr))) {
             throw new Error(
-                `Attribute: "${attr.name}": invalid default value "${attr.default_value}"`,
+                formatMessage('Attribute: "{0}": invalid default value "{1}"', [String(attr.name), String(attr.default_value)]),
             );
         }
     }
@@ -104,31 +105,31 @@ function validateParsedAttribute(attr: SerializedAttribute): void {
 
 export function validateParsedLabel(label: SerializedLabel): void {
     if (typeof label !== 'object' || label === null) {
-        throw new Error('Label must be a JSON object');
+        throw new Error(translate('Label must be a JSON object'));
     }
 
     if (typeof label.name !== 'string') {
-        throw new Error('Label name must be a string');
+        throw new Error(translate('Label name must be a string'));
     }
 
     if (label.name.trim().length === 0) {
-        throw new Error('Label name must not be empty');
+        throw new Error(translate('Label name must not be empty'));
     }
 
     if (typeof label.id !== 'undefined' && !Number.isInteger(label.id)) {
-        throw new Error(`Label "${label.name}": id must be an integer or undefined`);
+        throw new Error(formatMessage('Label "{0}": id must be an integer or undefined', [String(label.name)]));
     }
 
     if (label.color && typeof label.color !== 'string') {
-        throw new Error(`Label "${label.name}": color must be a string`);
+        throw new Error(formatMessage('Label "{0}": color must be a string', [String(label.name)]));
     }
 
     if (label.color && !label.color.match(/^#[0-9a-fA-F]{6}$|^$/)) {
-        throw new Error(`Label "${label.name}": color value is invalid`);
+        throw new Error(formatMessage('Label "{0}": color value is invalid', [String(label.name)]));
     }
 
     if (!Array.isArray(label.attributes)) {
-        throw new Error(`Label "${label.name}": attributes must be an array`);
+        throw new Error(formatMessage('Label "{0}": attributes must be an array', [String(label.name)]));
     }
 
     for (const attr of label.attributes) {
@@ -137,16 +138,16 @@ export function validateParsedLabel(label: SerializedLabel): void {
 
     const attrNames = label.attributes.map((attr: SerializedAttribute) => attr.name.trim());
     if (new Set(attrNames).size !== attrNames.length) {
-        throw new Error(`Label "${label.name}": attributes names must be unique`);
+        throw new Error(formatMessage('Label "{0}": attributes names must be unique', [String(label.name)]));
     }
 
     if (!Object.values(LabelType).includes(label.type)) {
-        throw new Error(`Label "${label.name}": unknown label type "${label.type}"`);
+        throw new Error(formatMessage('Label "{0}": unknown label type "{1}"', [String(label.name), String(label.type)]));
     }
 
     if (label.type === LabelType.SKELETON) {
         if (!Array.isArray(label.sublabels) || label.sublabels.length === 0) {
-            throw new Error(`Label "${label.name}": skeletons must provide non-empty sublabels array`);
+            throw new Error(formatMessage('Label "{0}": skeletons must provide non-empty sublabels array', [String(label.name)]));
         }
 
         for (const sublabel of label.sublabels) {
@@ -155,11 +156,11 @@ export function validateParsedLabel(label: SerializedLabel): void {
 
         const sublabelsNames = label.sublabels.map((sublabel: SerializedLabel) => sublabel.name.trim());
         if (new Set(sublabelsNames).size !== sublabelsNames.length) {
-            throw new Error(`Label "${label.name}": sublabels names must be unique`);
+            throw new Error(formatMessage('Label "{0}": sublabels names must be unique', [String(label.name)]));
         }
 
         if (typeof label.svg !== 'string') {
-            throw new Error(`Label "${label.name}": skeletons must provide a correct SVG template`);
+            throw new Error(formatMessage('Label "{0}": skeletons must provide a correct SVG template', [String(label.name)]));
         }
 
         const sublabelIds = label.sublabels
@@ -197,13 +198,13 @@ export function toSVGCoord(svg: SVGSVGElement, coord: number[], raiseError = fal
     const ctm = svg.getScreenCTM();
 
     if (!ctm) {
-        if (raiseError) throw new Error('Screen CTM is null');
+        if (raiseError) throw new Error(translate('Screen CTM is null'));
         return coord;
     }
 
     const inversed = ctm.inverse();
     if (!inversed) {
-        if (raiseError) throw new Error('Inversed screen CTM is null');
+        if (raiseError) throw new Error(translate('Inversed screen CTM is null'));
         return coord;
     }
 
@@ -222,7 +223,7 @@ export function fromSVGCoord(svg: SVGSVGElement, coord: number[], raiseError = f
     const result = [];
     const ctm = svg.getScreenCTM();
     if (!ctm) {
-        if (raiseError) throw new Error('Inversed screen CTM is null');
+        if (raiseError) throw new Error(translate('Inversed screen CTM is null'));
         return coord;
     }
 

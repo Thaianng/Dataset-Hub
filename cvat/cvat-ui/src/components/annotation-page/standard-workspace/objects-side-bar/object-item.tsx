@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React, { useCallback } from 'react';
 import Text from 'antd/lib/typography/Text';
 import Collapse from 'antd/lib/collapse';
@@ -98,8 +100,8 @@ function ObjectItemComponent(props: Props): JSX.Element {
 
     let type = '';
     if (!assignBox) {
-        type = objectType === ObjectType.TAG ? ObjectType.TAG.toUpperCase() :
-            `${shapeType.toUpperCase()} ${objectType.toUpperCase()}`;
+        type = objectType === ObjectType.TAG ? translateValue(ObjectType.TAG).toUpperCase() :
+            `${translateValue(shapeType)} · ${translateValue(objectType)}`.toUpperCase();
     }
 
     const className = !activated ?
@@ -191,7 +193,7 @@ function ObjectItemComponent(props: Props): JSX.Element {
                         className='cvat-objects-sidebar-state-item-elements-collapse'
                         items={[{
                             key: 'elements',
-                            label: <Text style={{ fontSize: 10 }} type='secondary'>PARTS</Text>,
+                            label: <Text style={{ fontSize: 10 }} type='secondary'>{translate('PARTS')}</Text>,
                             children: elements.map((element: number) => (
                                 <ObjectItemElementComponent
                                     key={element}

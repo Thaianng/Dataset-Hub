@@ -1,3 +1,4 @@
+import { formatMessage } from "i18n";
 import objectDetection from "../../../assets/task-illustrations/object-detection.webp";
 import imageClassification from "../../../assets/task-illustrations/image-classification.webp";
 import imageSegmentation from "../../../assets/task-illustrations/image-segmentation.webp";
@@ -52,7 +53,7 @@ const TASK_ART: Readonly<Record<string, string>> = {
 /** Decorative task examples shared by dataset creation and metadata editing. */
 export default function TaskIllustration({ task }: { task: string }): JSX.Element {
   const src = TASK_ART[task];
-  if (!src) throw new RangeError(`No illustration configured for dataset task: ${task}`);
+  if (!src) throw new RangeError(formatMessage("No illustration configured for dataset task: {0}", [String(task)]));
   return <img className="task-illustration" src={src} alt="" aria-hidden="true"
     width={480} height={280} loading="lazy" decoding="async" />;
 }

@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import { ObjectState, ShapeType, getCore } from 'cvat-core-wrapper';
 import config from 'config';
 import TrackerMILAction from './annotations-actions/tracker-mil';
@@ -37,7 +38,7 @@ export class OpenCVWrapper {
 
     private getCVInterface(): OpenCVInterface {
         if (!this.cvInterface) {
-            throw new Error('OpenCV is not initialized. Please call initialize() method first.');
+            throw new Error(translate('OpenCV is not initialized. Please call initialize() method first.'));
         }
         return this.cvInterface;
     }
@@ -58,7 +59,7 @@ export class OpenCVWrapper {
             response = await fetch(config.OPENCV_PATH);
 
             if (!response.ok) {
-                throw new Error(`Could not fetch data from the server: ${response.status} ${response.statusText}`);
+                throw new Error(formatMessage('Could not fetch data from the server: {0} {1}', [String(response.status), String(response.statusText)]));
             }
         }
 
@@ -73,7 +74,7 @@ export class OpenCVWrapper {
             let receivedLength = 0;
 
             if (response.body === null) {
-                throw new Error('Unexpected response body');
+                throw new Error(translate('Unexpected response body'));
             }
 
             const reader = response.body.getReader();
@@ -132,7 +133,7 @@ export class OpenCVWrapper {
                 OpenCVConstructor();
             } catch (error: unknown) {
                 delete (window as any).Module;
-                reject(new Error(`Initialization error: ${error instanceof Error ? error.message : 'unknown'}`));
+                reject(new Error(formatMessage('Initialization error: {0}', [String(error instanceof Error ? error.message : 'unknown')])));
             }
         });
 
@@ -203,13 +204,13 @@ export class OpenCVWrapper {
                         [val[0] + left, val[1] + top]
                     )));
                 }
-                throw new Error('Empty contour received from state');
+                throw new Error(translate('Empty contour received from state'));
             } finally {
                 src.delete();
             }
         }
 
-        throw new Error(`Not implemented getContour for ${state.shapeType}`);
+        throw new Error(formatMessage('Not implemented getContour for {0}', [String(state.shapeType)]));
     };
 
     public getContoursFromState = async (
@@ -219,7 +220,7 @@ export class OpenCVWrapper {
             try {
                 await this.initialize(() => {});
             } catch {
-                throw new Error('Could not initialize OpenCV');
+                throw new Error(translate('Could not initialize OpenCV'));
             }
         }
 
@@ -251,7 +252,7 @@ export class OpenCVWrapper {
             trackerMIL: {
                 model: () => this.getCVInterface().tracking.trackerMIL.model(),
                 name: 'TrackerMIL',
-                description: 'Lightweight client-side algorithm, useful to track simple objects',
+                description: translate('Lightweight client-side algorithm, useful to track simple objects'),
                 kind: 'opencv_tracker_mil',
             },
         };

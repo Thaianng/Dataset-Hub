@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import _ from 'lodash';
 import { Config } from '@react-awesome-query-builder/antd';
 import { config as jobPageFilterConfig } from 'components/jobs-page/jobs-filter-configuration';
@@ -12,14 +13,14 @@ export const config: Partial<Config> = {
             jobPageFilterConfig.fields, ['state', 'stage', 'assignee', 'updatedDate', 'id', 'task_name', 'task_id'],
         ),
         type: {
-            label: 'Job Type',
+            label: translate('Job Type'),
             type: 'select',
             operators: ['select_equals'],
             valueSources: ['value'],
             fieldSettings: {
                 listValues: [
-                    { value: 'annotation', title: 'Annotation' },
-                    { value: 'consensus_replica', title: 'Consensus replica' },
+                    { value: 'annotation', title: translate('Annotation') },
+                    { value: 'consensus_replica', title: translate('Consensus replica') },
                 ],
             },
         },

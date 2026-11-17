@@ -1,6 +1,7 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import { annotationFragment } from 'components/common/annotation-html';
 
 export interface TableCell {
@@ -37,9 +38,9 @@ function cellText(node: Node): string {
 export function readTables(html: string): EditableTable[] {
     const template = parseHtml(html);
     const tables = Array.from(template.content.querySelectorAll('table'));
-    if (!tables.length) throw new Error('Không tìm thấy bảng HTML trong thuộc tính này.');
+    if (!tables.length) throw new Error(translate('Không tìm thấy bảng HTML trong thuộc tính này.'));
     if (tables.some((table) => table.querySelector('table'))) {
-        throw new Error('Bảng lồng nhau chưa hỗ trợ sửa theo ô. Hãy sửa trong ô HTML gốc.');
+        throw new Error(translate('Bảng lồng nhau chưa hỗ trợ sửa theo ô. Hãy sửa trong ô HTML gốc.'));
     }
     const indexes = new Map(Array.from(template.content.querySelectorAll('th, td'), (cell, index) => [cell, index]));
     return tables.map((table) => ({
@@ -64,11 +65,11 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
     for (const [key, value] of Object.entries(changes)) {
         const index = Number(key);
         const cell = cells[index];
-        if (!cell || !original.has(index)) throw new Error(`Ô bảng không tồn tại: ${key}. Mở lại trình sửa bảng.`);
+        if (!cell || !original.has(index)) throw new Error(formatMessage('Ô bảng không tồn tại: {0}. Mở lại trình sửa bảng.', [String(key)]));
         if (value === original.get(index)?.html) continue;
         const content = annotationFragment(value);
         if (content.querySelector('table, tr, th, td')) {
-            throw new Error('Không thể dán bảng lồng vào một ô. Chỉ dán nội dung văn bản của ô.');
+            throw new Error(translate('Không thể dán bảng lồng vào một ô. Chỉ dán nội dung văn bản của ô.'));
         }
         // Only edited cell contents change; table structure and untouched HTML remain intact.
         cell.replaceChildren(content);
@@ -79,7 +80,7 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
 
 export function validateTableAttribute(html: string): string {
     if (Array.from(html).length > 65535) {
-        throw new Error('Nội dung bảng vượt giới hạn 65.535 ký tự của CVAT. Rút ngắn nội dung trước khi áp dụng.');
+        throw new Error(translate('Nội dung bảng vượt giới hạn 65.535 ký tự của CVAT. Rút ngắn nội dung trước khi áp dụng.'));
     }
     return html;
 }

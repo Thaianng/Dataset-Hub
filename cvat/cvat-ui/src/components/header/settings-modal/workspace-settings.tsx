@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 import { Row, Col } from 'antd/lib/grid';
@@ -92,12 +93,10 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchAutoSave(event.target.checked);
                         }}
-                    >
-                        Enable auto save
-                    </Checkbox>
+                    >{translate('Enable auto save')}</Checkbox>
                 </Col>
                 <Col className='cvat-workspace-settings-auto-save-interval'>
-                    <Text type='secondary'> Auto save every </Text>
+                    <Text type='secondary'>{` ${translate('Auto save every')} `}</Text>
                     <InputNumber
                         size='small'
                         min={minAutoSaveInterval}
@@ -112,7 +111,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                             }
                         }}
                     />
-                    <Text type='secondary'> minutes </Text>
+                    <Text type='secondary'>{` ${translate('minutes')} `}</Text>
                 </Col>
             </Row>
             <Row className='cvat-player-setting'>
@@ -124,12 +123,10 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                             onChange={(event: CheckboxChangeEvent): void => {
                                 onSwitchShowingInterpolatedTracks(event.target.checked);
                             }}
-                        >
-                            Show all interpolation tracks
-                        </Checkbox>
+                        >{translate('Show all interpolation tracks')}</Checkbox>
                     </Row>
                     <Row>
-                        <Text type='secondary'> Show hidden interpolated objects in the side panel</Text>
+                        <Text type='secondary'>{` ${translate('Show hidden interpolated objects in the side panel')}`}</Text>
                     </Row>
                 </Col>
             </Row>
@@ -141,19 +138,15 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchShowingObjectsTextAlways(event.target.checked);
                         }}
-                    >
-                        Always show object details
-                    </Checkbox>
+                    >{translate('Always show object details')}</Checkbox>
                 </Col>
                 <Col span={24}>
-                    <Text type='secondary'>
-                        Show text for an object on the canvas not only when the object is activated
-                    </Text>
+                    <Text type='secondary'>{translate('Show text for an object on the canvas not only when the object is activated')}</Text>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-text-settings cvat-player-setting'>
                 <Col span={24}>
-                    <Text>Content of a text</Text>
+                    <Text>{translate('Content of a text')}</Text>
                 </Col>
                 <Col span={16}>
                     <Select
@@ -163,21 +156,21 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={onChangeTextContent}
                     >
                         <Select.Option value='id'>ID</Select.Option>
-                        <Select.Option value='label'>Label</Select.Option>
-                        <Select.Option value='attributes'>Attributes</Select.Option>
-                        <Select.Option value='source'>Source</Select.Option>
-                        <Select.Option value='descriptions'>Descriptions</Select.Option>
-                        <Select.Option value='dimensions'>Dimensions</Select.Option>
-                        <Select.Option value='layer'>Layer</Select.Option>
+                        <Select.Option value='label'>{translate('Label')}</Select.Option>
+                        <Select.Option value='attributes'>{translate('Attributes')}</Select.Option>
+                        <Select.Option value='source'>{translate('Source')}</Select.Option>
+                        <Select.Option value='descriptions'>{translate('Descriptions')}</Select.Option>
+                        <Select.Option value='dimensions'>{translate('Dimensions')}</Select.Option>
+                        <Select.Option value='layer'>{translate('Layer')}</Select.Option>
                     </Select>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-text-settings cvat-player-setting'>
                 <Col span={12}>
-                    <Text>Position of a text</Text>
+                    <Text>{translate('Position of a text')}</Text>
                 </Col>
                 <Col span={12}>
-                    <Text>Font size of a text</Text>
+                    <Text>{translate('Font size of a text')}</Text>
                 </Col>
                 <Col span={12}>
                     <Select
@@ -185,8 +178,8 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         value={textPosition}
                         onChange={onChangeTextPosition}
                     >
-                        <Select.Option value='auto'>Auto</Select.Option>
-                        <Select.Option value='center'>Center</Select.Option>
+                        <Select.Option value='auto'>{translate('Auto')}</Select.Option>
+                        <Select.Option value='center'>{translate('Center')}</Select.Option>
                     </Select>
                 </Col>
                 <Col span={12}>
@@ -207,14 +200,10 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchAdaptiveZoom(event.target.checked);
                         }}
-                    >
-                        Adaptive zoom algorithm
-                    </Checkbox>
+                    >{translate('Adaptive zoom algorithm')}</Checkbox>
                 </Col>
                 <Col span={24}>
-                    <Text type='secondary'>
-                        Enable smoother version of zooming, compatible with a trackpad and pinch gestures
-                    </Text>
+                    <Text type='secondary'>{translate('Enable smoother version of zooming, compatible with a trackpad and pinch gestures')}</Text>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-intelligent-polygon-cropping cvat-player-setting'>
@@ -225,12 +214,10 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchIntelligentPolygonCrop(event.target.checked);
                         }}
-                    >
-                        Intelligent polygon cropping
-                    </Checkbox>
+                    >{translate('Intelligent polygon cropping')}</Checkbox>
                 </Col>
                 <Col span={24}>
-                    <Text type='secondary'>Try to crop polygons automatically when editing</Text>
+                    <Text type='secondary'>{translate('Try to crop polygons automatically when editing')}</Text>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-show-frame-tags cvat-player-setting'>
@@ -241,17 +228,15 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                         onChange={(event: CheckboxChangeEvent): void => {
                             onSwitchShowingTagsOnFrame(event.target.checked);
                         }}
-                    >
-                        Show tags on frame
-                    </Checkbox>
+                    >{translate('Show tags on frame')}</Checkbox>
                 </Col>
                 <Col span={24}>
-                    <Text type='secondary'>Show frame tags in the corner of the workspace</Text>
+                    <Text type='secondary'>{translate('Show frame tags in the corner of the workspace')}</Text>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-focused-object-padding cvat-player-setting'>
                 <Col>
-                    <Text className='cvat-text-color'> Focused object padding </Text>
+                    <Text className='cvat-text-color'>{` ${translate('Focused object padding')} `}</Text>
                     <InputNumber
                         min={minFocusedObjectPadding}
                         max={maxFocusedObjectPadding}
@@ -266,12 +251,12 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                     />
                 </Col>
                 <Col span={24}>
-                    <Text type='secondary'>Adds extra space in pixels around an object when it gets fitted</Text>
+                    <Text type='secondary'>{translate('Adds extra space in pixels around an object when it gets fitted')}</Text>
                 </Col>
             </Row>
             <Row className='cvat-workspace-settings-control-points-size cvat-player-setting'>
                 <Col>
-                    <Text className='cvat-text-color'> Control points size </Text>
+                    <Text className='cvat-text-color'>{` ${translate('Control points size')} `}</Text>
                     <InputNumber
                         min={minControlPointsSize}
                         max={maxControlPointsSize}
@@ -288,7 +273,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
             </Row>
             <Row className='cvat-workspace-settings-approx-poly-threshold cvat-player-setting'>
                 <Col>
-                    <Text className='cvat-text-color'>Default polygon simplification threshold</Text>
+                    <Text className='cvat-text-color'>{translate('Default polygon simplification threshold')}</Text>
                 </Col>
                 <Col span={7} offset={1}>
                     <Slider
@@ -301,10 +286,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                     />
                 </Col>
                 <Col>
-                    <Text type='secondary'>
-                        Higher values preserve more polygon detail. Used for serverless interactors,
-                        OpenCV scissors, and polygon simplification
-                    </Text>
+                    <Text type='secondary'>{translate('Higher values preserve more polygon detail. Used for serverless interactors, OpenCV scissors, and polygon simplification')}</Text>
                 </Col>
             </Row>
         </div>

@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import {
   CaretRightOutlined, PauseOutlined, RocketOutlined, WarningOutlined,
 } from "@ant-design/icons";
@@ -20,13 +22,13 @@ import PrelabelEndpointDialog from "./PrelabelEndpointDialog";
 import PrelabelFailuresDialog from "./PrelabelFailuresDialog";
 
 const STATUS_LABEL: Record<PrelabelRunResponse["status"], string> = {
-  pending: "Đang chờ xử lý",
-  running: "Đang nhận diện nhãn",
-  paused: "Đã tạm dừng",
-  merging: "Đang hợp nhất nhãn",
-  done: "Hoàn tất",
-  failed: "Thất bại",
-  cancelled: "Đã hủy",
+  pending: translate("Đang chờ xử lý"),
+  running: translate("Đang nhận diện nhãn"),
+  paused: translate("Đã tạm dừng"),
+  merging: translate("Đang hợp nhất nhãn"),
+  done: translate("Hoàn tất"),
+  failed: translate("Thất bại"),
+  cancelled: translate("Đã hủy"),
 };
 
 type RunAction = "pause" | "resume" | "cancel" | "release" | null;
@@ -146,18 +148,18 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
 
   return <div className="labeling-prelabel">
     <div className="labeling-prelabel-heading">
-      <div><h2>Prelabel</h2></div>
+      <div><h2>{translate("Prelabel")}</h2></div>
       <div className="hub-prelabel-actions">
         {run && <Link className="btn" data-testid="prelabel-view-results"
-          to={`/datasets/${datasetId}?tab=viewer&prelabel=${run.run_id}`}>Xem ảnh đã Prelabel ({run.n_done})</Link>}
+          to={`/datasets/${datasetId}?tab=viewer&prelabel=${run.run_id}`}>{translate("Xem ảnh đã Prelabel (")}{run.n_done})</Link>}
         {run && <Button icon={<WarningOutlined />} data-testid="prelabel-failures-open"
-          onClick={() => setFailureRunId(run.run_id)}>Ảnh lỗi{run.n_failed > 0 ? ` (${run.n_failed})` : ""}</Button>}
+          onClick={() => setFailureRunId(run.run_id)}>{translate("Ảnh lỗi")}{run.n_failed > 0 ? ` (${run.n_failed})` : ""}</Button>}
         <button type="button" className={`btn annotation-prelabel-start${open ? " active" : ""}`} onClick={start}
           disabled={action !== null || runsQuery.isPending || runsQuery.isError || open || !currentUser?.is_admin}
-          title={currentUser?.is_admin ? undefined : "Chỉ quản trị viên được cấu hình endpoint Prelabel"} data-testid=
+          title={currentUser?.is_admin ? undefined : translate("Chỉ quản trị viên được cấu hình endpoint Prelabel")} data-testid=
             "prelabel-start">
           <Icon name="spark" />{run?.status === "paused" ?
-            "Prelabel đã tạm dừng" : open ? "Prelabel đang chạy" : "Chạy Prelabel"}
+            translate("Prelabel đã tạm dừng") : open ? translate("Prelabel đang chạy") : translate("Chạy Prelabel")}
         </button>
       </div>
     </div>
@@ -167,87 +169,84 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
     {failureRunId !== null && <PrelabelFailuresDialog datasetId={datasetId} runs={runsQuery.data ?? []}
       initialRunId={failureRunId} onClose={() => setFailureRunId(null)} onRetry={retry} />}
     {error && <div className="annotation-prelabel-error" role="alert"><Icon name=
-      "spark" /><div><strong>Không thể cập nhật Prelabel</strong><span>{error}</span></div></div>}
+      "spark" /><div><strong>{translate("Không thể cập nhật Prelabel")}</strong><span>{error}</span></div></div>}
     {run && <div className="annotation-prelabel-status">
       {open && <div className={`annotation-prelabel-card running${run.status === "paused" ? " paused" : ""}`}>
         <div className="annotation-prelabel-card-header">
           <span className="annotation-prelabel-icon"><Icon name="spark" /></span>
-          <div className="annotation-prelabel-copy"><span>Prelabel</span><strong>{STATUS_LABEL[run.status]}
-          </strong><small>Run {run.run_id.slice(0, 8)} · bắt đầu {
-            new Date(run.created_at).toLocaleString("vi-VN")}</small></div>
+          <div className="annotation-prelabel-copy"><span>{translate("Prelabel")}</span><strong>{STATUS_LABEL[run.status]}
+          </strong><small>{`${translate("Run")} `}{run.run_id.slice(0, 8)}{` ${translate("· bắt đầu")} `}{
+            new Date(run.created_at).toLocaleString(intlLocale)}</small></div>
           <div className="annotation-prelabel-header-actions">
-            <span className="annotation-prelabel-state"><i />{run.status === "paused" ? "Tạm dừng" : "Đang chạy"}</span>
+            <span className="annotation-prelabel-state"><i />{run.status === "paused" ? translate("Tạm dừng") : translate("Đang chạy")}</span>
             {["pending", "running"].includes(run.status) && <button type="button" className=
               "annotation-prelabel-control" onClick={pause} disabled={action !== null} data-testid=
-              "prelabel-pause"><PauseOutlined />{action === "pause" ? "Đang dừng…" : "Tạm dừng"}</button>}
+              "prelabel-pause"><PauseOutlined />{action === "pause" ? translate("Đang dừng…") : translate("Tạm dừng")}</button>}
             {run.status === "paused" && <button type="button" className="annotation-prelabel-control primary"
               onClick={resume} disabled={action !== null} data-testid="prelabel-resume"><CaretRightOutlined />{
-                action === "resume" ? "Đang tiếp tục…" : "Tiếp tục"}</button>}
+                action === "resume" ? translate("Đang tiếp tục…") : translate("Tiếp tục")}</button>}
             {run.status !== "merging" && <button type="button" className="annotation-prelabel-stop" onClick={cancel}
-              disabled={action !== null} data-testid="prelabel-cancel">{action === "cancel" ? "Đang hủy…" : "Hủy"}
+              disabled={action !== null} data-testid="prelabel-cancel">{action === "cancel" ? translate("Đang hủy…") : translate("Hủy")}
             </button>}
           </div>
         </div>
         <div className="annotation-prelabel-metrics">
-          <div><span>Tổng số ảnh</span><strong>{run.n_total.toLocaleString()}
-          </strong></div><div><span>Đã xử lý</span><strong>{run.n_done.toLocaleString()}</strong></div><div
-            className={run.n_failed > 0 ? "has-error" : ""}><span>Ảnh lỗi</span><strong>{
-              run.n_failed.toLocaleString()}</strong></div><div><span>Tiến độ</span><strong>{progress}%</strong></div>
+          <div><span>{translate("Tổng số ảnh")}</span><strong>{run.n_total.toLocaleString(intlLocale)}
+          </strong></div><div><span>{translate("Đã xử lý")}</span><strong>{run.n_done.toLocaleString(intlLocale)}</strong></div><div
+            className={run.n_failed > 0 ? "has-error" : ""}><span>{translate("Ảnh lỗi")}</span><strong>{
+              run.n_failed.toLocaleString(intlLocale)}</strong></div><div><span>{translate("Tiến độ")}</span><strong>{progress}%</strong></div>
         </div>
         <div className="annotation-prelabel-progress-block"><div><span>{run.status === "paused" ?
-          "Không nhận ảnh mới; request đang chạy có thể hoàn tất" : run.status === "merging" ?
-            "Đang hợp nhất kết quả thành annotation revision" : "Đang gửi ảnh qua model nhận diện"}</span><strong>{
+          translate("Không nhận ảnh mới; request đang chạy có thể hoàn tất") : run.status === "merging" ?
+            translate("Đang hợp nhất kết quả thành annotation revision") : translate("Đang gửi ảnh qua model nhận diện")}</span><strong>{
           run.n_done + run.n_failed}/{run.n_total}</strong></div><div className="annotation-prelabel-progress"><i
           style={{ width: `${Math.max(progress, 3)}%` }}
-        /></div><small>Bạn có thể chuyển tab; tiến trình chạy và lưu trạng thái trên server.</small></div>
+        /></div><small>{translate("Bạn có thể chuyển tab; tiến trình chạy và lưu trạng thái trên server.")}</small></div>
       </div>}
       {run.status === "done" && <div className="annotation-prelabel-card done">
         <div className="annotation-prelabel-card-header"><span className="annotation-prelabel-icon"><Icon name=
-          "check" /></span><div className="annotation-prelabel-copy"><span>Prelabel</span><strong>{
-          run.dataset_version ? "Đã tạo phiên bản Prelabel" : "Nhãn đã sẵn sàng để phát hành"}
-        </strong><small>Hoàn thành lúc {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div><span
-          className="annotation-prelabel-state"><Icon name="check" />Hoàn tất</span></div>
-        <div className="annotation-prelabel-complete-body"><div><span>Bộ nhãn</span><strong>{
-          run.annotation_set_id?.slice(0, 8) ?? "—"}</strong><small>{run.n_done.toLocaleString()} ảnh thành công{
-          run.n_failed > 0 && ` · ${run.n_failed} ảnh lỗi`}</small></div>{run.dataset_version ? <span className=
-          "annotation-prelabel-released"><Link to={`/datasets/${datasetId}?tab=versions`}>Xem phiên bản</Link></span> :
+          "check" /></span><div className="annotation-prelabel-copy"><span>{translate("Prelabel")}</span><strong>{
+          run.dataset_version ? translate("Đã tạo phiên bản Prelabel") : translate("Nhãn đã sẵn sàng để phát hành")}
+        </strong><small>{`${translate("Hoàn thành lúc")} `}{new Date(run.updated_at).toLocaleString(intlLocale)}</small></div><span
+          className="annotation-prelabel-state"><Icon name="check" />{translate("Hoàn tất")}</span></div>
+        <div className="annotation-prelabel-complete-body"><div><span>{translate("Bộ nhãn")}</span><strong>{
+          run.annotation_set_id?.slice(0, 8) ?? "—"}</strong><small>{run.n_done.toLocaleString(intlLocale)}{` ${translate("ảnh thành công")}`}{
+          run.n_failed > 0 && formatMessage("· {0} ảnh lỗi", [String(run.n_failed)])}</small></div>{run.dataset_version ? <span className=
+          "annotation-prelabel-released"><Link to={`/datasets/${datasetId}?tab=versions`}>{translate("Xem phiên bản")}</Link></span> :
           <button type="button" className="annotation-prelabel-release" onClick={() => {
             setVersion(suggestedVersion()); setReleaseOpen(true);
           }} data-testid=
-            "prelabel-release-open"><RocketOutlined />Phát hành Prelabel</button>}</div>
+            "prelabel-release-open"><RocketOutlined />{translate("Phát hành Prelabel")}</button>}</div>
         {run.error_msg && <div className="annotation-prelabel-warning">{run.error_msg}</div>}
       </div>}
       {run.status === "failed" && <div className="annotation-prelabel-card failed"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">!</span><div className=
-          "annotation-prelabel-copy"><span>Prelabel</span><strong>Không thể hoàn tất Prelabel</strong>
-          <small>Run {run.run_id.slice(0, 8)} · {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div>
-        <span className="annotation-prelabel-state">Thất bại</span></div><div className=
-        "annotation-prelabel-failure"><strong>Nguyên nhân</strong><p>{run.error_msg ||
-             "Server không trả về nguyên nhân cụ thể."}</p><button type="button" className="btn" onClick={() => { if (run.n_failed > 0) retry(run); else start(); }}
-          disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ? "Thử lại ảnh lỗi · Chỉnh tham số" : "Chạy Prelabel mới"}</button></div></div>}
+          "annotation-prelabel-copy"><span>{translate("Prelabel")}</span><strong>{translate("Không thể hoàn tất Prelabel")}</strong>
+          <small>{`${translate("Run")} `}{run.run_id.slice(0, 8)} · {new Date(run.updated_at).toLocaleString(intlLocale)}</small></div>
+        <span className="annotation-prelabel-state">{translate("Thất bại")}</span></div><div className=
+        "annotation-prelabel-failure"><strong>{translate("Nguyên nhân")}</strong><p>{run.error_msg ||
+             translate("Server không trả về nguyên nhân cụ thể.")}</p><button type="button" className="btn" onClick={() => { if (run.n_failed > 0) retry(run); else start(); }}
+          disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ? translate("Thử lại ảnh lỗi · Chỉnh tham số") : translate("Chạy Prelabel mới")}</button></div></div>}
       {run.status === "cancelled" && <div className="annotation-prelabel-card cancelled"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">■</span><div className=
-          "annotation-prelabel-copy"><span>Prelabel</span><strong>Tiến trình đã hủy</strong><small>Run {
-            run.run_id.slice(0, 8)} · hủy lúc {new Date(run.updated_at).toLocaleString("vi-VN")}</small></div><span
-          className="annotation-prelabel-state">Đã hủy</span></div><div className=
-        "annotation-prelabel-failure"><strong>Kết quả</strong><p>{
-          run.n_done.toLocaleString()} ảnh đã hoàn tất trước khi hủy. Không phát hành phiên bản từ run này.</p>
-        <button type="button" className="btn" onClick={start} disabled={action !== null || !currentUser?.is_admin}>
-          Chạy Prelabel mới</button></div></div>}
+          "annotation-prelabel-copy"><span>{translate("Prelabel")}</span><strong>{translate("Tiến trình đã hủy")}</strong><small>{`${translate("Run")} `}{
+            run.run_id.slice(0, 8)}{` ${translate("· hủy lúc")} `}{new Date(run.updated_at).toLocaleString(intlLocale)}</small></div><span
+          className="annotation-prelabel-state">{translate("Đã hủy")}</span></div><div className=
+        "annotation-prelabel-failure"><strong>{translate("Kết quả")}</strong><p>{
+          run.n_done.toLocaleString(intlLocale)}{` ${translate("ảnh đã hoàn tất trước khi hủy. Không phát hành phiên bản từ run này.")}`}</p>
+        <button type="button" className="btn" onClick={start} disabled={action !== null || !currentUser?.is_admin}>{translate("Chạy Prelabel mới")}</button></div></div>}
     </div>}
-    <Modal title="Phát hành phiên bản Prelabel" visible={releaseOpen} onCancel={() => setReleaseOpen(false)} onOk={
-      () => { void release(); }} okText={action === "release" ? "Đang đóng băng…" : "Đóng băng & phát hành"}
-    cancelText="Hủy" confirmLoading={action === "release"} okButtonProps={{
+    <Modal title={translate("Phát hành phiên bản Prelabel")} visible={releaseOpen} onCancel={() => setReleaseOpen(false)} onOk={
+      () => { void release(); }} okText={action === "release" ? translate("Đang đóng băng…") : translate("Đóng băng & phát hành")}
+    cancelText={translate("Hủy")} confirmLoading={action === "release"} okButtonProps={{
       disabled: version.trim().length === 0,
       "data-testid": "prelabel-release-confirm",
     }} maskClosable={action !== "release"} closable={action !== "release"}>
       <div className=
-        "annotation-prelabel-release-dialog"><p>Hub sẽ đóng băng toàn bộ ảnh và ghim chính xác bộ nhãn của lần chạy
-          này. Phiên bản không thể sửa và sẽ trở thành bản mới nhất, ở trạng thái chờ admin duyệt.</p><label
-          htmlFor="prelabel-version">Tên phiên bản</label><Input id="prelabel-version" value={version} onChange={(
+        "annotation-prelabel-release-dialog"><p>{translate("Hub sẽ đóng băng toàn bộ ảnh và ghim chính xác bộ nhãn của lần chạy này. Phiên bản không thể sửa và sẽ trở thành bản mới nhất, ở trạng thái chờ admin duyệt.")}</p><label
+          htmlFor="prelabel-version">{translate("Tên phiên bản")}</label><Input id="prelabel-version" value={version} onChange={(
           event) => setVersion(event.target.value)} maxLength={128} autoFocus data-testid=
-          "prelabel-version-input" />{run?.n_failed ? <small>{run.n_failed.toLocaleString()} ảnh lỗi sẽ vẫn có
-            trong phiên bản nhưng chưa có nhãn Prelabel.</small> : null}</div>
+          "prelabel-version-input" />{run?.n_failed ? <small>{run.n_failed.toLocaleString(intlLocale)}{` ${translate("ảnh lỗi sẽ vẫn có trong phiên bản nhưng chưa có nhãn Prelabel.")}`}</small> : null}</div>
     </Modal>
   </div>;
 }

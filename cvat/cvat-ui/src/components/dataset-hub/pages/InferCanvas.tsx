@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { Button, Tooltip } from "antd";
@@ -189,32 +190,32 @@ export default function InferCanvas<R extends Region>({
     <div className="infer-canvas-toolbar">
       {toolbar}
       <span className="infer-canvas-spacer" />
-      <div className="infer-zoom" role="group" aria-label="Thu phóng">
-        <Button size="small" icon={<MinusOutlined />} aria-label="Thu nhỏ" data-testid="infer-zoom-out" disabled={
+      <div className="infer-zoom" role="group" aria-label={translate("Thu phóng")}>
+        <Button size="small" icon={<MinusOutlined />} aria-label={translate("Thu nhỏ")} data-testid="infer-zoom-out" disabled={
           zoom <= ZOOMS.min}
         onClick={() => setZoom((value) => clamp(value / ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
         <span className="infer-zoom-value">{Math.round(zoom * 100)}%</span>
-        <Button size="small" icon={<PlusOutlined />} aria-label="Phóng to" data-testid="infer-zoom-in" disabled={
+        <Button size="small" icon={<PlusOutlined />} aria-label={translate("Phóng to")} data-testid="infer-zoom-in" disabled={
           zoom >= ZOOMS.max}
         onClick={() => setZoom((value) => clamp(value * ZOOMS.step, ZOOMS.min, ZOOMS.max))} />
-        <Tooltip title="Vừa khung"><Button size="small" icon={<ExpandOutlined />} aria-label="Vừa khung"
+        <Tooltip title={translate("Vừa khung")}><Button size="small" icon={<ExpandOutlined />} aria-label={translate("Vừa khung")}
           data-testid="infer-zoom-fit" onClick={() => setZoom(1)} /></Tooltip>
       </div>
-      <Tooltip title={boxes ? "Ẩn box" : "Hiện box"}><Button size="small" type={boxes ? "primary" : "default"} icon=
+      <Tooltip title={boxes ? translate("Ẩn box") : translate("Hiện box")}><Button size="small" type={boxes ? "primary" : "default"} icon=
         {boxes ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-      data-testid="infer-boxes-toggle" aria-pressed={boxes} aria-label="Hiện box" onClick={() => setBoxes(!boxes)}
+      data-testid="infer-boxes-toggle" aria-pressed={boxes} aria-label={translate("Hiện box")} onClick={() => setBoxes(!boxes)}
       /></Tooltip>
-      <Tooltip title="Hiện số thứ tự"><Button size="small" type={numbers ? "primary" : "default"} icon={
+      <Tooltip title={translate("Hiện số thứ tự")}><Button size="small" type={numbers ? "primary" : "default"} icon={
         <NumberOutlined />} disabled={!boxes}
-      aria-pressed={numbers} aria-label="Hiện số thứ tự" onClick={() => setNumbers(!numbers)} /></Tooltip>
-      <Tooltip title="Làm mờ các box khác khi chọn"><Button size="small" type={dim ? "primary" : "default"} icon={
+      aria-pressed={numbers} aria-label={translate("Hiện số thứ tự")} onClick={() => setNumbers(!numbers)} /></Tooltip>
+      <Tooltip title={translate("Làm mờ các box khác khi chọn")}><Button size="small" type={dim ? "primary" : "default"} icon={
         <BgColorsOutlined />} disabled={!boxes}
-      aria-pressed={dim} aria-label="Làm mờ các box khác" onClick={() => setDim(!dim)} /></Tooltip>
-      {editable && <Tooltip title="Kéo trên ảnh để vẽ box mới (Esc để huỷ)"><Button size="small" type={drawing ?
+      aria-pressed={dim} aria-label={translate("Làm mờ các box khác")} onClick={() => setDim(!dim)} /></Tooltip>
+      {editable && <Tooltip title={translate("Kéo trên ảnh để vẽ box mới (Esc để huỷ)")}><Button size="small" type={drawing ?
         "primary" : "default"}
       icon={<BorderOutlined />} data-testid="infer-draw" aria-pressed={drawing} onClick={() => {
         setDrawing(!drawing); setBoxes(true);
-      }}>Vẽ box</Button></Tooltip>}
+      }}>{translate("Vẽ box")}</Button></Tooltip>}
     </div>
     <div className="infer-canvas-viewport" ref={viewport}>
       <div className="infer-canvas-page" ref={page} style={{
@@ -252,7 +253,7 @@ export default function InferCanvas<R extends Region>({
             } as CSSProperties;
             return <div key={index} data-index={index} data-testid={`infer-box-${index}`} title={`${region.number ??
                index + 1}. ${region.label}`} role="button" aria-pressed={selected}
-            tabIndex={0} aria-label={`Chọn nhãn ${region.label} ${region.number ?? index + 1}`} onKeyDown={
+            tabIndex={0} aria-label={formatMessage("Chọn nhãn {0} {1}", [String(region.label), String(region.number ?? index + 1)])} onKeyDown={
               (event) => {
                 if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(index); }
               }}
@@ -274,10 +275,9 @@ export default function InferCanvas<R extends Region>({
       </div>
       {children}
     </div>
-    <label className="infer-canvas-opacity">Độ đậm nền nhãn
-      <input type="range" min={0} max={100} step={1} value={opacity} data-testid="infer-label-opacity"
-        onChange={(event) => setOpacity(Number(event.target.value))} />
-      <output>{opacity}%</output>
+    <label className="infer-canvas-opacity">{translate("Độ đậm nền nhãn")}<input type="range" min={0} max={100} step={1} value={opacity} data-testid="infer-label-opacity"
+      onChange={(event) => setOpacity(Number(event.target.value))} />
+    <output>{opacity}%</output>
     </label>
   </div>;
 }

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useMemo, useState } from 'react';
 import { QuestionCircleOutlined, UndoOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -197,12 +198,12 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
 
             await onReload();
             notification.info({
-                message: requirement ? 'Requirement has been updated' : 'Requirement has been created',
+                message: requirement ? translate('Requirement has been updated') : translate('Requirement has been created'),
             });
             onCancel();
         } catch (error: unknown) {
             notification.error({
-                message: requirement ? 'Could not update requirement' : 'Could not create requirement',
+                message: requirement ? translate('Could not update requirement') : translate('Could not create requirement'),
                 description: error instanceof Error ? error.message : '',
             });
             throw error;
@@ -337,7 +338,7 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
         return (
             <Space size={4} className='cvat-quality-requirement-overridden-label'>
                 <span>{label}</span>
-                <CVATTooltip title='Revert to inherited value'>
+                <CVATTooltip title={translate('Revert to inherited value')}>
                     <Button
                         type='link'
                         size='small'
@@ -391,7 +392,7 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
             label={renderOverrideControl(name, label)}
             tooltip={getTooltipDescription(description)}
             rules={[
-                { required: true, message: 'This field is required' },
+                { required: true, message: translate('This field is required') },
                 {
                     validator: (_, value: number | null | undefined): Promise<void> => {
                         if (value === null || typeof value === 'undefined') {
@@ -400,7 +401,7 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
 
                         return value >= 0 && value <= 100 ?
                             Promise.resolve() :
-                            Promise.reject(new Error('Value must be from 0 to 100'));
+                            Promise.reject(new Error(translate('Value must be from 0 to 100')));
                     },
                 },
             ]}
@@ -423,13 +424,13 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
             <>
                 <Divider />
                 <Row className='cvat-quality-requirement-form-section-title'>
-                    <Text strong>Shape comparison</Text>
+                    <Text strong>{translate('Shape comparison')}</Text>
                 </Row>
                 <Row gutter={16}>
                     {IOU_ANNOTATION_TYPES.has(annotationType) && (
                         <Col span={12}>
                             {renderPercentInput(
-                                'iouThreshold', 'IoU threshold (%)', requirementDescriptions.iouThreshold,
+                                'iouThreshold', translate('IoU threshold (%)'), requirementDescriptions.iouThreshold,
                             )}
                         </Col>
                     )}
@@ -437,13 +438,13 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                         <>
                             <Col span={12}>
                                 {renderPercentInput(
-                                    'pointSize', 'Point size (%)', requirementDescriptions.pointSize,
+                                    'pointSize', translate('Point size (%)'), requirementDescriptions.pointSize,
                                 )}
                             </Col>
                             <Col span={12}>
                                 <Form.Item
                                     name='pointSizeBase'
-                                    label={renderOverrideControl('pointSizeBase', 'Point size base')}
+                                    label={renderOverrideControl('pointSizeBase', translate('Point size base'))}
                                     tooltip={getTooltipDescription(
                                         getPointSizeBaseDescription(requirementDescriptions.pointSizeBase),
                                     )}
@@ -452,9 +453,9 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                                         {POINT_SIZE_BASE_OPTIONS.map((value) => (
                                             <Select.Option key={value} value={value}>
                                                 {value === QualityRequirementPointSizeBase.GROUP_BBOX_SIZE ? (
-                                                    'Group bbox size'
+                                                    translate('Group bbox size')
                                                 ) : (
-                                                    'Image size'
+                                                    translate('Image size')
                                                 )}
                                             </Select.Option>
                                         ))}
@@ -466,14 +467,14 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                     {annotationType === 'polyline' && (
                         <Col span={12}>
                             {renderPercentInput(
-                                'lineThickness', 'Line thickness (%)', requirementDescriptions.lineThickness,
+                                'lineThickness', translate('Line thickness (%)'), requirementDescriptions.lineThickness,
                             )}
                         </Col>
                     )}
                     {SEGMENTATION_ANNOTATION_TYPES.has(annotationType) && (
                         <Col span={12}>
                             {renderCheckbox(
-                                'panopticComparison', 'Panoptic comparison', requirementDescriptions.panopticComparison,
+                                'panopticComparison', translate('Panoptic comparison'), requirementDescriptions.panopticComparison,
                             )}
                         </Col>
                     )}
@@ -484,13 +485,13 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                         <Row gutter={16}>
                             <Col span={12}>
                                 {renderCheckbox(
-                                    'matchOrientation', 'Match orientation', requirementDescriptions.matchOrientation,
+                                    'matchOrientation', translate('Match orientation'), requirementDescriptions.matchOrientation,
                                 )}
                             </Col>
                             <Col span={12}>
                                 {renderPercentInput(
                                     'lineOrientationThreshold',
-                                    'Line orientation threshold (%)',
+                                    translate('Line orientation threshold (%)'),
                                     requirementDescriptions.lineOrientationThreshold,
                                 )}
                             </Col>
@@ -504,14 +505,14 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                             <Col span={12}>
                                 {renderCheckbox(
                                     'checkCoveredAnnotations',
-                                    'Check covered annotations',
+                                    translate('Check covered annotations'),
                                     requirementDescriptions.checkCoveredAnnotations,
                                 )}
                             </Col>
                             <Col span={12}>
                                 {renderPercentInput(
                                     'objectVisibilityThreshold',
-                                    'Object visibility threshold (%)',
+                                    translate('Object visibility threshold (%)'),
                                     requirementDescriptions.objectVisibilityThreshold,
                                 )}
                             </Col>
@@ -521,12 +522,12 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                 <Divider />
                 <Row gutter={16}>
                     <Col span={12}>
-                        {renderCheckbox('matchGroups', 'Match groups', requirementDescriptions.matchGroups)}
+                        {renderCheckbox('matchGroups', translate('Match groups'), requirementDescriptions.matchGroups)}
                     </Col>
                     <Col span={12}>
                         {renderPercentInput(
                             'groupMatchThreshold',
-                            'Min group match threshold (%)',
+                            translate('Min group match threshold (%)'),
                             requirementDescriptions.groupMatchThreshold,
                         )}
                     </Col>
@@ -548,25 +549,25 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
             <Row justify='end' className='cvat-quality-settings-save-btn cvat-quality-requirement-form-actions'>
                 <Col>
                     <Space>
-                        <Button onClick={onCancel} disabled={submitting}>Cancel</Button>
-                        <Button type='primary' htmlType='submit' loading={submitting}>Save</Button>
+                        <Button onClick={onCancel} disabled={submitting}>{translate('Cancel')}</Button>
+                        <Button type='primary' htmlType='submit' loading={submitting}>{translate('Save')}</Button>
                     </Space>
                 </Col>
             </Row>
             <Row className='cvat-quality-requirement-form-header' align='middle'>
                 <Col>
-                    <Text strong>{requirement ? 'Edit requirement' : 'Create requirement'}</Text>
+                    <Text strong>{requirement ? translate('Edit requirement') : translate('Create requirement')}</Text>
                 </Col>
             </Row>
             <Form.Item
                 name='name'
-                label='Name'
+                label={translate('Name')}
                 rules={[{
                     required: true,
-                    message: 'This field is required',
+                    message: translate('This field is required'),
                 }, {
                     max: 250,
-                    message: 'Name must be at most 250 characters',
+                    message: translate('Name must be at most 250 characters'),
                 }, {
                     validator: (_, value: string): Promise<void> => {
                         const trimmedValue = value?.trim();
@@ -575,26 +576,26 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                         ));
 
                         return duplicate ?
-                            Promise.reject(new Error('Requirement name must be unique')) :
+                            Promise.reject(new Error(translate('Requirement name must be unique'))) :
                             Promise.resolve();
                     },
                 }]}
             >
-                <Input placeholder='Sample requirement name' />
+                <Input placeholder={translate('Sample requirement name')} />
             </Form.Item>
             <Form.Item
                 name='parentRequirement'
-                label='Parent requirement'
+                label={translate('Parent requirement')}
                 rules={[
                     ...(parentRequirementRequired ? [{
                         required: true,
-                        message: 'This field is required',
+                        message: translate('This field is required'),
                     }] : []),
                 ]}
             >
                 <Select
                     disabled
-                    placeholder='Parent requirement'
+                    placeholder={translate('Parent requirement')}
                     onChange={(value: number | null) => {
                         const nextValue = value ?? null;
                         form.setFieldsValue({ parentRequirement: nextValue });
@@ -612,8 +613,8 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                 <Col span={12}>
                     <Form.Item
                         name='annotationType'
-                        label='Target'
-                        rules={[{ required: true, message: 'This field is required' }]}
+                        label={translate('Target')}
+                        rules={[{ required: true, message: translate('This field is required') }]}
                     >
                         <Select disabled>
                             {ANNOTATION_TYPES.map((value) => (
@@ -626,7 +627,7 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                 </Col>
                 <Col span={12}>
                     <Form.Item
-                        label='Filter'
+                        label={translate('Filter')}
                     >
                         <div className='cvat-quality-requirement-filter-control'>
                             <Form.Item
@@ -651,9 +652,7 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                                             form.setFieldsValue({ filter: '' });
                                             markTouchedFields({ filter: '' });
                                         }}
-                                    >
-                                        Clear filters
-                                    </Button>
+                                    >{translate('Clear filters')}</Button>
                                 )}
                             </Form.Item>
                         </div>
@@ -662,8 +661,8 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                 <Col span={12}>
                     <Form.Item
                         name='metric'
-                        label={renderOverrideControl('metric', 'Target metric')}
-                        rules={[{ required: true, message: 'This field is required' }]}
+                        label={renderOverrideControl('metric', translate('Target metric'))}
+                        rules={[{ required: true, message: translate('This field is required') }]}
                     >
                         <Select>
                             {METRIC_OPTIONS.map((value) => (
@@ -675,11 +674,11 @@ export default function QualityRequirementForm(props: Readonly<QualityRequiremen
                     </Form.Item>
                 </Col>
                 <Col span={12}>
-                    {renderPercentInput('requiredScore', 'Target metric threshold (%)')}
+                    {renderPercentInput('requiredScore', translate('Target metric threshold (%)'))}
                 </Col>
                 <Col span={12}>
                     <Form.Item name='enabled' valuePropName='checked'>
-                        <Checkbox>Enabled</Checkbox>
+                        <Checkbox>{translate('Enabled')}</Checkbox>
                     </Form.Item>
                 </Col>
             </Row>

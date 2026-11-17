@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -43,9 +44,9 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
     }
 
     const capitalizedInstanceType = instanceType.charAt(0).toUpperCase() + instanceType.slice(1);
-    const alert = 'Data-linked storage will only be reset during the transfer and must be updated manually afterward';
+    const alert = translate('Data-linked storage will only be reset during the transfer and must be updated manually afterward');
     const message = instances.length > 1 ?
-        'Some resources are linked to a cloud storage' :
+        translate('Some resources are linked to a cloud storage') :
         `${capitalizedInstanceType} #${instances[0].id} is linked to a cloud storage`;
 
     return (
@@ -57,16 +58,9 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
                         title={(
                             <>
                                 <div>
-                                    <strong>Move & Detach</strong>
-                                    : Transfer and unlink from a cloud storage.
-                                </div>
+                                    <strong>{translate('Move & Detach')}</strong>{translate(': Transfer and unlink from a cloud storage.')}</div>
                                 <div>
-                                    <strong>Move & Auto Match</strong>
-                                    : Transfer and attempt to auto-link with a similar cloud storage
-                                    in the target workspace. A similar cloud storage is defined
-                                    by comparing the whole cloud storage configuration except credentials
-                                    and owner.
-                                </div>
+                                    <strong>{translate('Move & Auto Match')}</strong>{translate(': Transfer and attempt to auto-link with a similar cloud storage in the target workspace. A similar cloud storage is defined by comparing the whole cloud storage configuration except credentials and owner.')}</div>
                             </>
                         )}
                     >
@@ -78,9 +72,7 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
             closable={false}
             open
             footer={[
-                <Button key='cancel' onClick={() => closeModal()}>
-                    Cancel
-                </Button>,
+                <Button key='cancel' onClick={() => closeModal()}>{translate('Cancel')}</Button>,
                 <Button
                     key='move_and_detach'
                     type='primary'
@@ -100,9 +92,7 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
                         closeModal();
                         onUpdate();
                     }}
-                >
-                    Move & detach
-                </Button>,
+                >{translate('Move & detach')}</Button>,
                 // do not show option "move and auto match" when only data storage is linked
                 (
                     instances.some((instance) => (
@@ -116,9 +106,7 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
                             closeModal();
                             onUpdate();
                         }}
-                    >
-                        Move & Auto match
-                    </Button>
+                    >{translate('Move & Auto match')}</Button>
                 ),
             ]}
         >
@@ -136,9 +124,7 @@ function SelectCSUpdatingSchemeModal(): JSX.Element | null {
                 )
             }
 
-            <p>
-                Please choose how you would like the transfer to be done.
-            </p>
+            <p>{translate('Please choose how you would like the transfer to be done.')}</p>
         </Modal>
     );
 }

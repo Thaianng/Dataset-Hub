@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { range, cloneDeep } from 'lodash';
 
 import {
@@ -38,7 +39,7 @@ export default class OpenCVTrackerMIL extends BaseCollectionAction {
 
     public async init(instance: Job | Task, parameters: Record<string, string>): Promise<void> {
         this.#instance = instance;
-        this.#targetFrame = +parameters['Target frame'];
+        this.#targetFrame = +parameters[translate('Target frame')];
         this.#convertRectangleShapesToTracks = parameters['Convert rectangle shapes to tracks'] === 'true';
     }
 
@@ -64,7 +65,7 @@ export default class OpenCVTrackerMIL extends BaseCollectionAction {
         }
 
         if (number >= this.#targetFrame) {
-            throw new Error('OpenCV tracking backward is not supported');
+            throw new Error(translate('OpenCV tracking backward is not supported'));
         }
 
         const frameNumbers = this.#instance instanceof Job ?
@@ -140,14 +141,14 @@ export default class OpenCVTrackerMIL extends BaseCollectionAction {
         }, [[], [], []] as [number[][], (Shape | Track)[], ObjectState[]]);
 
         if (!this.#openCVWrapper.isInitialized) {
-            onProgress('OpenCV library initialization', 0);
+            onProgress(translate('OpenCV library initialization'), 0);
             await this.#openCVWrapper.initialize(() => {});
             if (cancelled()) {
                 return noChanges;
             }
         }
 
-        onProgress('Action is running', 0);
+        onProgress(translate('Action is running'), 0);
         if (cancelled()) {
             return noChanges;
         }
@@ -171,7 +172,7 @@ export default class OpenCVTrackerMIL extends BaseCollectionAction {
                 for (let j = 0; j < targetFrameNumbers.length; j++) {
                     currentProgress = i * targetFrameNumbers.length + j;
 
-                    onProgress('Action is running', Math.ceil((currentProgress / progressPieces) * 100));
+                    onProgress(translate('Action is running'), Math.ceil((currentProgress / progressPieces) * 100));
                     await new Promise((resolve) => {
                         setTimeout(resolve);
                     });

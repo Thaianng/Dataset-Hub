@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { DeleteOutlined, ReloadOutlined, UserAddOutlined } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
@@ -66,25 +67,25 @@ function Portal(): JSX.Element {
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
   const taskNames: Record<string, string> = {
-    "object-detection": "Detection",
+    "object-detection": translate("Detection"),
     "key-information-extraction": "KIE",
-    "image-text-to-text": "Image → Text",
-    "visual-question-answering": "QA",
+    "image-text-to-text": translate("Image → Text"),
+    "visual-question-answering": translate("QA"),
     "text-recognition": "OCR",
   };
   return <main className="partner-portal" data-testid="partner-portal">
-    <header className="partner-portal-heading"><div><span className="partner-portal-eyebrow">CỔNG GÁN NHÃN</span>
-      <h1>{team.data?.name ?? "Không gian đối tác"}</h1></div>
-    <Button icon={<ReloadOutlined />} data-testid="partner-refresh" onClick={() => { void refresh(); }} loading={work.isFetching || team.isFetching}>Làm mới</Button>
+    <header className="partner-portal-heading"><div><span className="partner-portal-eyebrow">{translate("CỔNG GÁN NHÃN")}</span>
+      <h1>{team.data?.name ?? translate("Không gian đối tác")}</h1></div>
+    <Button icon={<ReloadOutlined />} data-testid="partner-refresh" onClick={() => { void refresh(); }} loading={work.isFetching || team.isFetching}>{translate("Làm mới")}</Button>
     </header>
     {(team.error || work.error) && <Alert type="error" showIcon message={String(team.error ?? work.error)} />}
     <Tabs className="partner-main-tabs" destroyInactiveTabPane items={[
       {
         key: "work",
-        label: `Công việc (${activeItems.length})`,
+        label: formatMessage("Công việc ({0})", [String(activeItems.length)]),
         children: <>
-          {!item ? <Empty description={work.isLoading ? "Đang tải công việc" : "Chưa có dataset được giao"} /> : <>
-            <div className="partner-work-heading"><Form.Item label="Dataset được giao" style={{ marginBottom: 0 }}>
+          {!item ? <Empty description={work.isLoading ? translate("Đang tải công việc") : translate("Chưa có dataset được giao")} /> : <>
+            <div className="partner-work-heading"><Form.Item label={translate("Dataset được giao")} style={{ marginBottom: 0 }}>
               <Select data-testid="partner-engagement-select" value={item.id} style={{ minWidth: 240, maxWidth: "100%" }}
                 onChange={setSelected} options={activeItems.map((entry) => ({ value: entry.id, label: `${entry.dataset_name} · #${entry.id}` }))} />
             </Form.Item>
@@ -97,7 +98,7 @@ function Portal(): JSX.Element {
                   target_jobs: Math.max(1, item.members.length),
                   labels: [],
                 }); setDialog("provision");
-              }}>Chia job</Button>}
+              }}>{translate("Chia job")}</Button>}
             </div>
             <EngagementWork key={item.id} item={item} refresh={refresh} admin={false} canManage={manage} />
           </>}
@@ -105,11 +106,11 @@ function Portal(): JSX.Element {
       },
       ...(manage ? [{
         key: "team",
-        label: <span data-testid="partner-team-tab">Đội ngũ ({team.data?.members.filter((member) => member.active).length ?? 0})</span>,
+        label: <span data-testid="partner-team-tab">{translate("Đội ngũ (")}{team.data?.members.filter((member) => member.active).length ?? 0})</span>,
         children: <>
           {team.data?.role === "administrator" && <div className="partner-team-actions">
             <Button type="primary" icon={<UserAddOutlined />} data-testid="partner-add-member"
-              onClick={() => { setError(null); setDialog("member"); }}>Tạo tài khoản</Button></div>}
+              onClick={() => { setError(null); setDialog("member"); }}>{translate("Tạo tài khoản")}</Button></div>}
           {work.data && team.data && <>
             <PartnerImageOverview items={work.data.items} />
             <PartnerAnnotatorStatistics partnerName={team.data.name} items={work.data.items} members={team.data.members}
@@ -117,8 +118,8 @@ function Portal(): JSX.Element {
                 const person = team.data?.members.find((entry) => entry.id === member.id);
                 if (!person) return null;
                 if (person.administrator) return null;
-                return <Tooltip title="Xóa tài khoản"><Button type="text" danger icon={<DeleteOutlined />}
-                  aria-label={`Xóa tài khoản ${person.name}`} data-testid={`partner-delete-member-${person.id}`}
+                return <Tooltip title={translate("Xóa tài khoản")}><Button type="text" danger icon={<DeleteOutlined />}
+                  aria-label={formatMessage("Xóa tài khoản {0}", [String(person.name)])} data-testid={`partner-delete-member-${person.id}`}
                   onClick={() => setDeleteTarget(person)} /></Tooltip>;
               } : null} />
           </>}
@@ -127,24 +128,24 @@ function Portal(): JSX.Element {
     ]} />
     <DeletePartnerMemberDialog key={deleteTarget?.id ?? "closed"} member={deleteTarget}
       onClose={() => setDeleteTarget(null)} refresh={refresh} />
-    <Modal open={dialog === "member"} title="Tạo thành viên" onCancel={() => { setDialog(null); accountForm.resetFields(); }}
+    <Modal open={dialog === "member"} title={translate("Tạo thành viên")} onCancel={() => { setDialog(null); accountForm.resetFields(); }}
       onOk={() => accountForm.submit()} okButtonProps={memberSubmit} confirmLoading={busy} destroyOnClose>
       {error && <Alert type="error" showIcon message={error} />}
       <Form form={accountForm} layout="vertical" initialValues={{ role: "annotator" }} onFinish={(values: AccountForm) => { void addMember(values); }}>
-        <PartnerAccountFields /><Form.Item name="role" label="Vai trò" rules={[{ required: true }]}>
-          <Select data-testid="partner-member-role" options={[{ value: "annotator", label: "Annotator" }, { value: "reviewer", label: "Reviewer · có thể gán nhãn" }]} /></Form.Item>
+        <PartnerAccountFields /><Form.Item name="role" label={translate("Vai trò")} rules={[{ required: true }]}>
+          <Select data-testid="partner-member-role" options={[{ value: "annotator", label: translate("Annotator") }, { value: "reviewer", label: translate("Reviewer · có thể gán nhãn") }]} /></Form.Item>
       </Form>
     </Modal>
-    <Modal open={dialog === "provision"} title={`Chia job · ${item?.dataset_name ?? ""}`} onCancel={() => setDialog(null)}
-      onOk={() => provisionForm.submit()} confirmLoading={busy} destroyOnClose okText="Tạo job" cancelText="Hủy"
+    <Modal open={dialog === "provision"} title={formatMessage("Chia job · {0}", [String(item?.dataset_name ?? "")])} onCancel={() => setDialog(null)}
+      onOk={() => provisionForm.submit()} confirmLoading={busy} destroyOnClose okText={translate("Tạo job")} cancelText={translate("Hủy")}
       okButtonProps={{ ...provisionSubmit, disabled: !labels.data || labels.isFetching || labels.isError }}>
       {error && <Alert type="error" showIcon message={error} />}
       {labels.error && <Alert type="error" showIcon message={String(labels.error)} />}
       <Form form={provisionForm} layout="vertical" onFinish={(values: ProvisionForm) => { void provision(values); }}>
-        <Form.Item name="task" label="Bài toán" rules={[{ required: true }]}><Select data-testid="partner-provision-task"
+        <Form.Item name="task" label={translate("Bài toán")} rules={[{ required: true }]}><Select data-testid="partner-provision-task"
           options={team.data?.tasks.map((task) => ({ value: task, label: taskNames[task] ?? task }))} /></Form.Item>
         {labels.data && <ProvisionLabelField task={provisionTask} options={labels.data} testId="partner-provision-labels" />}
-        <Form.Item name="target_jobs" label="Số job mới" rules={[{ required: true }]} extra="Các trang cùng tài liệu được giữ chung một job.">
+        <Form.Item name="target_jobs" label={translate("Số job mới")} rules={[{ required: true }]} extra={translate("Các trang cùng tài liệu được giữ chung một job.")}>
           <InputNumber data-testid="partner-provision-count" min={1} max={1000} /></Form.Item>
       </Form>
     </Modal>

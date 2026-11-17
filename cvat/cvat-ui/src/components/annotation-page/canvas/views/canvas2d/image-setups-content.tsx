@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Row, Col } from 'antd/lib/grid';
@@ -44,18 +45,18 @@ export default function ImageSetupsContent(): JSX.Element {
 
     return (
         <div className='cvat-canvas-image-setups-content'>
-            <Text>Image grid</Text>
+            <Text>{translate('Image grid')}</Text>
             <hr />
             <Row justify='space-between' align='middle' gutter={8}>
                 <Col span={1} />
                 <Col span={6}>
-                    <Text className='cvat-text-color'> Size </Text>
+                    <Text className='cvat-text-color'>{` ${translate('Size')} `}</Text>
                 </Col>
                 <Col span={8}>
-                    <Text className='cvat-text-color'> Color </Text>
+                    <Text className='cvat-text-color'>{` ${translate('Color')} `}</Text>
                 </Col>
                 <Col span={8}>
-                    <Text className='cvat-text-color'> Opacity </Text>
+                    <Text className='cvat-text-color'>{` ${translate('Opacity')} `}</Text>
                 </Col>
             </Row>
             <Row justify='space-between' align='middle' gutter={8}>
@@ -92,21 +93,11 @@ export default function ImageSetupsContent(): JSX.Element {
                             dispatch(changeGridColor(color));
                         }}
                     >
-                        <Select.Option key='white' value={GridColor.White}>
-                            White
-                        </Select.Option>
-                        <Select.Option key='black' value={GridColor.Black}>
-                            Black
-                        </Select.Option>
-                        <Select.Option key='red' value={GridColor.Red}>
-                            Red
-                        </Select.Option>
-                        <Select.Option key='green' value={GridColor.Green}>
-                            Green
-                        </Select.Option>
-                        <Select.Option key='blue' value={GridColor.Blue}>
-                            Blue
-                        </Select.Option>
+                        <Select.Option key='white' value={GridColor.White}>{translate('White')}</Select.Option>
+                        <Select.Option key='black' value={GridColor.Black}>{translate('Black')}</Select.Option>
+                        <Select.Option key='red' value={GridColor.Red}>{translate('Red')}</Select.Option>
+                        <Select.Option key='green' value={GridColor.Green}>{translate('Green')}</Select.Option>
+                        <Select.Option key='blue' value={GridColor.Blue}>{translate('Blue')}</Select.Option>
                     </Select>
                 </Col>
                 <Col span={8} className='cvat-image-setups-grid-opacity'>
@@ -122,13 +113,13 @@ export default function ImageSetupsContent(): JSX.Element {
                     />
                 </Col>
             </Row>
-            <Text>Color settings</Text>
+            <Text>{translate('Color settings')}</Text>
             <hr />
             <Row justify='space-around'>
                 <Col span={24}>
                     <Row className='cvat-image-setups-brightness'>
                         <Col span={6}>
-                            <Text className='cvat-text-color'> Brightness </Text>
+                            <Text className='cvat-text-color'>{` ${translate('Brightness')} `}</Text>
                         </Col>
                         <Col span={12}>
                             <Slider
@@ -143,7 +134,7 @@ export default function ImageSetupsContent(): JSX.Element {
                     </Row>
                     <Row className='cvat-image-setups-contrast'>
                         <Col span={6}>
-                            <Text className='cvat-text-color'> Contrast </Text>
+                            <Text className='cvat-text-color'>{` ${translate('Contrast')} `}</Text>
                         </Col>
                         <Col span={12}>
                             <Slider
@@ -158,7 +149,7 @@ export default function ImageSetupsContent(): JSX.Element {
                     </Row>
                     <Row className='cvat-image-setups-saturation'>
                         <Col span={6}>
-                            <Text className='cvat-text-color'> Saturation </Text>
+                            <Text className='cvat-text-color'>{` ${translate('Saturation')} `}</Text>
                         </Col>
                         <Col span={12}>
                             <Slider
@@ -185,9 +176,7 @@ export default function ImageSetupsContent(): JSX.Element {
                             dispatch(changeSaturationLevel(defaultValue));
                             dispatch(resetImageFilters());
                         }}
-                    >
-                        Reset color settings
-                    </Button>
+                    >{translate('Reset color settings')}</Button>
                 </Col>
             </Row>
         </div>

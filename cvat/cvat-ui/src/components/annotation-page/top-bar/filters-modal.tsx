@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { AntdConfig } from 'i18n/query-builder';
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -13,7 +15,6 @@ import {
     JsonLogicTree,
     Query,
     Utils as QbUtils,
-    AntdConfig,
     AntdWidgets,
 } from '@react-awesome-query-builder/antd';
 
@@ -157,7 +158,7 @@ function FiltersModalComponent(): JSX.Element {
             ...AntdConfig,
             fields: {
                 label: {
-                    label: 'Label',
+                    label: translate('Label'),
                     type: 'select',
                     valueSources: ['value'] as 'value'[],
                     fieldSettings: {
@@ -168,79 +169,79 @@ function FiltersModalComponent(): JSX.Element {
                     },
                 },
                 type: {
-                    label: 'Type',
+                    label: translate('Type'),
                     type: 'select',
                     fieldSettings: {
                         listValues: [
-                            { value: 'shape', title: 'Shape' },
-                            { value: 'track', title: 'Track' },
-                            { value: 'tag', title: 'Tag' },
+                            { value: 'shape', title: translate('Shape') },
+                            { value: 'track', title: translate('Track') },
+                            { value: 'tag', title: translate('Tag') },
                         ],
                     },
                 },
                 shape: {
-                    label: 'Shape',
+                    label: translate('Shape'),
                     type: 'select',
                     fieldSettings: {
                         listValues: [
-                            { value: 'rectangle', title: 'Rectangle' },
-                            { value: 'points', title: 'Points' },
-                            { value: 'polyline', title: 'Polyline' },
-                            { value: 'polygon', title: 'Polygon' },
-                            { value: 'cuboid', title: 'Cuboid' },
-                            { value: 'ellipse', title: 'Ellipse' },
-                            { value: 'skeleton', title: 'Skeleton' },
-                            { value: 'mask', title: 'Mask' },
+                            { value: 'rectangle', title: translate('Rectangle') },
+                            { value: 'points', title: translate('Points') },
+                            { value: 'polyline', title: translate('Polyline') },
+                            { value: 'polygon', title: translate('Polygon') },
+                            { value: 'cuboid', title: translate('Cuboid') },
+                            { value: 'ellipse', title: translate('Ellipse') },
+                            { value: 'skeleton', title: translate('Skeleton') },
+                            { value: 'mask', title: translate('Mask') },
                         ],
                     },
                 },
                 occluded: {
-                    label: 'Occluded',
+                    label: translate('Occluded'),
                     type: 'boolean',
                 },
                 width: {
-                    label: 'Width',
+                    label: translate('Width'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 height: {
-                    label: 'Height',
+                    label: translate('Height'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 rotation: {
-                    label: 'Rotation',
+                    label: translate('Rotation'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 objectID: {
-                    label: 'ObjectID',
+                    label: translate('ObjectID'),
                     type: 'number',
                     hideForCompare: true,
                     fieldSettings: { min: 0 },
                 },
                 serverID: {
-                    label: 'ServerID',
+                    label: translate('ServerID'),
                     type: 'number',
                     hideForCompare: true,
                     fieldSettings: { min: 0 },
                 },
                 score: {
-                    label: 'Score',
+                    label: translate('Score'),
                     type: 'number',
                     fieldSettings: { min: 0, max: 1 },
                 },
                 votes: {
-                    label: 'Votes',
+                    label: translate('Votes'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 zOrder: {
-                    label: 'Z order',
+                    label: translate('Z order'),
                     type: 'number',
                 },
                 attr: {
-                    label: 'Attributes',
+                    label: translate('Attributes'),
                     type: '!struct',
                     subfields: getAttributesSubfields(labels),
                     fieldSettings: {
@@ -261,7 +262,7 @@ function FiltersModalComponent(): JSX.Element {
             ...AntdConfig,
             fields: {
                 label: {
-                    label: 'Label',
+                    label: translate('Label'),
                     type: 'select',
                     operators: ['select_equals', 'select_any_in'],
                     valueSources: ['value'] as 'value'[],
@@ -270,12 +271,12 @@ function FiltersModalComponent(): JSX.Element {
                     },
                 },
                 occluded: {
-                    label: 'Occluded',
+                    label: translate('Occluded'),
                     type: 'boolean',
                 },
                 ...(Object.keys(keypointAttributesSubfields).length ? {
                     attr: {
-                        label: 'Attributes',
+                        label: translate('Attributes'),
                         type: '!struct',
                         subfields: keypointAttributesSubfields,
                         fieldSettings: {
@@ -410,7 +411,7 @@ function FiltersModalComponent(): JSX.Element {
                         QbUtils.queryString(keypointTree, keypointConfig) : '';
                     const queryString = [
                         objectQueryString,
-                        keypointQueryString ? `Elements: ${keypointQueryString}` : '',
+                        keypointQueryString ? formatMessage('Elements: {0}', [String(keypointQueryString)]) : '',
                     ].filter((item) => !!item).join(' | ');
 
                     return {
@@ -446,25 +447,19 @@ function FiltersModalComponent(): JSX.Element {
                     disabled={!activeFilters.length}
                     onClick={() => applyFilters([])}
                     className='cvat-filters-modal-clear-button'
-                >
-                    Clear filters
-                </Button>,
+                >{translate('Clear filters')}</Button>,
                 <Button
                     key='cancel'
                     onClick={() => dispatch(showFilters(false))}
                     className='cvat-filters-modal-cancel-button'
-                >
-                    Cancel
-                </Button>,
+                >{translate('Cancel')}</Button>,
                 <Button
                     key='submit'
                     type='primary'
                     disabled={!isModalConfirmable()}
                     onClick={confirmModal}
                     className='cvat-filters-modal-submit-button'
-                >
-                    Submit
-                </Button>,
+                >{translate('Submit')}</Button>,
             ]}
         >
             <div
@@ -480,16 +475,14 @@ function FiltersModalComponent(): JSX.Element {
                     overlayClassName='cvat-recently-used-filters-dropdown'
                     content={menu}
                 >
-                    <Button type='text' className='cvat-filters-modal-recently-used-button'>
-                        Recently used
-                        {' '}
+                    <Button type='text' className='cvat-filters-modal-recently-used-button'>{translate('Recently used')}{' '}
                         <DownOutlined />
                     </Button>
                 </Popover>
             </div>
             {!!config.fields && (
                 <>
-                    <Typography.Text strong>Objects</Typography.Text>
+                    <Typography.Text strong>{translate('Objects')}</Typography.Text>
                     <Query
                         {...config}
                         value={immutableTree as ImmutableTree}
@@ -500,7 +493,7 @@ function FiltersModalComponent(): JSX.Element {
             )}
             {!!keypointConfig.fields && (
                 <>
-                    <Typography.Text strong>Elements</Typography.Text>
+                    <Typography.Text strong>{translate('Elements')}</Typography.Text>
                     <Query
                         {...keypointConfig}
                         value={keypointImmutableTree as ImmutableTree}

@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
   CheckOutlined, CloseOutlined, DownloadOutlined, StopOutlined,
@@ -65,39 +67,39 @@ print(summary.images_dir, summary.annotations_dir)
 
   return <>
     <button type="button" className="btn" data-testid={`version-train-${item.dataset_version}`}
-      title={item.release_status !== "approved" ? "Phiên bản cần được duyệt để dùng cho train" : undefined}
+      title={item.release_status !== "approved" ? translate("Phiên bản cần được duyệt để dùng cho train") : undefined}
       disabled={busy || item.release_status !== "approved"} onClick={() => { void useForTraining(); }}
-    ><DownloadOutlined /> Dùng cho train</button>
+    ><DownloadOutlined />{` ${translate("Dùng cho train")}`}</button>
     <div className="version-release-controls">
       {isAdmin && item.release_status !== "approved" && <button type="button" className="btn primary"
         data-testid={`version-approve-${item.dataset_version}`} disabled={busy}
         onClick={() => { setError(null); setNote(""); setDecision("approved"); }}
-      ><CheckOutlined /> Duyệt phiên bản</button>}
+      ><CheckOutlined />{` ${translate("Duyệt phiên bản")}`}</button>}
       {isAdmin && item.release_status !== "rejected" && <button type="button" className="btn version-review-secondary"
-        title={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
-        aria-label={item.release_status === "approved" ? "Thu hồi phê duyệt" : "Từ chối phiên bản"}
+        title={item.release_status === "approved" ? translate("Thu hồi phê duyệt") : translate("Từ chối phiên bản")}
+        aria-label={item.release_status === "approved" ? translate("Thu hồi phê duyệt") : translate("Từ chối phiên bản")}
         data-testid={`version-reject-${item.dataset_version}`} disabled={busy}
         onClick={() => { setError(null); setNote(""); setDecision("rejected"); }}>
         {item.release_status === "approved" ? <StopOutlined /> : <CloseOutlined />}
-        {item.release_status === "approved" ? "Thu hồi" : "Từ chối"}</button>}
+        {item.release_status === "approved" ? translate("Thu hồi") : translate("Từ chối")}</button>}
     </div>
     {error && decision === null && <p role="alert">{error}</p>}
     <Modal open={decision !== null} getContainer={false} destroyOnClose title={`${decision === "approved" ?
-      "Duyệt" : "Từ chối / thu hồi"} ${item.dataset_version}`}
+      translate("Duyệt") : translate("Từ chối / thu hồi")} ${item.dataset_version}`}
     onCancel={() => { if (!busy) setDecision(null); }} closable={!busy} maskClosable={!busy}
     footer={<Button type="primary" data-testid="version-review-confirm" loading={busy}
-      disabled={decision === "rejected" && !note.trim()} onClick={() => { void submit(); }}>Xác nhận</Button>}>
-      <p>Áp dụng riêng cho {item.member_count.toLocaleString()} ảnh và nhãn đã chốt trong phiên bản này.</p>
+      disabled={decision === "rejected" && !note.trim()} onClick={() => { void submit(); }}>{translate("Xác nhận")}</Button>}>
+      <p>{`${translate("Áp dụng riêng cho")} `}{item.member_count.toLocaleString(intlLocale)}{` ${translate("ảnh và nhãn đã chốt trong phiên bản này.")}`}</p>
       {item.pending_annotation_sets !== null && item.pending_annotation_sets > 0 && <Alert type="warning" showIcon
-        message="Bản này chứa nhãn chưa duyệt lúc chốt. Duyệt phiên bản sẽ cho phép dùng cả những nhãn đó để train." />}
-      <label htmlFor={reviewNoteId}>{decision === "rejected" ? "Lý do (bắt buộc)" : "Ghi chú"}</label>
+        message={translate("Bản này chứa nhãn chưa duyệt lúc chốt. Duyệt phiên bản sẽ cho phép dùng cả những nhãn đó để train.")} />}
+      <label htmlFor={reviewNoteId}>{decision === "rejected" ? translate("Lý do (bắt buộc)") : translate("Ghi chú")}</label>
       <Input.TextArea id={reviewNoteId} data-testid={reviewNoteId} value={note} maxLength={4096} rows={3}
         disabled={busy} onChange={(event) => setNote(event.target.value)} />
       {error && <Alert type="error" message={error} showIcon />}
     </Modal>
-    <Modal open={training} getContainer={false} title={`Dùng ${item.dataset_version} cho train`}
+    <Modal open={training} getContainer={false} title={formatMessage("Dùng {0} cho train", [String(item.dataset_version)])}
       onCancel={() => setTraining(false)} footer={null} width={760}>
-      <p>Chạy trong môi trường đã cài Dataset Hub client. Mã kiểm tra phê duyệt trước khi tải đúng phiên bản.</p>
+      <p>{translate("Chạy trong môi trường đã cài Dataset Hub client. Mã kiểm tra phê duyệt trước khi tải đúng phiên bản.")}</p>
       <pre style={{ overflowX: "auto", padding: 16, background: "var(--color-surface-sunken)" }} data-testid=
         "version-training-code">{script}</pre>
     </Modal>
