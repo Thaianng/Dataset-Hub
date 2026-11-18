@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio Name: books, exhibitions, identities (sample)</title>
+<meta name="description" content="Sample portfolio: the list of work is the page. A filterable index, one opened case, a short about and a plain contact.">
+<!--
+  PORTFOLIO / WORK INDEX TEMPLATE
+  Shape: index-first. One sentence says what the studio does, then the list of
+  projects is the hero. One project is opened as a case below; about and contact close.
+  No hero image, no feature grid: the work is the proof.
+  Also fits: a personal site, a publication archive, a list of talks or releases.
+  Sample content: the studio, projects, clients, years and addresses are invented
+  (data-sample). Image slots say what belongs in them.
+-->
+<!-- Optional web fonts. Delete these three lines and the page falls back to system fonts. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* base:start (identical to assets/base.css) */
+/* base: shared tokens and reset. The same block is inlined at the top of every
+   template between the "base:start" and "base:end" markers. Retheme a page by
+   editing the two colour blocks and the three font stacks; nothing below the
+   tokens holds a literal colour or font name. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: neutrals */
+  --bg: #f5f6f6;            /* page ground */
+  --surface: #ffffff;       /* panels, inputs, table bodies */
+  --sunken: #e9ecec;        /* bands, wells, code blocks */
+  --ink: #14181b;           /* text, primary buttons */
+  --ink-2: #454e53;         /* secondary text */
+  --ink-3: #626c72;         /* captions, meta; still 4.5:1 on --bg */
+  --line: #d6dbdc;          /* hairlines */
+  --line-strong: #7f8a8f;   /* input borders, table head rule */
+
+  /* Colour: one accent and three states */
+  --accent: #0b5f6e;
+  --accent-ink: #ffffff;    /* text on --accent */
+  --accent-soft: #d9eaed;   /* selection, active nav, tints */
+  --focus: #0b5f6e;
+  --ok: #1c6e37;
+  --ok-soft: #dff0e3;
+  --warn: #7d5200;
+  --warn-soft: #f5e9cc;
+  --err: #ae2319;
+  --err-soft: #f8e1df;
+
+  /* Type: every stack starts with a face that covers Vietnamese */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif", "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --weight-head: 600;
+  --tracking-head: -0.015em;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;                               /* lead */
+  --text-xl: 1.5rem;                                  /* item title */
+  --text-2xl: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);   /* section head */
+  --text-3xl: clamp(2.25rem, 1.2rem + 4.6vw, 4.75rem);/* display */
+  --leading-tight: 1.15;    /* no tighter: stacked Vietnamese marks collide */
+  --leading-body: 1.6;
+
+  /* Space: 4px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: clamp(4.5rem, 3rem + 6vw, 8rem);         /* between sections */
+
+  /* Shape and layout */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --container: 72rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --measure: 66ch;
+  --control: 2.75rem;       /* minimum height of anything tappable */
+
+  /* Motion */
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111416;
+    --surface: #181c1f;
+    --sunken: #0b0d0f;
+    --ink: #e8ecec;
+    --ink-2: #b0b9bc;
+    --ink-3: #8b969b;
+    --line: #2a3135;
+    --line-strong: #66737b;
+    --accent: #6cc3d0;
+    --accent-ink: #06262c;
+    --accent-soft: #17363c;
+    --focus: #6cc3d0;
+    --ok: #74d290;
+    --ok-soft: #142d1b;
+    --warn: #e3b455;
+    --warn-soft: #30260d;
+    --err: #f39188;
+    --err-soft: #3a1a17;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-8); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--text-md)/var(--leading-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-head);
+  text-wrap: balance;
+}
+p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; }
+p { text-wrap: pretty; }
+ul[class], ol[class] { padding: 0; list-style: none; }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+a:hover { text-decoration-thickness: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+[hidden] { display: none !important; }
+
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link { position: absolute; left: var(--space-4); top: -4rem; z-index: 10; padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border-radius: var(--radius-s); }
+.skip-link:focus { top: var(--space-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control); padding: 0 var(--space-5);
+  border: 1px solid var(--ink); border-radius: var(--radius-s);
+  background: var(--ink); color: var(--bg);
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.btn:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn--quiet:hover { background: var(--sunken); border-color: var(--ink); color: var(--ink); }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
+
+/* The strip that says the page still holds sample content. Delete it last. */
+.sample-note { padding: var(--space-2) var(--gutter); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); text-align: center; }
+/* An image the page needs and does not have yet. */
+.slot {
+  display: grid; place-items: center; padding: var(--space-5); text-align: center;
+  color: var(--ink-3); font-size: var(--text-sm);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-s);
+  background: repeating-linear-gradient(135deg, transparent 0 11px, var(--line) 11px 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .sample-note, .skip-link { display: none; }
+  body { background: #fff; color: #000; }
+}
+/* base:end */
+
+/* Page */
+.top .container { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-5); padding-block: var(--space-5); }
+.top__name { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); text-decoration: none; }
+.top nav { display: flex; gap: var(--space-5); }
+.top nav a { padding-block: var(--space-2); text-decoration: none; }
+.top nav a:hover { text-decoration: underline; }
+
+.intro { padding-block: var(--space-8) var(--space-7); }
+.intro h1 { font-size: clamp(2rem, 1.2rem + 3.6vw, 4rem); max-width: 20ch; }
+.intro p { margin-top: var(--space-5); font-size: var(--text-lg); color: var(--ink-2); max-width: 48ch; }
+
+section { padding-block: var(--space-8); }
+h2 { font-size: var(--text-2xl); }
+
+/* Index */
+.work { padding-top: 0; }
+.work__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--ink); }
+.work__bar h2 { font-size: var(--text-md); letter-spacing: 0; }
+.filter { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.filter button { min-height: 2.5rem; padding: 0 var(--space-3); background: none; border: 1px solid transparent; border-radius: 999px; color: var(--ink-2); }
+.filter button:hover { color: var(--ink); border-color: var(--line-strong); }
+.filter button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+.index a { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 3fr) minmax(0, 2fr) 4rem; align-items: baseline; gap: var(--space-4); padding-block: var(--space-4); border-bottom: 1px solid var(--line); text-decoration: none; transition: padding var(--dur) var(--ease), color var(--dur) var(--ease); }
+.index a:hover, .index a:focus-visible { padding-left: var(--space-3); color: var(--accent); }
+.index__title { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; letter-spacing: var(--tracking-head); line-height: 1.25; }
+.index li:first-child .index__title { font-size: var(--text-2xl); line-height: var(--leading-tight); }
+.index__meta { color: var(--ink-2); font-size: var(--text-sm); }
+.index a:hover .index__meta { color: inherit; }
+.index__year { text-align: right; }
+.work__none { padding-block: var(--space-6); color: var(--ink-3); }
+
+/* Case */
+.case { border-top: 1px solid var(--line); }
+.case__head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-5) var(--space-8); align-items: end; margin-bottom: var(--space-6); }
+.case__head p { color: var(--ink-2); }
+.case .slot { aspect-ratio: 16 / 9; }
+.case__body { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--space-6) var(--space-8); margin-block: var(--space-7); }
+.facts div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-3); padding-block: var(--space-3); border-top: 1px solid var(--line); font-size: var(--text-sm); }
+.facts dt { color: var(--ink-3); }
+.case__text { display: grid; gap: var(--space-4); font-family: var(--font-serif); font-size: 1.1875rem; line-height: 1.65; max-width: var(--measure); }
+.case__pair { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-5); }
+.case__pair .slot { aspect-ratio: auto; height: clamp(14rem, 34vw, 28rem); }
+figcaption { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--ink-3); }
+
+/* About */
+.about { background: var(--sunken); }
+.about .container { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: var(--space-7) var(--space-8); align-items: start; }
+.about__text { display: grid; gap: var(--space-4); margin-top: var(--space-5); font-size: var(--text-lg); max-width: 52ch; }
+.about ul { margin-top: var(--space-6); columns: 2; column-gap: var(--space-6); padding: 0; list-style: none; max-width: 36rem; }
+.about li { padding-block: var(--space-2); border-top: 1px solid var(--line-strong); break-inside: avoid; }
+.about .slot { aspect-ratio: 4 / 5; }
+
+/* Contact */
+.contact h2 { font-size: var(--text-md); letter-spacing: 0; color: var(--ink-2); font-weight: 500; }
+.contact__mail { display: inline-block; margin-top: var(--space-3); font-family: var(--font-display); font-size: clamp(1.5rem, 0.8rem + 3.6vw, 4rem); font-weight: 600; letter-spacing: var(--tracking-head); line-height: 1.2; text-decoration-thickness: 2px; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
+.contact__mail:hover { color: var(--accent); }
+.offices { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-5); margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+.offices address { font-style: normal; color: var(--ink-2); }
+.offices strong { display: block; color: var(--ink); }
+
+.foot { padding-block: var(--space-5); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-3); }
+
+@media (max-width: 56rem) {
+  .case__head, .case__body, .about .container { grid-template-columns: minmax(0, 1fr); }
+  .about .slot { aspect-ratio: 4 / 3; }
+  .index a { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); }
+  .index__title { grid-column: 1 / -1; }
+  .index__meta:nth-child(3) { display: none; }
+}
+@media (max-width: 40rem) {
+  .top nav a:first-child { display: none; }
+  .case__pair { grid-template-columns: minmax(0, 1fr); }
+  .case .slot { aspect-ratio: 4 / 3; }
+  .case__pair .slot { height: auto; }
+  .about ul { columns: 1; }
+}
+
+/* ---------- Motion layer: staged entrance for the first screen, then a reveal as each
+   block scrolls in. The script at the end of the file adds these classes, so with
+   scripts off or reduced motion nothing is ever hidden. Delete that script and this
+   block for a still page; for a page that must impress, start from showcase.html. */
+.enter { animation: enter 800ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--rv-i, 0) * 90ms + 80ms); }
+.rv { opacity: 0; translate: 0 24px; transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), translate 700ms cubic-bezier(0.16, 1, 0.3, 1); transition-delay: calc(var(--rv-i, 0) * 70ms); }
+.rv.in { opacity: 1; translate: 0 0; }
+@keyframes enter { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+@media print { .enter { animation: none; } .rv { opacity: 1; translate: none; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#work">Skip to the work</a>
+<p class="sample-note">Template with sample content. The studio, projects, clients and years are invented. Replace them, then delete this bar.</p>
+
+<header class="top">
+  <div class="container">
+    <a class="top__name" href="#" data-sample>Studio Name</a>
+    <nav aria-label="Sections">
+      <a href="#work">Work</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="container intro" data-sample>
+    <h1>We design books, exhibitions and identities for museums and small publishers.</h1>
+    <p>Two people, one studio, since 2015. We take on six projects a year and stay with each one until it opens or goes to print.</p>
+  </div>
+
+  <section class="work" id="work" aria-labelledby="work-title">
+    <div class="container">
+      <div class="work__bar">
+        <h2 id="work-title">Selected work</h2>
+        <div class="filter" id="filter" role="group" aria-label="Filter by kind">
+          <button type="button" aria-pressed="true" data-kind="">All</button>
+          <button type="button" aria-pressed="false" data-kind="book">Books</button>
+          <button type="button" aria-pressed="false" data-kind="exhibition">Exhibitions</button>
+          <button type="button" aria-pressed="false" data-kind="identity">Identities</button>
+        </div>
+      </div>
+      <ol class="index" id="index" data-sample>
+        <li data-kind="exhibition"><a href="#case"><span class="index__title" lang="vi">Sông Hồng: một dòng sông, nghìn năm</span><span class="index__meta">City Museum</span><span class="index__meta">Exhibition</span><span class="index__meta index__year num">2025</span></a></li>
+        <li data-kind="book"><a href="#"><span class="index__title">A Field Guide to Paper</span><span class="index__meta">Example Editions</span><span class="index__meta">Book</span><span class="index__meta index__year num">2025</span></a></li>
+        <li data-kind="identity"><a href="#"><span class="index__title">Harbour Archive</span><span class="index__meta">Harbour Trust</span><span class="index__meta">Identity</span><span class="index__meta index__year num">2024</span></a></li>
+        <li data-kind="book"><a href="#"><span class="index__title">Letters from the Print Room</span><span class="index__meta">Example Editions</span><span class="index__meta">Book</span><span class="index__meta index__year num">2024</span></a></li>
+        <li data-kind="exhibition"><a href="#"><span class="index__title">Thirty Maps of One Town</span><span class="index__meta">Town Library</span><span class="index__meta">Exhibition</span><span class="index__meta index__year num">2023</span></a></li>
+        <li data-kind="identity"><a href="#"><span class="index__title">Small Press Fair</span><span class="index__meta">Fair Committee</span><span class="index__meta">Identity</span><span class="index__meta index__year num">2022</span></a></li>
+        <li data-kind="book"><a href="#"><span class="index__title">The Ferry Timetable, Collected</span><span class="index__meta">Self-initiated</span><span class="index__meta">Book</span><span class="index__meta index__year num">2021</span></a></li>
+      </ol>
+      <p class="work__none" id="none" hidden>Nothing of that kind yet.</p>
+    </div>
+  </section>
+
+  <section class="case" id="case" aria-labelledby="case-title">
+    <div class="container">
+      <div class="case__head" data-sample>
+        <h2 id="case-title" lang="vi">Sông Hồng: một dòng sông, nghìn năm</h2>
+        <p>An exhibition on a thousand years of one river, told through maps, boats and flood records.</p>
+      </div>
+      <figure>
+        <div class="slot" role="img" aria-label="Image slot">Image slot, 16:9. The main room of the exhibition, wide, with people for scale.</div>
+        <figcaption>Caption: room, what is on the wall, photographer credit.</figcaption>
+      </figure>
+      <div class="case__body" data-sample>
+        <dl class="facts">
+          <div><dt>Client</dt><dd>City Museum</dd></div>
+          <div><dt>Year</dt><dd class="num">2025</dd></div>
+          <div><dt>Our part</dt><dd>Exhibition graphics, catalogue, wayfinding</dd></div>
+          <div><dt>With</dt><dd>Names of collaborators</dd></div>
+        </dl>
+        <div class="case__text">
+          <p>Say what the problem was in one paragraph: who asked, what they had, and what was in the way. Write it the way you would explain it across a table.</p>
+          <p>Then say what you made and one decision that mattered. A case study is short. Two paragraphs and good pictures beat a process diagram.</p>
+        </div>
+      </div>
+      <div class="case__pair">
+        <figure>
+          <div class="slot" role="img" aria-label="Image slot">Image slot. A detail: one wall label, close enough to read.</div>
+          <figcaption>Caption.</figcaption>
+        </figure>
+        <figure>
+          <div class="slot" role="img" aria-label="Image slot">Image slot. The catalogue, open.</div>
+          <figcaption>Caption.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="about" id="about" aria-labelledby="about-title">
+    <div class="container">
+      <div data-sample>
+        <h2 id="about-title">About</h2>
+        <div class="about__text">
+          <p>Write three or four plain sentences: who you are, what you are good at, and what kind of work you want more of.</p>
+          <p>Name real people. Leave out the philosophy.</p>
+        </div>
+        <ul>
+          <li>Book design and typesetting</li>
+          <li>Exhibition graphics</li>
+          <li>Identity systems</li>
+          <li>Wayfinding</li>
+          <li>Editorial planning</li>
+          <li>Print production</li>
+        </ul>
+      </div>
+      <figure>
+        <div class="slot" role="img" aria-label="Image slot">Image slot, 4:5. The studio or the people in it.</div>
+        <figcaption>Caption: who is in the picture.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="contact" id="contact" aria-labelledby="contact-title">
+    <div class="container" data-sample>
+      <h2 id="contact-title">For new projects, write to</h2>
+      <a class="contact__mail" href="mailto:studio@example.com">studio@example.com</a>
+      <div class="offices">
+        <address><strong>Studio</strong>12 Example Street<br>Example Town</address>
+        <address><strong>Phone</strong><a href="tel:+10000000000">+1 000 000 0000</a></address>
+        <address><strong>Elsewhere</strong><a href="#">Newsletter</a><br><a href="#">Reading list</a></address>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="container" data-sample>Studio Name is a placeholder. Replace this line with the copyright and credits for photographs and typefaces.</div>
+</footer>
+
+<script>
+(function () {
+  var filter = document.getElementById('filter');
+  var items = Array.prototype.slice.call(document.querySelectorAll('#index li'));
+  var none = document.getElementById('none');
+  filter.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    filter.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    var shown = 0;
+    items.forEach(function (li) {
+      li.hidden = !!b.dataset.kind && li.dataset.kind !== b.dataset.kind;
+      if (!li.hidden) shown++;
+    });
+    none.hidden = shown > 0;
+  });
+})();
+</script>
+<script>
+/* Motion layer (see the CSS block of the same name). */
+(function () {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  var main = document.querySelector('main'); if (!main) return;
+  var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
+  var h1 = main.querySelector('h1'), hero = h1 ? h1.parentElement : null, beats = [];
+  if (hero) {
+    each(hero.children, function (el) { beats.push(el); });
+    if (hero.parentElement && hero.parentElement !== main) each(hero.parentElement.children, function (el) { if (el !== hero) beats.push(el); });
+    beats.forEach(function (el, i) { el.style.setProperty('--rv-i', i); el.classList.add('enter'); });
+  }
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -10% 0px', threshold: 0.08 });
+  each(main.querySelectorAll('section'), function (sec) {
+    if (hero && sec.contains(hero)) return;
+    var box = sec.querySelector('.container') || sec;
+    each(box.children, function (el, i) {
+      if (el.hidden) return;                       // leave empty-state and toggled blocks alone
+      el.style.setProperty('--rv-i', Math.min(i, 4)); el.classList.add('rv'); io.observe(el);
+    });
+  });
+})();
+</script>
+</body>
+</html>

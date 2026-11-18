@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme specimen</title>
+<!-- Open this file from the assets folder. Pick a theme and a mode with the selects, or
+     with ?theme=fjord&mode=dark in the address. A one-mode theme ignores the mode.
+     Fonts load from Google Fonts when online; offline the fallback stacks show. -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" id="theme-css">
+<link rel="stylesheet" id="theme-fonts">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  .wrap { max-width: var(--container); margin-inline: auto; padding: var(--space-6) var(--gutter) var(--space-8); }
+  .bar { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; padding-bottom: var(--space-5); border-bottom: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-2); }
+  .bar select { font: inherit; color: var(--ink); background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--field-radius); min-height: var(--control); padding-inline: var(--space-3); }
+  h1 { font-size: var(--text-3xl); margin: var(--space-7) 0 var(--space-4); max-width: 18ch; overflow-wrap: break-word; }
+  h2 { font-size: var(--text-xl); margin: 0 0 var(--space-3); }
+  .lead { font-size: var(--text-lg); line-height: var(--leading-snug); color: var(--ink-2); max-width: 52ch; margin: 0 0 var(--space-5); }
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+  .btn { font: 600 var(--text-md)/1 var(--font-body); min-height: var(--button-height); padding-inline: var(--space-5); border-radius: var(--button-radius); border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background-color var(--dur) var(--ease); }
+  .btn-primary { background: var(--button-bg); color: var(--button-ink); }
+  .btn-primary:hover { background: var(--button-bg-hover); }
+  .btn-quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+  .btn-quiet:hover { background: var(--sunken); }
+  .btn:active { transform: translateY(1px); }
+  .grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-6); margin-top: var(--space-8); }
+  @media (max-width: 60rem) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--card-radius); padding: var(--card-pad); box-shadow: var(--shadow-1); }
+  .menu { display: inline-block; min-width: 12rem; margin-top: var(--space-5); padding: var(--space-2); background: var(--surface); border-radius: var(--radius-m); box-shadow: var(--shadow-2); font-size: var(--text-sm); }
+  .menu div { padding: var(--space-2) var(--space-3); border-radius: var(--radius-s); }
+  .menu div[aria-current] { background: var(--accent-soft); }
+  .band { background: var(--sunken); border-radius: var(--radius-l); padding: var(--space-5); }
+  p { max-width: var(--measure); margin: 0 0 var(--space-4); }
+  .meta { font-size: var(--text-sm); color: var(--ink-3); }
+  label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-2); }
+  input[type="email"] { font: inherit; color: var(--ink); width: 100%; min-height: var(--field-height); padding-inline: var(--space-3); background: var(--field-bg); border: 1px solid var(--field-border); border-radius: var(--field-radius); }
+  input::placeholder { color: var(--ink-3); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  th, td { text-align: left; padding: var(--space-3) var(--space-4) var(--space-3) 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; border-bottom-color: var(--line-strong); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.selected td { background: var(--accent-soft); }
+  .state { display: inline-block; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); font-size: var(--text-sm); color: var(--ink); }
+  .state-ok { background: var(--ok-soft); } .state-warn { background: var(--warn-soft); } .state-err { background: var(--err-soft); }
+  .text-ok { color: var(--ok); } .text-warn { color: var(--warn); } .text-err { color: var(--err); }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); margin-top: var(--space-6); }
+  .sw { border: 1px solid var(--line); border-radius: var(--radius-s); padding: var(--space-5) var(--space-2) var(--space-2); font-size: var(--text-xs); }
+  code { font-family: var(--font-mono); font-size: 0.92em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <label for="pick" style="margin:0">Theme</label>
+    <select id="pick">
+      <option value="">tokens.css default</option>
+      <option>fjord</option><option>workbench</option><option>orchard</option><option>oxblood</option>
+      <option>night-shift</option><option>folio</option><option>marigold</option><option>lido</option>
+    </select>
+    <label for="mode" style="margin:0">Mode</label>
+    <select id="mode">
+      <option value="">follow the system</option><option value="light">light</option><option value="dark">dark</option>
+    </select>
+    <span>Tiếng Việt: Những đường nét ấy được vẽ lại từ bản khắc gỗ thế kỷ mười tám.</span>
+  </div>
+
+  <h1>Ferry times for the whole coast</h1>
+  <p class="lead">Every crossing between the mainland and nine islands, updated when a captain changes the plan.</p>
+  <div class="row">
+    <button class="btn btn-primary" type="button">Find a crossing</button>
+    <button class="btn btn-quiet" type="button">See today's delays</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Tomorrow from the north pier</h2>
+      <table>
+        <thead><tr><th>Island</th><th>Leaves</th><th class="num">Seats left</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Cù Lao Chàm</td><td>06:40</td><td class="num">112</td><td class="text-ok">On time</td></tr>
+          <tr class="selected"><td>Lý Sơn</td><td>07:15</td><td class="num">38</td><td class="text-warn">Boarding late</td></tr>
+          <tr><td>Phú Quý</td><td>09:00</td><td class="num">0</td><td class="text-err">Cancelled, wind</td></tr>
+        </tbody>
+      </table>
+      <p class="meta" style="margin-top:var(--space-4)">Sample data. Figures in a column use tabular numerals.</p>
+    </div>
+    <div>
+      <div class="band">
+        <label for="mail">Email for delay alerts</label>
+        <input id="mail" type="email" placeholder="name@example.com" autocomplete="email">
+        <p class="meta" style="margin:var(--space-2) 0 var(--space-4)">One message per changed crossing, nothing else.</p>
+        <button class="btn btn-primary" type="button">Send me alerts</button>
+      </div>
+      <p style="margin-top:var(--space-5)">Body text sits at <code>--text-md</code> with a measure of about 66 characters. <a href="#">A link looks like this</a>, and secondary text steps down to <span style="color:var(--ink-2)">ink-2</span> and <span style="color:var(--ink-3)">ink-3</span>.</p>
+      <div class="row">
+        <span class="state state-ok">Saved</span><span class="state state-warn">Needs review</span><span class="state state-err">Payment failed</span>
+      </div>
+      <div class="menu" aria-label="A raised menu, drawn with --shadow-2">
+        <div>All crossings</div><div aria-current="true">North pier</div><div>South pier</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="swatches" id="swatches"></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const pick = document.getElementById('pick');
+  const names = ['bg','surface','sunken','ink','ink-2','ink-3','line','line-strong','accent','accent-soft','focus','ok','warn','err'];
+  // The font stylesheet each theme names in its "Load:" comment (kept here so the page works from file://).
+  const FONTS = {
+      "": "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap&subset=vietnamese",
+      "fjord": "https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap&subset=vietnamese",
+      "folio": "https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=IBM+Plex+Mono&display=swap&subset=vietnamese",
+      "lido": "https://fonts.googleapis.com/css2?family=Lexend:wght@600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap&subset=vietnamese",
+      "marigold": "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap&subset=vietnamese",
+      "night-shift": "https://fonts.googleapis.com/css2?family=Chivo:wght@400;500&family=Chivo+Mono:wght@400;500&display=swap&subset=vietnamese",
+      "orchard": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap&subset=vietnamese",
+      "oxblood": "https://fonts.googleapis.com/css2?family=Libre+Bodoni:wght@500&family=Manrope:wght@400;500;600&display=swap&subset=vietnamese",
+      "workbench": "https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap&subset=vietnamese"
+  };
+  function apply(name) {
+    const link = document.getElementById('theme-css');
+    link.onload = paint;
+    if (name) link.href = 'themes/' + name + '.css'; else link.removeAttribute('href');
+    document.getElementById('theme-fonts').href = FONTS[name || ''];
+    paint();
+  }
+  function paint() {
+    const box = document.getElementById('swatches');
+    box.textContent = '';
+    for (const n of names) {
+      const d = document.createElement('div');
+      d.className = 'sw';
+      d.style.background = 'var(--' + n + ')';
+      const dark = ['ink','ink-2','ink-3','accent','focus','ok','warn','err','line-strong'].includes(n);
+      d.style.color = dark ? 'var(--bg)' : 'var(--ink)';
+      d.textContent = n;
+      box.append(d);
+    }
+  }
+  const mode = document.getElementById('mode');
+  function setMode(m) { if (m) document.documentElement.dataset.theme = m; else delete document.documentElement.dataset.theme; }
+  mode.value = q.get('mode') || '';
+  setMode(mode.value);
+  mode.addEventListener('change', () => setMode(mode.value));
+  pick.value = q.get('theme') || '';
+  pick.addEventListener('change', () => apply(pick.value));
+  apply(pick.value);
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+/* tokens.css: a three-layer token starter with light and dark themes.
+
+   How to use it
+   1. Set the three dials in layer 1: --hue-neutral, --hue-accent and the font stacks.
+   2. Leave layer 2 names alone. Components read layer 2 (and layer 3), never layer 1.
+   3. Check contrast after any colour change:  node scripts/contrast.mjs tokens.css
+   4. To restyle wholesale, load one file from themes/ after this one. A theme
+      overrides layer 2 colours, shadows, fonts and radii and nothing else.
+
+   The layer 2 names (--bg, --ink, --accent, --space-4 ...) are the same ones the
+   page-templates skill uses, so a theme or this file drops into those pages.
+
+   Colours are OKLCH: L is perceived lightness (0 to 100%), C is chroma (0 is grey,
+   about 0.2 is vivid), H is hue in degrees. Equal L steps look equally spaced,
+   which hex and HSL do not give you. Every current browser reads oklch(); for an
+   email or a very old target, paste the hex values contrast.mjs prints instead. */
+
+/* ==========================================================================
+   Layer 1: primitives. Raw values with no meaning attached.
+   Nothing outside this file should ever reference these names.
+   ========================================================================== */
+:root {
+  /* The dials. Neutrals carry a trace of one hue so greys and colours sit together;
+     point --hue-neutral at the accent hue (or its warm or cool neighbour). */
+  --hue-neutral: 235;
+  --hue-accent: 215;
+
+  /* Neutral ramp. Chroma falls off toward white and black, where a tint turns muddy. */
+  --neutral-0:    oklch(99.3% 0.003 var(--hue-neutral));
+  --neutral-50:   oklch(97% 0.006 var(--hue-neutral));
+  --neutral-100:  oklch(93.5% 0.009 var(--hue-neutral));
+  --neutral-200:  oklch(88% 0.011 var(--hue-neutral));
+  --neutral-300:  oklch(79% 0.013 var(--hue-neutral));
+  --neutral-400:  oklch(69% 0.015 var(--hue-neutral));
+  --neutral-500:  oklch(59% 0.016 var(--hue-neutral));
+  --neutral-600:  oklch(49% 0.016 var(--hue-neutral));
+  --neutral-700:  oklch(39% 0.016 var(--hue-neutral));
+  --neutral-800:  oklch(29% 0.014 var(--hue-neutral));
+  --neutral-900:  oklch(21% 0.013 var(--hue-neutral));
+  --neutral-950:  oklch(17% 0.011 var(--hue-neutral));
+  --neutral-1000: oklch(13.5% 0.009 var(--hue-neutral));
+
+  /* Accent ramp. These chroma values stay inside sRGB for the default hue; a
+     different hue may allow more (reds, blues) or less (teals, yellows at low L).
+     Raise chroma until contrast.mjs reports "outside sRGB", then step back. */
+  --accent-100: oklch(93% 0.03 var(--hue-accent));
+  --accent-200: oklch(86% 0.05 var(--hue-accent));
+  --accent-300: oklch(79% 0.075 var(--hue-accent));
+  --accent-400: oklch(72% 0.085 var(--hue-accent));
+  --accent-500: oklch(54% 0.085 var(--hue-accent));
+  --accent-600: oklch(45% 0.076 var(--hue-accent));
+  --accent-700: oklch(38% 0.065 var(--hue-accent));
+  --accent-900: oklch(27% 0.045 var(--hue-accent));
+
+  /* State hues: a dark step for text on light, a light step for text on dark, and two tints. */
+  --green-700: oklch(44% 0.11 152);  --green-300: oklch(78% 0.13 152);  --green-100: oklch(93% 0.04 152);  --green-900: oklch(26% 0.04 152);
+  --amber-700: oklch(47% 0.10 72);   --amber-300: oklch(82% 0.12 82);   --amber-100: oklch(93% 0.05 85);   --amber-900: oklch(27% 0.04 80);
+  --red-700:   oklch(48% 0.17 27);   --red-300:   oklch(73% 0.15 25);   --red-100:   oklch(93% 0.03 25);   --red-900:   oklch(26% 0.06 25);
+
+  /* Font stacks. Each starts with a face that covers Vietnamese and ends in a
+     system fallback of the same build, so a failed download changes little. */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* ==========================================================================
+   Layer 2: semantic tokens. What a value is for. This is the layer components use
+   and the only layer a theme changes.
+   ========================================================================== */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces: three steps, no more. Depth in light mode goes darker as it sinks. */
+  --bg: var(--neutral-50);            /* page ground */
+  --surface: var(--neutral-0);        /* panels, inputs, cards, table bodies */
+  --sunken: var(--neutral-100);       /* bands, wells, code blocks */
+
+  /* Text: three steps. --ink-3 is the quietest text allowed; anything fainter is not text. */
+  --ink: var(--neutral-900);
+  --ink-2: var(--neutral-700);
+  --ink-3: var(--neutral-600);
+
+  /* Lines. --line separates; --line-strong marks an edge you must be able to find (3:1). */
+  --line: var(--neutral-200);
+  --line-strong: var(--neutral-500);
+
+  /* One accent. It marks the primary action, the current selection and focus. */
+  --accent: var(--accent-600);
+  --accent-hover: var(--accent-700);
+  --accent-ink: var(--neutral-0);     /* text on --accent, always set as a pair */
+  --accent-soft: var(--accent-100);   /* selected rows, active nav, tints */
+  --link: var(--accent-600);
+  --focus: var(--accent-500);
+
+  /* States. The dark step is text-safe on --bg; the -soft step is a ground for --ink. */
+  --ok: var(--green-700);     --ok-soft: var(--green-100);
+  --warn: var(--amber-700);   --warn-soft: var(--amber-100);
+  --err: var(--red-700);      --err-soft: var(--red-100);
+
+  /* Type roles */
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --weight-head: 600;
+  --tracking-head: -0.015em;
+
+  /* Type scale. Small steps are fixed; the two display steps are fluid and capped.
+     Ratio is about 1.2 at the small end and opens up for heads.
+     For a product UI, replace the two clamps with fixed 1.75rem and 2.25rem. */
+  --text-xs: 0.75rem;       /* 12px: the floor, labels in dense tables only */
+  --text-sm: 0.875rem;      /* 14px: labels, captions, meta */
+  --text-md: 1rem;          /* 16px: body */
+  --text-lg: 1.1875rem;     /* 19px: lead paragraph */
+  --text-xl: 1.5rem;        /* 24px: item title */
+  --text-2xl: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);     /* section head */
+  --text-3xl: clamp(2.25rem, 1.2rem + 4.6vw, 4.75rem);  /* display */
+  --leading-tight: 1.15;    /* heads. No tighter: stacked Vietnamese marks collide */
+  --leading-snug: 1.35;     /* leads, card text, UI */
+  --leading-body: 1.6;      /* running text */
+  --measure: 66ch;
+
+  /* Space: a 4px base. Use the step, not a new number; --space-9 separates sections. */
+  --space-1: 0.25rem;   /*  4 */
+  --space-2: 0.5rem;    /*  8 */
+  --space-3: 0.75rem;   /* 12 */
+  --space-4: 1rem;      /* 16 */
+  --space-5: 1.5rem;    /* 24 */
+  --space-6: 2rem;      /* 32 */
+  --space-7: 3rem;      /* 48 */
+  --space-8: 4.5rem;    /* 72 */
+  --space-9: clamp(4.5rem, 3rem + 6vw, 8rem);
+
+  /* Shape. One radius per nesting level: s for controls, m for cards, l for large frames.
+     An inner radius is the outer radius minus the padding between them. */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --radius-l: 14px;
+  --radius-full: 999px;
+
+  /* Elevation. Shadows are tinted with the neutral hue, always offset and blurred.
+     Three levels cover everything: resting card, raised menu, modal. */
+  --shadow-color: 22% 0.03 var(--hue-neutral);
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Motion. Durations by size of change; one curve per direction. */
+  --dur-fast: 100ms;        /* press, tick, colour */
+  --dur: 160ms;             /* hover, tooltip, menu */
+  --dur-slow: 320ms;        /* drawer, dialog, accordion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);         /* arriving: fast start, soft landing */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);      /* leaving */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* moving between two resting places */
+
+  /* Layout */
+  --container: 72rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --control: 2.75rem;       /* 44px: minimum height of anything tappable */
+
+  /* Stacking: named levels, never a bare number in a component. */
+  --z-raised: 10;
+  --z-sticky: 100;
+  --z-dropdown: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+  --z-tooltip: 500;
+}
+
+/* Dark theme. Only layer 2 moves. It is a second design, not an inversion:
+   - surfaces get lighter as they rise (--surface is above --bg), so depth reads without shadows;
+   - the accent steps up in lightness and down in chroma, or it glares;
+   - hues do not move.
+   The OS preference applies unless the page pins data-theme="light"; data-theme="dark"
+   forces dark. The two blocks must stay identical (CSS cannot share them).
+   :where() keeps both selectors at the weight of a plain :root, so a theme file
+   loaded after this one wins in every mode without any specificity tricks. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --bg: var(--neutral-950);
+    --surface: var(--neutral-900);
+    --sunken: var(--neutral-1000);
+    --ink: var(--neutral-100);
+    --ink-2: var(--neutral-300);
+    --ink-3: var(--neutral-400);
+    --line: var(--neutral-800);
+    --line-strong: var(--neutral-500);
+    --accent: var(--accent-400);
+    --accent-hover: var(--accent-300);
+    --accent-ink: var(--neutral-1000);
+    --accent-soft: var(--accent-900);
+    --link: var(--accent-300);
+    --focus: var(--accent-300);
+    --ok: var(--green-300);     --ok-soft: var(--green-900);
+    --warn: var(--amber-300);   --warn-soft: var(--amber-900);
+    --err: var(--red-300);      --err-soft: var(--red-900);
+    --shadow-1: 0 0 0 1px var(--line);
+    --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+    --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+  }
+}
+:root:where([data-theme="dark"]) {
+  --bg: var(--neutral-950);
+  --surface: var(--neutral-900);
+  --sunken: var(--neutral-1000);
+  --ink: var(--neutral-100);
+  --ink-2: var(--neutral-300);
+  --ink-3: var(--neutral-400);
+  --line: var(--neutral-800);
+  --line-strong: var(--neutral-500);
+  --accent: var(--accent-400);
+  --accent-hover: var(--accent-300);
+  --accent-ink: var(--neutral-1000);
+  --accent-soft: var(--accent-900);
+  --link: var(--accent-300);
+  --focus: var(--accent-300);
+  --ok: var(--green-300);     --ok-soft: var(--green-900);
+  --warn: var(--amber-300);   --warn-soft: var(--amber-900);
+  --err: var(--red-300);      --err-soft: var(--red-900);
+  --shadow-1: 0 0 0 1px var(--line);
+  --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+  --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+}
+:root:where([data-theme="light"]) { color-scheme: light; }
+:root:where([data-theme="dark"]) { color-scheme: dark; }
+
+/* ==========================================================================
+   Layer 3: component tokens. Add one only when a component needs to differ from
+   the semantic default or be themed on its own. Most projects need a dozen.
+   ========================================================================== */
+:root {
+  --button-height: var(--control);
+  --button-radius: var(--radius-s);
+  --button-bg: var(--accent);
+  --button-bg-hover: var(--accent-hover);
+  --button-ink: var(--accent-ink);
+
+  --field-height: var(--control);       /* same as the button beside it */
+  --field-radius: var(--radius-s);
+  --field-bg: var(--surface);
+  --field-border: var(--line-strong);
+
+  --card-radius: var(--radius-m);
+  --card-pad: var(--space-5);
+  --card-bg: var(--surface);
+  --card-border: var(--line);
+}
+
+/* ==========================================================================
+   Wiring: the few rules that make the tokens take effect everywhere, including
+   the parts of the page the browser draws. Delete this block if the project
+   already has a base stylesheet that does the same.
+   ========================================================================== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--text-md)/var(--leading-body) var(--font-body);
+  accent-color: var(--accent);
+  caret-color: var(--accent);
+  scrollbar-color: var(--line-strong) transparent;
+}
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: var(--weight-head);
+  letter-spacing: var(--tracking-head);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+p, li { text-wrap: pretty; }
+a { color: var(--link); text-underline-offset: 0.18em; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 16.2, ink/surface 17.3, ink/sunken 14.6, ink-2/bg 8.8
+     ink-2/surface 9.4, ink-3/bg 5.7, ink-3/surface 6.1, ink-3/sunken 5.2
+     accent-ink/accent 7.1, accent-ink/accent-hover 9.6, accent/bg 6.6, link/bg 6.6
+     link/surface 7.1, ink/accent-soft 14.5, line-strong/bg 3.8, line-strong/surface 4.0
+     focus/bg 4.5, focus/surface 4.8, ok/bg 6.8, warn/bg 6.4
+     err/bg 6.6, ink/ok-soft 14.6, ink/warn-soft 14.4, ink/err-soft 14.2
+   dark:
+     ink/bg 15.8, ink/surface 14.6, ink/sunken 16.6, ink-2/bg 9.9
+     ink-2/surface 9.2, ink-3/bg 6.9, ink-3/surface 6.4, ink-3/sunken 7.2
+     accent-ink/accent 8.3, accent-ink/accent-hover 10.6, accent/bg 7.9, link/bg 10.1
+     link/surface 9.4, ink/accent-soft 12.3, line-strong/bg 4.7, line-strong/surface 4.3
+     focus/bg 10.1, focus/surface 9.4, ok/bg 10.0, warn/bg 10.8
+     err/bg 7.5, ink/ok-soft 12.7, ink/warn-soft 12.5, ink/err-soft 13.1
+   contrast:end */

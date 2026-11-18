@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doanh thu quý III tăng 14%, biên lợi nhuận giảm vì phí giao hàng (báo cáo mẫu)</title>
+<meta name="description" content="Mẫu báo cáo tổng kết quý, in được trên khổ A4: tóm tắt, số liệu chính, bảng, biểu đồ, so sánh phương án, việc cần làm, nguồn và phụ lục.">
+<!--
+  REPORT TEMPLATE (screen and A4 print, one file)
+  Shape: a title that states the finding, a summary that stands alone, three key
+  figures, numbered sections whose headings are sentences, evidence with the
+  finding as its caption, a decision callout, next steps, sources, appendix.
+  Screen: one reading column with a quiet section list beside it on wide screens.
+  Print:  A4, a 40mm left margin that holds section numbers and figure labels,
+          running title and page number (see the @page rule near the end of the CSS).
+  Sample content: the company "Hạt Dẻ", every name, date and number are invented
+  and carry data-sample. Replace them, then delete the .sample-note bar and the
+  "Dữ liệu mẫu" strings (cover label and @page rule).
+  Three strings repeat the report's short title and must be edited together:
+  <title>, .cover__label and the @page @top-left content.
+-->
+<!-- Optional web fonts. Delete these three lines and the page falls back to system serif and mono faces. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* base:start (identical to assets/base.css) */
+/* base: shared tokens and reset. The same block is inlined at the top of every
+   template between the "base:start" and "base:end" markers. Retheme a page by
+   editing the two colour blocks and the three font stacks; nothing below the
+   tokens holds a literal colour or font name. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: neutrals */
+  --bg: #f5f6f6;            /* page ground */
+  --surface: #ffffff;       /* panels, inputs, table bodies */
+  --sunken: #e9ecec;        /* bands, wells, code blocks */
+  --ink: #14181b;           /* text, primary buttons */
+  --ink-2: #454e53;         /* secondary text */
+  --ink-3: #626c72;         /* captions, meta; still 4.5:1 on --bg */
+  --line: #d6dbdc;          /* hairlines */
+  --line-strong: #7f8a8f;   /* input borders, table head rule */
+
+  /* Colour: one accent and three states */
+  --accent: #0b5f6e;
+  --accent-ink: #ffffff;    /* text on --accent */
+  --accent-soft: #d9eaed;   /* selection, active nav, tints */
+  --focus: #0b5f6e;
+  --ok: #1c6e37;
+  --ok-soft: #dff0e3;
+  --warn: #7d5200;
+  --warn-soft: #f5e9cc;
+  --err: #ae2319;
+  --err-soft: #f8e1df;
+
+  /* Type: every stack starts with a face that covers Vietnamese */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif", "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --weight-head: 600;
+  --tracking-head: -0.015em;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;                               /* lead */
+  --text-xl: 1.5rem;                                  /* item title */
+  --text-2xl: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);   /* section head */
+  --text-3xl: clamp(2.25rem, 1.2rem + 4.6vw, 4.75rem);/* display */
+  --leading-tight: 1.15;    /* no tighter: stacked Vietnamese marks collide */
+  --leading-body: 1.6;
+
+  /* Space: 4px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: clamp(4.5rem, 3rem + 6vw, 8rem);         /* between sections */
+
+  /* Shape and layout */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --container: 72rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --measure: 66ch;
+  --control: 2.75rem;       /* minimum height of anything tappable */
+
+  /* Motion */
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111416;
+    --surface: #181c1f;
+    --sunken: #0b0d0f;
+    --ink: #e8ecec;
+    --ink-2: #b0b9bc;
+    --ink-3: #8b969b;
+    --line: #2a3135;
+    --line-strong: #66737b;
+    --accent: #6cc3d0;
+    --accent-ink: #06262c;
+    --accent-soft: #17363c;
+    --focus: #6cc3d0;
+    --ok: #74d290;
+    --ok-soft: #142d1b;
+    --warn: #e3b455;
+    --warn-soft: #30260d;
+    --err: #f39188;
+    --err-soft: #3a1a17;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-8); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--text-md)/var(--leading-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-head);
+  text-wrap: balance;
+}
+p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; }
+p { text-wrap: pretty; }
+ul[class], ol[class] { padding: 0; list-style: none; }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+a:hover { text-decoration-thickness: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+[hidden] { display: none !important; }
+
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link { position: absolute; left: var(--space-4); top: -4rem; z-index: 10; padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border-radius: var(--radius-s); }
+.skip-link:focus { top: var(--space-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control); padding: 0 var(--space-5);
+  border: 1px solid var(--ink); border-radius: var(--radius-s);
+  background: var(--ink); color: var(--bg);
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.btn:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn--quiet:hover { background: var(--sunken); border-color: var(--ink); color: var(--ink); }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
+
+/* The strip that says the page still holds sample content. Delete it last. */
+.sample-note { padding: var(--space-2) var(--gutter); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); text-align: center; }
+/* An image the page needs and does not have yet. */
+.slot {
+  display: grid; place-items: center; padding: var(--space-5); text-align: center;
+  color: var(--ink-3); font-size: var(--text-sm);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-s);
+  background: repeating-linear-gradient(135deg, transparent 0 11px, var(--line) 11px 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .sample-note, .skip-link { display: none; }
+  body { background: #fff; color: #000; }
+}
+/* base:end */
+
+/* Report tokens: the pairing "newsroom" from the kit's type library (Newsreader
+   for headings and text, Geist Mono for labels). Change faces and the accent here. */
+:root {
+  --font-display: "Newsreader", "Noto Serif", "Times New Roman", Times, serif;
+  --font-body: "Newsreader", "Noto Serif", "Times New Roman", Times, serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --weight-head: 500;
+  --tracking-head: -0.012em;
+  --leading-tight: 1.2;      /* Vietnamese headings: room for stacked marks */
+  --container: 62rem;
+  --measure: 34.5rem;        /* about 70 characters of 18px Newsreader */
+  --rail: 12rem;
+
+  --report-text: 1.125rem;   /* body */
+  --report-small: 0.9375rem; /* tables, captions */
+  --report-label: 0.75rem;   /* mono labels */
+  --report-h1: clamp(2rem, 1.35rem + 2.7vw, 3.125rem);
+  --report-h2: 1.625rem;
+  --report-h3: 1.1875rem;
+  --report-figure: 2.5rem;   /* key figures */
+}
+
+body { font-size: var(--report-text); font-optical-sizing: auto; font-variant-numeric: lining-nums; }
+
+.label {
+  font: 500 var(--report-label)/1.4 var(--font-mono);
+  color: var(--ink-3);
+}
+
+/* Cover: a title block, not a poster */
+.cover { padding-block: var(--space-8) var(--space-6); }
+.cover__label { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-5); }
+.cover__label .is-sample { color: var(--warn); }
+.cover h1 { font-size: var(--report-h1); max-width: 21em; margin-left: -0.02em; }
+.cover__sub { margin-top: var(--space-4); max-width: 34em; font-size: 1.3125rem; line-height: 1.45; color: var(--ink-2); }
+.meta {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4) var(--space-5);
+  margin-top: var(--space-7); padding-top: var(--space-4); border-top: 1px solid var(--ink);
+}
+.meta dt { font: 500 var(--report-label)/1.4 var(--font-mono); color: var(--ink-3); }
+.meta dd { margin-top: var(--space-1); font-size: var(--report-small); line-height: 1.45; }
+
+/* Layout: section list beside one reading column */
+.layout {
+  display: grid; grid-template-columns: var(--rail) minmax(0, var(--measure));
+  justify-content: space-between; align-items: start;
+  padding-bottom: var(--space-9);
+}
+.rail { position: sticky; top: var(--space-6); max-height: calc(100vh - var(--space-7)); overflow-y: auto; padding-top: var(--space-5); }
+.rail ol { margin-top: var(--space-3); display: grid; gap: var(--space-1); }
+.rail a {
+  display: grid; grid-template-columns: 1.5rem 1fr; padding: var(--space-1) 0;
+  font-size: 0.875rem; line-height: 1.4; color: var(--ink-3); text-decoration: none;
+  transition: color var(--dur) var(--ease);
+}
+.rail a span:first-child { font: 500 var(--report-label)/1.65 var(--font-mono); }
+.rail a:hover { color: var(--ink); }
+.rail a[aria-current="true"] { color: var(--ink); }
+.rail a[aria-current="true"] span:first-child { color: var(--accent); }
+
+/* Reading column */
+.doc > * + * { margin-top: var(--space-5); }
+.doc section > * + * { margin-top: var(--space-4); }
+.doc section { margin-top: var(--space-8); }
+.doc h2 { font-size: var(--report-h2); padding-top: var(--space-5); border-top: 1px solid var(--line); }
+.doc h2 .sec-num { margin-right: 0.5em; color: var(--ink-3); font-weight: 400; }
+.doc h3 { font-size: var(--report-h3); font-weight: 600; letter-spacing: 0; line-height: 1.35; margin-top: var(--space-6); }
+.doc p a, .doc li a { color: var(--accent); }
+.doc ul:not([class]), .doc ol:not([class]) { padding-left: 1.2em; }
+.doc li + li { margin-top: var(--space-2); }
+.doc sup { font-size: 0.72em; line-height: 0; }
+.doc sup a { text-decoration: none; color: var(--accent); padding: 0 0.1em; }
+.doc strong { font-weight: 600; }
+
+/* Summary: the part every reader sees */
+.doc .summary { margin-top: 0; padding: var(--space-5) 0 var(--space-5); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+.summary h2 { font: 500 var(--report-label)/1.4 var(--font-mono); letter-spacing: 0; color: var(--ink-3); padding: 0; border: 0; }
+.summary p { font-size: 1.25rem; line-height: 1.55; }
+.summary p + p { margin-top: var(--space-3); }
+
+/* Key figures: three numbers, ruled, no boxes */
+.keyfigs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.keyfigs > div { padding: 0 var(--space-4); border-left: 1px solid var(--line); }
+.keyfigs > div:first-child { padding-left: 0; border-left: 0; }
+.keyfigs dt { font-size: var(--report-small); line-height: 1.35; color: var(--ink-2); }
+.keyfigs .value { display: block; margin-top: var(--space-2); font-size: var(--report-figure); line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; }
+.keyfigs .value small { font-size: 0.45em; letter-spacing: 0; color: var(--ink-2); margin-left: 0.15em; }
+.keyfigs .delta { display: block; margin-top: var(--space-2); font-size: var(--report-small); line-height: 1.4; color: var(--ink-3); }
+.keyfigs .is-key .value { color: var(--accent); }
+
+/* Figures and tables: label, finding as title, the evidence, then unit and source */
+.doc figure { margin-top: var(--space-6); margin-bottom: var(--space-6); }
+figcaption { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+.fig-title { font-size: var(--report-text); font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.fig-note { margin-top: var(--space-3); font-size: 0.875rem; line-height: 1.5; color: var(--ink-3); }
+
+.data { font-size: var(--report-small); line-height: 1.4; font-variant-numeric: lining-nums tabular-nums; }
+.data th, .data td { padding: 0.5rem 0.75rem 0.5rem 0; vertical-align: baseline; border-bottom: 1px solid var(--line); text-align: left; }
+.data th:last-child, .data td:last-child { padding-right: 0; }
+.data thead th { font-weight: 500; font-size: 0.8125rem; color: var(--ink-2); border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+.data tbody th { font-weight: 400; }
+.data .n { text-align: right; white-space: nowrap; }
+.data .is-key th, .data .is-key td { font-weight: 600; background: var(--accent-soft); }
+.data .is-key th:first-child, .data .is-key td:first-child { box-shadow: -0.5rem 0 0 var(--accent-soft); }
+.data .is-key th:last-child, .data .is-key td:last-child { box-shadow: 0.5rem 0 0 var(--accent-soft); }
+.data .is-total th, .data .is-total td { font-weight: 600; border-top: 1px solid var(--ink); border-bottom: 0; }
+.table-scroll { overflow-x: auto; }
+
+/* Charts: colours come from the tokens, text from the page */
+.chart { width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--font-body); font-size: 14px; fill: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.chart .v { fill: var(--ink); font-weight: 600; }
+.chart .muted { fill: var(--line-strong); fill-opacity: 0.55; }
+.chart .key { fill: var(--accent); }
+.chart .axis { stroke: var(--ink); stroke-width: 1; }
+.chart .guide { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 4; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+.chart .group { stroke: var(--line-strong); stroke-width: 1; }
+
+/* Callouts: a decision or a risk, never decoration */
+.callout { padding: var(--space-1) 0 var(--space-1) var(--space-5); border-left: 2px solid var(--accent); }
+.doc section > .callout { margin-block: var(--space-6); }
+.callout .label { color: var(--accent); }
+.callout p { margin-top: var(--space-2); }
+.callout--risk { border-left-color: var(--warn); }
+.callout--risk .label { color: var(--warn); }
+
+/* Options side by side: same criteria, one row each */
+.options { table-layout: fixed; }
+.options th, .options td { padding-right: var(--space-4); }
+.options col.crit { width: 24%; }
+.options thead th { font-size: var(--report-small); color: var(--ink); font-weight: 600; }
+.options thead th small { display: block; margin-top: 2px; font: 500 var(--report-label)/1.4 var(--font-mono); color: var(--ink-3); }
+.options thead th.is-pick small { color: var(--accent); }
+.options tbody th { color: var(--ink-2); }
+.options td.is-pick, .options th.is-pick { background: var(--accent-soft); padding-left: var(--space-3); }
+
+/* Next steps */
+.steps td:first-child { width: 2rem; color: var(--ink-3); }
+.steps .who { white-space: nowrap; }
+
+/* Sources and notes */
+ol.notes { list-style: decimal; font-size: var(--report-small); line-height: 1.5; color: var(--ink-2); padding-left: 1.4em; }
+.notes li + li { margin-top: var(--space-2); }
+.notes a { overflow-wrap: anywhere; }
+.doc .appendix { margin-top: var(--space-9); }
+.doc-end { margin-top: var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--line); font-size: 0.875rem; color: var(--ink-3); }
+
+@media (max-width: 60rem) {
+  .layout { grid-template-columns: minmax(0, var(--measure)); justify-content: start; }
+  .rail { display: none; }
+}
+@media (max-width: 40rem) {
+  :root { --report-text: 1.0625rem; --report-h2: 1.4375rem; --report-figure: 2rem; }
+  .cover { padding-block: var(--space-7) var(--space-5); }
+  .cover__sub { font-size: 1.1875rem; }
+  .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-6); }
+  .summary p { font-size: 1.125rem; }
+  .keyfigs { grid-template-columns: minmax(0, 1fr); }
+  .keyfigs > div { padding: var(--space-4) 0; border-left: 0; border-top: 1px solid var(--line); }
+  .keyfigs > div:first-child { border-top: 0; padding-top: 0; }
+  /* Tables keep a readable width and scroll sideways inside .table-scroll */
+  .table-scroll .data { min-width: 31rem; }
+  .table-scroll .options { min-width: 34rem; }
+}
+
+/* Print: A4, always the light theme, sizes in points */
+@page {
+  size: A4;
+  margin: 20mm 22mm 22mm 22mm;
+  /* Running title and page number. Custom properties do not reach margin boxes,
+     so the face and colour are written out here. Needs Chromium 131 or later;
+     older versions ignore these boxes (see references/layout-and-print.md). */
+  @top-left { content: "Tổng kết quý III/2026, Hạt Dẻ"; font: 8pt "Geist Mono", ui-monospace, Menlo, Consolas, monospace; color: #626c72; vertical-align: bottom; padding-bottom: 6mm; }
+  @top-right { content: "Dữ liệu mẫu"; font: 8pt "Geist Mono", ui-monospace, Menlo, Consolas, monospace; color: #626c72; vertical-align: bottom; padding-bottom: 6mm; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt "Geist Mono", ui-monospace, Menlo, Consolas, monospace; color: #626c72; vertical-align: top; padding-top: 7mm; }
+}
+@page :first {
+  margin-top: 24mm;
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff; --surface: #ffffff; --sunken: #eef0f0;
+    --ink: #14181b; --ink-2: #454e53; --ink-3: #626c72;
+    --line: #cfd5d6; --line-strong: #7f8a8f;
+    --accent: #0b5f6e; --accent-ink: #ffffff; --accent-soft: #dcebee;
+    --ok: #1c6e37; --warn: #7d5200; --err: #ae2319;
+    --margin-col: 40mm;        /* left margin column: section numbers, figure labels */
+    --report-text: 10.5pt; --report-small: 9pt; --report-label: 7pt;
+    --report-h1: 25pt; --report-h2: 15pt; --report-h3: 11.5pt; --report-figure: 23pt;
+  }
+  html { font-size: 10.5pt; }
+  body { background: #fff; color: var(--ink); line-height: 1.5; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .container { max-width: none; padding: 0; }
+  .rail, .doc-end { display: none; }
+  .cover { padding: 0 0 9mm; }
+  .cover__label { margin-bottom: 7mm; }
+  .cover h1 { max-width: 19em; }
+  .cover__sub { font-size: 13pt; margin-top: 4mm; max-width: 30em; }
+  .meta { margin-top: 10mm; padding-top: 3mm; gap: 3mm; }
+  .meta dd { font-size: 8.5pt; }
+  .layout { display: block; padding: 0 0 0 var(--margin-col); }
+
+  .doc > * + * { margin-top: 6mm; }
+  .doc section { margin-top: 10mm; position: relative; }
+  .doc section > * + * { margin-top: 3mm; }
+  .doc h2 { padding-top: 4mm; border-top: 0; }
+  .doc section::before { content: ""; position: absolute; top: 0; left: calc(-1 * var(--margin-col)); right: 0; border-top: 0.5pt solid var(--ink); }
+  .doc h2 .sec-num { position: absolute; left: calc(-1 * var(--margin-col)); margin: 0; color: var(--ink); }
+  .doc h3 { margin-top: 6mm; }
+  .doc p, .doc li { orphans: 3; widows: 3; }
+
+  .doc .summary { padding: 4mm 0 5mm; border-top: 0; border-bottom: 0.5pt solid var(--line); position: relative; }
+  .summary::before { display: none; }
+  .summary h2 { position: absolute; left: calc(-1 * var(--margin-col)); top: 5mm; padding: 0; }
+  .summary h2 + p { margin-top: 0; }
+  .summary p { font-size: 12pt; line-height: 1.5; }
+  .keyfigs > div { padding: 0 4mm; }
+
+  .doc figure { margin-block: 6mm; position: relative; }
+  figcaption .label { position: absolute; left: calc(-1 * var(--margin-col)); top: 0.35em; }
+  .fig-note { font-size: 8pt; margin-top: 2mm; }
+  .data th, .data td { padding: 1.6mm 3mm 1.6mm 0; border-bottom-width: 0.5pt; }
+  .data thead th { font-size: 8pt; border-bottom-width: 0.75pt; }
+  .table-scroll { overflow: visible; }
+  .table-scroll .data, .table-scroll .options { min-width: 0; }
+  .chart text { font-size: 15px; }
+  .callout { padding-left: 5mm; }
+  .doc section > .callout { margin-block: 6mm; }
+  .notes { font-size: 8.5pt; }
+
+  /* Where pages may and may not break */
+  h1, h2, h3, figcaption, .callout .label { break-after: avoid; }
+  figure, tr, .callout, .keyfigs, .summary, .notes li { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .page-break, .doc .appendix { break-before: page; margin-top: 0; }
+
+  /* Links must be readable on paper */
+  .doc a, .doc p a, .doc li a { color: inherit; text-decoration: none; }
+  .doc sup a { color: var(--ink-2); }
+  .doc a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.92em; color: var(--ink-3); overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Đến nội dung báo cáo</a>
+<p class="sample-note">Mẫu báo cáo với dữ liệu giả định. Công ty, tên người, ngày tháng và mọi con số đều là ví dụ. Thay nội dung rồi xoá dòng này.</p>
+
+<div class="container">
+  <header class="cover">
+    <p class="cover__label label"><span data-sample>Tổng kết quý III/2026, Hạt Dẻ</span><span class="is-sample">Dữ liệu mẫu</span></p>
+    <h1 data-sample>Doanh thu quý III tăng 14%, nhưng phí giao hàng đang làm mỏng biên lợi nhuận</h1>
+    <p class="cover__sub" data-sample>Tổng kết quý III: tăng trưởng, rủi ro và đề xuất gom tuyến giao hàng từ tháng 11.</p>
+    <dl class="meta">
+      <div><dt>Người viết</dt><dd data-sample>Lê Thu Hà, nhóm Phân tích</dd></div>
+      <div><dt>Gửi tới</dt><dd data-sample>Ban điều hành, họp 14/10</dd></div>
+      <div><dt>Ngày</dt><dd data-sample>09/10/2026</dd></div>
+      <div><dt>Phiên bản</dt><dd data-sample>1.2, đã đối chiếu Kế toán</dd></div>
+    </dl>
+  </header>
+
+  <div class="layout">
+    <nav class="rail" aria-label="Các phần của báo cáo">
+      <p class="label">Nội dung</p>
+      <ol class="rail__list">
+        <li><a href="#tom-tat"><span></span><span>Tóm tắt</span></a></li>
+        <li><a href="#s1"><span>1</span><span>Doanh thu tăng nhờ khách cũ</span></a></li>
+        <li><a href="#s2"><span>2</span><span>Biên lợi nhuận giảm</span></a></li>
+        <li><a href="#s3"><span>3</span><span>Hai phương án giảm phí</span></a></li>
+        <li><a href="#s4"><span>4</span><span>Việc cần làm trong quý IV</span></a></li>
+        <li><a href="#phu-luc"><span>A</span><span>Phụ lục</span></a></li>
+        <li><a href="#nguon"><span></span><span>Nguồn và ghi chú</span></a></li>
+      </ol>
+    </nav>
+
+    <main class="doc" id="main">
+      <section class="summary" id="tom-tat" data-sample>
+        <h2>Tóm tắt</h2>
+        <p>Quý III/2026, Hạt Dẻ đạt doanh thu 18,4 tỷ đồng, tăng 14% so với quý II, chủ yếu nhờ khách cũ mua lại qua ứng dụng. Biên lợi nhuận gộp lại giảm từ 33,5% xuống 31,2%. Hơn một nửa mức giảm đến từ phí giao hàng, sau khi hãng vận chuyển tăng giá từ ngày 1/8.</p>
+        <p><strong>Đề nghị Ban điều hành duyệt phương án gom tuyến giao hàng nội thành trong cuộc họp ngày 14/10</strong>, để áp dụng từ 2/11. Ước tính tiết kiệm khoảng 100 triệu đồng mỗi quý, với chi phí triển khai 40 triệu đồng.</p>
+      </section>
+
+      <dl class="keyfigs" aria-label="Ba số liệu chính của quý III" data-sample>
+        <div>
+          <dt>Doanh thu</dt>
+          <dd><span class="value">18,4<small>tỷ đồng</small></span><span class="delta">+14% so với quý II</span></dd>
+        </div>
+        <div class="is-key">
+          <dt>Biên lợi nhuận gộp</dt>
+          <dd><span class="value">31,2<small>%</small></span><span class="delta">−2,3 điểm so với quý II</span></dd>
+        </div>
+        <div>
+          <dt>Đơn giao trễ</dt>
+          <dd><span class="value">6,8<small>%</small></span><span class="delta">mục tiêu: dưới 4%</span></dd>
+        </div>
+      </dl>
+
+      <section id="s1" data-sample>
+        <h2><span class="sec-num">1</span>Doanh thu tăng 14% nhờ khách cũ mua lại qua ứng dụng</h2>
+        <p>Doanh thu tăng đều qua từng tháng và đạt 6,5 tỷ đồng trong tháng 9, mức cao nhất từ đầu năm. Số đơn tăng 13,8% (từ 41.200 lên 46.900 đơn), còn giá trị trung bình mỗi đơn gần như không đổi, quanh 392.000 đồng. Tăng trưởng vì vậy đến từ số lượng đơn, không phải từ việc khách mua nhiều hơn trong mỗi đơn.</p>
+
+        <figure>
+          <figcaption>
+            <span class="label">Hình 1</span>
+            <span class="fig-title">Doanh thu tăng liên tục sáu tháng, tháng 9 đạt 6,5 tỷ đồng</span>
+          </figcaption>
+          <svg class="chart" viewBox="0 0 600 262" role="img" aria-labelledby="c1t c1d">
+            <title id="c1t">Doanh thu theo tháng, tháng 4 đến tháng 9 năm 2026</title>
+            <desc id="c1d">Tỷ đồng. Tháng 4: 5,1. Tháng 5: 5,3. Tháng 6: 5,7. Tháng 7: 5,8. Tháng 8: 6,1. Tháng 9: 6,5. Quý II cộng 16,1; quý III cộng 18,4.</desc>
+            <g class="muted">
+              <rect x="20" y="95.7" width="60" height="109.3"/>
+              <rect x="112" y="91.4" width="60" height="113.6"/>
+              <rect x="204" y="82.9" width="60" height="122.1"/>
+            </g>
+            <g class="key">
+              <rect x="336" y="80.7" width="60" height="124.3"/>
+              <rect x="428" y="74.3" width="60" height="130.7"/>
+              <rect x="520" y="65.7" width="60" height="139.3"/>
+            </g>
+            <line class="axis" x1="20" y1="205.5" x2="580" y2="205.5"/>
+            <g class="v" text-anchor="middle">
+              <text x="50" y="87">5,1</text><text x="142" y="83">5,3</text><text x="234" y="74">5,7</text>
+              <text x="366" y="72">5,8</text><text x="458" y="66">6,1</text><text x="550" y="57">6,5</text>
+            </g>
+            <g text-anchor="middle">
+              <text x="50" y="225">Tháng 4</text><text x="142" y="225">Tháng 5</text><text x="234" y="225">Tháng 6</text>
+              <text x="366" y="225">Tháng 7</text><text x="458" y="225">Tháng 8</text><text x="550" y="225">Tháng 9</text>
+            </g>
+            <line class="group" x1="20" y1="236.5" x2="264" y2="236.5"/>
+            <line class="group" x1="336" y1="236.5" x2="580" y2="236.5"/>
+            <text x="142" y="256" text-anchor="middle">Quý II: 16,1 tỷ đồng</text>
+            <text class="v" x="458" y="256" text-anchor="middle">Quý III: 18,4 tỷ đồng</text>
+          </svg>
+          <p class="fig-note">Đơn vị: tỷ đồng, doanh thu thuần sau hoàn trả. Nguồn: hệ thống quản lý đơn hàng, xuất ngày 05/10/2026.</p>
+        </figure>
+
+        <p>Ứng dụng di động đóng góp 1,4 trong 2,3 tỷ đồng tăng thêm. Tỷ lệ đơn đến từ khách đã từng mua tăng từ 38% lên 44%, phần lớn sau khi chương trình tích điểm ra mắt trên ứng dụng vào tháng 7.<sup><a href="#n1" id="r1" aria-label="Ghi chú 1">1</a></sup></p>
+
+        <figure>
+          <figcaption>
+            <span class="label">Bảng 1</span>
+            <span class="fig-title">Ứng dụng tăng 26% và mang lại hơn nửa phần doanh thu tăng thêm</span>
+          </figcaption>
+          <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr><th scope="col">Kênh bán</th><th scope="col" class="n">Quý II</th><th scope="col" class="n">Quý III</th><th scope="col" class="n">Thay đổi</th><th scope="col" class="n">Tỷ trọng quý III</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Website</th><td class="n">7,2</td><td class="n">7,9</td><td class="n">+9,7%</td><td class="n">42,9%</td></tr>
+              <tr class="is-key"><th scope="row">Ứng dụng di động</th><td class="n">5,4</td><td class="n">6,8</td><td class="n">+25,9%</td><td class="n">37,0%</td></tr>
+              <tr><th scope="row">Sàn thương mại điện tử</th><td class="n">3,5</td><td class="n">3,7</td><td class="n">+5,7%</td><td class="n">20,1%</td></tr>
+              <tr class="is-total"><th scope="row">Tổng</th><td class="n">16,1</td><td class="n">18,4</td><td class="n">+14,3%</td><td class="n">100,0%</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="fig-note">Đơn vị: tỷ đồng. Nguồn: hệ thống quản lý đơn hàng, đã đối chiếu với sổ doanh thu của Kế toán ngày 07/10/2026.</p>
+        </figure>
+      </section>
+
+      <section id="s2" data-sample>
+        <h2><span class="sec-num">2</span>Biên lợi nhuận gộp giảm 2,3 điểm, hơn một nửa do phí giao hàng</h2>
+        <p>Giá vốn hàng bán giữ nguyên ở mức 56,0% doanh thu. Phần giảm của biên lợi nhuận đến từ hai khoản: phí giao hàng (thêm 1,2 điểm) và khuyến mãi tháng 9 (thêm 1,1 điểm). Khuyến mãi là khoản chủ động và đã kết thúc. Phí giao hàng thì sẽ còn ở mức mới nếu không thay đổi cách giao.</p>
+
+        <figure>
+          <figcaption>
+            <span class="label">Bảng 2</span>
+            <span class="fig-title">Phí giao hàng và khuyến mãi lấy đi 2,3 điểm biên lợi nhuận</span>
+          </figcaption>
+          <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr><th scope="col">Khoản mục</th><th scope="col" class="n">Quý II</th><th scope="col" class="n">% doanh thu</th><th scope="col" class="n">Quý III</th><th scope="col" class="n">% doanh thu</th><th scope="col" class="n">Thay đổi (điểm)</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Doanh thu</th><td class="n">16,10</td><td class="n">100,0</td><td class="n">18,40</td><td class="n">100,0</td><td class="n"></td></tr>
+              <tr><th scope="row">Giá vốn hàng bán</th><td class="n">9,02</td><td class="n">56,0</td><td class="n">10,30</td><td class="n">56,0</td><td class="n">0,0</td></tr>
+              <tr class="is-key"><th scope="row">Phí giao hàng</th><td class="n">0,87</td><td class="n">5,4</td><td class="n">1,22</td><td class="n">6,6</td><td class="n">+1,2</td></tr>
+              <tr><th scope="row">Khuyến mãi</th><td class="n">0,82</td><td class="n">5,1</td><td class="n">1,14</td><td class="n">6,2</td><td class="n">+1,1</td></tr>
+              <tr class="is-total"><th scope="row">Lợi nhuận gộp</th><td class="n">5,39</td><td class="n">33,5</td><td class="n">5,74</td><td class="n">31,2</td><td class="n">−2,3</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="fig-note">Đơn vị: tỷ đồng và phần trăm doanh thu. Nguồn: báo cáo quản trị quý III của Kế toán, bản ngày 07/10/2026.</p>
+        </figure>
+
+        <p>Phí giao hàng bình quân mỗi đơn tăng 23%, từ 21.100 lên 26.000 đồng. Mức tăng xuất hiện ngay trong tháng 8, trùng với bảng giá mới của hãng vận chuyển, và tiếp tục nhích lên trong tháng 9 khi tỷ lệ đơn đi tỉnh tăng.</p>
+
+        <figure>
+          <figcaption>
+            <span class="label">Hình 2</span>
+            <span class="fig-title">Phí giao hàng mỗi đơn nhảy từ 21.600 lên 27.300 đồng trong tháng 8</span>
+          </figcaption>
+          <svg class="chart" viewBox="0 0 600 232" role="img" aria-labelledby="c2t c2d">
+            <title id="c2t">Phí giao hàng bình quân mỗi đơn, tháng 4 đến tháng 9 năm 2026</title>
+            <desc id="c2d">Nghìn đồng mỗi đơn. Tháng 4: 20,9. Tháng 5: 21,0. Tháng 6: 21,4. Tháng 7: 21,6. Tháng 8: 27,3. Tháng 9: 28,7. Hãng vận chuyển tăng giá từ ngày 1 tháng 8.</desc>
+            <line class="guide" x1="400" y1="24" x2="400" y2="190"/>
+            <text x="392" y="150" text-anchor="end">Bảng giá mới của hãng</text>
+            <text x="392" y="169" text-anchor="end">vận chuyển, từ 1/8</text>
+            <line class="axis" x1="20" y1="190.5" x2="580" y2="190.5"/>
+            <polyline class="line" points="50,78.5 150,78 250,75.9 350,74.8 450,44.4 550,36.9"/>
+            <g>
+              <circle class="dot" cx="50" cy="78.5" r="4"/><circle class="dot" cx="150" cy="78" r="4"/><circle class="dot" cx="250" cy="75.9" r="4"/>
+              <circle class="dot" cx="350" cy="74.8" r="4"/><circle class="dot" cx="450" cy="44.4" r="4"/><circle class="dot" cx="550" cy="36.9" r="4"/>
+            </g>
+            <g class="v" text-anchor="middle">
+              <text x="50" y="64">20,9</text><text x="150" y="64">21,0</text><text x="250" y="62">21,4</text>
+              <text x="350" y="60">21,6</text><text x="450" y="30">27,3</text><text x="550" y="22">28,7</text>
+            </g>
+            <g text-anchor="middle">
+              <text x="50" y="211">Tháng 4</text><text x="150" y="211">Tháng 5</text><text x="250" y="211">Tháng 6</text>
+              <text x="350" y="211">Tháng 7</text><text x="450" y="211">Tháng 8</text><text x="550" y="211">Tháng 9</text>
+            </g>
+            <text x="20" y="184">0</text>
+          </svg>
+          <p class="fig-note">Đơn vị: nghìn đồng mỗi đơn, trục bắt đầu từ 0. Nguồn: đối soát cước hằng tháng với hãng vận chuyển.</p>
+        </figure>
+
+        <div class="callout callout--risk">
+          <p class="label">Rủi ro</p>
+          <p>Nếu giữ nguyên cách giao hiện tại, quý IV sẽ chịu mức phí mới trong cả ba tháng, kể cả mùa cao điểm tháng 12. Với số đơn dự báo 52.000, phí giao hàng <strong>ước tính</strong> lên khoảng 1,45 tỷ đồng. Đây là con số ước tính từ đơn giá tháng 9, chưa tính phụ phí dịp lễ.</p>
+        </div>
+      </section>
+
+      <section id="s3" data-sample>
+        <h2><span class="sec-num">3</span>Trong hai phương án giảm phí, gom tuyến tiết kiệm hơn và làm được ngay</h2>
+        <p>Nhóm Vận hành đã xem xét hai cách. Cả hai con số tiết kiệm đều là ước tính trên số đơn quý III, chưa có số liệu thử nghiệm thực tế. Cách tính nằm ở <a href="#phu-luc">Phụ lục A</a>.</p>
+
+        <figure>
+          <figcaption>
+            <span class="label">Bảng 3</span>
+            <span class="fig-title">Gom tuyến hoàn vốn trong chưa đầy hai quý, hãng thứ hai cần gần bốn quý</span>
+          </figcaption>
+          <div class="table-scroll">
+          <table class="data options">
+            <colgroup><col class="crit"><col><col></colgroup>
+            <thead>
+              <tr>
+                <th scope="col"><span class="visually-hidden">Tiêu chí</span></th>
+                <th scope="col" class="is-pick"><small>Phương án A, đề xuất</small>Gom tuyến giao nội thành</th>
+                <th scope="col"><small>Phương án B</small>Thêm hãng vận chuyển thứ hai</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Cách làm</th><td class="is-pick">Gom đơn theo quận, giao hai chuyến mỗi ngày với hãng hiện tại</td><td>Ký hợp đồng và tích hợp hệ thống với một hãng nữa để so giá từng đơn</td></tr>
+              <tr><th scope="row">Tiết kiệm ước tính</th><td class="is-pick">Khoảng 100 triệu đồng mỗi quý</td><td>Khoảng 94 triệu đồng mỗi quý</td></tr>
+              <tr><th scope="row">Chi phí triển khai</th><td class="is-pick">40 triệu đồng</td><td>120 triệu đồng</td></tr>
+              <tr><th scope="row">Thời gian</th><td class="is-pick">4 tuần</td><td>10 tuần</td></tr>
+              <tr><th scope="row">Điểm yếu</th><td class="is-pick">Khoảng 15% đơn nội thành đến chậm hơn nửa ngày</td><td>Chất lượng giao của hãng mới chưa được kiểm chứng</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="fig-note">Ước tính của nhóm Vận hành, ngày 06/10/2026, trên 46.900 đơn của quý III.</p>
+        </figure>
+
+        <div class="callout">
+          <p class="label">Cần quyết định</p>
+          <p><strong>Duyệt phương án A trong cuộc họp ngày 14/10</strong> để kịp chạy từ 2/11, trước mùa cao điểm. Phương án B không bị loại: đề nghị đánh giá lại trong quý I/2027, khi đã có số liệu thật của phương án A.</p>
+        </div>
+      </section>
+
+      <section id="s4" data-sample>
+        <h2><span class="sec-num">4</span>Việc cần làm trong quý IV</h2>
+        <figure>
+          <figcaption>
+            <span class="label">Bảng 4</span>
+            <span class="fig-title">Bốn việc, mỗi việc một người phụ trách và một hạn</span>
+          </figcaption>
+          <div class="table-scroll">
+          <table class="data steps">
+            <thead>
+              <tr><th scope="col"><span class="visually-hidden">Số</span></th><th scope="col">Việc</th><th scope="col">Phụ trách</th><th scope="col" class="n">Hạn</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1</td><td>Ban điều hành quyết định phương án gom tuyến</td><td class="who">Ban điều hành</td><td class="n">14/10/2026</td></tr>
+              <tr><td>2</td><td>Chạy thử gom tuyến tại ba quận, đo phí mỗi đơn và tỷ lệ giao trễ</td><td class="who">Trần Minh Khôi, Vận hành</td><td class="n">30/10/2026</td></tr>
+              <tr><td>3</td><td>Áp dụng cho toàn bộ đơn nội thành nếu chạy thử đạt mức giảm 3.000 đồng mỗi đơn</td><td class="who">Trần Minh Khôi, Vận hành</td><td class="n">02/11/2026</td></tr>
+              <tr><td>4</td><td>Báo cáo kết quả thật sau sáu tuần, kèm đề xuất về phương án B</td><td class="who">Lê Thu Hà, Phân tích</td><td class="n">15/12/2026</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </figure>
+      </section>
+
+      <section class="appendix" id="phu-luc" data-sample>
+        <h2><span class="sec-num">A</span>Phụ lục: cách tính và số liệu theo tháng</h2>
+        <h3>A.1 Cách tính mức tiết kiệm của hai phương án</h3>
+        <ul>
+          <li><strong>Phương án A.</strong> 60% số đơn là đơn nội thành. Báo giá gom tuyến của hãng hiện tại thấp hơn 3.500 đồng mỗi đơn. 46.900 × 60% × 3.500 = 98,5 triệu đồng mỗi quý, làm tròn thành khoảng 100 triệu.</li>
+          <li><strong>Phương án B.</strong> Báo giá của hãng thứ hai thấp hơn bình quân 2.000 đồng mỗi đơn trên mọi tuyến. 46.900 × 2.000 = 93,8 triệu đồng mỗi quý.</li>
+          <li><strong>Thời gian hoàn vốn.</strong> Chi phí triển khai chia cho mức tiết kiệm mỗi quý: A là 40 / 98,5 = 0,4 quý; B là 120 / 93,8 = 1,3 quý. Tính cả thời gian triển khai (4 và 10 tuần), A hoàn vốn trong chưa đầy hai quý kể từ ngày duyệt, B cần gần bốn quý.</li>
+        </ul>
+
+        <h3>A.2 Số liệu theo tháng</h3>
+        <figure>
+          <figcaption>
+            <span class="label">Bảng A.1</span>
+            <span class="fig-title">Phí mỗi đơn và tỷ lệ giao trễ cùng tăng từ tháng 8</span>
+          </figcaption>
+          <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr><th scope="col">Tháng</th><th scope="col" class="n">Doanh thu (tỷ đồng)</th><th scope="col" class="n">Số đơn</th><th scope="col" class="n">Phí giao mỗi đơn (đồng)</th><th scope="col" class="n">Đơn giao trễ</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Tháng 4</th><td class="n">5,1</td><td class="n">13.100</td><td class="n">20.900</td><td class="n">4,6%</td></tr>
+              <tr><th scope="row">Tháng 5</th><td class="n">5,3</td><td class="n">13.500</td><td class="n">21.000</td><td class="n">4,8%</td></tr>
+              <tr><th scope="row">Tháng 6</th><td class="n">5,7</td><td class="n">14.600</td><td class="n">21.400</td><td class="n">5,2%</td></tr>
+              <tr><th scope="row">Tháng 7</th><td class="n">5,8</td><td class="n">14.800</td><td class="n">21.600</td><td class="n">5,4%</td></tr>
+              <tr class="is-key"><th scope="row">Tháng 8</th><td class="n">6,1</td><td class="n">15.500</td><td class="n">27.300</td><td class="n">7,1%</td></tr>
+              <tr><th scope="row">Tháng 9</th><td class="n">6,5</td><td class="n">16.600</td><td class="n">28.700</td><td class="n">7,7%</td></tr>
+              <tr class="is-total"><th scope="row">Quý III</th><td class="n">18,4</td><td class="n">46.900</td><td class="n">26.000</td><td class="n">6,8%</td></tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="fig-note">Nguồn: hệ thống quản lý đơn hàng và đối soát cước, xuất ngày 05/10/2026. Phí mỗi đơn và tỷ lệ giao trễ của quý là bình quân theo số đơn.</p>
+        </figure>
+      </section>
+
+      <section id="nguon" data-sample>
+        <h2>Nguồn và ghi chú</h2>
+        <ol class="notes">
+          <li id="n1">Tỷ lệ khách mua lại tính trên số đơn có tài khoản đã phát sinh ít nhất một đơn trước đó. Đơn mua không đăng nhập (khoảng 9% tổng số đơn) không xác định được và bị loại khỏi phép tính. <a href="#r1" aria-label="Quay lại đoạn văn">↩</a></li>
+          <li>Số liệu doanh thu và số đơn: hệ thống quản lý đơn hàng, xuất ngày 05/10/2026. Đối chiếu với Kế toán: <a href="https://example.com/doi-soat-q3">bảng đối soát quý III</a>.</li>
+          <li>Con số đã đo: doanh thu, số đơn, phí giao hàng, tỷ lệ giao trễ. Con số ước tính: mức tiết kiệm của hai phương án và phí giao hàng quý IV. Giả định: số đơn quý IV là 52.000, theo dự báo của nhóm Kinh doanh.</li>
+        </ol>
+      </section>
+
+      <p class="doc-end" data-sample>Hết báo cáo. Câu hỏi về số liệu xin gửi Lê Thu Hà, nhóm Phân tích kinh doanh.</p>
+    </main>
+  </div>
+</div>
+
+<script>
+/* Marks the section in view in the side list. The page reads the same without it. */
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.rail a'));
+  if (!links.length || !('IntersectionObserver' in window)) return;
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+  var seen = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      links.forEach(function (a) { a.removeAttribute('aria-current'); });
+      byId[e.target.id].setAttribute('aria-current', 'true');
+    });
+  }, { rootMargin: '-15% 0px -70% 0px' });
+  Object.keys(byId).forEach(function (id) { var el = document.getElementById(id); if (el) seen.observe(el); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridgeline Nights: walk into the night, wake above the cloud (sample)</title>
+<meta name="description" content="Sample showcase page. Replace this sentence with what the page offers and who it is for, in under 155 characters.">
+<!--
+  SHOWCASE TEMPLATE (expressive)
+  Shape: the first five screens are one pinned scene that scroll drives from dusk
+  through night to dawn. That is the signature moment; everything after it is quieter:
+  a statement that fills in as it is read, three counted figures, stacking offer cards,
+  a slow marquee, three tilting plates and a dark closing band with the form.
+
+  Motion model. The inline script below adds .motion to <html> only when scripts run
+  and the visitor has not asked for reduced motion. Every moving rule is written under
+  .motion, so the default CSS is the still page: a composed dusk poster, the three
+  stops listed under it, all content visible. Scroll writes ONE custom property (--p,
+  0 to 1) on the pinned scene; CSS derives every opacity and transform from it. Only
+  transform, translate, rotate, scale, opacity and clip-path move.
+
+  To adapt: change the subject, then redraw the scene. The five ridge paths, the sky
+  gradients and the wheel carry the whole picture; the sections below are ordinary.
+  Sample content: the company, places, times, distances, prices and dates are invented.
+  Every invented fact carries data-sample. Replace them, then delete .sample-note.
+-->
+<script>(function(d,m){if(!m.matches)d.classList.add('motion')})(document.documentElement,matchMedia('(prefers-reduced-motion: reduce)'))</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Noto+Serif+Display:ital,wght@0,300;0,400;1,300&display=swap">
+<style>
+/* base:start (identical to assets/base.css) */
+/* base: shared tokens and reset. The same block is inlined at the top of every
+   template between the "base:start" and "base:end" markers. Retheme a page by
+   editing the two colour blocks and the three font stacks; nothing below the
+   tokens holds a literal colour or font name. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: neutrals */
+  --bg: #f5f6f6;            /* page ground */
+  --surface: #ffffff;       /* panels, inputs, table bodies */
+  --sunken: #e9ecec;        /* bands, wells, code blocks */
+  --ink: #14181b;           /* text, primary buttons */
+  --ink-2: #454e53;         /* secondary text */
+  --ink-3: #626c72;         /* captions, meta; still 4.5:1 on --bg */
+  --line: #d6dbdc;          /* hairlines */
+  --line-strong: #7f8a8f;   /* input borders, table head rule */
+
+  /* Colour: one accent and three states */
+  --accent: #0b5f6e;
+  --accent-ink: #ffffff;    /* text on --accent */
+  --accent-soft: #d9eaed;   /* selection, active nav, tints */
+  --focus: #0b5f6e;
+  --ok: #1c6e37;
+  --ok-soft: #dff0e3;
+  --warn: #7d5200;
+  --warn-soft: #f5e9cc;
+  --err: #ae2319;
+  --err-soft: #f8e1df;
+
+  /* Type: every stack starts with a face that covers Vietnamese */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif", "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --weight-head: 600;
+  --tracking-head: -0.015em;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;                               /* lead */
+  --text-xl: 1.5rem;                                  /* item title */
+  --text-2xl: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);   /* section head */
+  --text-3xl: clamp(2.25rem, 1.2rem + 4.6vw, 4.75rem);/* display */
+  --leading-tight: 1.15;    /* no tighter: stacked Vietnamese marks collide */
+  --leading-body: 1.6;
+
+  /* Space: 4px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: clamp(4.5rem, 3rem + 6vw, 8rem);         /* between sections */
+
+  /* Shape and layout */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --container: 72rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --measure: 66ch;
+  --control: 2.75rem;       /* minimum height of anything tappable */
+
+  /* Motion */
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111416;
+    --surface: #181c1f;
+    --sunken: #0b0d0f;
+    --ink: #e8ecec;
+    --ink-2: #b0b9bc;
+    --ink-3: #8b969b;
+    --line: #2a3135;
+    --line-strong: #66737b;
+    --accent: #6cc3d0;
+    --accent-ink: #06262c;
+    --accent-soft: #17363c;
+    --focus: #6cc3d0;
+    --ok: #74d290;
+    --ok-soft: #142d1b;
+    --warn: #e3b455;
+    --warn-soft: #30260d;
+    --err: #f39188;
+    --err-soft: #3a1a17;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-8); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--text-md)/var(--leading-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-head);
+  text-wrap: balance;
+}
+p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; }
+p { text-wrap: pretty; }
+ul[class], ol[class] { padding: 0; list-style: none; }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+a:hover { text-decoration-thickness: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+[hidden] { display: none !important; }
+
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link { position: absolute; left: var(--space-4); top: -4rem; z-index: 10; padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border-radius: var(--radius-s); }
+.skip-link:focus { top: var(--space-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control); padding: 0 var(--space-5);
+  border: 1px solid var(--ink); border-radius: var(--radius-s);
+  background: var(--ink); color: var(--bg);
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.btn:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn--quiet:hover { background: var(--sunken); border-color: var(--ink); color: var(--ink); }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
+
+/* The strip that says the page still holds sample content. Delete it last. */
+.sample-note { padding: var(--space-2) var(--gutter); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); text-align: center; }
+/* An image the page needs and does not have yet. */
+.slot {
+  display: grid; place-items: center; padding: var(--space-5); text-align: center;
+  color: var(--ink-3); font-size: var(--text-sm);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-s);
+  background: repeating-linear-gradient(135deg, transparent 0 11px, var(--line) 11px 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .sample-note, .skip-link { display: none; }
+  body { background: #fff; color: #000; }
+}
+/* base:end */
+
+/* ---------- Theme: dawn paper by day, night indigo in the dark ---------- */
+:root {
+  --bg: #f7efe3;
+  --surface: #fffaf2;
+  --sunken: #efe3d2;
+  --ink: #171a33;
+  --ink-2: #44486a;
+  --ink-3: #5f6386;
+  --line: #e2d5c1;
+  --line-strong: #8a8094;
+  --accent: #b23a12;
+  --accent-ink: #ffffff;
+  --accent-soft: #f6d9c6;
+  --focus: #b23a12;
+  /* Type: "didone-hush" from the ui-craft type library. Light display, quiet text face. */
+  --font-display: "Noto Serif Display", var(--font-serif);
+  --font-body: "Hanken Grotesk", var(--font-sans);
+  --weight-head: 300;
+  --tracking-head: -0.022em;
+  --text-hero: clamp(2.75rem, 6.4vw, 6rem);              /* h1: 96px at 1500, 44px on a phone */
+  --text-big: clamp(2.125rem, 1rem + 3.4vw, 3.75rem);    /* h2: about 0.62 of the h1 */
+
+  /* Canvas: a wide container with real margins, one gap between sections. */
+  --container: 82rem;
+  --gutter: clamp(1.25rem, 4.4vw, 4rem);
+  --space-9: clamp(5rem, 3rem + 7vw, 9.5rem);
+  --radius-s: 10px;
+  --radius-m: 20px;
+
+  /* Scene colours are fixed: the sky does not follow the page theme. */
+  --sky-ink: #fbf1dc;
+  --rock: 22 21 56;                       /* ridge silhouettes, as rgb channels */
+  --cloud: #fff3dc;
+
+  /* Motion vocabulary for this page */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-enter: 900ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0e1f;
+    --surface: #141837;
+    --sunken: #070914;
+    --ink: #f3ecdb;
+    --ink-2: #bcb9cc;
+    --ink-3: #9391ae;
+    --line: #242a4b;
+    --line-strong: #6c7096;
+    --accent: #ff9e6b;
+    --accent-ink: #2a0f02;
+    --accent-soft: #3a2030;
+    --focus: #ff9e6b;
+  }
+}
+
+.label { font-size: var(--text-sm); color: var(--ink-3); }
+.btn { border-radius: 999px; font-weight: 500; font-size: 0.9375rem; }
+.sample-note { background: #10122b; color: rgb(251 241 220 / 0.78); font-size: 0.8125rem; }
+em { font-style: italic; }
+
+/* ---------- Page progress (motion only) ---------- */
+.progress { display: none; }
+.motion .progress { display: block; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 30; background: var(--accent); transform-origin: 0 50%; scale: var(--page-p, 0) 1; }
+
+/* ---------- Header: sits over the scene and scrolls away with it ---------- */
+.top { position: absolute; inset-inline: 0; z-index: 5; color: var(--sky-ink); }
+.top .container { display: flex; align-items: center; gap: var(--space-6); min-height: 5rem; }
+.brand { font-family: var(--font-display); font-size: 1.375rem; font-weight: 400; letter-spacing: -0.01em; text-decoration: none; margin-right: auto; }
+.top nav ul { display: flex; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.top nav a { text-decoration: none; font-size: 0.9375rem; padding: var(--space-3) 0; opacity: 0.86; }
+.top nav a:hover { opacity: 1; }
+.top nav a:hover { text-decoration: underline; }
+.top :focus-visible { outline-color: var(--sky-ink); }
+.btn--sky { background: var(--sky-ink); border-color: var(--sky-ink); color: #171a33; }
+.btn--sky:hover { background: #ffffff; border-color: #ffffff; color: #171a33; }
+.btn--ghost { background: transparent; border-color: rgb(251 241 220 / 0.55); color: var(--sky-ink); }
+.btn--ghost:hover { background: rgb(251 241 220 / 0.14); border-color: var(--sky-ink); color: var(--sky-ink); }
+@media (max-width: 46rem) { .top nav { display: none; } }
+
+/* ---------- The stage ---------- */
+.stage { position: relative; background: #04050d; color: var(--sky-ink); }
+.stage :focus-visible { outline-color: var(--sky-ink); }
+.stage__pin {
+  --p: 0; --mx: 0; --my: 0;
+  /* Two ramps every scene layer reads: how much night, how much dawn. */
+  --night: clamp(0, calc((var(--p) - 0.10) / 0.18), 1);
+  --dawn: clamp(0, calc((var(--p) - 0.62) / 0.22), 1);
+  position: relative; isolation: isolate; overflow: clip;
+  min-height: 100svh; display: grid;
+}
+.motion .stage { height: 520vh; }                 /* scroll distance: one night */
+.motion .stage__pin { position: sticky; top: 0; height: 100svh; }
+
+.scene, .scene > * { position: absolute; inset: 0; }
+.scene { z-index: -1; pointer-events: none; }
+.sky--dusk { background: linear-gradient(#171a3d 0%, #33285a 24%, #74395c 42%, #c75b44 56%, #f2a65c 66%, #f8d28e 80%); }
+.sky--night { background: linear-gradient(#04050d 0%, #0a1030 42%, #1c2a5e 66%, #2a3b78 100%); opacity: var(--night); }
+.sky--dawn { background: linear-gradient(#1f2850 0%, #3d3f72 26%, #6b5486 42%, #c9788a 52%, #f0a070 60%, #fbd09a 68%, #fff0d0 82%); opacity: var(--dawn); }
+.stars { inset: -18% auto auto -18%; width: 136%; max-width: none; height: 136%; fill: #fff8e7; opacity: calc(var(--night) - var(--dawn)); transform-origin: 50% 0; rotate: calc(var(--p) * -16deg); }
+.glow { background: radial-gradient(60% 55% at 30% 66%, rgb(255 214 150 / 0.75), transparent 70%); opacity: var(--dawn); }
+
+/* Sun and moon ride opposite ends of one wheel centred on the horizon. Turning it
+   sets the sun on the right, carries the moon over, and brings the sun up on the left
+   just as the last stop arrives. .heavens fades both out below the horizon line. */
+.heavens { inset: 0 0 30% 0; -webkit-mask-image: linear-gradient(#000 calc(100% - 4.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 4.5rem), transparent); }
+.wheel { position: absolute; left: 58%; top: 91.4%; width: 0; height: 0; --R: min(36vw, 46svh); rotate: calc(var(--p) * 236deg); }
+.wheel > * { position: absolute; border-radius: 50%; }
+.sun { width: 9vmin; height: 9vmin; margin: -4.5vmin; background: #ffe2a6; box-shadow: 0 0 6vmin 2vmin rgb(255 190 110 / 0.55), 0 0 22vmin 8vmin rgb(255 150 90 / 0.28); transform: rotate(-12deg) translateX(var(--R)); }
+.moon { width: 6vmin; height: 6vmin; margin: -3vmin; background: radial-gradient(circle at 36% 34%, #fffdf2 0 38%, #e9e4cf 70%, #cfc9b4 100%); box-shadow: 0 0 5vmin 1vmin rgb(220 226 255 / 0.28); transform: rotate(168deg) translateX(var(--R)); }
+
+.ridge { inset: auto auto -1px -3%; width: 106%; max-width: none; height: 100%; }
+.ridge path { fill: rgb(var(--rock) / var(--a)); }
+/* Near ridges sink as the night passes, so dawn is seen from higher up. --d is depth:
+   it scales both the scroll drift and the small pointer parallax. */
+.ridge { translate: calc(var(--mx) * var(--d) * -1px) calc(var(--p) * var(--sink) + var(--my) * var(--d) * -0.6px); }
+.ridge--1 { --a: 0.5; --d: 3; --sink: 0%; }
+.ridge--2 { --a: 0.64; --d: 6; --sink: 2%; }
+.ridge--3 { --a: 0.78; --d: 10; --sink: 5%; }
+.ridge--4 { --a: 0.9; --d: 15; --sink: 9%; }
+.ridge--5 { --a: 1; --d: 22; --sink: 14%; }
+.mist { inset: 56% -10% 20% -10%; background: linear-gradient(to top, transparent, rgb(255 226 196 / 0.2) 45%, transparent); opacity: calc(1 - var(--night) * 0.7); }
+.motion .mist { animation: drift 46s ease-in-out infinite alternate; }
+.cloud {
+  inset: auto -12% 0 -12%; height: 52%;
+  background:
+    radial-gradient(22% 60% at 8% 100%, var(--cloud) 0 58%, transparent 80%),
+    radial-gradient(18% 78% at 27% 100%, var(--cloud) 0 56%, transparent 80%),
+    radial-gradient(24% 56% at 47% 100%, var(--cloud) 0 58%, transparent 80%),
+    radial-gradient(18% 82% at 66% 100%, var(--cloud) 0 56%, transparent 80%),
+    radial-gradient(22% 62% at 86% 100%, var(--cloud) 0 58%, transparent 80%),
+    linear-gradient(to top, var(--cloud) 0 30%, transparent 58%);
+  opacity: var(--dawn); translate: 0 calc((1 - var(--dawn)) * 46%);
+}
+.cloud--far { height: 40%; opacity: calc(var(--dawn) * 0.85); }
+@media (max-width: 46rem) { .cloud { inset-inline: -70%; } }   /* keep the cloud tops broad on a narrow screen */
+.motion .cloud--near { animation: drift 38s ease-in-out infinite alternate-reverse; }
+.scrim { background: linear-gradient(100deg, rgb(var(--rock) / 0.62) 0%, rgb(var(--rock) / 0.36) 36%, transparent 62%); opacity: calc(1 - var(--dawn)); }
+.grain { opacity: 0.07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.exit { inset: auto 0 0 0; height: 46%; background: linear-gradient(to top, var(--bg) 6%, transparent); opacity: clamp(0, calc((var(--p) - 0.9) / 0.1), 1); }
+@keyframes drift { from { transform: translateX(-3%); } to { transform: translateX(3%); } }
+
+/* Copy over the scene */
+.stage__inner { display: grid; grid-template-rows: 1fr auto; gap: var(--space-6); padding-block: clamp(6rem, 15svh, 9.5rem) var(--space-6); }
+.copy { max-width: 54rem; }
+.copy h1 { font-size: var(--text-hero); line-height: 1.06; margin-left: -0.04em; }
+.line { display: block; overflow: clip; padding-bottom: 0.12em; margin-bottom: -0.12em; }
+.line > span { display: block; }
+.copy .lead { max-width: 27rem; margin-top: var(--space-6); font-size: var(--text-lg); line-height: 1.55; color: rgb(251 241 220 / 0.84); }
+.copy .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
+
+.stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-5); align-self: end; }
+.stop { border-top: 1px solid rgb(251 241 220 / 0.4); padding-top: var(--space-3); }
+.stop time { display: block; font-family: var(--font-display); font-size: var(--text-2xl); line-height: var(--leading-tight); font-variant-numeric: lining-nums tabular-nums; }
+.stop p { max-width: 30rem; }
+.stage__foot { display: none; }
+
+/* Motion layout: the stops take the headline's place, one after another. */
+.motion .stage__inner { grid-template-rows: 1fr auto; }
+.motion .copy, .motion .stops { grid-area: 1 / 1; align-self: start; }
+.motion .copy { opacity: clamp(0, calc(1 - var(--p) / 0.08), 1); translate: 0 calc(var(--p) * -160px); }
+.motion [data-phase="1"] .copy { visibility: hidden; }
+.motion .stops { display: grid; grid-template-columns: 1fr; gap: 0; }
+.motion .stop {
+  grid-area: 1 / 1; border: 0; padding: 0;
+  opacity: clamp(0, calc((0.11 - max(var(--p) - var(--c), var(--c) - var(--p))) / 0.04), 1);
+  translate: 0 calc((var(--c) - var(--p)) * 260px);
+  text-shadow: 0 1px 28px rgb(var(--rock) / 0.5);
+}
+.motion .stop time { font-size: clamp(4rem, 2rem + 9vw, 10rem); font-weight: 300; letter-spacing: -0.03em; }
+.motion .stop time { margin-left: -0.04em; }
+.motion .stop p { max-width: 27rem; font-size: 1.3125rem; line-height: 1.45; margin-top: var(--space-3); color: rgb(251 241 220 / 0.9); }
+.motion .stage__foot { display: flex; align-items: end; justify-content: space-between; gap: var(--space-5); }
+.cue { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); opacity: clamp(0, calc(1 - var(--p) / 0.05), 1); }
+.cue::before { content: ""; width: 1px; height: 2.5rem; background: currentColor; transform-origin: 50% 0; animation: cue 2.2s var(--ease-out) infinite; }
+@keyframes cue { 0% { transform: scaleY(0); } 60%, 100% { transform: scaleY(1); opacity: 0; } }
+.clock { text-align: right; opacity: calc(1 - var(--dawn)); }   /* the cloud sea rises under it */
+.clock__time { display: block; font-family: var(--font-display); font-size: clamp(2rem, 1.2rem + 3vw, 4rem); line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+.clock .label { color: inherit; opacity: 0.8; }
+
+/* Entrance, once, on load. Runs from CSS alone so a script error cannot hide the page. */
+.motion .line > span { animation: line-in var(--dur-enter) var(--ease-out) both; animation-delay: calc(var(--i) * 110ms + 120ms); }
+.motion .copy .lead, .motion .copy .actions, .motion .stage__foot { animation: rise-in 800ms var(--ease-out) both; animation-delay: 620ms; }
+.motion .copy .actions { animation-delay: 740ms; }
+.motion .stage__foot { animation-delay: 900ms; }
+.motion .ridge path { animation: ridge-in 1500ms var(--ease-out) both; animation-delay: calc(var(--d) * 14ms); }
+.motion .sun { animation: sun-in 1600ms var(--ease-out) both; }
+@keyframes line-in { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes ridge-in { from { transform: translateY(14%); } to { transform: none; } }
+@keyframes sun-in { from { opacity: 0; scale: 0.7; } to { opacity: 1; scale: 1; } }
+
+/* ---------- Scroll reveals for the sections below ---------- */
+.motion [data-reveal] { opacity: 0; translate: 0 32px; transition: opacity 800ms var(--ease-out), translate 800ms var(--ease-out); transition-delay: calc(var(--i, 0) * 90ms); }
+.motion [data-reveal].in { opacity: 1; translate: 0 0; }
+
+section { padding-block: var(--space-9); }
+.stage { padding: 0; }
+/* Section head: label and heading on the left columns, one supporting line on the right, baselines level. */
+.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-6); }
+.head { row-gap: var(--space-3); align-items: end; margin-bottom: var(--space-8); }
+.head .label { grid-column: 1 / -1; }
+.head h2 { grid-column: 1 / span 7; font-size: var(--text-big); line-height: 1.08; max-width: 15ch; margin-left: -0.03em; }
+.head__note { grid-column: 9 / -1; max-width: 30ch; padding-bottom: 0.5em; color: var(--ink-2); }
+@media (max-width: 52rem) { .cols { grid-template-columns: minmax(0, 1fr); } .head h2, .head__note { grid-column: 1 / -1; } }
+
+/* ---------- Statement: words fill in as the paragraph crosses the screen ---------- */
+.statement .cols { row-gap: var(--space-7); }
+.statement .label { grid-column: 1 / span 3; padding-top: 0.85em; }
+.fill { grid-column: 4 / -1; font-family: var(--font-display); font-weight: 300; font-size: clamp(1.625rem, 1rem + 2.2vw, 2.875rem); line-height: 1.24; letter-spacing: -0.015em; max-width: 25em; }
+.motion .fill span { opacity: clamp(0.16, calc(var(--q, 0) * var(--n) - var(--i)), 1); }
+.aside { grid-column: 4 / span 7; display: grid; gap: var(--space-3); padding-top: var(--space-5); border-top: 1px solid var(--line-strong); }
+.aside q { font-family: var(--font-display); font-style: italic; font-weight: 300; font-size: clamp(1.375rem, 1rem + 1vw, 1.75rem); line-height: 1.4; quotes: none; }
+@media (max-width: 52rem) { .statement .label, .fill, .aside { grid-column: 1 / -1; } .statement .label { padding-top: 0; } }
+
+/* ---------- Figures ---------- */
+.figures { padding-top: 0; }
+.figures ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-6); }
+.figures li { border-top: 1px solid var(--line-strong); padding-top: var(--space-4); }
+.figures b { display: block; font-family: var(--font-display); font-weight: 300; font-size: clamp(3rem, 1.5rem + 4.4vw, 5.25rem); line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
+.figures li > span { display: block; max-width: 24ch; margin-top: var(--space-2); color: var(--ink-2); }
+
+/* ---------- Ways up: each card slides over the one before ---------- */
+.ways { background: var(--sunken); }
+.stack { display: grid; gap: var(--space-5); }
+.way {
+  position: sticky; top: calc(var(--space-6) + var(--k) * 1.1rem);
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-6); row-gap: var(--space-7); align-content: space-between;
+  min-height: min(25rem, 62svh); padding: clamp(1.5rem, 3.4vw, 3rem);
+  border-radius: var(--radius-m); background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  box-shadow: 0 -18px 40px -30px rgb(10 12 32 / 0.4);
+}
+.way--dusk { background: var(--accent-soft); border-color: transparent; }
+.way--night { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.way__main { grid-column: 1 / span 7; }
+.way h3 { font-size: clamp(1.75rem, 1rem + 2.2vw, 2.75rem); line-height: 1.1; }
+.way__main p { max-width: 32rem; margin-top: var(--space-4); opacity: 0.84; }
+.way__price { grid-column: 9 / -1; justify-self: end; text-align: right; }
+.way__price .label { color: inherit; opacity: 0.7; }
+.way__price b { display: block; font-family: var(--font-display); font-weight: 300; font-size: clamp(2.75rem, 1.5rem + 4vw, 5rem); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: lining-nums; }
+.way__price small { display: block; font-size: var(--text-sm); opacity: 0.7; }
+.way dl { grid-column: 1 / span 7; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); padding-top: var(--space-4); border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent); }
+.way dt { font-size: var(--text-sm); opacity: 0.7; }
+.way dd { font-family: var(--font-display); font-size: var(--text-xl); line-height: 1.2; margin-top: 0.2em; }
+.way__link { grid-column: 9 / -1; justify-self: end; align-self: end; font-weight: 500; }
+.way :focus-visible { outline-color: currentColor; }
+@media (max-width: 46rem) {
+  .way { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-5); }
+  .way__main, .way dl, .way__price, .way__link { grid-column: 1 / -1; justify-self: start; text-align: left; }
+}
+
+/* ---------- Marquee ---------- */
+.band { padding-block: var(--space-7); overflow: clip; border-block: 1px solid var(--line); }
+.band__track { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); padding-inline: var(--gutter); font-family: var(--font-display); font-style: italic; font-weight: 300; font-size: clamp(1.375rem, 1rem + 1.4vw, 2rem); color: var(--ink-2); }
+.band__track li { white-space: nowrap; display: flex; align-items: center; gap: var(--space-7); }
+.band__track li::after { content: ""; width: 0.3em; height: 0.3em; border-radius: 50%; background: var(--accent); }
+.band__track li[aria-hidden] { display: none; }
+.motion .band__track { flex-wrap: nowrap; width: max-content; padding: 0; animation: marquee 44s linear infinite; }
+.motion .band__track li[aria-hidden] { display: flex; }
+.motion .band:hover .band__track { animation-play-state: paused; }
+@keyframes marquee { to { transform: translateX(-50%); } }
+
+/* ---------- Field notes: plates that tilt toward the pointer ---------- */
+.plates { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-6); }
+.plate { display: grid; gap: var(--space-3); perspective: 900px; }
+.plate__art { border-radius: var(--radius-m); overflow: clip; background: var(--sunken); transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 600ms var(--ease-out); }
+.plate__art svg { width: 100%; aspect-ratio: 4 / 5; }
+.plate.tilting .plate__art { transition-duration: 120ms; }
+.motion .plate[data-reveal] .plate__art { clip-path: inset(0 0 100% 0); transition: clip-path 1100ms var(--ease-out), transform 600ms var(--ease-out); transition-delay: calc(var(--i, 0) * 120ms), 0ms; }
+.motion .plate[data-reveal].in .plate__art { clip-path: inset(0); }
+.plate figcaption { color: var(--ink-2); max-width: 30ch; }
+.plate figcaption b { display: block; margin-bottom: var(--space-1); color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); line-height: 1.25; }
+
+/* ---------- Close ---------- */
+.close { background: var(--ink); color: var(--bg); overflow: clip; }
+.close :focus-visible { outline-color: var(--bg); }
+.close h2 { font-size: clamp(3rem, 1rem + 10vw, 11rem); line-height: 1.02; letter-spacing: -0.035em; margin-left: -0.04em; transform-origin: 0 100%; }
+@supports (animation-timeline: view()) {
+  .motion .close h2 { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
+}
+@keyframes grow { from { scale: 0.62; opacity: 0.25; } to { scale: 1; opacity: 1; } }
+.book { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-4); align-items: end; margin-top: var(--space-8); max-width: 56rem; }
+.field { display: grid; gap: var(--space-2); }
+.field label { font-size: var(--text-sm); }
+.field input, .field select { min-height: 3.25rem; padding: 0 var(--space-4); border: 1px solid color-mix(in srgb, var(--bg) 55%, transparent); border-radius: var(--radius-s); background: transparent; color: inherit; font-size: var(--text-md); }
+.field select option { color: #171a33; background: #ffffff; }
+.btn--close { min-height: 3.25rem; background: var(--bg); border-color: var(--bg); color: var(--ink); translate: var(--tx, 0) var(--ty, 0); transition: translate 500ms var(--ease-out), background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.btn--close.pulling { transition-duration: 90ms, var(--dur), var(--dur), var(--dur); }
+.book__note { grid-column: 1 / -1; font-size: var(--text-sm); opacity: 0.8; min-height: 1.6em; }
+
+footer { padding-block: var(--space-7); font-size: var(--text-sm); color: var(--ink-2); }
+footer .container { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); justify-content: space-between; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* The inline script already left .motion off; this covers a setting changed after load. */
+  .mist, .cloud, .cue::before, .band__track { animation: none !important; }
+}
+@media print {
+  .stage { color: #000; background: none; } .scene, .top nav, .progress { display: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<p class="sample-note">Template with sample content. The company, places, times, prices and dates on this page are invented. Replace them, then delete this bar.</p>
+<div class="progress" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="container">
+    <a class="brand" href="#main" data-sample>Ridgeline Nights</a>
+    <nav aria-label="Sections">
+      <ul>
+        <li><a href="#night">The night</a></li>
+        <li><a href="#ways">Ways up</a></li>
+        <li><a href="#notes">Field notes</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn--sky" href="#book">Hold a place</a>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- 1. The stage. Still: a dusk poster with the stops listed. Motion: five screens of pinned night. -->
+<section class="stage" id="night" aria-label="The night, hour by hour">
+  <div class="stage__pin" data-phase="0">
+    <div class="scene" aria-hidden="true">
+      <div class="sky sky--dusk"></div>
+      <div class="sky sky--night"></div>
+      <div class="sky sky--dawn"></div>
+      <svg class="stars" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><circle cx="445" cy="299" r="1.0" opacity="0.47"/><circle cx="521" cy="97" r="0.5" opacity="0.37"/><circle cx="85" cy="34" r="0.7" opacity="0.68"/><circle cx="488" cy="94" r="0.8" opacity="0.97"/><circle cx="931" cy="322" r="0.5" opacity="0.69"/><circle cx="1096" cy="154" r="1.3" opacity="0.74"/><circle cx="1227" cy="78" r="0.7" opacity="0.51"/><circle cx="1461" cy="407" r="0.7" opacity="0.78"/><circle cx="1239" cy="425" r="1.2" opacity="0.46"/><circle cx="989" cy="18" r="0.8" opacity="0.43"/><circle cx="778" cy="268" r="0.7" opacity="0.89"/><circle cx="851" cy="192" r="0.6" opacity="0.53"/><circle cx="192" cy="59" r="0.7" opacity="0.83"/><circle cx="705" cy="301" r="1.4" opacity="0.86"/><circle cx="499" cy="110" r="0.6" opacity="0.51"/><circle cx="151" cy="0" r="1.8" opacity="0.65"/><circle cx="322" cy="17" r="1.1" opacity="0.52"/><circle cx="384" cy="106" r="0.7" opacity="0.81"/><circle cx="527" cy="154" r="0.7" opacity="0.95"/><circle cx="321" cy="118" r="1.0" opacity="0.97"/><circle cx="619" cy="202" r="0.5" opacity="0.62"/><circle cx="1086" cy="6" r="0.7" opacity="0.72"/><circle cx="178" cy="157" r="0.8" opacity="0.92"/><circle cx="1117" cy="133" r="1.1" opacity="0.89"/><circle cx="1403" cy="114" r="1.0" opacity="0.94"/><circle cx="1376" cy="246" r="1.0" opacity="0.44"/><circle cx="1259" cy="106" r="0.8" opacity="0.37"/><circle cx="532" cy="157" r="1.5" opacity="0.74"/><circle cx="473" cy="90" r="0.6" opacity="0.54"/><circle cx="406" cy="264" r="1.5" opacity="0.65"/><circle cx="1078" cy="568" r="0.6" opacity="0.89"/><circle cx="726" cy="2" r="0.7" opacity="0.47"/><circle cx="1370" cy="168" r="0.9" opacity="0.99"/><circle cx="1101" cy="412" r="0.7" opacity="0.37"/><circle cx="751" cy="402" r="0.5" opacity="0.55"/><circle cx="1260" cy="254" r="0.7" opacity="0.76"/><circle cx="139" cy="49" r="0.5" opacity="0.81"/><circle cx="645" cy="556" r="1.4" opacity="0.77"/><circle cx="15" cy="151" r="1.4" opacity="0.56"/><circle cx="433" cy="62" r="0.7" opacity="0.81"/><circle cx="185" cy="58" r="0.5" opacity="0.45"/><circle cx="260" cy="2" r="0.9" opacity="0.45"/><circle cx="933" cy="44" r="1.4" opacity="0.49"/><circle cx="1515" cy="55" r="1.2" opacity="0.51"/><circle cx="833" cy="265" r="0.6" opacity="0.37"/><circle cx="696" cy="49" r="0.9" opacity="0.97"/><circle cx="1306" cy="212" r="1.6" opacity="0.77"/><circle cx="1483" cy="41" r="1.4" opacity="0.57"/><circle cx="1187" cy="8" r="1.1" opacity="0.58"/><circle cx="1015" cy="59" r="0.6" opacity="0.58"/><circle cx="183" cy="51" r="0.7" opacity="0.97"/><circle cx="650" cy="246" r="0.9" opacity="0.58"/><circle cx="93" cy="380" r="1.2" opacity="0.43"/><circle cx="670" cy="360" r="0.6" opacity="0.84"/><circle cx="1069" cy="23" r="0.9" opacity="0.70"/><circle cx="1209" cy="25" r="0.6" opacity="0.80"/><circle cx="193" cy="11" r="0.6" opacity="0.51"/><circle cx="95" cy="274" r="1.6" opacity="0.70"/><circle cx="35" cy="35" r="0.9" opacity="0.93"/><circle cx="1056" cy="46" r="0.6" opacity="0.67"/><circle cx="87" cy="300" r="0.6" opacity="0.86"/><circle cx="1387" cy="72" r="1.1" opacity="0.96"/><circle cx="326" cy="211" r="1.0" opacity="0.76"/><circle cx="534" cy="151" r="0.6" opacity="0.35"/><circle cx="194" cy="196" r="0.7" opacity="0.74"/><circle cx="1091" cy="16" r="1.1" opacity="0.72"/><circle cx="671" cy="82" r="0.9" opacity="0.39"/><circle cx="1262" cy="1" r="0.9" opacity="0.89"/><circle cx="1508" cy="484" r="0.8" opacity="0.45"/><circle cx="684" cy="58" r="1.3" opacity="0.91"/><circle cx="496" cy="43" r="0.7" opacity="0.95"/><circle cx="270" cy="321" r="1.8" opacity="0.38"/><circle cx="459" cy="417" r="1.4" opacity="0.85"/><circle cx="1159" cy="81" r="0.9" opacity="0.51"/><circle cx="1227" cy="207" r="1.0" opacity="0.68"/><circle cx="236" cy="227" r="1.0" opacity="0.35"/><circle cx="675" cy="53" r="1.7" opacity="0.44"/><circle cx="911" cy="105" r="0.7" opacity="0.50"/><circle cx="504" cy="11" r="0.8" opacity="0.45"/><circle cx="618" cy="270" r="0.8" opacity="0.40"/><circle cx="35" cy="279" r="1.4" opacity="0.43"/><circle cx="120" cy="256" r="1.5" opacity="0.47"/><circle cx="90" cy="56" r="1.2" opacity="0.88"/><circle cx="88" cy="152" r="0.5" opacity="0.44"/><circle cx="1036" cy="102" r="0.5" opacity="0.95"/><circle cx="434" cy="15" r="0.6" opacity="0.39"/><circle cx="276" cy="17" r="0.5" opacity="0.55"/><circle cx="668" cy="56" r="0.7" opacity="0.88"/><circle cx="1244" cy="24" r="0.9" opacity="0.67"/><circle cx="1557" cy="21" r="2.0" opacity="0.87"/><circle cx="1596" cy="142" r="1.4" opacity="0.66"/><circle cx="763" cy="240" r="0.7" opacity="0.82"/><circle cx="662" cy="22" r="0.6" opacity="0.57"/><circle cx="1131" cy="77" r="0.7" opacity="0.78"/><circle cx="1036" cy="498" r="0.7" opacity="0.37"/><circle cx="1098" cy="9" r="0.8" opacity="0.55"/><circle cx="383" cy="77" r="1.0" opacity="0.72"/><circle cx="1119" cy="359" r="1.9" opacity="0.51"/><circle cx="337" cy="184" r="1.0" opacity="0.59"/><circle cx="1149" cy="443" r="0.6" opacity="0.75"/><circle cx="554" cy="30" r="0.7" opacity="0.55"/><circle cx="1493" cy="33" r="1.3" opacity="0.67"/><circle cx="813" cy="18" r="0.9" opacity="0.36"/><circle cx="477" cy="232" r="0.6" opacity="0.94"/><circle cx="829" cy="102" r="0.6" opacity="0.60"/><circle cx="417" cy="247" r="0.6" opacity="0.56"/><circle cx="653" cy="2" r="0.8" opacity="0.45"/><circle cx="169" cy="3" r="1.1" opacity="0.96"/><circle cx="137" cy="73" r="0.6" opacity="0.56"/><circle cx="929" cy="288" r="0.7" opacity="0.47"/><circle cx="1137" cy="135" r="0.7" opacity="0.71"/><circle cx="1162" cy="395" r="0.6" opacity="0.49"/><circle cx="533" cy="30" r="0.5" opacity="0.83"/><circle cx="129" cy="60" r="1.8" opacity="0.62"/><circle cx="938" cy="169" r="0.7" opacity="0.86"/><circle cx="1088" cy="5" r="0.5" opacity="0.99"/><circle cx="764" cy="115" r="0.9" opacity="0.91"/><circle cx="859" cy="52" r="0.8" opacity="0.60"/><circle cx="938" cy="207" r="0.7" opacity="0.88"/><circle cx="799" cy="398" r="0.6" opacity="0.37"/></svg>
+      <div class="glow"></div>
+      <div class="heavens"><div class="wheel"><span class="sun"></span><span class="moon"></span></div></div>
+      <svg class="ridge ridge--1" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><path d="M0 900V557L50 561L100 562L150 565L200 578L250 573L300 563L350 564L400 559L450 550L500 542L550 538L600 536L650 535L700 541L750 549L800 547L850 548L900 552L950 561L1000 573L1050 571L1100 568L1150 563L1200 559L1250 567L1300 568L1350 580L1400 582L1450 584L1500 591L1550 599L1600 617V900Z"/></svg>
+      <svg class="ridge ridge--2" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><path d="M0 900V679L50 669L100 671L150 662L200 653L250 639L300 636L350 635L400 622L450 610L500 582L550 580L600 570L650 571L700 566L750 570L800 575L850 582L900 597L950 614L1000 631L1050 636L1100 630L1150 649L1200 659L1250 658L1300 660L1350 659L1400 646L1450 647L1500 637L1550 650L1600 654V900Z"/></svg>
+      <div class="cloud cloud--far"></div>
+      <svg class="ridge ridge--3" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><path d="M0 900V592L25 595L50 603L75 607L100 609L125 610L150 617L175 626L200 629L225 618L250 619L275 624L300 624L325 632L350 628L375 641L400 642L425 644L450 640L475 645L500 653L525 657L550 669L575 675L600 670L625 674L650 673L675 691L700 698L725 700L750 693L775 697L800 699L825 701L850 699L875 713L900 715L925 718L950 725L975 714L1000 713L1025 713L1050 703L1075 701L1100 694L1125 698L1150 698L1175 702L1200 700L1225 704L1250 712L1275 710L1300 714L1325 729L1350 734L1375 746L1400 760L1425 754L1450 745L1475 746L1500 747L1525 748L1550 752L1575 751L1600 759V900Z"/></svg>
+      <div class="mist"></div>
+      <svg class="ridge ridge--4" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><path d="M0 900V866L25 867L50 878L75 870L100 866L125 855L150 842L175 834L200 826L225 817L250 816L275 816L300 804L325 809L350 802L375 806L400 807L425 811L450 809L475 808L500 815L525 817L550 812L575 824L600 825L625 821L650 825L675 825L700 825L725 825L750 822L775 818L800 818L825 803L850 798L875 795L900 802L925 805L950 802L975 787L1000 781L1025 779L1050 765L1075 765L1100 758L1125 758L1150 745L1175 726L1200 714L1225 704L1250 693L1275 688L1300 681L1325 679L1350 670L1375 668L1400 667L1425 660L1450 658L1475 654L1500 661L1525 678L1550 682L1575 679L1600 689V900Z"/></svg>
+      <div class="cloud cloud--near"></div>
+      <svg class="ridge ridge--5" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><path d="M0 900V854L25 858L50 869L75 866L100 870L125 869L150 866L175 868L200 864L225 866L250 860L275 868L300 868L325 860L350 850L375 847L400 849L425 844L450 849L475 853L500 851L525 853L550 852L575 850L600 845L625 847L650 844L675 840L700 842L725 839L750 841L775 842L800 846L825 846L850 845L875 846L900 837L925 837L950 843L975 844L1000 848L1025 847L1050 850L1075 856L1100 865L1125 872L1150 870L1175 880L1200 881L1225 875L1250 871L1275 872L1300 874L1325 872L1350 861L1375 859L1400 858L1425 862L1450 860L1475 857L1500 862L1525 858L1550 860L1575 863L1600 858V900Z"/></svg>
+      <div class="scrim"></div>
+      <div class="grain"></div>
+      <div class="exit"></div>
+    </div>
+
+    <div class="stage__inner container">
+      <div class="copy">
+        <h1>
+          <span class="line" style="--i:0"><span>Walk into the night.</span></span>
+          <span class="line" style="--i:1"><span>Wake <em>above the cloud.</em></span></span>
+        </h1>
+        <p class="lead" data-sample>A guided overnight walk along the Hoàng Liên ridge. Leave at dusk, sleep on the saddle, and stand on the summit when the sun comes up through the cloud.</p>
+        <p class="actions">
+          <a class="btn btn--sky" href="#book">Hold a place</a>
+          <a class="btn btn--ghost" href="#ways">See the three ways up</a>
+        </p>
+      </div>
+
+      <ol class="stops">
+        <li class="stop" style="--c:0.26"><time datetime="20:15" data-sample>20:15</time><p data-sample>The moon clears the east ridge and the headlamps go off. From here the path is lit well enough to read.</p></li>
+        <li class="stop" style="--c:0.53"><time datetime="23:10" data-sample>23:10</time><p data-sample>Camp on the saddle at 2,140 metres. No lamps after eleven: the moon is enough to pitch by.</p></li>
+        <li class="stop" style="--c:0.84"><time datetime="05:52" data-sample>05:52</time><p data-sample>First light from the summit. Mây dưới chân, mặt trời ngang tầm mắt.</p></li>
+      </ol>
+
+      <div class="stage__foot" aria-hidden="true">
+        <p class="cue">Scroll to pass the night</p>
+        <p class="clock"><span class="clock__time" data-sample>18:40</span><span class="label">trail time</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Statement -->
+<section class="statement">
+  <div class="container cols">
+    <p class="label" data-reveal>Why at night</p>
+    <p class="fill" data-sample>By day the ridge is a queue. At night it is yours: eleven kilometres of rock, wind and a sky with nothing in the way. You walk by the moon, sleep four hours on the saddle, and reach the summit while the valley is still filling with cloud.</p>
+    <p class="aside" data-reveal><q lang="vi" data-sample>Đi trong đêm để kịp nhìn mặt trời mọc từ phía trên biển mây.</q><span class="label" data-sample>Lò Thị Mai, lead guide since 2014</span></p>
+  </div>
+</section>
+
+<!-- 3. Figures: the final values are in the markup; the script only counts up to them. -->
+<section class="figures" aria-label="The walk in numbers">
+  <div class="container">
+    <ul class="figures__list">
+      <li data-reveal style="--i:0"><b><span class="count" data-to="11.4" data-dec="1" data-sample>11.4</span></b><span>kilometres on foot, trailhead to summit</span></li>
+      <li data-reveal style="--i:1"><b><span class="count" data-to="1460" data-sample>1,460</span></b><span>metres of climb, most of it before midnight</span></li>
+      <li data-reveal style="--i:2"><b><span class="count" data-to="8" data-sample>8</span></b><span>walkers to a guide, never more</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 4. Ways up -->
+<section class="ways" id="ways">
+  <div class="container">
+    <div class="head cols" data-reveal>
+      <p class="label">Ways up</p>
+      <h2>Three ways to spend the night</h2>
+      <p class="head__note" data-sample>Every walk leaves at dusk and is down by noon. Choose by how far you have walked before.</p>
+    </div>
+    <div class="stack">
+      <article class="way way--dusk" style="--k:0">
+        <div class="way__main">
+          <h3 data-sample>Scout night</h3>
+          <p data-sample>One night, one summit. Friday dusk to Saturday noon, for people who have walked a full day before and want to try the dark.</p>
+        </div>
+        <p class="way__price"><span class="label">From</span><b data-sample>$140</b></p>
+        <dl>
+          <div><dt>Leaves</dt><dd data-sample>Fridays, 18:40</dd></div>
+          <div><dt>On foot</dt><dd data-sample>11.4 km</dd></div>
+        </dl>
+        <a class="way__link" href="#book">Hold a place on a scout night</a>
+      </article>
+      <article class="way way--night" style="--k:1">
+        <div class="way__main">
+          <h3 data-sample>Full ridge</h3>
+          <p data-sample>Two nights and the whole traverse, north col to south. The second sunrise is from a summit most day walkers never reach.</p>
+        </div>
+        <p class="way__price"><span class="label">From</span><b data-sample>$310</b></p>
+        <dl>
+          <div><dt>Leaves</dt><dd data-sample>First Thursday</dd></div>
+          <div><dt>On foot</dt><dd data-sample>27 km</dd></div>
+        </dl>
+        <a class="way__link" href="#book">Hold a place on the full ridge</a>
+      </article>
+      <article class="way" style="--k:2">
+        <div class="way__main">
+          <h3 data-sample>Private rope</h3>
+          <p data-sample>Your own group of up to six, your own guide, your own pace. Pick any night with a moon past first quarter.</p>
+        </div>
+        <p class="way__price"><span class="label">From</span><b data-sample>$980</b><small data-sample>a group</small></p>
+        <dl>
+          <div><dt>Leaves</dt><dd data-sample>Any moonlit night</dd></div>
+          <div><dt>Group</dt><dd data-sample>Up to 6</dd></div>
+        </dl>
+        <a class="way__link" href="#book">Ask about a private night</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Marquee: the second half repeats the first for the loop and is hidden from readers. -->
+<section class="band" aria-label="The night in order">
+  <ul class="band__track">
+    <li data-sample>Dusk at 18:40</li><li data-sample>Moonrise 20:15</li><li data-sample>Saddle camp, 2,140 m</li><li data-sample>No lamps after eleven</li><li data-sample>First light 05:52</li><li data-sample>Coffee on the summit</li>
+    <li aria-hidden="true">Dusk at 18:40</li><li aria-hidden="true">Moonrise 20:15</li><li aria-hidden="true">Saddle camp, 2,140 m</li><li aria-hidden="true">No lamps after eleven</li><li aria-hidden="true">First light 05:52</li><li aria-hidden="true">Coffee on the summit</li>
+  </ul>
+</section>
+
+<!-- 6. Field notes. Replace each drawing with a photograph of the same hour. -->
+<section id="notes">
+  <div class="container">
+    <div class="head cols" data-reveal>
+      <p class="label">Field notes</p>
+      <h2>What each hour looks like</h2>
+      <p class="head__note" data-sample>Three moments the guides wait for on every walk.</p>
+    </div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <path id="pa" d="M0 900V679L50 669L100 671L150 662L200 653L250 639L300 636L350 635L400 622L450 610L500 582L550 580L600 570L650 571L700 566L750 570L800 575L850 582L900 597L950 614L1000 631L1050 636L1100 630L1150 649L1200 659L1250 658L1300 660L1350 659L1400 646L1450 647L1500 637L1550 650L1600 654V900Z"/><path id="pb" d="M0 900V866L25 867L50 878L75 870L100 866L125 855L150 842L175 834L200 826L225 817L250 816L275 816L300 804L325 809L350 802L375 806L400 807L425 811L450 809L475 808L500 815L525 817L550 812L575 824L600 825L625 821L650 825L675 825L700 825L725 825L750 822L775 818L800 818L825 803L850 798L875 795L900 802L925 805L950 802L975 787L1000 781L1025 779L1050 765L1075 765L1100 758L1125 758L1150 745L1175 726L1200 714L1225 704L1250 693L1275 688L1300 681L1325 679L1350 670L1375 668L1400 667L1425 660L1450 658L1475 654L1500 661L1525 678L1550 682L1575 679L1600 689V900Z"/><path id="pc" d="M0 900V854L25 858L50 869L75 866L100 870L125 869L150 866L175 868L200 864L225 866L250 860L275 868L300 868L325 860L350 850L375 847L400 849L425 844L450 849L475 853L500 851L525 853L550 852L575 850L600 845L625 847L650 844L675 840L700 842L725 839L750 841L775 842L800 846L825 846L850 845L875 846L900 837L925 837L950 843L975 844L1000 848L1025 847L1050 850L1075 856L1100 865L1125 872L1150 870L1175 880L1200 881L1225 875L1250 871L1275 872L1300 874L1325 872L1350 861L1375 859L1400 858L1425 862L1450 860L1475 857L1500 862L1525 858L1550 860L1575 863L1600 858V900Z"/>
+        <linearGradient id="g-dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#171a3d"/><stop offset=".45" stop-color="#74395c"/><stop offset=".7" stop-color="#c75b44"/><stop offset="1" stop-color="#f8d28e"/></linearGradient>
+        <linearGradient id="g-night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04050d"/><stop offset="1" stop-color="#161f47"/></linearGradient>
+        <linearGradient id="g-dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2850"/><stop offset=".4" stop-color="#a8688a"/><stop offset=".62" stop-color="#ee9a70"/><stop offset="1" stop-color="#fff0d0"/></linearGradient>
+      </defs>
+    </svg>
+    <div class="plates">
+      <figure class="plate" data-reveal style="--i:0">
+        <div class="plate__art">
+          <svg viewBox="500 100 640 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Drawing: a low sun over layered ridges at dusk">
+            <rect x="0" y="0" width="1600" height="900" fill="url(#g-dusk)"/><circle cx="930" cy="560" r="46" fill="#ffe2a6"/>
+            <use href="#pa" fill="#0d0f28" fill-opacity=".5"/><use href="#pb" fill="#0d0f28" fill-opacity=".8"/><use href="#pc" fill="#0d0f28"/>
+          </svg>
+        </div>
+        <figcaption><b data-sample>Dusk, kilometre two</b><span data-sample>The last of the heat leaves the rock. Nobody talks much on this stretch.</span></figcaption>
+      </figure>
+      <figure class="plate" data-reveal style="--i:1">
+        <div class="plate__art">
+          <svg viewBox="200 100 640 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Drawing: a small moon high over dark ridges at midnight">
+            <rect x="0" y="0" width="1600" height="900" fill="url(#g-night)"/><circle cx="560" cy="290" r="30" fill="#f3efdc"/>
+            <g fill="#fff8e7"><circle cx="300" cy="180" r="2"/><circle cx="420" cy="330" r="1.5"/><circle cx="690" cy="200" r="2"/><circle cx="760" cy="390" r="1.5"/><circle cx="350" cy="450" r="1.5"/><circle cx="640" cy="470" r="2"/><circle cx="480" cy="150" r="1.5"/><circle cx="800" cy="260" r="2"/></g>
+            <use href="#pa" fill="#0a0c20" fill-opacity=".6"/><use href="#pb" fill="#080a1a" fill-opacity=".85"/><use href="#pc" fill="#05060f"/>
+          </svg>
+        </div>
+        <figcaption><b data-sample>Midnight on the saddle</b><span lang="vi" data-sample>Nửa đêm gió lặng, cả đoàn nói khẽ như sợ đánh thức ngọn núi.</span></figcaption>
+      </figure>
+      <figure class="plate" data-reveal style="--i:2">
+        <div class="plate__art">
+          <svg viewBox="900 100 640 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Drawing: the sun rising over a sea of cloud between ridges">
+            <rect x="0" y="0" width="1600" height="900" fill="url(#g-dawn)"/><circle cx="1180" cy="600" r="50" fill="#fff0c8"/>
+            <use href="#pa" fill="#1b2046" fill-opacity=".5"/>
+            <g fill="#fff3dc"><ellipse cx="1000" cy="820" rx="260" ry="90"/><ellipse cx="1340" cy="800" rx="280" ry="100"/><ellipse cx="1180" cy="880" rx="420" ry="110"/></g>
+            <use href="#pc" fill="#161a3a" transform="translate(0 70)"/>
+          </svg>
+        </div>
+        <figcaption><b data-sample>05:52, the summit</b><span lang="vi" data-sample>Biển mây lấp đầy thung lũng, chỉ còn mấy đỉnh núi nhô lên.</span></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Close -->
+<section class="close" id="book">
+  <div class="container">
+    <h2>Be on the ridge by <span class="num" data-sample>05:52.</span></h2>
+    <form class="book" id="book-form" novalidate>
+      <div class="field">
+        <label for="night-date">Which night</label>
+        <select id="night-date" name="night">
+          <option data-sample>Friday 4 December</option>
+          <option data-sample>Friday 11 December</option>
+          <option data-sample>Friday 18 December</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="email">Email for the kit list</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+      </div>
+      <button class="btn btn--close" type="submit" data-magnetic>Hold my place</button>
+      <p class="book__note" role="status" aria-live="polite">Sample form. Wire it to your booking system or replace it with a link.</p>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="container">
+    <p data-sample>Ridgeline Nights, Sa Pa, Lào Cai</p>
+    <p data-sample>Guides licensed by the provincial tourism board. Walks run October to April.</p>
+  </div>
+</footer>
+
+<script>
+/* Everything here is enhancement. Without it, or with reduced motion, the page above
+   is complete: no content waits on this script. */
+(() => {
+  const root = document.documentElement;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  calm.addEventListener('change', () => root.classList.toggle('motion', !calm.matches));
+
+  // Sample form: say plainly that nothing was sent.
+  const form = document.getElementById('book-form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = form.elements.email;
+    const note = form.querySelector('.book__note');
+    if (!email.validity.valid) { note.textContent = 'Enter an email address like name@example.com so we can send the kit list.'; email.focus(); return; }
+    note.textContent = 'Sample only: nothing was sent. Connect this form to your booking system.';
+  });
+
+  if (!root.classList.contains('motion')) return;
+
+  const stage = document.querySelector('.stage');
+  const pin = document.querySelector('.stage__pin');
+  const clock = document.querySelector('.clock__time');
+  const bar = document.querySelector('.progress');
+  const fills = [...document.querySelectorAll('.fill')];
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+
+  // Statement: one span per word; CSS turns --q into each word's opacity.
+  for (const el of fills) {
+    const words = el.textContent.trim().split(/\s+/);
+    el.textContent = '';
+    words.forEach((w, i) => { const s = document.createElement('span'); s.textContent = w; s.style.setProperty('--i', i); el.append(s, ' '); });
+    el.style.setProperty('--n', words.length);
+  }
+
+  // The scroll loop: read layout once, write a few custom properties, once per frame.
+  // Clock keyframes: scroll position, minutes after midnight. Each stop's time sits at its --c.
+  const KEYS = [[0, 1120], [0.26, 1215], [0.53, 1390], [0.84, 1792], [1, 1810]];
+  const minuteAt = (p) => { let i = 1; while (i < KEYS.length - 1 && p > KEYS[i][0]) i++; const [p0, m0] = KEYS[i - 1], [p1, m1] = KEYS[i]; return Math.round(m0 + (m1 - m0) * (p - p0) / (p1 - p0)) % 1440; };
+  let queued = false, lastMinute = -1, lastPhase = -1;
+  function frame() {
+    queued = false;
+    const vh = innerHeight;
+    const s = stage.getBoundingClientRect();
+    const p = clamp(-s.top / (s.height - vh));
+    pin.style.setProperty('--p', p.toFixed(4));
+    const minute = minuteAt(p);
+    if (minute !== lastMinute) {
+      lastMinute = minute;
+      clock.textContent = String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+    }
+    const phase = p < 0.09 ? 0 : 1;                 // past this the headline is gone: take its links out of reach
+    if (phase !== lastPhase) { lastPhase = phase; pin.dataset.phase = phase; }
+    for (const el of fills) {
+      const b = el.getBoundingClientRect();
+      if (b.bottom < 0 || b.top > vh) continue;
+      el.style.setProperty('--q', clamp((vh * 0.88 - b.top) / (vh * 0.62)).toFixed(3));
+    }
+    const max = root.scrollHeight - vh;
+    bar.style.setProperty('--page-p', max > 0 ? (scrollY / max).toFixed(4) : 0);
+  }
+  const request = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  addEventListener('scroll', request, { passive: true });
+  addEventListener('resize', request);
+  frame();
+
+  // Reveal once when a block enters. Without IntersectionObserver, show everything.
+  const targets = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); countUp(e.target); }
+    }, { rootMargin: '0px 0px -12% 0px', threshold: 0.15 });
+    targets.forEach((t) => io.observe(t));
+  } else targets.forEach((t) => t.classList.add('in'));
+
+  // Count up to the value already in the markup.
+  function countUp(scope) {
+    for (const el of scope.querySelectorAll('.count')) {
+      const to = Number(el.dataset.to), dec = Number(el.dataset.dec || 0), t0 = performance.now(), dur = 1400;
+      const fmt = (v) => v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      const tick = (t) => {
+        const k = clamp((t - t0) / dur), eased = 1 - Math.pow(1 - k, 4);
+        el.textContent = fmt(to * eased);
+        if (k < 1) requestAnimationFrame(tick); else el.textContent = fmt(to);
+      };
+      requestAnimationFrame(tick);
+    }
+  }
+
+  // Pointer effects only where there is a real pointer.
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let px = 0, py = 0, pq = false;
+    pin.addEventListener('pointermove', (e) => {
+      px = e.clientX / innerWidth * 2 - 1; py = e.clientY / innerHeight * 2 - 1;
+      if (!pq) { pq = true; requestAnimationFrame(() => { pq = false; pin.style.setProperty('--mx', px.toFixed(3)); pin.style.setProperty('--my', py.toFixed(3)); }); }
+    });
+    for (const plate of document.querySelectorAll('.plate')) {
+      plate.addEventListener('pointermove', (e) => {
+        const r = plate.getBoundingClientRect();
+        plate.classList.add('tilting');
+        plate.style.setProperty('--ry', ((e.clientX - r.left) / r.width - 0.5) * 10 + 'deg');
+        plate.style.setProperty('--rx', ((e.clientY - r.top) / r.height - 0.5) * -8 + 'deg');
+      });
+      plate.addEventListener('pointerleave', () => { plate.classList.remove('tilting'); plate.style.setProperty('--rx', '0deg'); plate.style.setProperty('--ry', '0deg'); });
+    }
+    for (const btn of document.querySelectorAll('[data-magnetic]')) {
+      btn.addEventListener('pointermove', (e) => {
+        const r = btn.getBoundingClientRect();
+        btn.classList.add('pulling');
+        btn.style.setProperty('--tx', ((e.clientX - r.left) / r.width - 0.5) * 14 + 'px');
+        btn.style.setProperty('--ty', ((e.clientY - r.top) / r.height - 0.5) * 10 + 'px');
+      });
+      btn.addEventListener('pointerleave', () => { btn.classList.remove('pulling'); btn.style.setProperty('--tx', '0px'); btn.style.setProperty('--ty', '0px'); });
+    }
+  }
+})();
+</script>
+</body>
+</html>

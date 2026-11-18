@@ -1,0 +1,63 @@
+/* orchard: leaf-tinted paper, deep green ink, a plum accent, generous rounding.
+   Suits: food and drink, markets, community groups, family and education products; warm without being beige.
+   Mode: light. Colour posture: committed (the green tint carries the page; --sunken bands may run full width).
+   Type: Bricolage Grotesque 700 for heads, Hanken Grotesk for text. Radius: large.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+   One mode only: the page looks like this whatever the OS setting, because a plain :root loaded
+   after the base file outranks its dark block.
+*/
+:root {
+  color-scheme: light;
+
+  --bg: oklch(96.5% 0.022 125);              /* #f0f6e6 page ground */
+  --surface: oklch(98.8% 0.012 120);         /* #fafcf4 panels, inputs, cards */
+  --sunken: oklch(92.5% 0.035 128);          /* #dfebd3 bands, wells, code blocks */
+
+  --ink: oklch(24% 0.045 150);               /* #0e2513 text */
+  --ink-2: oklch(38% 0.045 150);             /* #314936 secondary text */
+  --ink-3: oklch(46% 0.04 148);              /* #495e4c captions, meta */
+
+  --line: oklch(87% 0.035 128);              /* #cdd9c1 hairlines */
+  --line-strong: oklch(58% 0.05 140);        /* #6b8266 input borders, table head rule */
+
+  --accent: oklch(40% 0.13 350);             /* #772151 primary action, current selection */
+  --accent-hover: oklch(35% 0.13 350);       /* #671044 the action under the pointer */
+  --accent-ink: oklch(98% 0.01 350);         /* #fef6f9 text on --accent */
+  --accent-soft: oklch(89% 0.06 130);        /* #cee3ba selected rows, tints */
+
+  --link: oklch(40% 0.13 350);               /* #772151 link text */
+  --focus: oklch(45% 0.15 350);              /* #8d2661 focus ring */
+
+  --ok: oklch(43% 0.11 150);                 /* #10602d success */
+  --ok-soft: oklch(91% 0.06 150);            /* #c6edcd */
+  --warn: oklch(46% 0.1 70);                 /* #7b4c00 warning */
+  --warn-soft: oklch(92% 0.06 90);           /* #f4e4b8 */
+  --err: oklch(50% 0.19 32);                 /* #b71d00 error */
+  --err-soft: oklch(92% 0.035 30);           /* #fbddd7 */
+
+  --shadow-color: 24% 0.04 150;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap&subset=vietnamese */
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 700;
+  --tracking-head: -0.025em;
+
+  --radius-s: 10px;
+  --radius-m: 18px;
+  --radius-l: 28px;
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 14.7, ink/surface 15.7, ink/sunken 13.1, ink-2/bg 8.9
+     ink-2/surface 9.5, ink-3/bg 6.3, ink-3/surface 6.8, ink-3/sunken 5.7
+     accent-ink/accent 9.3, accent-ink/accent-hover 11.4, accent/bg 9.0, link/bg 9.0
+     link/surface 9.6, ink/accent-soft 11.9, line-strong/bg 3.8, line-strong/surface 4.1
+     focus/bg 7.4, focus/surface 7.8, ok/bg 7.0, warn/bg 6.6
+     err/bg 6.0, ink/ok-soft 12.7, ink/warn-soft 12.8, ink/err-soft 12.7
+   contrast:end */

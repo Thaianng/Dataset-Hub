@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compositions: twelve page skeletons on one canvas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,88,500;12..96,88,600&display=swap" rel="stylesheet">
+<style>
+/* Twelve compositions on one canvas. Open with ?only=<id> to see one alone.
+   Copy a skeleton (the rules under its comment) together with the canvas block.
+   Grey plates marked "ảnh" are picture slots: replace each with a real image of
+   the stated ratio, never ship the plate. */
+
+/* ---------- canvas: the numbers every composition shares ---------- */
+:root {
+  color-scheme: light;
+  --paper: #f2f0ea;  --surface: #fbfaf6;  --ink: #16181d;  --ink-2: #5a5f68;
+  --line: #d9d5ca;   --field: #14171c;    --on-field: #f2f0ea;  --on-field-2: #a9adb5;
+  --accent: #1f5a44; --plate: #cfcabd;
+
+  --font-display: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-body: "Be Vietnam Pro", system-ui, "Segoe UI", Roboto, sans-serif;
+
+  --container: 84rem;                               /* 1344px of content at 1440 and wider */
+  --gutter: clamp(1.25rem, 4.4vw, 4rem);            /* 20px on a phone, 64px on a desktop */
+  --gap: clamp(1rem, 2.2vw, 2rem);                  /* column gap, 32px on a desktop */
+  --room: clamp(5rem, 3rem + 7vw, 9.5rem);          /* between sections: 80px to 152px */
+
+  --text-hero: clamp(2.5rem, 1rem + 5.2vw, 5.5rem); /* 40px to 88px */
+  --text-head: clamp(2rem, 1.2rem + 2.6vw, 3.5rem); /* 32px to 56px */
+  --text-item: clamp(1.375rem, 1.1rem + 0.9vw, 1.75rem);
+  --text-lead: clamp(1.125rem, 1rem + 0.4vw, 1.25rem);
+  --text-oversize: clamp(6rem, 17vw, 15.5rem);      /* one per page */
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { overflow-x: clip; }
+body { background: var(--paper); color: var(--ink); font: 400 1rem/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .display { font-family: var(--font-display); font-weight: 600; font-stretch: 88%; letter-spacing: -0.03em; line-height: 1.1; text-wrap: balance; overflow-wrap: break-word; }
+h1 { font-size: var(--text-hero); margin-left: -0.04em; }
+h2 { font-size: var(--text-head); margin-left: -0.03em; }
+h3 { font-size: var(--text-item); letter-spacing: -0.02em; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.2em; }
+a:focus-visible, .rail:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); }
+section { padding-block: var(--room); }
+.lead { font-size: var(--text-lead); line-height: 1.55; color: var(--ink-2); max-width: 30rem; }
+.label { font-size: 0.875rem; color: var(--ink-2); }
+.btn { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.375rem; border-radius: 999px; background: var(--ink); color: var(--paper); font-weight: 500; font-size: 0.9375rem; text-decoration: none; }
+.btn--quiet { background: none; color: inherit; padding-inline: 0; text-decoration: underline; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; }
+.plate { display: grid; place-items: center; background: var(--plate); color: var(--ink-2); font-size: 0.875rem; min-height: 12rem; }
+.field { background: var(--field); color: var(--on-field); }
+.field .lead, .field .label { color: var(--on-field-2); }
+.field .btn { background: var(--on-field); color: var(--field); }
+.field .btn--quiet { background: none; color: inherit; }
+.name { font: 400 0.8125rem/1.4 ui-monospace, "JetBrains Mono", monospace; color: var(--ink-2); padding: 0.75rem var(--gutter); border-top: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 52rem) { .cols { grid-template-columns: minmax(0, 1fr); } .cols > * { grid-column: 1 / -1 !important; } }
+
+/* ---------- 1. stage split: copy on 5, picture on 7 and off the right edge ---------- */
+.c-split { padding-block: 0; }
+.c-split .cols { min-height: min(100svh, 56rem); align-items: center; }
+.c-split .copy { grid-column: 1 / span 5; padding-block: var(--room); display: grid; gap: 1.75rem; }
+.c-split .plate { grid-column: 7 / -1; align-self: stretch; margin-block: clamp(1.5rem, 5vh, 4rem); margin-right: calc(var(--gutter) * -1 - max(0px, (100vw - var(--container)) / 2)); border-radius: 20px 0 0 20px; min-height: 22rem; }
+@media (max-width: 52rem) { .c-split .copy { padding-bottom: 0; } .c-split .plate { margin-right: calc(var(--gutter) * -1); margin-bottom: 0; aspect-ratio: 4 / 3; } }
+
+/* ---------- 2. poster with plate: full-bleed picture, a text plate set into its corner ---------- */
+.c-poster { padding-block: 0; position: relative; min-height: min(100svh, 56rem); display: grid; align-items: end; }
+.c-poster > .plate { position: absolute; inset: 0; min-height: 0; }
+.c-poster .wrap { position: relative; padding-block: clamp(1.25rem, 4vw, 4rem); }
+.c-poster .card { background: var(--surface); padding: clamp(1.5rem, 3vw, 3rem); border-radius: 20px; max-width: 38rem; display: grid; gap: 1.5rem; }
+.c-poster h1 { font-size: clamp(2.25rem, 1rem + 4vw, 4.5rem); }
+
+/* ---------- 3. one-word cover: a word fitted to the container, facts on a rule beneath ---------- */
+.c-word { padding-block: 0; }
+.c-word .wrap { min-height: min(100svh, 56rem); display: grid; grid-template-rows: 1fr auto; padding-block: clamp(1.5rem, 4vw, 3.5rem); container-type: inline-size; }
+/* --w is the word's width in em at this tracking (range width / font size, measured once in the browser).
+   A face with an optical-size axis changes width with size, so pin opsz on a fitted word. */
+.c-word .fit { --w: 2.36; font-variation-settings: "opsz" 96; align-self: center; font-size: calc(98cqi / var(--w)); line-height: 0.9; letter-spacing: -0.05em; margin-left: -0.05em; white-space: nowrap; padding-top: 0.12em; }
+.c-word .facts { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); row-gap: 1.25rem; border-top: 1px solid currentColor; padding-top: 1.25rem; align-items: start; }
+.c-word .facts > :nth-child(1) { grid-column: 1 / span 5; }
+.c-word .facts > :nth-child(2) { grid-column: 7 / span 3; }
+.c-word .facts > :nth-child(3) { grid-column: 10 / -1; justify-self: end; }
+@media (max-width: 52rem) { .c-word .facts > * { grid-column: 1 / -1 !important; justify-self: start !important; } }
+
+/* ---------- 4. ledge: the headline takes the wall, everything else sits on a rule along the floor ---------- */
+.c-ledge { padding-block: 0; }
+.c-ledge .wrap { min-height: min(100svh, 56rem); display: grid; grid-template-rows: 1fr auto; padding-block: clamp(2rem, 5vw, 4rem); }
+.c-ledge h1 { align-self: center; max-width: 15ch; }
+.c-ledge .floor { border-top: 1px solid var(--line); padding-top: 1.5rem; align-items: start; row-gap: 1.5rem; }
+.c-ledge .floor > :nth-child(1) { grid-column: 1 / span 5; }
+.c-ledge .floor > :nth-child(2) { grid-column: 7 / span 3; }
+.c-ledge .floor > :nth-child(3) { grid-column: 10 / -1; justify-self: end; }
+@media (max-width: 52rem) { .c-ledge .floor > :nth-child(3) { justify-self: start; } }
+
+/* ---------- 5. overlap panel: a dark field, then a panel that sits across its lower edge ---------- */
+.c-overlap { padding-block: 0; }
+.c-overlap .top { padding-top: var(--room); padding-bottom: clamp(9rem, 22vw, 20rem); }
+.c-overlap .top .cols { row-gap: 1.5rem; align-items: end; }
+.c-overlap h2 { grid-column: 1 / span 7; max-width: 16ch; }
+.c-overlap .lead { grid-column: 9 / -1; }
+.c-overlap .panel { margin-top: calc(clamp(9rem, 22vw, 20rem) * -0.72); aspect-ratio: 16 / 8; min-height: 0; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 30px 60px -30px rgb(22 24 29 / 0.35); }
+.c-overlap .after { padding-bottom: var(--room); }
+
+/* ---------- 6. figure beside rows: one oversize figure, ruled rows to its right ---------- */
+.c-figure .cols { align-items: start; row-gap: 2.5rem; }
+.c-figure .big { grid-column: 1 / span 6; font-size: var(--text-oversize); line-height: 0.86; letter-spacing: -0.05em; margin-left: -0.05em; }
+.c-figure .big small { display: block; font: 400 1rem/1.5 var(--font-body); letter-spacing: 0; color: var(--ink-2); margin: 1.25rem 0 0 0.3rem; max-width: 22rem; }
+.c-figure ul { grid-column: 8 / -1; list-style: none; padding: 0; border-top: 1px solid var(--ink); }
+.c-figure li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding-block: 1.125rem; border-bottom: 1px solid var(--line); }
+.c-figure li b { font-weight: 500; }
+
+/* ---------- 7. index rows: 2 / 6 / 4, the middle column carries the name ---------- */
+.c-index .head { margin-bottom: clamp(2rem, 4vw, 4rem); align-items: end; row-gap: 1rem; }
+.c-index .head h2 { grid-column: 1 / span 7; }
+.c-index .head p { grid-column: 9 / -1; color: var(--ink-2); }
+.c-index ol { list-style: none; padding: 0; border-top: 1px solid var(--ink); }
+.c-index li { padding-block: clamp(1.25rem, 2.4vw, 2rem); border-bottom: 1px solid var(--line); align-items: baseline; row-gap: 0.25rem; }
+.c-index li > :nth-child(1) { grid-column: 1 / span 2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.c-index li > :nth-child(2) { grid-column: 3 / span 6; }
+.c-index li > :nth-child(3) { grid-column: 9 / -1; color: var(--ink-2); }
+
+/* ---------- 8. sticky head: the heading holds while its rows pass ---------- */
+.c-sticky .cols { align-items: start; row-gap: 2rem; }
+.c-sticky .side { grid-column: 1 / span 4; position: sticky; top: clamp(1.5rem, 12vh, 6rem); display: grid; gap: 1.25rem; }
+.c-sticky .rows { grid-column: 6 / -1; display: grid; }
+.c-sticky article { padding-block: clamp(1.5rem, 3vw, 2.75rem); border-top: 1px solid var(--line); display: grid; gap: 0.625rem; }
+.c-sticky article p { color: var(--ink-2); max-width: 34rem; }
+@media (max-width: 52rem) { .c-sticky .side { position: static; } }
+
+/* ---------- 9. ruled bento: mixed spans parted by hairlines, no cards ---------- */
+.c-bento .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); border-top: 1px solid var(--ink); margin-top: clamp(2rem, 4vw, 4rem); }
+.c-bento .cell { padding: clamp(1.25rem, 2.4vw, 2.25rem); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); display: grid; gap: 0.75rem; align-content: space-between; min-height: 15rem; }
+.c-bento .cell:nth-child(1) { grid-column: span 7; padding-left: 0; }
+.c-bento .cell:nth-child(2) { grid-column: span 5; border-right: 0; }
+.c-bento .cell:nth-child(3) { grid-column: span 4; padding-left: 0; }
+.c-bento .cell:nth-child(4) { grid-column: span 4; }
+.c-bento .cell:nth-child(5) { grid-column: span 4; border-right: 0; }
+.c-bento .cell p { color: var(--ink-2); max-width: 28rem; }
+.c-bento .cell .n { font: 600 clamp(2.5rem, 1.5rem + 3.4vw, 4.5rem)/1 var(--font-display); font-stretch: 88%; letter-spacing: -0.04em; color: var(--ink); }
+@media (max-width: 52rem) { .c-bento .cell { grid-column: 1 / -1 !important; padding-inline: 0; border-right: 0; min-height: 0; } }
+
+/* ---------- 10. rail: a row that runs past the right edge, the next item cut to show more ---------- */
+.c-rail .rail { display: flex; gap: var(--gap); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: max(var(--gutter), (100vw - var(--container)) / 2 + var(--gutter)); padding-inline: max(var(--gutter), (100vw - var(--container)) / 2 + var(--gutter)); margin-top: clamp(2rem, 4vw, 4rem); scrollbar-width: none; }
+.c-rail .rail::-webkit-scrollbar { display: none; }
+.c-rail figure { flex: 0 0 min(78vw, 26rem); scroll-snap-align: start; display: grid; gap: 0.875rem; }
+.c-rail figure .plate { aspect-ratio: 4 / 5; border-radius: 14px; }
+.c-rail figcaption { display: flex; justify-content: space-between; gap: 1rem; }
+.c-rail figcaption span { color: var(--ink-2); }
+
+/* ---------- 11. statement: a label column, then one sentence at heading size ---------- */
+.c-statement .cols { row-gap: 1.25rem; }
+.c-statement .label { grid-column: 1 / span 3; padding-top: 0.6em; }
+.c-statement p.say { grid-column: 4 / -1; font: 500 clamp(1.625rem, 1rem + 2.2vw, 2.875rem)/1.22 var(--font-display); font-stretch: 88%; letter-spacing: -0.025em; max-width: 28ch; text-wrap: balance; }
+.c-statement .by { grid-column: 4 / span 6; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--ink-2); }
+
+/* ---------- 12. mast: the close, then the name as wide as the page ---------- */
+.c-mast { padding-bottom: 0; overflow: clip; }
+.c-mast .wrap { container-type: inline-size; }
+.c-mast .cols { align-items: end; row-gap: 1.5rem; padding-bottom: clamp(3rem, 7vw, 7rem); }
+.c-mast h2 { grid-column: 1 / span 7; max-width: 14ch; }
+.c-mast .acts { grid-column: 9 / -1; justify-content: flex-end; }
+.c-mast .word { --w: 5.1; font-variation-settings: "opsz" 96; font-size: calc(98cqi / var(--w)); line-height: 0.86; letter-spacing: -0.045em; margin-left: -0.05em; white-space: nowrap; transform: translateY(0.1em); padding-top: 0.14em; }
+@media (max-width: 52rem) { .c-mast .acts { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+
+<div data-c="stage-split">
+<p class="name">stage-split: copy on columns 1 to 5, picture on 7 to 12 and off the right edge. First screen.</p>
+<section class="c-split"><div class="wrap cols">
+  <div class="copy">
+    <h1>Rang sáng thứ Sáu, gửi đi trước Chủ nhật.</h1>
+    <p class="lead">Mỗi tuần một mẻ, rang theo số đơn đã đặt. Hết mẻ là hết, tuần sau rang tiếp.</p>
+    <div class="acts"><a class="btn" href="#">Đặt mẻ tuần này</a><a class="btn btn--quiet" href="#">Xem lịch rang</a></div>
+  </div>
+  <div class="plate">ảnh 4:3, chủ thể lệch trái</div>
+</div></section>
+</div>
+
+<div data-c="poster-plate">
+<p class="name">poster-plate: one picture edge to edge, the words on a plate set into its lower corner. First screen.</p>
+<section class="c-poster">
+  <div class="plate">ảnh toàn màn hình 16:9, vùng yên ở góc dưới trái</div>
+  <div class="wrap"><div class="card">
+    <h1>Cà phê của một sườn đồi ở Cầu Đất.</h1>
+    <p class="lead">Hái tay tháng Mười Hai, phơi giàn ba tuần, rang trong tuần bạn đặt.</p>
+    <div class="acts"><a class="btn" href="#">Đặt mẻ tuần này</a></div>
+  </div></div>
+</section>
+</div>
+
+<div data-c="one-word">
+<p class="name">one-word: a word fitted to the container width, facts on one rule beneath. First screen or cover.</p>
+<section class="c-word field"><div class="wrap">
+  <h1 class="fit">Lò rang</h1>
+  <div class="facts">
+    <p class="lead">Mỗi tuần một mẻ, rang theo số đơn đã đặt và gửi đi trong 48 giờ.</p>
+    <p class="label">Rang thứ Sáu<br>Gửi trước Chủ nhật</p>
+    <a class="btn" href="#">Đặt mẻ tuần này</a>
+  </div>
+</div></section>
+</div>
+
+<div data-c="ledge">
+<p class="name">ledge: the headline alone on the wall; lead, facts and action share one rule along the floor. First screen.</p>
+<section class="c-ledge"><div class="wrap">
+  <h1>Hạt rang trong tuần, không nằm kho.</h1>
+  <div class="floor cols">
+    <p class="lead">Chúng tôi chỉ rang đúng số đã đặt. Túi nào cũng ghi ngày rang ở mặt trước.</p>
+    <p class="label">Mẻ tới: thứ Sáu<br>Còn nhận đơn đến tối thứ Năm</p>
+    <a class="btn" href="#">Đặt mẻ tuần này</a>
+  </div>
+</div></section>
+</div>
+
+<div data-c="overlap-panel">
+<p class="name">overlap-panel: a field ends early and a panel (the product, a picture) sits across its lower edge. Depth without effects.</p>
+<section class="c-overlap">
+  <div class="top field"><div class="wrap cols">
+    <h2>Theo dõi mẻ rang của bạn từng phút.</h2>
+    <p class="lead">Nhiệt độ trống, thời điểm nổ lần một, lúc xả hạt: tất cả nằm trên một trang gửi kèm đơn hàng.</p>
+  </div></div>
+  <div class="after"><div class="wrap"><div class="panel plate">màn hình sản phẩm thật, 16:8</div></div></div>
+</section>
+</div>
+
+<div data-c="figure-rows">
+<p class="name">figure-rows: the page's one oversize element on columns 1 to 6, ruled rows on 8 to 12.</p>
+<section class="c-figure"><div class="wrap cols">
+  <p class="big display">48h<small>từ lúc hạt ra khỏi trống rang đến lúc rời xưởng.</small></p>
+  <ul>
+    <li><b>Thứ Năm, 21:00</b><span class="label">khoá đơn</span></li>
+    <li><b>Thứ Sáu, 06:00</b><span class="label">rang</span></li>
+    <li><b>Thứ Bảy</b><span class="label">nghỉ hạt, đóng túi</span></li>
+    <li><b>Chủ nhật, 09:00</b><span class="label">giao cho hãng vận chuyển</span></li>
+  </ul>
+</div></section>
+</div>
+
+<div data-c="index-rows">
+<p class="name">index-rows: split head, then rows on columns 2 / 6 / 4 with the name in the middle.</p>
+<section class="c-index"><div class="wrap">
+  <div class="head cols"><h2>Ba loại hạt của tháng này</h2><p>Mỗi loại một mẻ nhỏ. Số túi còn lại cập nhật sau mỗi đơn.</p></div>
+  <ol>
+    <li class="cols"><span>Cầu Đất</span><h3>Arabica Typica, sơ chế ướt</h3><span>Rang vừa. Mận chín, mật ong.</span></li>
+    <li class="cols"><span>Khe Sanh</span><h3>Catimor, sơ chế mật</h3><span>Rang vừa đậm. Ca cao, đường nâu.</span></li>
+    <li class="cols"><span>Buôn Hồ</span><h3>Robusta chín đỏ, sơ chế khô</h3><span>Rang đậm. Sô cô la đen, hạt rang.</span></li>
+  </ol>
+</div></section>
+</div>
+
+<div data-c="sticky-head">
+<p class="name">sticky-head: heading and action hold on columns 1 to 4 while rows pass on 6 to 12.</p>
+<section class="c-sticky"><div class="wrap cols">
+  <div class="side"><h2>Một mẻ rang đi qua bốn chặng</h2><a class="btn btn--quiet" href="#">Xem lịch rang</a></div>
+  <div class="rows">
+    <article><h3>Sấy</h3><p>Sáu phút đầu, hạt mất nước và chuyển từ xanh sang vàng rơm.</p></article>
+    <article><h3>Vàng hoá</h3><p>Mùi bánh mì nướng bắt đầu, nhiệt trống giữ ở 160 độ.</p></article>
+    <article><h3>Nổ lần một</h3><p>Hạt nở, tiếng nổ lách tách. Từ đây mỗi mười giây đều đổi vị.</p></article>
+    <article><h3>Xả hạt</h3><p>Mở cửa trống, hạt rơi xuống khay làm nguội và dừng rang trong bốn phút.</p></article>
+  </div>
+</div></section>
+</div>
+
+<div data-c="ruled-bento">
+<p class="name">ruled-bento: five cells in spans of 7 + 5 and 4 + 4 + 4, parted by hairlines; one lead cell.</p>
+<section class="c-bento"><div class="wrap">
+  <h2>Trong mỗi túi</h2>
+  <div class="grid">
+    <div class="cell"><h3>Hạt của một vườn, một vụ</h3><p>Không trộn. Tên vườn, độ cao và tháng hái in ngay trên nhãn.</p></div>
+    <div class="cell"><p class="n">250g</p><p>Đủ cho khoảng mười lăm ly pha phin.</p></div>
+    <div class="cell"><h3>Ngày rang</h3><p>Đóng dấu tay ở mặt trước.</p></div>
+    <div class="cell"><h3>Van một chiều</h3><p>Hạt xả khí mà không hút ẩm.</p></div>
+    <div class="cell"><h3>Phiếu mẻ rang</h3><p>Đường nhiệt của đúng mẻ bạn nhận.</p></div>
+  </div>
+</div></section>
+</div>
+
+<div data-c="rail">
+<p class="name">rail: five or more items in one row past the right edge, snap scrolling, the next one cut off.</p>
+<section class="c-rail">
+  <div class="wrap"><h2>Từ vườn đến túi</h2></div>
+  <div class="rail" tabindex="0" role="region" aria-label="Từ vườn đến túi">
+    <figure><div class="plate">ảnh 4:5</div><figcaption><b>Hái</b><span>Tháng 12</span></figcaption></figure>
+    <figure><div class="plate">ảnh 4:5</div><figcaption><b>Phơi giàn</b><span>21 ngày</span></figcaption></figure>
+    <figure><div class="plate">ảnh 4:5</div><figcaption><b>Xát vỏ</b><span>Tháng 1</span></figcaption></figure>
+    <figure><div class="plate">ảnh 4:5</div><figcaption><b>Rang</b><span>Thứ Sáu</span></figcaption></figure>
+    <figure><div class="plate">ảnh 4:5</div><figcaption><b>Đóng túi</b><span>Thứ Bảy</span></figcaption></figure>
+  </div>
+</section>
+</div>
+
+<div data-c="statement">
+<p class="name">statement: label on columns 1 to 3, one sentence at heading size on 4 to 12. Once per page.</p>
+<section class="c-statement"><div class="wrap cols">
+  <p class="label">Vì sao rang theo đơn</p>
+  <p class="say">Cà phê ngon nhất trong ba tuần sau ngày rang. Rang trước rồi chờ người mua là bán đi phần ngon nhất của hạt.</p>
+  <p class="by">Ghi chú của xưởng, dán cạnh máy rang</p>
+</div></section>
+</div>
+
+<div data-c="mast">
+<p class="name">mast: the closing action, then the name set as wide as the page and cut by the bottom edge. Last section.</p>
+<section class="c-mast field"><div class="wrap">
+  <div class="cols"><h2>Mẻ tới rang sáng thứ Sáu.</h2><div class="acts"><a class="btn" href="#">Đặt mẻ tuần này</a><a class="btn btn--quiet" href="#">Hỏi xưởng</a></div></div>
+  <p class="word display fit2" aria-hidden="true">Lò rang Cầu Đất</p>
+</div></section>
+</div>
+
+<script>
+// ?only=<id> shows one composition; the page is complete without this script.
+const only = new URLSearchParams(location.search).get('only');
+if (only) document.querySelectorAll('[data-c]').forEach(el => { if (el.dataset.c !== only) el.hidden = true; });
+</script>
+</body>
+</html>
