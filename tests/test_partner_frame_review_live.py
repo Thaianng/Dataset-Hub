@@ -178,6 +178,8 @@ def test_workflow():
     verify_portal(app.state.storage, users[0], users[1], task)
     from partner_statistics_checks import verify_image_statistics
     verify_image_statistics(app.state.storage, users[0])
+    from partner_group_checks import verify_groups
+    verify_groups(app.state.storage, users[0])
     database.close()
 
 

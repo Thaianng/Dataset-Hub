@@ -14,7 +14,7 @@ from storage_api.deps import StorageContext
 
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_progress import frame_status, initialize_progress
-from cvat.apps.dataset_hub.workforce_review import team_for_task
+from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.engine.models import HubFrameProgress, Job, Task
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin, task_roles
 
@@ -39,10 +39,12 @@ def progress(request: Request, job_id: int, frame: int) -> Response:
             return Response(None)
         Task.objects.select_for_update().get(pk=job.segment.task_id)
         job.refresh_from_db()
+        if job.hub_retired:
+            raise CapacityConflict("This job was redistributed; open its replacement job")
         role = task_roles(request.user.pk).get(job.segment.task_id)
         if not any(row.task_id == job.segment.task_id for row in storage.database.cvat_tasks(dataset)):
             raise PermissionDenied("This dataset task is archived")
-        team = team_for_task(job.segment.task_id)
+        team = team_for_job(job)
         administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
         assigned = job.assignee_id == request.user.pk and (team is None or request.user.pk in team.annotators)
         reviewer = team is not None and request.user.pk in team.reviewers

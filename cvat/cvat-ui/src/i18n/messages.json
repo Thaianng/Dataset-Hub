@@ -6872,8 +6872,8 @@
         "en": "Add partner"
     },
     "Giao dataset": {
-        "vi": "Assign bộ dữ liệu",
-        "en": "Giao dataset"
+        "vi": "Giao bộ dữ liệu",
+        "en": "Assign dataset"
     },
     "Đợt giao": {
         "vi": "Đợt giao",
@@ -6956,8 +6956,8 @@
         "en": "Assigned datasets"
     },
     "Chia job": {
-        "vi": "Tập dữ liệu jobs",
-        "en": "Chia job"
+        "vi": "Chia công việc",
+        "en": "Create jobs"
     },
     "Đội ngũ (": {
         "vi": "Đội ngũ (",
@@ -6980,8 +6980,8 @@
         "en": "Reviewer · can annotate"
     },
     "Chia job · {0}": {
-        "vi": "Tập dữ liệu jobs · {0}",
-        "en": "Chia job · {0}"
+        "vi": "Chia công việc · {0}",
+        "en": "Create jobs · {0}"
     },
     "Tạo job": {
         "vi": "Tạo công việc",
@@ -19802,5 +19802,249 @@
     "For {0} format only files with {1} extension can be used": {
         "vi": "Với định dạng {0}, chỉ dùng tệp có đuôi {1}",
         "en": "For {0} format only files with {1} extension can be used"
+    },
+    "Nhóm làm việc": {
+        "vi": "Nhóm làm việc",
+        "en": "Work groups"
+    },
+    "Reviewer & annotator · dùng chung cho các dataset được giao": {
+        "vi": "Reviewer & annotator · dùng chung cho các dataset được giao",
+        "en": "Reviewers and annotators across assigned datasets"
+    },
+    "Tạo nhóm": {
+        "vi": "Tạo nhóm",
+        "en": "Create group"
+    },
+    "Đang tải nhóm": {
+        "vi": "Đang tải nhóm",
+        "en": "Loading groups"
+    },
+    "Chưa có nhóm làm việc": {
+        "vi": "Chưa có nhóm làm việc",
+        "en": "No work groups yet"
+    },
+    "Cần thêm reviewer": {
+        "vi": "Cần thêm reviewer",
+        "en": "Reviewer needed"
+    },
+    "job đang mở": {
+        "vi": "job đang mở",
+        "en": "open jobs"
+    },
+    "Tạo nhóm làm việc": {
+        "vi": "Tạo nhóm làm việc",
+        "en": "Create work group"
+    },
+    "Chỉnh sửa nhóm": {
+        "vi": "Chỉnh sửa nhóm",
+        "en": "Edit group"
+    },
+    "Lưu nhóm": {
+        "vi": "Lưu nhóm",
+        "en": "Save group"
+    },
+    "Tên nhóm": {
+        "vi": "Tên nhóm",
+        "en": "Group name"
+    },
+    "Reviewer phụ trách": {
+        "vi": "Reviewer phụ trách",
+        "en": "Responsible reviewers"
+    },
+    "Sửa nhóm {0}": {
+        "vi": "Sửa nhóm {0}",
+        "en": "Edit group {0}"
+    },
+    "Xóa nhóm {0}": {
+        "vi": "Xóa nhóm {0}",
+        "en": "Delete group {0}"
+    },
+    "Xóa nhóm {0}?": {
+        "vi": "Xóa nhóm {0}?",
+        "en": "Delete group {0}?"
+    },
+    "Chia lại ảnh chưa hoàn tất": {
+        "vi": "Chia lại ảnh chưa hoàn tất",
+        "en": "Redistribute unfinished images"
+    },
+    "Chọn công việc": {
+        "vi": "Chọn công việc",
+        "en": "Select work"
+    },
+    "Xem phân bổ": {
+        "vi": "Xem phân bổ",
+        "en": "Preview allocation"
+    },
+    "Đã chuyển {0} ảnh vào {1} job mới": {
+        "vi": "Đã chuyển {0} ảnh vào {1} job mới",
+        "en": "Moved {0} images into {1} new jobs"
+    },
+    "Job mới": {
+        "vi": "Job mới",
+        "en": "New job"
+    },
+    "ảnh chuyển": {
+        "vi": "ảnh chuyển",
+        "en": "images to move"
+    },
+    "job mới": {
+        "vi": "job mới",
+        "en": "new jobs"
+    },
+    "ảnh giữ lại": {
+        "vi": "ảnh giữ lại",
+        "en": "images retained"
+    },
+    "Job nguồn": {
+        "vi": "Job nguồn",
+        "en": "Source jobs"
+    },
+    "Ảnh giữ ở job hiện tại": {
+        "vi": "Ảnh giữ ở job hiện tại",
+        "en": "Images retained in existing jobs"
+    },
+    "Điều chỉnh": {
+        "vi": "Điều chỉnh",
+        "en": "Adjust"
+    },
+    "Xác nhận chia lại": {
+        "vi": "Xác nhận chia lại",
+        "en": "Confirm redistribution"
+    },
+    "Ảnh đã duyệt và job đang chờ duyệt được giữ nguyên.": {
+        "vi": "Ảnh đã duyệt và job đang chờ duyệt được giữ nguyên.",
+        "en": "Approved images and jobs awaiting review stay in place."
+    },
+    "Tối đa ảnh/job mới": {
+        "vi": "Tối đa ảnh/job mới",
+        "en": "Maximum images per new job"
+    },
+    "Lọc nhóm làm việc": {
+        "vi": "Lọc nhóm làm việc",
+        "en": "Filter work groups"
+    },
+    "Tất cả nhóm": {
+        "vi": "Tất cả nhóm",
+        "en": "All groups"
+    },
+    "Chưa có nhóm": {
+        "vi": "Chưa có nhóm",
+        "en": "Ungrouped"
+    },
+    "Chọn job để giao nhóm": {
+        "vi": "Chọn job để giao nhóm",
+        "en": "Select jobs to assign a group"
+    },
+    "{0} job đã chọn": {
+        "vi": "{0} job đã chọn",
+        "en": "{0} jobs selected"
+    },
+    "Nhóm nhận công việc": {
+        "vi": "Nhóm nhận công việc",
+        "en": "Target work group"
+    },
+    "Nhóm phụ trách": {
+        "vi": "Nhóm phụ trách",
+        "en": "Responsible group"
+    },
+    "Giao nhóm": {
+        "vi": "Giao nhóm",
+        "en": "Assign group"
+    },
+    "Chia lại ảnh": {
+        "vi": "Chia lại ảnh",
+        "en": "Redistribute images"
+    },
+    "Nhóm": {
+        "vi": "Nhóm",
+        "en": "Group"
+    },
+    "Đội ngũ": {
+        "vi": "Đội ngũ",
+        "en": "Team"
+    },
+    "Hạn mức": {
+        "vi": "Hạn mức",
+        "en": "Quotas"
+    },
+    "Hạn mức chung": {
+        "vi": "Hạn mức chung",
+        "en": "Default quotas"
+    },
+    "Hạn mức theo người": {
+        "vi": "Hạn mức theo người",
+        "en": "Quotas by member"
+    },
+    "Chờ chia việc": {
+        "vi": "Chờ chia việc",
+        "en": "Awaiting job creation"
+    },
+    "Chờ phân công": {
+        "vi": "Chờ phân công",
+        "en": "Unassigned"
+    },
+    "Chưa có job": {
+        "vi": "Chưa có công việc",
+        "en": "No jobs yet"
+    },
+    "Không có job phù hợp": {
+        "vi": "Không có công việc phù hợp",
+        "en": "No matching jobs"
+    },
+    "Chọn job #{0}": {
+        "vi": "Chọn job #{0}",
+        "en": "Select job #{0}"
+    },
+    "Người phụ trách job #{0}": {
+        "vi": "Người phụ trách job #{0}",
+        "en": "Assignee for job #{0}"
+    },
+    "Không tìm thấy thành viên": {
+        "vi": "Không tìm thấy thành viên",
+        "en": "No matching members"
+    },
+    "Tìm thành viên": {
+        "vi": "Tìm thành viên",
+        "en": "Search members"
+    },
+    "Tìm dataset hoặc đối tác": {
+        "vi": "Tìm bộ dữ liệu hoặc đối tác",
+        "en": "Search datasets or partners"
+    },
+    "Tìm đối tác": {
+        "vi": "Tìm đối tác",
+        "en": "Search partners"
+    },
+    "Không có kết quả": {
+        "vi": "Không có kết quả",
+        "en": "No results"
+    },
+    "Chưa có đối tác": {
+        "vi": "Chưa có đối tác",
+        "en": "No partners yet"
+    },
+    "Xem thêm {0} người": {
+        "vi": "Xem thêm {0} người",
+        "en": "Show {0} more"
+    },
+    "{0} job đang mở": {
+        "vi": "{0} công việc đang mở",
+        "en": "{0} open jobs"
+    },
+    "{0} job": {
+        "vi": "{0} công việc",
+        "en": "{0} jobs"
+    },
+    "{0} thành viên": {
+        "vi": "{0} thành viên",
+        "en": "{0} members"
+    },
+    "{0} đợt giao": {
+        "vi": "{0} đợt giao",
+        "en": "{0} deliveries"
+    },
+    "{0} đối tác": {
+        "vi": "{0} đối tác",
+        "en": "{0} partners"
     }
 }

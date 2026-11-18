@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from cvat.apps.dataset_hub.partner_scope import partner_task_ids
-from cvat.apps.dataset_hub.workforce_review import review_task_ids
+from cvat.apps.dataset_hub.workforce_review import review_job_ids
 from cvat.apps.engine.models import HubWorkNotification, Job
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 from storage_api.app import app as hub_application
@@ -62,12 +62,12 @@ def inbox_for(actor: int) -> QuerySet[HubWorkNotification]:
         return HubWorkNotification.objects.none()
     with database.comparison_connection() as db:
         tasks = [row[0] for row in db.execute("SELECT task_id FROM cvat_tasks WHERE NOT archived AND ready").fetchall()]
-    jobs = Job.objects.filter(segment__task_id__in=tasks)
+    jobs = Job.objects.filter(segment__task_id__in=tasks, hub_retired=False)
     partner_tasks = partner_task_ids(actor)
     if partner_tasks is not None:
         jobs = jobs.filter(segment__task_id__in=partner_tasks)
     if not (is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_superuser=True).exists()):
-        jobs = jobs.filter(Q(assignee_id=actor) | Q(segment__task_id__in=review_task_ids(actor)))
+        jobs = jobs.filter(Q(assignee_id=actor) | Q(pk__in=review_job_ids(actor)))
     return HubWorkNotification.objects.filter(recipient_id=actor, job_id__in=jobs.values("pk"))
 
 

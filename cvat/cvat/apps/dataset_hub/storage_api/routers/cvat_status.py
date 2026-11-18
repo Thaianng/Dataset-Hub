@@ -58,21 +58,21 @@ def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
     from storage_api.cvat_object_migration import migrate_job_fields, needs_field_migration
     storage = context(request)
     job = models.Job.objects.select_related("segment__task").filter(pk=job_id).first()
-    if job is None:
+    if job is None or job.hub_retired:
         raise HTTPException(404, f"CVAT job {job_id} does not exist")
     user = current_user(request)
     if user is None:
         raise HTTPException(403, "An authenticated Hub account is required")
     native_id = storage.database.cvat_user_id(user.user_id)
     from cvat.apps.dataset_hub.partner_scope import require_partner_task
-    from cvat.apps.dataset_hub.workforce_review import team_for_task
+    from cvat.apps.dataset_hub.workforce_review import team_for_job
     from rest_framework.exceptions import PermissionDenied
     if native_id is not None:
         try:
             require_partner_task(native_id, job.segment.task_id)
         except PermissionDenied as error:
             raise HTTPException(403, str(error)) from error
-    team = team_for_task(job.segment.task_id)
+    team = team_for_job(job)
     reviewer = team is not None and native_id in team.reviewers
     if storage.database.is_annotator(user.user_id) and (native_id is None or (job.assignee_id != native_id and not reviewer)):
         raise HTTPException(403, f"Only the assigned annotator can prepare CVAT objects: job_id={job_id}")

@@ -59,9 +59,9 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
     for (const width of [1440, 768, 390]) {
         await portal.setViewportSize({ width, height: 900 });
         await expect(portal.getByTestId('partner-image-unlabeled')).toHaveText('1');
-        await expect(portal.getByTestId(`partner-image-${fixture.annotator}-returned_images`)).toHaveText('1');
-        if (width < 640) {
+        if (width < 576) {
             await expect(portal.getByTestId('partner-performance-cards')).toBeVisible();
+            await expect(portal.getByTestId(`partner-image-card-${fixture.annotator}-returned_images`)).toHaveText('1');
             await expect(portal.getByTestId(`partner-image-card-${fixture.annotator}-accepted_images`)).toHaveText('1');
             await expect(portal.getByTestId(`partner-image-card-${fixture.reviewer}-rejected_images`)).toHaveText('1');
             await portal.getByTestId('partner-performance-cards').locator('li').last().scrollIntoViewIfNeeded();
@@ -69,6 +69,7 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
             await portal.getByTestId('partner-refresh').scrollIntoViewIfNeeded();
         } else {
             await expect(portal.getByTestId('partner-performance-cards')).toBeHidden();
+            await expect(portal.getByTestId(`partner-image-${fixture.annotator}-returned_images`)).toHaveText('1');
         }
         await portal.screenshot({
             path: fileURLToPath(new URL(`../../../../.state/partner-workspace-browser/team-${width}.png`, import.meta.url)),

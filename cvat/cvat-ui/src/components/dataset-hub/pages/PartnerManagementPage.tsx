@@ -1,25 +1,40 @@
 import { formatMessage, translate } from "i18n";
+import { intlLocale } from "i18n/language";
 import { useSelector } from "react-redux";
 import { CombinedState } from "reducers";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Tooltip,
+  Alert, Button, Drawer, Empty, Form, Grid, Input, Modal, Select, Space, Table, Tabs, Tag, Tooltip,
+  type TableColumnsType,
 } from "antd";
 import { Link } from "react-router-dom";
 import {
-  ArrowRightOutlined, ExportOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UserAddOutlined,
+  ArrowRightOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined, SearchOutlined,
+  TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import {
   getAnnotationPartners, getEngagements, createPartnerAccount, createPartnerAdministrator, createEngagement,
-  type AnnotationPartner, type DatasetEngagement, type PartnerAccount,
+  type AnnotationPartner, type DatasetEngagement, type EngagementImageStatistics, type PartnerAccount,
 } from "../api/client";
 import EngagementWork from "./EngagementWork";
 import PartnerAccountFields from "./PartnerAccountFields";
 import { PartnerAnnotatorStatistics, PartnerImageOverview, partnerImageTotals } from "./PartnerImageStatistics";
+import { EngagementStatus } from "./PartnerStatus";
 import "./partner-portal.css";
 
 type PartnerDraft = PartnerAccount & { name: string; dataset: string; partner: number };
+const imageColumns = [
+  ["delivered", "Ảnh bàn giao"], ["accepted", "Được duyệt"], ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
+] as const;
+
+function DirectoryMetrics({ stats }: { stats: EngagementImageStatistics | null }): JSX.Element {
+  return <dl className="partner-directory-metrics">{imageColumns.map(([key, label]) => <div key={key}>
+    <dt>{translate(label)}</dt><dd><span className="partner-count" data-kind={key} data-empty={!stats?.[key]}>
+      {stats?.[key].toLocaleString(intlLocale) ?? "—"}
+    </span></dd>
+  </div>)}</dl>;
+}
 
 export default function PartnerManagementPage(): JSX.Element {
   const portalUrl = useSelector((state: CombinedState) => state.auth.user?.partnerPortalUrl);
@@ -29,9 +44,12 @@ export default function PartnerManagementPage(): JSX.Element {
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedPartner, setSelectedPartner] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"partner" | "dataset" | null>(null);
+  const [engagementSearch, setEngagementSearch] = useState("");
+  const [partnerSearch, setPartnerSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<PartnerDraft>();
+  const compact = Grid.useBreakpoint().md === false;
   async function refresh(): Promise<void> { await Promise.all([query.refetch(), partners.refetch()]); }
   async function create(values: PartnerDraft): Promise<void> {
     setError(null); setBusy(true);
@@ -54,12 +72,92 @@ export default function PartnerManagementPage(): JSX.Element {
   const partnerItems = (id: number): DatasetEngagement[] => (
     query.data?.items.filter((row) => row.partner_id === id) ?? []
   );
-  const imageColumns = [
-    ["delivered", translate("Ảnh bàn giao")], ["accepted", translate("Được duyệt")], ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
-  ] as const;
+  const workTerm = engagementSearch.trim().toLocaleLowerCase(intlLocale);
+  const partnerTerm = partnerSearch.trim().toLocaleLowerCase(intlLocale);
+  const matchingWork = query.data?.items.filter((row) => [row.dataset_name, row.partner_name]
+    .some((name) => name.toLocaleLowerCase(intlLocale).includes(workTerm)));
+  const matchingPartners = partners.data?.filter((row) => row.name.toLocaleLowerCase(intlLocale).includes(partnerTerm));
+
+  function openEngagement(id: number): void {
+    setSelectedPartner(null);
+    setSelected(id);
+  }
+
+  function datasetIdentity(row: DatasetEngagement, testId: string): JSX.Element {
+    return <div className="partner-directory-identity">
+      <Button type="link" title={row.dataset_name} data-testid={testId} onClick={() => openEngagement(row.id)}>
+        {row.dataset_name}<ArrowRightOutlined /></Button>
+      <small>{translate("Đợt #")}{row.id}
+        <span aria-hidden="true">·</span>{formatMessage("{0} job", [String(row.jobs.length)])}</small>
+    </div>;
+  }
+
+  function partnerIdentity(row: AnnotationPartner): JSX.Element {
+    return <div className="partner-directory-partner">
+      <span className="partner-avatar" aria-hidden="true">{row.name.slice(0, 1).toUpperCase()}</span>
+      <div className="partner-directory-identity">
+        <Button type="link" data-testid={`partner-performance-${row.id}`}
+          onClick={() => { setSelected(null); setSelectedPartner(row.id); }}>
+          {row.name}<ArrowRightOutlined /></Button>
+        <small>{formatMessage("{0} thành viên", [String(row.members.length)])}
+          <span aria-hidden="true">·</span>{row.members.filter((member) => member.administrator)
+            .map((member) => member.name).join(", ") || translate("Chưa có quản trị")}</small>
+      </div>
+    </div>;
+  }
+
+  function accountAction(row: AnnotationPartner): JSX.Element {
+    return <Button icon={<UserAddOutlined />} data-testid={`partner-admin-${row.id}`} onClick={() => {
+      setError(null); setAdministratorFor(row.id); form.setFieldsValue({ name: row.name }); setDialog("partner");
+    }}>{translate("Cấp tài khoản")}</Button>;
+  }
+
+  const workColumns: TableColumnsType<DatasetEngagement> = compact ? [{
+    title: translate("Dataset"),
+    render: (_, row) => <div className="partner-directory-compact">
+      {datasetIdentity(row, `engagement-open-${row.id}`)}
+      <div className="partner-directory-context"><span>{row.partner_name}</span><EngagementStatus item={row} /></div>
+      <DirectoryMetrics stats={row.image_stats} />
+    </div>,
+  }] : [
+    { title: translate("Dataset"), width: 288, render: (_, row) => datasetIdentity(row, `engagement-open-${row.id}`) },
+    { title: translate("Đối tác"), dataIndex: "partner_name" },
+    ...imageColumns.map(([key, label]) => ({
+      title: translate(label),
+      key,
+      align: "right" as const,
+      render: (_: string, row: DatasetEngagement) => <span className="partner-count" data-kind={key}
+        data-empty={!row.image_stats?.[key]}>{row.image_stats?.[key].toLocaleString(intlLocale) ?? "—"}</span>,
+    })),
+    { title: translate("Trạng thái"), render: (_, row) => <EngagementStatus item={row} /> },
+  ];
+  const partnerColumns: TableColumnsType<AnnotationPartner> = compact ? [{
+    title: translate("Đối tác"),
+    render: (_, row) => <div className="partner-directory-compact">
+      {partnerIdentity(row)}
+      <DirectoryMetrics stats={query.data ? partnerImageTotals(partnerItems(row.id)) : null} />
+      {accountAction(row)}
+    </div>,
+  }] : [
+    { title: translate("Đối tác"), width: 300, render: (_, row) => partnerIdentity(row) },
+    ...imageColumns.map(([key, label]) => ({
+      title: translate(label),
+      key,
+      align: "right" as const,
+      render: (_: string, row: AnnotationPartner) => {
+        const count = query.data ? partnerImageTotals(partnerItems(row.id))?.[key] : undefined;
+        return <span className="partner-count" data-kind={key} data-empty={!count}>{count?.toLocaleString(intlLocale) ?? "—"}</span>;
+      },
+    })),
+    {
+      title: "", key: "administrator", align: "right", render: (_, row) => accountAction(row),
+    },
+  ];
   return <main className="partner-portal" data-testid="partner-management">
     <header className="partner-portal-heading"><div className="partner-heading-title"><span className="partner-heading-icon" aria-hidden="true"><TeamOutlined /></span>
-      <div><h1>{translate("Đối tác gán nhãn")}</h1><p>{partners.data?.length ?? "—"}{` ${translate("đối tác")} `}<span aria-hidden="true">·</span> {query.data?.items.filter((entry) => !entry.closed).length ?? "—"}{` ${translate("đợt đang thực hiện")}`}</p></div></div>
+      <div><h1>{translate("Đối tác gán nhãn")}</h1>
+        {partners.data && query.data && <p>{partners.data.length}{` ${translate("đối tác")}`}<span aria-hidden="true">·</span>
+          {query.data.items.filter((entry) => !entry.closed).length}{` ${translate("đợt đang thực hiện")}`}</p>}</div></div>
     <Space wrap className="partner-heading-actions">{portalUrl && <Button icon={<ExportOutlined />} href={portalUrl} target="_blank" rel="noopener noreferrer">{translate("Cổng đối tác")}</Button>}
       <Tooltip title={translate("Làm mới")}><Button icon={<ReloadOutlined />} aria-label={translate("Làm mới đối tác")}
         loading={query.isFetching || partners.isFetching} onClick={() => { void refresh(); }} /></Tooltip>
@@ -69,72 +167,43 @@ export default function PartnerManagementPage(): JSX.Element {
     {(query.error || partners.error) && <Alert type="error" showIcon message={String(query.error ?? partners.error)} />}
     <Tabs className="partner-main-tabs" items={[{
       key: "work",
-      label: <span className="partner-tab-label">{translate("Đợt giao")}<span>{query.data?.items.length ?? 0}</span></span>,
-      children:
-      <Table className="partner-directory-table" rowKey="id" loading={query.isLoading} dataSource={query.data?.items} scroll={{ x: 1000 }} pagination={{ pageSize: 12 }}
-        locale={{ emptyText: <Empty description={translate("Chưa giao dataset cho đối tác")} /> }} columns={[
-          {
-            title: translate("Dataset"),
-            width: 280,
-            render: (_: string, row: DatasetEngagement) => <div className="partner-directory-identity">
-              <Button type="link" title={row.dataset_name} data-testid={`engagement-open-${row.id}`}
-                onClick={() => { setSelectedPartner(null); setSelected(row.id); }}>
-                {row.dataset_name}<ArrowRightOutlined /></Button>
-              <small>{translate("Đợt #")}{row.id} <span aria-hidden="true">·</span> {row.jobs.length}{` ${translate("job")}`}</small></div>,
-          },
-          { title: translate("Đối tác"), dataIndex: "partner_name" },
-          ...imageColumns.map(([key, title]) => ({
-            title,
-            key,
-            align: "right" as const,
-            render: (_: string, row: DatasetEngagement) => <span className="partner-count" data-kind={key}
-              data-empty={!row.image_stats?.[key]}>{row.image_stats?.[key].toLocaleString("vi-VN") ?? "—"}</span>,
-          })),
-          {
-            title: translate("Trạng thái"),
-            render: (_: string, row: DatasetEngagement) => <Tag color={row.released_version ? "green" : "default"}>
-              {row.closed ? translate("Đã đóng") : row.released_version ? "Đã phát hành" : row.jobs.some((job) => job.stage === "acceptance" && job.state !== "completed") ? "Chờ nghiệm thu" : translate("Đang thực hiện")}</Tag>,
-          },
-        ]} />,
+      label: <span className="partner-tab-label"><FolderOpenOutlined />{translate("Đợt giao")}{query.data && <span>{query.data.items.length}</span>}</span>,
+      children: <>
+        <div className="partner-search-toolbar">
+          <Input prefix={<SearchOutlined />} aria-label={translate("Tìm dataset hoặc đối tác")} placeholder={translate("Tìm dataset hoặc đối tác")}
+            data-testid="partner-engagement-search" allowClear value={engagementSearch} onChange={(event) => setEngagementSearch(event.target.value)} />
+          {matchingWork && <span role="status">{formatMessage("{0} đợt giao", [String(matchingWork.length)])}</span>}
+        </div>
+        <Table<DatasetEngagement> className="partner-directory-table" rowKey="id" loading={query.isLoading}
+          dataSource={matchingWork} columns={workColumns} scroll={compact ? undefined : { x: 860 }}
+          pagination={{ pageSize: 12, hideOnSinglePage: true, showSizeChanger: false }}
+          locale={{
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={translate(workTerm ? "Không có kết quả" : "Chưa giao dataset cho đối tác")} />,
+          }} />
+      </>,
     }, {
       key: "partners",
-      label: <span className="partner-tab-label">{translate("Đối tác")}<span>{partners.data?.length ?? 0}</span></span>,
-      children:
-      <Table className="partner-directory-table" rowKey="id" loading={partners.isLoading || query.isLoading} dataSource={partners.data}
-        scroll={{ x: 940 }} pagination={{ pageSize: 12 }} columns={[
-          {
-            title: translate("Đối tác"),
-            width: 300,
-            render: (_: string, row: AnnotationPartner) => <div className="partner-directory-partner">
-              <span className="partner-avatar" aria-hidden="true">{row.name.slice(0, 1).toUpperCase()}</span>
-              <div className="partner-directory-identity"><Button type="link" data-testid={`partner-performance-${row.id}`}
-                onClick={() => { setSelected(null); setSelectedPartner(row.id); }}>
-                {row.name}<ArrowRightOutlined /></Button>
-              <small>{row.members.length}{` ${translate("thành viên")} `}<span aria-hidden="true">·</span> {row.members.filter((member) => member.administrator).map((member) => member.name).join(", ") || translate("Chưa có quản trị")}</small></div></div>,
-          },
-          ...imageColumns.map(([key, title]) => ({
-            title,
-            key,
-            align: "right" as const,
-            render: (_: string, row: AnnotationPartner) => {
-              const count = query.data ? partnerImageTotals(partnerItems(row.id))?.[key] : undefined;
-              return <span className="partner-count" data-kind={key} data-empty={!count}>
-                {count?.toLocaleString("vi-VN") ?? "—"}</span>;
-            },
-          })),
-          {
-            title: "",
-            key: "administrator",
-            render: (_: string, row: AnnotationPartner) => <Button icon={<UserAddOutlined />} data-testid={`partner-admin-${row.id}`} onClick={() => {
-              setError(null); setAdministratorFor(row.id); form.setFieldsValue({ name: row.name }); setDialog("partner");
-            }}>{translate("Cấp tài khoản")}</Button>,
-          },
-        ]} />,
+      label: <span className="partner-tab-label"><TeamOutlined />{translate("Đối tác")}{partners.data && <span>{partners.data.length}</span>}</span>,
+      children: <>
+        <div className="partner-search-toolbar">
+          <Input prefix={<SearchOutlined />} aria-label={translate("Tìm đối tác")} placeholder={translate("Tìm đối tác")}
+            data-testid="partner-directory-search" allowClear value={partnerSearch} onChange={(event) => setPartnerSearch(event.target.value)} />
+          {matchingPartners && <span role="status">{formatMessage("{0} đối tác", [String(matchingPartners.length)])}</span>}
+        </div>
+        <Table<AnnotationPartner> className="partner-directory-table" rowKey="id" loading={partners.isLoading || query.isLoading}
+          dataSource={matchingPartners} columns={partnerColumns} scroll={compact ? undefined : { x: 820 }}
+          pagination={{ pageSize: 12, hideOnSinglePage: true, showSizeChanger: false }}
+          locale={{
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={translate(partnerTerm ? "Không có kết quả" : "Chưa có đối tác")} />,
+          }} />
+      </>,
     }]} />
     <Drawer rootClassName="dataset-hub-page" className="partner-detail-drawer" width="min(1100px, 100vw)" open={!!item}
       title={item?.dataset_name} onClose={() => setSelected(null)} destroyOnClose>
       {item && <>
-        <div className="partner-detail-context"><Tag>{item.partner_name}</Tag><span>{translate("Đợt #")}{item.id}</span>
+        <div className="partner-detail-context"><Tag>{item.partner_name}</Tag><span>{translate("Đợt #")}{item.id}</span><EngagementStatus item={item} />
           <Link to={`/datasets/${item.dataset_id}`}>{`${translate("Mở dataset")} `}<ArrowRightOutlined /></Link></div>
         <EngagementWork item={item} refresh={refresh} admin canManage={false} />
       </>}
@@ -156,23 +225,28 @@ export default function PartnerManagementPage(): JSX.Element {
           label: formatMessage("Dataset ({0})", [String(partnerItems(partner.id).length)]),
           children:
         <Table<DatasetEngagement> className="partner-directory-table" rowKey="id" size="small" dataSource={partnerItems(partner.id)}
-          scroll={{ x: 600 }} pagination={{ pageSize: 10 }} columns={[
+          scroll={compact ? undefined : { x: 600 }} pagination={{ pageSize: 10, hideOnSinglePage: true }} columns={[
             {
               title: translate("Dataset"),
-              render: (_, row) => <Button type="link" data-testid={`partner-dataset-${row.id}`}
-                onClick={() => { setSelectedPartner(null); setSelected(row.id); }}>{row.dataset_name}</Button>,
+              render: (_, row) => (compact ? <div className="partner-directory-compact">
+                {datasetIdentity(row, `partner-dataset-${row.id}`)}
+                <DirectoryMetrics stats={row.image_stats} />
+              </div> : datasetIdentity(row, `partner-dataset-${row.id}`)),
             },
-            ...imageColumns.map(([key, title]) => ({
-              title,
+            ...(compact ? [] : imageColumns.map(([key, label]) => ({
+              title: translate(label),
               key,
               align: "right" as const,
-              render: (_: string, row: DatasetEngagement) => row.image_stats?.[key].toLocaleString("vi-VN") ?? "—",
-            })),
+              render: (_: string, row: DatasetEngagement) => row.image_stats?.[key].toLocaleString(intlLocale) ?? "—",
+            }))),
           ]} />,
         }]} />
       </div>}
     </Drawer>
-    <Modal open={dialog !== null} title={dialog === "partner" ? translate("Đối tác và tài khoản quản trị") : translate("Giao dataset")}
+    <Modal rootClassName="dataset-hub-page" open={dialog !== null}
+      title={translate(dialog !== "partner" ? "Giao dataset" : administratorFor === null ? "Đối tác và tài khoản quản trị" : "Cấp tài khoản")}
+      okText={translate(dialog !== "partner" ? "Giao dataset" : administratorFor === null ? "Thêm đối tác" : "Cấp tài khoản")}
+      cancelText={translate("Hủy")}
       onCancel={() => { setDialog(null); form.resetFields(); }}
       onOk={() => form.submit()} confirmLoading={busy} destroyOnClose>
       {error && <Alert type="error" showIcon message={error} />}

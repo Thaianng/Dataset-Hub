@@ -79,7 +79,7 @@ def dataset_jobs(dataset_id: UUID, request: Request) -> QuerySet[Job]:
     from cvat.apps.engine.models import Job
 
     task_ids = [row.task_id for row in context(request).database.cvat_tasks(dataset_id)]
-    return Job.objects.filter(segment__task_id__in=task_ids, type="annotation")
+    return Job.objects.filter(segment__task_id__in=task_ids, type="annotation", hub_retired=False)
 
 
 def pending_review() -> Q:
@@ -111,8 +111,8 @@ def jobs(dataset_id: UUID, request: Request, page: Annotated[int, Query(ge=1)], 
          person: Annotated[int, Query(ge=0)], status: Literal["all", "unassigned", "pending", "approved"] ) -> JobPage:
     manager, user_id = access(dataset_id, request)
     queryset = dataset_jobs(dataset_id, request)
-    from cvat.apps.dataset_hub.workforce_review import review_task_ids
-    reviewing = user_id is not None and queryset.filter(segment__task_id__in=review_task_ids(user_id)).exists()
+    from cvat.apps.dataset_hub.workforce_review import review_job_ids
+    reviewing = user_id is not None and queryset.filter(pk__in=review_job_ids(user_id)).exists()
     if (not manager and not reviewing) or mine:
         queryset = queryset.filter(assignee_id=user_id) if user_id is not None else queryset.none()
     if person:

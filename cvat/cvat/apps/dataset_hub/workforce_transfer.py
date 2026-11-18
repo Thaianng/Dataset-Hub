@@ -52,6 +52,8 @@ def document_members(database: "DatabaseConnector", dataset_id: UUID) -> dict[st
 
 
 def unavailable_reason(job: models.Job) -> str | None:
+    if job.hub_retired or job.hub_group_id is not None:
+        return "Job nhóm đối tác cần chia lại từ cổng đối tác."
     if job.stage != "annotation" or job.state not in {"new", "in progress"}:
         return "Job đang duyệt hoặc cần sửa phải được chuyển giao nguyên job."
     task = job.segment.task
@@ -128,9 +130,9 @@ def select_units(units: list[list[int]], capacity: int) -> set[int]:
 def move_frames(job: models.Job, target: int, selected: set[int], dataset_id: UUID) -> TransferResult:
     """Caller holds the dataset lock, capacity transaction and task row lock."""
     from cvat.apps.engine.serializers import JobWriteSerializer
-    from cvat.apps.dataset_hub.workforce_review import team_for_task, eligible_annotators
+    from cvat.apps.dataset_hub.workforce_review import team_for_job, eligible_annotators
 
-    team = team_for_task(job.segment.task_id)
+    team = team_for_job(job)
     if team is None or target not in eligible_annotators(job, team) or target == job.assignee_id:
         raise CapacityConflict("Người nhận phải là annotator khác trong đội và chưa chạm ngưỡng reject của job.")
     remaining = relative_frames(job) - selected
@@ -196,8 +198,8 @@ def balance_new_people(database: "DatabaseConnector", dataset_id: UUID, added: s
             target_load = sum(item.segment.frame_count for item in models.Job.objects.filter(active_annotation_jobs(),
                 type="annotation", segment__task_id__in=task_ids, assignee_id=target).select_related("segment__task__data"))
             budget = min(max(0, (source_load-target_load)//2), available_images(database, target, job))
-            from cvat.apps.dataset_hub.workforce_review import team_for_task, eligible_annotators
-            team = team_for_task(job.segment.task_id)
+            from cvat.apps.dataset_hub.workforce_review import team_for_job, eligible_annotators
+            team = team_for_job(job)
             if not budget or team is None or target not in eligible_annotators(job, team):
                 continue
             selected = select_units(movable_units(job, documents), budget)
