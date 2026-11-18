@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
+import type { CombinedState } from "reducers";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import {
@@ -13,7 +15,6 @@ import {
   createPartnerSprint, getPartnerSprints, getSprintActivity, updatePartnerSprint,
   type AnnotationPartner, type DatasetEngagement, type PartnerSprint,
 } from "../api/client";
-import { useCurrentUser } from "../api/useCurrentUser";
 import { WorkTimeTable, formatWorkingMinutes } from "./EngagementActivity";
 
 const vietnamTime = "Asia/Ho_Chi_Minh";
@@ -25,11 +26,12 @@ const stateTones = { upcoming: "info", active: "success", ended: "neutral" } as 
 type SprintFields = { name: string; partner_id: number; period: [Dayjs, Dayjs]; engagement_ids: number[] };
 type Management = { partners: AnnotationPartner[]; engagements: DatasetEngagement[] };
 
-function SprintLog({ item, jobs }: { item: PartnerSprint; jobs: ReadonlySet<number> }): JSX.Element {
+function SprintLog({ item, jobs, userId }: {
+  item: PartnerSprint; jobs: ReadonlySet<number>; userId: number | undefined;
+}): JSX.Element {
   const [page, setPage] = useState(1);
-  const user = useCurrentUser();
   const activity = useQuery({
-    queryKey: ["sprint-activity", user?.user_id, item.id, item.starts_on, item.ends_on, page],
+    queryKey: ["sprint-activity", userId, item.id, item.starts_on, item.ends_on, page],
     queryFn: ({ signal }) => getSprintActivity(item.id, page, signal),
     staleTime: 30_000,
   });
@@ -105,8 +107,8 @@ export default function PartnerSprints({
   management, engagements,
 }: { management: Management | null; engagements: DatasetEngagement[] }): JSX.Element {
   const queryClient = useQueryClient();
-  const user = useCurrentUser();
-  const queryKey = ["partner-sprints", user?.user_id];
+  const userId = useSelector((state: CombinedState) => state.auth.user?.id);
+  const queryKey = ["partner-sprints", userId];
   const sprints = useQuery({
     queryKey, queryFn: ({ signal }) => getPartnerSprints(signal),
   });
@@ -137,7 +139,7 @@ export default function PartnerSprints({
       setDialog(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey }),
-        queryClient.invalidateQueries({ queryKey: ["sprint-activity", user?.user_id, result.id] }),
+        queryClient.invalidateQueries({ queryKey: ["sprint-activity", userId, result.id] }),
       ]);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -187,7 +189,7 @@ export default function PartnerSprints({
         <div className="partner-sprint-datasets">{item.engagements.map((row) => <Tag key={row.id}>{row.name} · #{row.id}</Tag>)}</div>
       </div>
       <SprintLog key={`${item.id}:${item.starts_on}:${item.ends_on}:${item.engagements.map((row) => row.id).join(",")}`}
-        item={item} jobs={visibleJobIds} />
+        item={item} jobs={visibleJobIds} userId={userId} />
     </>}
     {management && dialog && <SprintEditor key={dialog === "new" ? "new" : dialog.id}
       management={management} dialog={dialog} busy={busy} error={error}
