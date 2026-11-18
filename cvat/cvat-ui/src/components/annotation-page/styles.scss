@@ -310,6 +310,13 @@
     display: flex;
     justify-content: flex-end;
 
+    .ant-btn-link.cvat-annotation-header-button {
+        width: auto;
+        min-width: $grid-unit-size * 6;
+        flex-shrink: 0;
+        padding: 0 $grid-unit-size * 0.5;
+    }
+
     > div {
         display: flex;
         height: 48px;

@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -38,17 +39,17 @@ function ProfilePageComponent(): JSX.Element {
         {
             key: 'profile',
             icon: <UserOutlined />,
-            label: <Text data-testid='profile-info-tab' className='cvat-profile-page-menu-item-profile'>Thông tin cá nhân</Text>,
+            label: <Text data-testid='profile-info-tab' className='cvat-profile-page-menu-item-profile'>{translate('Thông tin cá nhân')}</Text>,
         },
         {
             key: 'security',
             icon: <LockOutlined />,
-            label: <Text data-testid='profile-security-tab' className='cvat-profile-page-menu-item-security'>{user?.accountType === 'annotator' ? 'Mật khẩu' : 'Mật khẩu & API key'}</Text>,
+            label: <Text data-testid='profile-security-tab' className='cvat-profile-page-menu-item-security'>{user?.accountType === 'annotator' ? translate('Mật khẩu') : translate('Mật khẩu & API key')}</Text>,
         },
         {
             key: 'privacy-consent',
             icon: <BellOutlined />,
-            label: <Text className='cvat-profile-page-menu-item-privacy-consent'>Quyền riêng tư</Text>,
+            label: <Text className='cvat-profile-page-menu-item-privacy-consent'>{translate('Quyền riêng tư')}</Text>,
         },
     ];
 
@@ -83,12 +84,11 @@ function ProfilePageComponent(): JSX.Element {
             { fetching ? <CVATLoadingSpinner size='large' /> : null }
             <header className='hub-personal-profile-heading'>
                 <div>
-                    <Title level={2} className='cvat-profile-page-welcome'>Hồ sơ cá nhân</Title>
+                    <Title level={2} className='cvat-profile-page-welcome'>{translate('Hồ sơ cá nhân')}</Title>
                     <Typography.Paragraph>
-                        {user?.username} · Thông tin và bảo mật tài khoản dùng chung cho Dataset Hub và CVAT.
-                    </Typography.Paragraph>
+                        {user?.username}{` ${translate('· Thông tin và bảo mật tài khoản dùng chung cho Dataset Hub và CVAT.')}`}</Typography.Paragraph>
                 </div>
-                {user?.isStaff && <Link to='/admin/users' className='ant-btn ant-btn-default' data-testid='profile-manage-accounts'>Quản lý tài khoản</Link>}
+                {user?.isStaff && <Link to='/admin/users' className='ant-btn ant-btn-default' data-testid='profile-manage-accounts'>{translate('Quản lý tài khoản')}</Link>}
             </header>
             <Row justify='center' align='middle' className='cvat-profile-page-wrapper'>
                 <Col

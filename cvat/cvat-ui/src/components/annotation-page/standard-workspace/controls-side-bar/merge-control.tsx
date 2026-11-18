@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import React from 'react';
 import Icon from '@ant-design/icons';
 
@@ -32,10 +33,9 @@ function MergeControl(props: Props): JSX.Element {
         <Icon className='cvat-merge-control cvat-disabled-canvas-control' component={MergeIcon} />
     ) : (
         <CVATTooltip
-            title={`Merge shapes/tracks ${
-                canvasInstance instanceof Canvas ?
-                    normalizedKeyMap.SWITCH_MERGE_MODE_STANDARD_CONTROLS :
-                    normalizedKeyMap.SWITCH_MERGE_MODE_STANDARD_3D_CONTROLS}`}
+            title={formatMessage('Merge shapes/tracks {0}', [String(canvasInstance instanceof Canvas ?
+                normalizedKeyMap.SWITCH_MERGE_MODE_STANDARD_CONTROLS :
+                normalizedKeyMap.SWITCH_MERGE_MODE_STANDARD_3D_CONTROLS)])}
             placement='right'
         >
             <Icon {...dynamicIconProps} component={MergeIcon} />

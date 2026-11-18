@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import {
   useEffect, useMemo, useRef, useState,
 } from "react";
@@ -48,11 +49,11 @@ export default function ImageCanvas({
     item.width, item.height]);
   useEffect(() => setFailed(false), [item.url]);
   return <div className="hub-image-canvas" data-testid="image-label-canvas">
-    <InferCanvas url={item.url} alt={`Ảnh ${item.original_name} và ${objects.length} nhãn`} regions={regions}
+    <InferCanvas url={item.url} alt={formatMessage("Ảnh {0} và {1} nhãn", [String(item.original_name), String(objects.length)])} regions={regions}
       selection={selection}
       onSelect={select("canvas")} onError={() => setFailed(true)}>
       {failed && <Alert type="error" showIcon message=
-        "Không tải được ảnh từ storage. Đóng và mở lại ảnh để tải lại." />}
+        {translate("Không tải được ảnh từ storage. Đóng và mở lại ảnh để tải lại.")} />}
     </InferCanvas>
   </div>;
 }

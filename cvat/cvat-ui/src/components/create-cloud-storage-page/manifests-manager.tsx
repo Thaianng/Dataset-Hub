@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useEffect } from 'react';
 import { DeleteOutlined, PlusCircleOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import Button from 'antd/lib/button';
@@ -58,18 +59,16 @@ export default function ManifestsManager(props: Props): JSX.Element {
             <Form.Item
                 className='cvat-manifests-manager-form-item'
                 label={(
-                    <>
-                        Manifests
-                        <Tooltip title='Click to open guide'>
-                            <Button
-                                type='link'
-                                target='_blank'
-                                className='cvat-cloud-storage-help-button'
-                                href={DATASET_MANIFEST_GUIDE_URL}
-                            >
-                                <QuestionCircleOutlined />
-                            </Button>
-                        </Tooltip>
+                    <>{translate('Manifests')}<Tooltip title={translate('Click to open guide')}>
+                        <Button
+                            type='link'
+                            target='_blank'
+                            className='cvat-cloud-storage-help-button'
+                            href={DATASET_MANIFEST_GUIDE_URL}
+                        >
+                            <QuestionCircleOutlined />
+                        </Button>
+                    </Tooltip>
                     </>
                 )}
             />
@@ -88,12 +87,12 @@ export default function ManifestsManager(props: Props): JSX.Element {
                                                 rules={[
                                                     {
                                                         required: true,
-                                                        message: 'Please specify a manifest name',
+                                                        message: translate('Please specify a manifest name'),
                                                     },
                                                     {
                                                         type: 'string',
                                                         pattern: /^.*\.(jsonl)$/,
-                                                        message: 'Manifest file must have .jsonl extension',
+                                                        message: translate('Manifest file must have .jsonl extension'),
                                                     },
                                                 ]}
                                                 initialValue={field.name}
@@ -126,9 +125,7 @@ export default function ManifestsManager(props: Props): JSX.Element {
             </Form.List>
             <Row justify='start'>
                 <Col>
-                    <Button onClick={onAddManifestItem} className='cvat-add-manifest-button'>
-                        Add manifest
-                        <PlusCircleOutlined />
+                    <Button onClick={onAddManifestItem} className='cvat-add-manifest-button'>{translate('Add manifest')}<PlusCircleOutlined />
                     </Button>
                 </Col>
             </Row>
@@ -138,7 +135,7 @@ export default function ManifestsManager(props: Props): JSX.Element {
                         <Alert
                             showIcon
                             type='info'
-                            message='We highly recommend attaching a manifest file to reduce the number of requests to the bucket'
+                            message={translate('We highly recommend attaching a manifest file to reduce the number of requests to the bucket')}
                         />
                     </Col>
                 </Row>

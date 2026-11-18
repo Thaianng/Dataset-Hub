@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React, { useEffect } from 'react';
 import { useSelector } from 'react-redux';
@@ -35,8 +36,8 @@ function UpdateWebhookPage(): JSX.Element {
                 }
             }).catch((error: unknown) => {
                 notification.error({
-                    message: 'Failed to fetch the webhook',
-                    description: error instanceof Error ? error.message : 'Unknown error',
+                    message: translate('Failed to fetch the webhook'),
+                    description: error instanceof Error ? error.message : translate('Unknown error'),
                 });
             });
         } else {
@@ -49,9 +50,7 @@ function UpdateWebhookPage(): JSX.Element {
             <Row justify='center' align='middle'>
                 <Col md={20} lg={16} xl={14} xxl={9}>
                     <Button className='cvat-webhooks-go-back' onClick={() => history.goBack()} type='link' size='large'>
-                        <LeftOutlined />
-                        Back to webhooks
-                    </Button>
+                        <LeftOutlined />{translate('Back to webhooks')}</Button>
                 </Col>
             </Row>
             <Row justify='center' align='top' className='cvat-create-webhook-form-wrapper'>

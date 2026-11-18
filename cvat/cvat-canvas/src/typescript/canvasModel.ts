@@ -80,6 +80,12 @@ export enum ColorBy {
 }
 
 export interface Configuration {
+    textLabels?: {
+        rotationHint: string;
+        layer: string;
+        score: string;
+        votes: string;
+    };
     smoothImage?: boolean;
     autoborders?: boolean;
     snapToPoint?: boolean;
@@ -411,6 +417,12 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
                 width: 0,
             },
             configuration: {
+                textLabels: {
+                    rotationHint: 'Hold Shift to snap angle',
+                    layer: 'Layer',
+                    score: 'Score',
+                    votes: 'Votes',
+                },
                 smoothImage: true,
                 autoborders: false,
                 snapToPoint: false,
@@ -950,6 +962,14 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
     }
 
     public configure(configuration: Configuration): void {
+        if ('textLabels' in configuration) {
+            const labels = configuration.textLabels;
+            if (!labels || [labels.rotationHint, labels.layer, labels.score, labels.votes]
+                .some((value) => typeof value !== 'string')) {
+                throw new TypeError('Canvas textLabels requires rotationHint, layer, score and votes strings.');
+            }
+            this.data.configuration.textLabels = { ...labels };
+        }
         if (typeof configuration.displayAllText === 'boolean') {
             this.data.configuration.displayAllText = configuration.displayAllText;
         }

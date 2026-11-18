@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import { AnyAction, Store } from 'redux';
 import { ThunkAction, ThunkDispatch } from 'utils/redux';
 import isAbleToChangeFrame from 'utils/is-able-to-change-frame';
@@ -410,11 +411,11 @@ export function changeAnnotationTask(task: AnnotationTask): ThunkAction<void> {
         const available = availableAnnotationTasks(state.job.labels, state.annotations.states, state.job
             .taskCategories);
         if (!available.includes(task)) {
-            throw new Error(`Tác vụ ${annotationTaskNames[task]} chưa được cấu hình cho dataset hoặc job này.`);
+            throw new Error(formatMessage('Tác vụ {0} chưa được cấu hình cho dataset hoặc job này.', [String(annotationTaskNames[task])]));
         }
         if (state.canvas.activeControl !== ActiveControl.CURSOR || state.editing.objectState ||
             (state.canvas.instance instanceof Canvas && state.canvas.instance.mode() !== Canvas2DMode.IDLE)) {
-            throw new Error('Hoàn tất thao tác đang làm hoặc nhấn Esc trước khi đổi tác vụ.');
+            throw new Error(translate('Hoàn tất thao tác đang làm hoặc nhấn Esc trước khi đổi tác vụ.'));
         }
         dispatch({
             type: AnnotationActionTypes.CHANGE_ANNOTATION_TASK,
@@ -574,11 +575,11 @@ export function propagateObjectAsync(from: number, to: number): ThunkAction {
         try {
             const objectState = objectStates.find((_state: any) => _state.clientID === activatedStateID);
             if (!objectState) {
-                throw new Error('There is not an activated object state to be propagated');
+                throw new Error(translate('There is not an activated object state to be propagated'));
             }
 
             if (!sessionInstance) {
-                throw new Error('SessionInstance is not defined, propagation is not possible');
+                throw new Error(translate('SessionInstance is not defined, propagation is not possible'));
             }
 
             const states = cvat.utils.propagateShapes<ObjectState>([objectState], from, to, frameNumbers);
@@ -619,7 +620,7 @@ export function removeObjectAsync(objectState: ObjectState, force: boolean): Thu
                     },
                 });
             } else {
-                throw new Error('Could not remove the locked object');
+                throw new Error(translate('Could not remove the locked object'));
             }
         } catch (error) {
             dispatch({
@@ -799,7 +800,7 @@ export function changeFrameAsync(
 
         try {
             if (toFrame < job.startFrame || toFrame > job.stopFrame) {
-                throw Error(`Required frame ${toFrame} is out of the current job`);
+                throw Error(formatMessage('Required frame {0} is out of the current job', [String(toFrame)]));
             }
 
             if (toFrame === frame && !forceUpdate) {
@@ -1054,7 +1055,7 @@ export function getJobAsync({
             });
 
             if (!Number.isInteger(taskID) || !Number.isInteger(jobID)) {
-                throw new Error('Requested resource id is not valid');
+                throw new Error(translate('Requested resource id is not valid'));
             }
 
             const start = Date.now();
@@ -1382,7 +1383,7 @@ export function createAnnotationsAsync(
                 [Workspace.STANDARD, Workspace.REVIEW].includes(workspace) &&
                 !matchesAnnotationTask(state, taskContext));
             if (mismatched) {
-                throw new Error(`Nhãn không thuộc ${annotationTaskNames[taskContext]}. Chọn đúng tác vụ hoặc Tất cả.`);
+                throw new Error(formatMessage('Nhãn không thuộc {0}. Chọn đúng tác vụ hoặc Tất cả.', [String(annotationTaskNames[taskContext])]));
             }
             const clientIds = await jobInstance.annotations.put(statesToCreate);
             // Reveal layers after creation so newly created objects are immediately visible.
@@ -1421,7 +1422,7 @@ export function assignObjectBox(object: ObjectState): ThunkAction<void> {
             state.annotation.annotations.saving.uploading || state.annotation.historyPreview) {
             dispatch({
                 type: AnnotationActionTypes.CREATE_ANNOTATIONS_FAILED,
-                payload: { error: new Error('Không thể gán vùng khi nhãn bị khóa hoặc job đang lưu.') },
+                payload: { error: new Error(translate('Không thể gán vùng khi nhãn bị khóa hoặc job đang lưu.')) },
             });
             return;
         }
@@ -1445,17 +1446,17 @@ export function assignObjectBox(object: ObjectState): ThunkAction<void> {
                 const commit = async (): Promise<void> => {
                     const current = getState();
                     if (current.annotation.job.instance !== job || current.annotation.player.frame.number !== frame) {
-                        throw new Error('Ảnh đã thay đổi trong khi gán vùng. Chọn lại object trên ảnh hiện tại.');
+                        throw new Error(translate('Ảnh đã thay đổi trong khi gán vùng. Chọn lại object trên ảnh hiện tại.'));
                     }
                     if (!('points' in data) || !Array.isArray(data.points) || data.points.length !== 4 ||
                         !data.points.every((point) => typeof point === 'number' && Number.isFinite(point))) {
-                        throw new Error('Vùng của object cần bốn tọa độ hợp lệ.');
+                        throw new Error(translate('Vùng của object cần bốn tọa độ hợp lệ.'));
                     }
                     const collection = await job.annotations.export();
                     const original = collection.tags.find((tag) => tag.clientID === object.clientID);
                     if (!original || object.lock || original.label_id !== object.label.id ||
                         original.attributes.some((attribute) => attributes[attribute.spec_id] !== attribute.value)) {
-                        throw new Error('Object đã thay đổi trong khi gán vùng. Chọn lại object.');
+                        throw new Error(translate('Object đã thay đổi trong khi gán vùng. Chọn lại object.'));
                     }
                     await job.annotations.commit({
                         shapes: [{
@@ -1709,7 +1710,7 @@ export function pasteShapeAsync(): ThunkAction {
 
         if (initialState && canvasInstance) {
             if (!matchesAnnotationTask(initialState, taskContext)) {
-                message.warning(`Nhãn sao chép không thuộc ${annotationTaskNames[taskContext]}. Chọn Tất cả để dán.`);
+                message.warning(formatMessage('Nhãn sao chép không thuộc {0}. Chọn Tất cả để dán.', [String(annotationTaskNames[taskContext])]));
                 return;
             }
             const activeControl = ShapeTypeToControl[initialState.shapeType as ShapeType] || ActiveControl.CURSOR;
@@ -1782,7 +1783,7 @@ export function repeatDrawShapeAsync(): ThunkAction {
 
         if (!taskLabels(labels, taskContext).some((label) => label.id === activeLabelID) ||
             (activeObjectType !== ObjectType.TAG && !taskAllowsShape(taskContext, activeShapeType))) {
-            message.warning(`Chọn nhãn của tác vụ ${annotationTaskNames[taskContext]} trước khi gán nhãn.`);
+            message.warning(formatMessage('Chọn nhãn của tác vụ {0} trước khi gán nhãn.', [String(annotationTaskNames[taskContext])]));
             return;
         }
         let activeControl = ActiveControl.CURSOR;
@@ -1816,7 +1817,7 @@ export function repeatDrawShapeAsync(): ThunkAction {
 
         const [activeLabel] = labels.filter((label: any) => label.id === activeLabelID);
         if (!activeLabel) {
-            throw new Error(`Label with ID ${activeLabelID}, was not found`);
+            throw new Error(formatMessage('Label with ID {0}, was not found', [String(activeLabelID)]));
         }
 
         if (activeObjectType === ObjectType.TAG) {

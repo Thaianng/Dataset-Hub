@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -83,9 +84,7 @@ function FrameTags(): JSX.Element {
                             key={tag.clientID}
                         >
                             {tag.label.name}
-                            {' '}
-                            (GT)
-                        </Tag>
+                            {' '}{translate('(GT)')}</Tag>
                     ))}
             </div>
         </>

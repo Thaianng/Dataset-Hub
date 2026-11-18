@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useEffect } from 'react';
 import { SortableContainer, SortableElement } from 'react-sortable-hoc';
 import {
@@ -58,7 +59,7 @@ const SortableItem = SortableElement<SortableItemProps>(
             <div className='cvat-sorting-field'>
                 <Radio.Button disabled={valueIndex > anchorIndex}>{value}</Radio.Button>
                 <div>
-                    <CVATTooltip overlay={appliedSorting[value]?.startsWith('-') ? 'Descending sort' : 'Ascending sort'}>
+                    <CVATTooltip overlay={appliedSorting[value]?.startsWith('-') ? translate('Descending sort') : translate('Ascending sort')}>
                         <Button className='cvat-switch-sort-order-button' type='text' disabled={!isActiveField} onClick={onClick}>
                             {
                                 isDescendingField ? (
@@ -204,9 +205,7 @@ function SortingModalComponent(props: Props): JSX.Element {
                 className='cvat-switch-sort-constructor-button'
                 type='default'
                 onClick={() => onVisibleChange(!visible)}
-            >
-                Sort by
-                <OrderedListOutlined />
+            >{translate('Sort by')}<OrderedListOutlined />
             </Button>
         </Popover>
     );

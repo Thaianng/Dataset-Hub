@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useMemo, useState } from "react";
 import { useHistory } from "react-router-dom";
 import SyntheticToggle from "../components/SyntheticToggle";
@@ -35,10 +36,10 @@ import { uuid4 } from "../uuid";
 type Step = "meta" | "task" | "images" | "labels" | "done";
 
 const STEPS: { key: Step; label: string; description: string }[] = [
-  { key: "meta", label: "Thông tin", description: "Tên, quyền truy cập và mô tả" },
-  { key: "task", label: "Task & nhãn", description: "Mục đích và định dạng nhãn" },
-  { key: "images", label: "Dữ liệu ảnh", description: "Chọn file hoặc thư mục ảnh" },
-  { key: "labels", label: "Nhãn dữ liệu", description: "Kiểm tra và tải file nhãn" },
+  { key: "meta", label: translate("Thông tin"), description: translate("Tên, quyền truy cập và mô tả") },
+  { key: "task", label: translate("Task & nhãn"), description: translate("Mục đích và định dạng nhãn") },
+  { key: "images", label: translate("Dữ liệu ảnh"), description: translate("Chọn file hoặc thư mục ảnh") },
+  { key: "labels", label: translate("Nhãn dữ liệu"), description: translate("Kiểm tra và tải file nhãn") },
 ];
 
 function slugify(value: string): string {
@@ -153,7 +154,7 @@ export default function NewDatasetPage(): React.JSX.Element {
     setStep("done");
     if (!id || !labelTask) return;
     if (!activeTask?.annotation_contract.cvat_formats.includes(labelFormat)) {
-      setLabelNote(activeTask?.annotation_contract.limitations ?? "Chọn task để xem khả năng gán nhãn.");
+      setLabelNote(activeTask?.annotation_contract.limitations ?? translate("Chọn task để xem khả năng gán nhãn."));
       return;
     }
     setProvisioning(true);
@@ -161,9 +162,9 @@ export default function NewDatasetPage(): React.JSX.Element {
     try {
       const result = await provisionCVAT(id, { task: labelTask, labels: [], capacity: 500 });
       setLabelProjects(result);
-      if (result.length > 0) push(`Đã mở ${result.length} task gán nhãn trên CVAT`);
+      if (result.length > 0) push(formatMessage("Đã mở {0} task gán nhãn trên CVAT", [String(result.length)]));
       if (result.length === 0) {
-        setLabelNote("Chưa có ảnh trong bộ để gán nhãn. Mở tab Gán nhãn sau khi ảnh về đủ.");
+        setLabelNote(translate("Chưa có ảnh trong bộ để gán nhãn. Mở tab Gán nhãn sau khi ảnh về đủ."));
       }
     } catch (err) {
       setLabelNote(err instanceof ApiError ? err.message : String(err));
@@ -173,9 +174,9 @@ export default function NewDatasetPage(): React.JSX.Element {
   }
 
   const missing = [
-    prettyName.trim() === "" && "tên hiển thị",
+    prettyName.trim() === "" && translate("tên hiển thị"),
     effectiveSlug === "" && "slug",
-    owner.trim() === "" && "danh tính người dùng (đang tải /v1/me)",
+    owner.trim() === "" && translate("danh tính người dùng (đang tải /v1/me)"),
   ].filter((value): value is string => typeof value === "string");
   const metaValid = missing.length === 0;
   const activeSteps = STEPS;
@@ -208,7 +209,7 @@ export default function NewDatasetPage(): React.JSX.Element {
         task_categories: selectedTasks,
       });
       setDatasetId(id);
-      push(`Đã đăng ký dataset ${effectiveSlug}`);
+      push(formatMessage("Đã đăng ký dataset {0}", [String(effectiveSlug)]));
       setStep(activeTask && !activeTask.modalities.includes("image") ? "labels" : "images");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
@@ -396,8 +397,7 @@ export default function NewDatasetPage(): React.JSX.Element {
           metadata: { uploaded_via: "web-registry" },
         });
         push(
-          `Đã nộp ${file.name} (${activeFormat.label}) — gắn ${assets.length} ảnh${
-            report.supported ? `, phủ ${report.coverage_pct}% bộ` : ", không đối chiếu được"}`,
+          formatMessage("Đã nộp {0} ({1}) — gắn {2} ảnh{3}", [String(file.name), String(activeFormat.label), String(assets.length), String(report.supported ? `, phủ ${report.coverage_pct}% bộ` : ", không đối chiếu được")]),
         );
       }
       void finish(datasetId);
@@ -412,11 +412,11 @@ export default function NewDatasetPage(): React.JSX.Element {
     <>
 
       <div className="wizard hub-management-page" data-testid="NewDatasetPage">
-        <DatasetTabHeader title="Tạo dataset" description={null}
-          actions={<span className="hub-tab-count">Bước {Math.min(currentStepIndex + 1, activeSteps.length)} / {activeSteps.length}</span>} />
+        <DatasetTabHeader title={translate("Tạo dataset")} description={null}
+          actions={<span className="hub-tab-count">{`${translate("Bước")} `}{Math.min(currentStepIndex + 1, activeSteps.length)} / {activeSteps.length}</span>} />
 
         <div className="wizard-layout">
-          <aside className="wizard-sidebar" aria-label="Các bước tạo dataset">
+          <aside className="wizard-sidebar" aria-label={translate("Các bước tạo dataset")}>
             <div className="wizard-steps">
               {activeSteps.map((item, index) => {
                 const isDone = currentStepIndex > index;
@@ -448,7 +448,7 @@ export default function NewDatasetPage(): React.JSX.Element {
 
           <main className="wizard-content">
             <div className="wizard-mobile-progress">
-              <span>Bước {Math.min(currentStepIndex + 1, activeSteps.length)} / {activeSteps.length}</span>
+              <span>{`${translate("Bước")} `}{Math.min(currentStepIndex + 1, activeSteps.length)} / {activeSteps.length}</span>
               <div>
                 <i style={{ width: `${Math.max(progress, 8)}%` }} />
               </div>
@@ -458,21 +458,19 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "meta" && (
               <section className="wizard-panel">
-                <h2>Thông tin bộ dữ liệu</h2>
-                <p className="empty-hint">
-                  Những thông tin này giúp mọi người tìm kiếm và sử dụng bộ dữ liệu đúng mục đích.
-                </p>
+                <h2>{translate("Thông tin bộ dữ liệu")}</h2>
+                <p className="empty-hint">{translate("Những thông tin này giúp mọi người tìm kiếm và sử dụng bộ dữ liệu đúng mục đích.")}</p>
                 <div className="form-grid">
                   <label>
-                    <span>Tên hiển thị *</span>
+                    <span>{translate("Tên hiển thị *")}</span>
                     <input
                       data-testid="dataset-new-name" value={prettyName}
                       onChange={(event) => setPrettyName(event.target.value)}
-                      placeholder="Road Signs VN"
+                      placeholder={translate("Road Signs VN")}
                     />
                   </label>
                   <label>
-                    <span>Slug *</span>
+                    <span>{translate("Slug *")}</span>
                     <input
                       data-testid="dataset-new-slug" value={effectiveSlug}
                       onChange={(event) => {
@@ -483,14 +481,12 @@ export default function NewDatasetPage(): React.JSX.Element {
                     />
                   </label>
                   <label>
-                    <span>Người tạo</span>
+                    <span>{translate("Người tạo")}</span>
                     <input value={owner || "đang tải…"} readOnly disabled />
-                    <small className="hint">
-                      Tài khoản đang đăng nhập.
-                    </small>
+                    <small className="hint">{translate("Tài khoản đang đăng nhập.")}</small>
                   </label>
                   <label>
-                    <span>License</span>
+                    <span>{translate("License")}</span>
                     <select value={license} onChange={(event) => setLicense(event.target.value)}>
                       {LICENSES.map((item) => (
                         <option key={item} value={item}>
@@ -500,7 +496,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                     </select>
                   </label>
                   <label>
-                    <span>Vòng đời</span>
+                    <span>{translate("Vòng đời")}</span>
                     <select
                       value={status}
                       onChange={(event) => setStatus(event.target.value as DatasetStatus)}
@@ -513,30 +509,30 @@ export default function NewDatasetPage(): React.JSX.Element {
                     </select>
                   </label>
                   <label>
-                    <span>Phạm vi</span>
+                    <span>{translate("Phạm vi")}</span>
                     <select
                       value={visibility}
                       onChange={(event) => setVisibility(event.target.value as Visibility)}
                     >
-                      <option value="private">private</option>
-                      <option value="internal">internal</option>
-                      <option value="public">public</option>
-                      <option value="restricted">restricted (hạn chế)</option>
-                      <option value="confidential">confidential (mật)</option>
+                      <option value={"private"}>{translate("private")}</option>
+                      <option value={"internal"}>{translate("internal")}</option>
+                      <option value={"public"}>{translate("public")}</option>
+                      <option value="restricted">{translate("restricted (hạn chế)")}</option>
+                      <option value="confidential">{translate("confidential (mật)")}</option>
                     </select>
                   </label>
                   <SyntheticToggle checked={isSynthetic} onChange={setIsSynthetic} testId="dataset-new-synthetic" />
                   <label className="span-2">
-                    <span>Mô tả</span>
+                    <span>{translate("Mô tả")}</span>
                     <textarea
                       rows={3}
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
-                      placeholder="Ảnh biển báo giao thông chụp từ camera hành trình…"
+                      placeholder={translate("Ảnh biển báo giao thông chụp từ camera hành trình…")}
                     />
                   </label>
                   <label className="span-2">
-                    <span>Tags (phân tách bằng dấu phẩy)</span>
+                    <span>{translate("Tags (phân tách bằng dấu phẩy)")}</span>
                     <input
                       value={tagInput}
                       onChange={(event) => setTagInput(event.target.value)}
@@ -545,7 +541,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                   </label>
                 </div>
 
-                <h3>Ngôn ngữ</h3>
+                <h3>{translate("Ngôn ngữ")}</h3>
                 <div className="task-grid">
                   {LANGUAGES.map((item) => (
                     <button
@@ -562,20 +558,17 @@ export default function NewDatasetPage(): React.JSX.Element {
 
                 <div className="wizard-actions">
                   {!metaValid && (
-                    <span className="empty-hint" style={{ alignSelf: "center", margin: 0 }}>
-                      Còn thiếu: {missing.join(", ")}
+                    <span className="empty-hint" style={{ alignSelf: "center", margin: 0 }}>{`${translate("Còn thiếu:")} `}{missing.join(", ")}
                     </span>
                   )}
-                  <button className="btn primary" data-testid="dataset-new-next" disabled={!metaValid} onClick={() => setStep("task")}>
-                    Tiếp: chọn nhãn →
-                  </button>
+                  <button className="btn primary" data-testid="dataset-new-next" disabled={!metaValid} onClick={() => setStep("task")}>{translate("Tiếp: chọn nhãn →")}</button>
                 </div>
               </section>
             )}
 
             {step === "task" && (
               <section className="wizard-panel">
-                <h2>Tác vụ <small>Chọn nhiều</small></h2>
+                <h2>{`${translate("Tác vụ")} `}<small>{translate("Chọn nhiều")}</small></h2>
                 {taskGroups.map(([category, items]) => (
                   <div key={category} className="section">
                     <h3>{category}</h3>
@@ -597,7 +590,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                           <TaskIllustration task={task.task} />
                           <span className="task-card-check" aria-hidden="true">{selectedTasks.includes(task.task) ? "✓" : ""}</span>
                           <strong>{task.label}</strong>
-                          <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? "Gán nhãn · Save · Version" : task.task === "video-classification" ? "Chưa có ingest video" : "Nhận file · chưa có editor"}</span>
+                          <span className={`task-card-support ${task.annotation_contract.cvat_formats.length ? "editable" : ""}`}>{task.annotation_contract.cvat_formats.length ? translate("Gán nhãn · Save · Version") : task.task === "video-classification" ? translate("Chưa có ingest video") : translate("Nhận file · chưa có editor")}</span>
                         </button>
                       ))}
                     </div>
@@ -606,7 +599,7 @@ export default function NewDatasetPage(): React.JSX.Element {
 
                 {selectedTasks.length > 0 && (
                   <div className="section">
-                    <h3>Nhãn sẽ nộp cho task nào?</h3>
+                    <h3>{translate("Nhãn sẽ nộp cho task nào?")}</h3>
                     <div className="task-grid">
                       {selectedTasks.map((key) => {
                         const task = tasks.find((item) => item.task === key);
@@ -627,7 +620,7 @@ export default function NewDatasetPage(): React.JSX.Element {
 
                     {activeTask && (
                       <>
-                        <h3>Định dạng file nhãn</h3>
+                        <h3>{translate("Định dạng file nhãn")}</h3>
                         <div className="format-list">
                           {activeTask.formats.map((format) => (
                             <label
@@ -648,8 +641,8 @@ export default function NewDatasetPage(): React.JSX.Element {
                                   {format.label}
                                   <span className="tiny-pill">
                                     {format.cardinality === "single_file" ?
-                                      "1 file chung cho cả bộ" :
-                                      "1 file cho mỗi ảnh"}
+                                      translate("1 file chung cho cả bộ") :
+                                      translate("1 file cho mỗi ảnh")}
                                   </span>
                                 </div>
                                 <div className="format-hint">
@@ -666,11 +659,9 @@ export default function NewDatasetPage(): React.JSX.Element {
                 )}
 
                 <div className="wizard-actions">
-                  <button className="btn" onClick={() => setStep("meta")}>
-                    ← Quay lại
-                  </button>
+                  <button className="btn" onClick={() => setStep("meta")}>{translate("← Quay lại")}</button>
                   <button className="btn primary" data-testid="dataset-new-create" disabled={busy} onClick={handleCreate}>
-                    {busy ? "Đang tạo…" : "Tạo dataset & tiếp tục →"}
+                    {busy ? translate("Đang tạo…") : translate("Tạo dataset & tiếp tục →")}
                   </button>
                 </div>
               </section>
@@ -678,14 +669,14 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "images" && (
               <section className="wizard-panel">
-                <h2>Upload ảnh</h2>
+                <h2>{translate("Upload ảnh")}</h2>
                 <div className="task-grid">
                   {(
                     [
-                      ["files", "Chọn nhiều file"],
-                      ["folder", "Chọn cả thư mục"],
-                      ["zip", "Nộp file .zip"],
-                      ["link", "Kéo từ link nguồn"],
+                      ["files", translate("Chọn nhiều file")],
+                      ["folder", translate("Chọn cả thư mục")],
+                      ["zip", translate("Nộp file .zip")],
+                      ["link", translate("Kéo từ link nguồn")],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -703,27 +694,23 @@ export default function NewDatasetPage(): React.JSX.Element {
 
                 {pickMode === "link" ? (
                   <>
-                    <p className="empty-hint">
-                      Dán link tới một prefix S3, một URL trực tiếp, hoặc một dataset Hugging
-                      Face. Nguồn bắt đầu tải ngay; theo dõi tại tab Nguồn. Với gói dữ liệu
-                      từ URL trực tiếp, chọn ảnh và nhãn sau khi giải nén.
-                    </p>
+                    <p className="empty-hint">{translate("Dán link tới một prefix S3, một URL trực tiếp, hoặc một dataset Hugging Face. Nguồn bắt đầu tải ngay; theo dõi tại tab Nguồn. Với gói dữ liệu từ URL trực tiếp, chọn ảnh và nhãn sau khi giải nén.")}</p>
                     <div className="form-grid">
                       <label>
-                        <span>Loại nguồn</span>
+                        <span>{translate("Loại nguồn")}</span>
                         <select
                           data-testid="dataset-source-kind" value={sourceKind}
                           onChange={(event) => setSourceKind(event.target.value as typeof sourceKind)
                           }
                         >
-                          <option value="huggingface">Hugging Face dataset</option>
-                          <option value="modelscope">ModelScope dataset</option>
-                          <option value="http">URL trực tiếp</option>
-                          <option value="s3">S3 prefix</option>
+                          <option value="huggingface">{translate("Hugging Face dataset")}</option>
+                          <option value="modelscope">{translate("ModelScope dataset")}</option>
+                          <option value="http">{translate("URL trực tiếp")}</option>
+                          <option value="s3">{translate("S3 prefix")}</option>
                         </select>
                       </label>
                       <label className="span-2">
-                        <span>Link nguồn</span>
+                        <span>{translate("Link nguồn")}</span>
                         <input
                           data-testid="dataset-source-uri" value={sourceUri}
                           onChange={(event) => setSourceUri(event.target.value)}
@@ -745,7 +732,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                         // key ép React dựng lại input khi đổi chế độ: đổi thuộc tính
                         // webkitdirectory trên một input đang sống thì trình duyệt bỏ qua.
                         key={pickMode}
-                        type="file"
+                        type={"file"}
                         multiple
                         accept={pickMode === "zip" ? ".zip" : "image/*"}
                         // webkitdirectory không có trong kiểu của React nên phải spread.
@@ -759,45 +746,41 @@ export default function NewDatasetPage(): React.JSX.Element {
                       </span>
                       <strong>
                         {imageFiles.length > 0 ?
-                          `${imageFiles.length} file đã sẵn sàng` :
-                          "Chọn dữ liệu để tải lên"}
+                          formatMessage("{0} file đã sẵn sàng", [String(imageFiles.length)]) :
+                          translate("Chọn dữ liệu để tải lên")}
                       </strong>
                       <span>
                         {pickMode === "folder" ?
-                          "Chọn một thư mục, cấu trúc đường dẫn sẽ được giữ nguyên" :
+                          translate("Chọn một thư mục, cấu trúc đường dẫn sẽ được giữ nguyên") :
                           pickMode === "zip" ?
-                            "Chọn một hoặc nhiều file .zip chứa ảnh" :
-                            "Chọn một hoặc nhiều file ảnh từ máy của bạn"}
+                            translate("Chọn một hoặc nhiều file .zip chứa ảnh") :
+                            translate("Chọn một hoặc nhiều file ảnh từ máy của bạn")}
                       </span>
-                      <em>Duyệt file</em>
+                      <em>{translate("Duyệt file")}</em>
                     </label>
                     {imageFiles.length > 0 && (
-                      <p className="stats">
-                        Đã chọn {imageFiles.length} file
-                        {pickMode === "zip" ?
-                          " — server sẽ bung từng file, giữ nguyên cấu trúc thư mục" :
-                          ""}
-                        {pickMode === "folder" ? " — đường dẫn tương đối được giữ để khớp nhãn" : ""}
+                      <p className="stats">{`${translate("Đã chọn")} `}{imageFiles.length}{` ${translate("file")}`}{pickMode === "zip" ?
+                        ` ${translate("— server sẽ bung từng file, giữ nguyên cấu trúc thư mục")}` :
+                        ""}
+                      {pickMode === "folder" ? ` ${translate("— đường dẫn tương đối được giữ để khớp nhãn")}` : ""}
                       </p>
                     )}
                   </>
                 )}
 
                 <div className="wizard-actions">
-                  <button className="btn" onClick={() => { void handleSkipImages(); }} disabled={busy}>
-                    Bỏ qua
-                  </button>
+                  <button className="btn" onClick={() => { void handleSkipImages(); }} disabled={busy}>{translate("Bỏ qua")}</button>
                   {pickMode === "link" ? (
                     <button
                       className="btn primary"
                       data-testid="dataset-source-download" onClick={handleRegisterSource}
                       disabled={busy || sourceUri.trim() === ""}
                     >
-                      {busy ? "Đang đăng ký…" : "Tải dữ liệu →"}
+                      {busy ? translate("Đang đăng ký…") : translate("Tải dữ liệu →")}
                     </button>
                   ) : (
                     <button className="btn primary" onClick={handleUploadImages} disabled={busy}>
-                      {busy ? "Đang upload…" : "Upload & tiếp tục →"}
+                      {busy ? translate("Đang upload…") : translate("Upload & tiếp tục →")}
                     </button>
                   )}
                 </div>
@@ -806,7 +789,7 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "labels" && (
               <section className="wizard-panel">
-                <h2>Upload nhãn</h2>
+                <h2>{translate("Upload nhãn")}</h2>
                 {activeTask && activeFormat ? (
                   <div className="note">
                     <b>
@@ -814,18 +797,16 @@ export default function NewDatasetPage(): React.JSX.Element {
                     </b>
                     <p>
                       {activeFormat.cardinality === "single_file" ?
-                        `Nộp MỘT file ${activeFormat.file_extensions.join("/")} chung cho cả bộ.` :
-                        `Nộp một file ${activeFormat.file_extensions.join("/")} cho mỗi ảnh.`}{" "}
-                      Nhãn sẽ được gắn vào {uploadedHashes.length} ảnh vừa upload.
-                    </p>
+                        formatMessage("Nộp MỘT file {0} chung cho cả bộ.", [String(activeFormat.file_extensions.join("/"))]) :
+                        formatMessage("Nộp một file {0} cho mỗi ảnh.", [String(activeFormat.file_extensions.join("/"))])}{" "}{`${translate("Nhãn sẽ được gắn vào")} `}{uploadedHashes.length}{` ${translate("ảnh vừa upload.")}`}</p>
                   </div>
                 ) : (
-                  <p className="empty-hint">Chưa chọn task/format ở bước 2 — bỏ qua bước này.</p>
+                  <p className="empty-hint">{translate("Chưa chọn task/format ở bước 2 — bỏ qua bước này.")}</p>
                 )}
                 {activeTask && <AnnotationGuide key={activeTask.task} task={activeTask} />}
                 <label className={`upload-zone compact ${labelFiles.length > 0 ? "has-files" : ""}`}>
                   <input
-                    type="file"
+                    type={"file"}
                     multiple={activeFormat?.cardinality === "per_asset"}
                     accept={activeFormat?.file_extensions.join(",")}
                     onChange={(event) => {
@@ -837,41 +818,35 @@ export default function NewDatasetPage(): React.JSX.Element {
                     <Icon name="doc" color="var(--violet)" />
                   </span>
                   <strong>
-                    {labelFiles.length > 0 ? `${labelFiles.length} file nhãn đã chọn` : "Chọn file nhãn"}
+                    {labelFiles.length > 0 ? formatMessage("{0} file nhãn đã chọn", [String(labelFiles.length)]) : translate("Chọn file nhãn")}
                   </strong>
                   <span>
                     {activeFormat ?
-                      `Hỗ trợ ${activeFormat.file_extensions.join(", ")}` :
-                      "Chọn task và định dạng ở bước trước"}
+                      formatMessage("Hỗ trợ {0}", [String(activeFormat.file_extensions.join(", "))]) :
+                      translate("Chọn task và định dạng ở bước trước")}
                   </span>
-                  <em>Duyệt file</em>
+                  <em>{translate("Duyệt file")}</em>
                 </label>
                 {activeTask?.modalities.includes("image") && uploadedHashes.length === 0 && labelFiles.length > 0 && (
-                  <div className="note error">
-                    Chưa có ảnh nào trong bộ này nên nhãn không có gì để trỏ tới. Quay lại
-                    bước 3 upload ảnh trước.
-                  </div>
+                  <div className="note error">{translate("Chưa có ảnh nào trong bộ này nên nhãn không có gì để trỏ tới. Quay lại bước 3 upload ảnh trước.")}</div>
                 )}
 
-                {checking && <p className="empty-hint">Đang đối chiếu nhãn với ảnh trong bộ…</p>}
+                {checking && <p className="empty-hint">{translate("Đang đối chiếu nhãn với ảnh trong bộ…")}</p>}
                 {match && !checking && (
                   <div className={`note ${match.supported && !match.fits ? "error" : ""}`}>
                     <b>
                       {!match.supported ?
-                        "Không kiểm được" :
+                        translate("Không kiểm được") :
                         match.fits ?
-                          "Nhãn khớp bộ dữ liệu" :
-                          "Nhãn KHÔNG khớp bộ dữ liệu"}
+                          translate("Nhãn khớp bộ dữ liệu") :
+                          translate("Nhãn KHÔNG khớp bộ dữ liệu")}
                     </b>
                     {match.record_count !== null ? <p>{match.reason}</p> : match.supported ? (
-                      <p>
-                        File nhãn nhắc tới {match.referenced_count} ảnh: khớp{" "}
-                        {match.matched_count}, không tìm thấy {match.unmatched_count}. Phủ{" "}
-                        {match.coverage_pct}% trong {match.dataset_asset_count} ảnh của bộ.
-                        {match.unmatched_references.length > 0 && (
+                      <p>{`${translate("File nhãn nhắc tới")} `}{match.referenced_count}{` ${translate("ảnh: khớp")}`}{" "}
+                        {match.matched_count}{`${translate(", không tìm thấy")} `}{match.unmatched_count}{translate(". Phủ")}{" "}
+                        {match.coverage_pct}{`${translate("% trong")} `}{match.dataset_asset_count}{` ${translate("ảnh của bộ.")}`}{match.unmatched_references.length > 0 && (
                           <>
-                            {" "}
-                            Không tìm thấy:{" "}
+                            {" "}{translate("Không tìm thấy:")}{" "}
                             <span className="mono">
                               {match.unmatched_references.slice(0, 5).join(", ")}
                             </span>
@@ -880,8 +855,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                         )}
                         {match.ambiguous_references.length > 0 && (
                           <>
-                            {" "}
-                            Tên trùng, khớp nhiều ảnh khác nhau (cần dùng đường dẫn đầy đủ):{" "}
+                            {" "}{translate("Tên trùng, khớp nhiều ảnh khác nhau (cần dùng đường dẫn đầy đủ):")}{" "}
                             <span className="mono">
                               {match.ambiguous_references.slice(0, 5).join(", ")}
                             </span>
@@ -892,27 +866,25 @@ export default function NewDatasetPage(): React.JSX.Element {
                         )}
                       </p>
                     ) : (
-                      <p>{match.reason} — vẫn nộp được, nhưng không xác nhận được nó thuộc bộ này.</p>
+                      <p>{match.reason}{` ${translate("— vẫn nộp được, nhưng không xác nhận được nó thuộc bộ này.")}`}</p>
                     )}
                   </div>
                 )}
                 <div className="wizard-actions">
-                  <button className="btn" onClick={() => { void finish(datasetId); }} disabled={busy}>
-                    Bỏ qua
-                  </button>
+                  <button className="btn" onClick={() => { void finish(datasetId); }} disabled={busy}>{translate("Bỏ qua")}</button>
                   <button
                     className="btn"
                     onClick={handleCheckLabels}
                     disabled={busy || checking || labelFiles.length === 0}
                   >
-                    {checking ? "Đang kiểm…" : "Kiểm nhãn trước"}
+                    {checking ? translate("Đang kiểm…") : translate("Kiểm nhãn trước")}
                   </button>
                   <button
                     className="btn primary"
                     onClick={handleUploadLabels}
                     disabled={busy || checking || (activeTask?.modalities.includes("image") && labelFiles.length > 0 && uploadedHashes.length === 0)}
                   >
-                    {busy ? "Đang nộp…" : "Nộp nhãn & hoàn tất →"}
+                    {busy ? translate("Đang nộp…") : translate("Nộp nhãn & hoàn tất →")}
                   </button>
                 </div>
               </section>
@@ -920,30 +892,23 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "done" && (
               <section className="wizard-panel">
-                <h2>Xong</h2>
+                <h2>{translate("Xong")}</h2>
                 <div className="note">
                   <b>{effectiveSlug}</b>
-                  <p>
-                    Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn
-                    ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành
-                    “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.
-                  </p>
+                  <p>{translate("Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.")}</p>
                 </div>
 
                 {provisioning && (
                   <div className="note">
-                    <b>Đang mở không gian gán nhãn…</b>
-                    <p>Đang giao tối đa 500 ảnh đầu tiên cùng nhãn có sẵn vào CVAT.</p>
+                    <b>{translate("Đang mở không gian gán nhãn…")}</b>
+                    <p>{translate("Đang giao tối đa 500 ảnh đầu tiên cùng nhãn có sẵn vào CVAT.")}</p>
                   </div>
                 )}
 
                 {!provisioning && labelProjects.length > 0 && (
                   <div className="note">
-                    <b>Sẵn sàng gán nhãn — {labelProjects.length} task trên CVAT</b>
-                    <p>
-                      Hoàn thành các job CVAT rồi chốt version trong Dataset Hub.
-                      Nếu còn ảnh chưa phân công, giao tiếp ở tab Gán nhãn của bộ.
-                    </p>
+                    <b>{`${translate("Sẵn sàng gán nhãn —")} `}{labelProjects.length}{` ${translate("task trên CVAT")}`}</b>
+                    <p>{translate("Hoàn thành các job CVAT rồi chốt version trong Dataset Hub. Nếu còn ảnh chưa phân công, giao tiếp ở tab Gán nhãn của bộ.")}</p>
                     <ul className="wizard-project-list">
                       {labelProjects.map((project) => (
                         <li key={project.task_id}>
@@ -963,31 +928,24 @@ export default function NewDatasetPage(): React.JSX.Element {
 
                 {!provisioning && labelNote && (
                   <div className="note">
-                    <b>Chưa mở được không gian gán nhãn</b>
+                    <b>{translate("Chưa mở được không gian gán nhãn")}</b>
                     <p>{labelNote}</p>
-                    <p>
-                      Bộ dữ liệu vẫn đã tạo xong. Mở lại bất cứ lúc nào ở tab “Gán nhãn” trong
-                      màn chi tiết bộ.
-                    </p>
+                    <p>{translate("Bộ dữ liệu vẫn đã tạo xong. Mở lại bất cứ lúc nào ở tab “Gán nhãn” trong màn chi tiết bộ.")}</p>
                   </div>
                 )}
                 <div className="wizard-actions">
-                  <button className="btn" onClick={() => history.push("/datasets")}>
-                    Về danh sách
-                  </button>
+                  <button className="btn" onClick={() => history.push("/datasets")}>{translate("Về danh sách")}</button>
                   <button
                     className="btn primary"
                     onClick={() => history.push(`/datasets/${encodeURIComponent(datasetId)}`)}
-                  >
-                    Xem dataset →
-                  </button>
+                  >{translate("Xem dataset →")}</button>
                 </div>
               </section>
             )}
 
             {log.length > 0 && (
               <section className="wizard-log">
-                <span className="wizard-log-title">Hoạt động gần đây</span>
+                <span className="wizard-log-title">{translate("Hoạt động gần đây")}</span>
                 {log.map((line, index) => (
                   <div key={index}>✓ {line}</div>
                 ))}

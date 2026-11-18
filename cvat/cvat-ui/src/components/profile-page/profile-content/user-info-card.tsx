@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { isEqual } from 'lodash';
@@ -67,7 +68,7 @@ function UserInfoCard(): JSX.Element {
     };
 
     return (
-        <Card title='Thông tin cá nhân' className='cvat-profile-info-card'>
+        <Card title={translate('Thông tin cá nhân')} className='cvat-profile-info-card'>
             <Form
                 form={form}
                 layout='vertical'
@@ -77,7 +78,7 @@ function UserInfoCard(): JSX.Element {
                 <Row gutter={16}>
                     <Col xs={24} sm={12}>
                         <Form.Item
-                            label='Tên'
+                            label={translate('Tên')}
                             name='firstName'
                             rules={validationRules.firstName.map((rule) => ({ ...rule, required: false }))}
                         >
@@ -86,7 +87,7 @@ function UserInfoCard(): JSX.Element {
                     </Col>
                     <Col xs={24} sm={12}>
                         <Form.Item
-                            label='Họ'
+                            label={translate('Họ')}
                             name='lastName'
                             rules={validationRules.lastName.map((rule) => ({ ...rule, required: false }))}
                         >
@@ -95,13 +96,13 @@ function UserInfoCard(): JSX.Element {
                     </Col>
                 </Row>
                 <Form.Item
-                    label='Email'
+                    label={translate('Email')}
                     name='email'
                 >
                     <Input disabled />
                 </Form.Item>
                 <Form.Item
-                    label='Tên đăng nhập'
+                    label={translate('Tên đăng nhập')}
                     name='username'
                     rules={validationRules.userName}
                 >
@@ -114,9 +115,7 @@ function UserInfoCard(): JSX.Element {
                             type='primary'
                             htmlType='submit'
                             data-testid='profile-save'
-                        >
-                            Lưu thay đổi
-                        </Button>
+                        >{translate('Lưu thay đổi')}</Button>
                     </Row>
                 </Form.Item>
             </Form>

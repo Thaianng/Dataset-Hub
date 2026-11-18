@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import Text from 'antd/lib/typography/Text';
@@ -30,7 +31,7 @@ export default function ConstructorViewerItem(props: ConstructorViewerItemProps)
     return (
         <div style={{ background: backgroundColor }} className='cvat-constructor-viewer-item'>
             <Text style={{ color: textColor }}>{label.name}</Text>
-            <CVATTooltip title='Update attributes'>
+            <CVATTooltip title={translate('Update attributes')}>
                 <span
                     style={{ color: textColor }}
                     role='button'
@@ -41,7 +42,7 @@ export default function ConstructorViewerItem(props: ConstructorViewerItemProps)
                     <EditOutlined />
                 </span>
             </CVATTooltip>
-            <CVATTooltip title='Delete label'>
+            <CVATTooltip title={translate('Delete label')}>
                 <span
                     style={{ color: textColor }}
                     role='button'

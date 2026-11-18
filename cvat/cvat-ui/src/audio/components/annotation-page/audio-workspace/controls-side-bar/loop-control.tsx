@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { useSelector } from 'react-redux';
 import { RetweetOutlined } from '@ant-design/icons';
@@ -20,8 +21,8 @@ export interface Props {
 
 const componentShortcuts = {
     TOGGLE_AUDIO_LOOP: {
-        name: 'Toggle interval loop playback',
-        description: 'Toggle loop playback for the active audio interval',
+        name: translate('Toggle interval loop playback'),
+        description: translate('Toggle loop playback for the active audio interval'),
         sequences: ['r'],
         scope: ShortcutScope.AUDIO_WORKSPACE_CONTROLS,
     },
@@ -50,7 +51,7 @@ function LoopControl(props: Props): JSX.Element {
                 keyMap={subKeyMap(componentShortcuts, keyMap)}
                 handlers={handlers}
             />
-            <CVATTooltip title={`Loop interval playback${loop ? ' (on)' : ''} (R)`} placement='right'>
+            <CVATTooltip title={formatMessage('Loop interval playback{0} (R)', [String(loop ? ' (on)' : '')])} placement='right'>
                 <RetweetOutlined
                     className={
                         loop ?

@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { AntdConfig } from 'i18n/query-builder';
+import { translate } from 'i18n';
 import React, { useMemo, useState } from 'react';
 import {
-    AntdConfig,
     AntdWidgets,
     Builder,
     Config,
@@ -40,24 +41,24 @@ interface StoredFilter {
 }
 
 const ANNOTATION_TYPE_VALUES = [
-    { value: 'tag', title: 'Tag' },
-    { value: 'rectangle', title: 'Rectangle' },
-    { value: 'points', title: 'Points' },
-    { value: 'polyline', title: 'Polyline' },
-    { value: 'polygon', title: 'Polygon' },
-    { value: 'cuboid', title: 'Cuboid' },
-    { value: 'ellipse', title: 'Ellipse' },
-    { value: 'skeleton', title: 'Skeleton' },
-    { value: 'skeleton_keypoint', title: 'Skeleton keypoint' },
-    { value: 'mask', title: 'Mask' },
+    { value: 'tag', title: translate('Tag') },
+    { value: 'rectangle', title: translate('Rectangle') },
+    { value: 'points', title: translate('Points') },
+    { value: 'polyline', title: translate('Polyline') },
+    { value: 'polygon', title: translate('Polygon') },
+    { value: 'cuboid', title: translate('Cuboid') },
+    { value: 'ellipse', title: translate('Ellipse') },
+    { value: 'skeleton', title: translate('Skeleton') },
+    { value: 'skeleton_keypoint', title: translate('Skeleton keypoint') },
+    { value: 'mask', title: translate('Mask') },
 ];
 
 const SOURCE_VALUES = [
-    { value: 'manual', title: 'Manual' },
-    { value: 'ground_truth', title: 'Ground truth' },
-    { value: 'semi-auto', title: 'Semi-auto' },
-    { value: 'auto', title: 'Auto' },
-    { value: 'file', title: 'File' },
+    { value: 'manual', title: translate('Manual') },
+    { value: 'ground_truth', title: translate('Ground truth') },
+    { value: 'semi-auto', title: translate('Semi-auto') },
+    { value: 'auto', title: translate('Auto') },
+    { value: 'file', title: translate('File') },
 ];
 
 const getLabelOptions = (labels: Label[]): { value: string; title: string }[] => labels.map((label) => ({
@@ -137,47 +138,47 @@ const getAttributesSubfields = (labels: Label[], includeSublabels = true): Recor
 
 const getShapeSubfields = (labels: Label[]): Record<string, unknown> => ({
     label: {
-        label: 'Label',
+        label: translate('Label'),
         type: 'text',
     },
     type: {
-        label: 'Type',
+        label: translate('Type'),
         type: 'select',
         fieldSettings: {
             listValues: ANNOTATION_TYPE_VALUES,
         },
     },
     area: {
-        label: 'Area',
+        label: translate('Area'),
         type: 'number',
         fieldSettings: { min: 0 },
     },
     source: {
-        label: 'Source',
+        label: translate('Source'),
         type: 'select',
         fieldSettings: {
             listValues: SOURCE_VALUES,
         },
     },
     occluded: {
-        label: 'Occluded',
+        label: translate('Occluded'),
         type: 'boolean',
     },
     track_id: {
-        label: 'Track Id',
+        label: translate('Track Id'),
         type: 'number',
         fieldSettings: { min: 0 },
     },
     outside: {
-        label: 'Outside',
+        label: translate('Outside'),
         type: 'boolean',
     },
     keyframe: {
-        label: 'Keyframe',
+        label: translate('Keyframe'),
         type: 'boolean',
     },
     attribute: {
-        label: 'Attributes',
+        label: translate('Attributes'),
         type: '!struct',
         subfields: getAttributesSubfields(labels),
         fieldSettings: {
@@ -456,7 +457,7 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
             ...AntdConfig,
             fields: {
                 'shape.label': {
-                    label: 'Label',
+                    label: translate('Label'),
                     type: 'select',
                     valueSources: ['value'] as 'value'[],
                     fieldSettings: {
@@ -464,26 +465,26 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                     },
                 },
                 'shape.type': {
-                    label: 'Type',
+                    label: translate('Type'),
                     type: 'select',
                     fieldSettings: {
                         listValues: ANNOTATION_TYPE_VALUES,
                     },
                 },
                 'shape.area': {
-                    label: 'Area',
+                    label: translate('Area'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 'shape.source': {
-                    label: 'Source',
+                    label: translate('Source'),
                     type: 'select',
                     fieldSettings: {
                         listValues: SOURCE_VALUES,
                     },
                 },
                 'shape.skeleton': {
-                    label: 'Skeleton',
+                    label: translate('Skeleton'),
                     type: '!struct',
                     subfields: shapeSubfields,
                     fieldSettings: {
@@ -493,7 +494,7 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                     },
                 },
                 'shape.track': {
-                    label: 'Track',
+                    label: translate('Track'),
                     type: '!struct',
                     subfields: shapeSubfields,
                     fieldSettings: {
@@ -503,7 +504,7 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                     },
                 },
                 'shape.attribute': {
-                    label: 'Attributes',
+                    label: translate('Attributes'),
                     type: '!struct',
                     subfields: attributeSubfields,
                     fieldSettings: {
@@ -513,50 +514,50 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                     },
                 },
                 'shape.attribute.name': {
-                    label: 'Attribute name',
+                    label: translate('Attribute name'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.attribute.value': {
-                    label: 'Attribute value',
+                    label: translate('Attribute value'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.track.attribute.name': {
-                    label: 'Track attribute name',
+                    label: translate('Track attribute name'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.track.attribute.value': {
-                    label: 'Track attribute value',
+                    label: translate('Track attribute value'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.skeleton.attribute.name': {
-                    label: 'Skeleton attribute name',
+                    label: translate('Skeleton attribute name'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.skeleton.attribute.value': {
-                    label: 'Skeleton attribute value',
+                    label: translate('Skeleton attribute value'),
                     type: 'text',
                     hideForSelect: true,
                 },
                 'shape.occluded': {
-                    label: 'Occluded',
+                    label: translate('Occluded'),
                     type: 'boolean',
                 },
                 'shape.track_id': {
-                    label: 'Track Id',
+                    label: translate('Track Id'),
                     type: 'number',
                     fieldSettings: { min: 0 },
                 },
                 'shape.outside': {
-                    label: 'Outside',
+                    label: translate('Outside'),
                     type: 'boolean',
                 },
                 'shape.keyframe': {
-                    label: 'Keyframe',
+                    label: translate('Keyframe'),
                     type: 'boolean',
                 },
             },
@@ -679,15 +680,13 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                         type='text'
                         size='small'
                         className='cvat-quality-requirement-filter-recent-button'
-                    >
-                        Recent
-                        <DownOutlined />
+                    >{translate('Recent')}<DownOutlined />
                     </Button>
                 </Popover>
             ) : null}
             {parentFilterTree ? (
                 <div className='cvat-quality-requirement-filter-section'>
-                    <Text>Parent filter</Text>
+                    <Text>{translate('Parent filter')}</Text>
                     <div className='cvat-quality-requirement-filter-readonly-builder'>
                         <Query
                             {...readonlyConfig}
@@ -699,7 +698,7 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                 </div>
             ) : null}
             {parentFilterTree ? (
-                <Text className='cvat-quality-requirement-filter-section-title'>Current filter</Text>
+                <Text className='cvat-quality-requirement-filter-section-title'>{translate('Current filter')}</Text>
             ) : null}
             <Query
                 {...config}
@@ -716,7 +715,7 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                 className='cvat-quality-requirement-filter-input'
                 readOnly
                 disabled={disabled}
-                placeholder='Filter'
+                placeholder={translate('Filter')}
                 value={preview}
                 onClick={showBuilder}
                 suffix={(
@@ -741,23 +740,17 @@ export default function QualityRequirementFilter(props: Readonly<Props>): JSX.El
                         key='reset'
                         disabled={!QbUtils.queryString(draftTree, config)}
                         onClick={() => setDraftTree(createDefaultTree())}
-                    >
-                        Reset
-                    </Button>,
+                    >{translate('Reset')}</Button>,
                     <Button
                         key='cancel'
                         onClick={() => setVisible(false)}
-                    >
-                        Cancel
-                    </Button>,
+                    >{translate('Cancel')}</Button>,
                     <Button
                         key='apply'
                         type='primary'
                         disabled={!QbUtils.isValidTree(draftTree, config)}
                         onClick={applyFilter}
-                    >
-                        Apply
-                    </Button>,
+                    >{translate('Apply')}</Button>,
                 ]}
             >
                 {builder}

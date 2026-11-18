@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { ImportActions, ImportActionTypes } from 'actions/import-actions';
 import { RequestInstanceType } from 'actions/requests-actions';
 import { ProjectOrTaskOrJob } from 'cvat-core-wrapper';
@@ -97,7 +98,7 @@ export default (state: ImportState = defaultState, action: ImportActions): Impor
             if (activitiesField === 'projects') {
                 updatedActivity = {
                     ...updatedActivity,
-                    status: 'The file is being uploaded to the server',
+                    status: translate('The file is being uploaded to the server'),
                     progress: defaultProgress,
                 };
                 return {

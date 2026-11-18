@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { useForm } from 'antd/lib/form/Form';
 import Form from 'antd/lib/form';
@@ -49,12 +50,10 @@ function InvitationModal(props: Props): JSX.Element {
                 form={form}
             >
                 <Paragraph>
-                    <Text>Invite CVAT users to collaborate </Text>
+                    <Text>{`${translate('Invite CVAT users to collaborate')} `}</Text>
                 </Paragraph>
                 <Paragraph>
-                    <Text type='secondary'>
-                        If the email address is registered on CVAT, the user will be added to the organization
-                    </Text>
+                    <Text type='secondary'>{translate('If the email address is registered on CVAT, the user will be added to the organization')}</Text>
                 </Paragraph>
                 <Form.List name='users'>
                     {(fields, { add, remove }) => (
@@ -68,11 +67,11 @@ function InvitationModal(props: Props): JSX.Element {
                                             name={[field.name, 'email']}
                                             fieldKey={[field.fieldKey, 'email']}
                                             rules={[
-                                                { required: true, message: 'This field is required' },
-                                                { type: 'email', message: 'The input is not a valid email' },
+                                                { required: true, message: translate('This field is required') },
+                                                { type: 'email', message: translate('The input is not a valid email') },
                                             ]}
                                         >
-                                            <Input placeholder='Enter an email address' />
+                                            <Input placeholder={translate('Enter an email address')} />
                                         </Form.Item>
                                     </Col>
                                     <Col span={10} offset={1}>
@@ -81,12 +80,12 @@ function InvitationModal(props: Props): JSX.Element {
                                             name={[field.name, 'role']}
                                             fieldKey={[field.fieldKey, 'role']}
                                             initialValue='worker'
-                                            rules={[{ required: true, message: 'This field is required' }]}
+                                            rules={[{ required: true, message: translate('This field is required') }]}
                                         >
                                             <Select>
-                                                <Select.Option value='worker'>Worker</Select.Option>
-                                                <Select.Option value='supervisor'>Supervisor</Select.Option>
-                                                <Select.Option value='maintainer'>Maintainer</Select.Option>
+                                                <Select.Option value='worker'>{translate('Worker')}</Select.Option>
+                                                <Select.Option value='supervisor'>{translate('Supervisor')}</Select.Option>
+                                                <Select.Option value='maintainer'>{translate('Maintainer')}</Select.Option>
                                             </Select>
                                         </Form.Item>
                                     </Col>
@@ -98,9 +97,7 @@ function InvitationModal(props: Props): JSX.Element {
                                 </Row>
                             ))}
                             <Form.Item>
-                                <Button className='cvat-invite-more-org-members-button' icon={<PlusCircleOutlined />} onClick={() => add()}>
-                                    Invite more
-                                </Button>
+                                <Button className='cvat-invite-more-org-members-button' icon={<PlusCircleOutlined />} onClick={() => add()}>{translate('Invite more')}</Button>
                             </Form.Item>
                         </>
                     )}

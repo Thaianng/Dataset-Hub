@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState, useCallback } from 'react';
 import { useDispatch } from 'react-redux';
 
@@ -32,7 +33,7 @@ function PasswordChangeCard(): JSX.Element {
 
     return (
         <Card
-            title='Mật khẩu'
+            title={translate('Mật khẩu')}
             className='cvat-security-password-card'
             style={{ marginBottom: 16 }}
         >
@@ -41,14 +42,10 @@ function PasswordChangeCard(): JSX.Element {
             ) : (
                 <Row justify='space-between' align='middle'>
                     <Col>
-                        <Typography.Text type='secondary'>
-                            Đổi mật khẩu đăng nhập chung cho Dataset Hub và CVAT.
-                        </Typography.Text>
+                        <Typography.Text type='secondary'>{translate('Đổi mật khẩu đăng nhập chung cho Dataset Hub và CVAT.')}</Typography.Text>
                     </Col>
                     <Col>
-                        <Button data-testid='profile-change-password' className='cvat-security-password-change-button' onClick={onShowPasswordForm}>
-                            Đổi mật khẩu
-                        </Button>
+                        <Button data-testid='profile-change-password' className='cvat-security-password-change-button' onClick={onShowPasswordForm}>{translate('Đổi mật khẩu')}</Button>
                     </Col>
                 </Row>
             )}

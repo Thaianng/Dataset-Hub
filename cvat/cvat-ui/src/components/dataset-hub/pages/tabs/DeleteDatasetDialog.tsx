@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { ApiError, deleteDataset } from "../../api/client";
 import { useToast } from "../../components/ui/toast";
@@ -33,7 +34,7 @@ export default function DeleteDatasetDialog({
     setError(null);
     try {
       await deleteDataset(dataset.dataset_id);
-      toast.success("Đã chuyển dataset vào Trash", "Có thể khôi phục từ trang Trash.");
+      toast.success(translate("Đã chuyển dataset vào Trash"), translate("Có thể khôi phục từ trang Trash."));
       onDeleted();
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
@@ -47,18 +48,15 @@ export default function DeleteDatasetDialog({
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
-      title={`Xoá dataset "${dataset.pretty_name}"?`}
+      title={formatMessage("Xoá dataset \"{0}\"?", [String(dataset.pretty_name)])}
       description={
-        <>
-          Xoá <code>{dataset.slug}</code>, toàn bộ task CVAT và project gán nhãn cũ của dataset này, bộ
-          nhãn (annotation_sets), alias ảnh, ingest source và version. Ảnh gốc trong kho (blobs)
-          không bị xoá nếu đang được dataset khác dùng chung.{" "}
-          <strong>Không thể hoàn tác.</strong>
+        <>{`${translate("Xoá")} `}<code>{dataset.slug}</code>{translate(", toàn bộ task CVAT và project gán nhãn cũ của dataset này, bộ nhãn (annotation_sets), alias ảnh, ingest source và version. Ảnh gốc trong kho (blobs) không bị xoá nếu đang được dataset khác dùng chung.")}{" "}
+          <strong>{translate("Không thể hoàn tác.")}</strong>
         </>
       }
       error={error}
-      confirmLabel="Xoá vĩnh viễn"
-      busyLabel="Đang xoá…"
+      confirmLabel={translate("Xoá vĩnh viễn")}
+      busyLabel={translate("Đang xoá…")}
       onConfirm={handleDelete}
       busy={busy}
       disabled={!canDelete}

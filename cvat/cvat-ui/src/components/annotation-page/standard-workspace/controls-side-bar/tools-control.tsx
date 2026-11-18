@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { ReactPortal } from 'react';
 import ReactDOM from 'react-dom';
 import { connect } from 'react-redux';
@@ -207,7 +208,7 @@ function registerPlugin(): (callback: null | (() => void)) => void {
     let onTrigger: null | (() => void) = null;
     const listener = {
         name: 'Remove annotations listener',
-        description: 'Tracker needs to know when annotations is reset in the job',
+        description: translate('Tracker needs to know when annotations is reset in the job'),
         cvat: {
             classes: {
                 Job: {
@@ -523,7 +524,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
         try {
             this.interaction.closeFetchingMessage = message.loading({
-                content: `Waiting for a response from ${activeInteractor?.name}`,
+                content: formatMessage('Waiting for a response from {0}', [String(activeInteractor?.name)]),
                 duration: 0,
                 className: 'cvat-tracking-notice',
             });
@@ -588,7 +589,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         } catch (error: any) {
             notification.error({
                 description: <CVATMarkdown>{error.message}</CVATMarkdown>,
-                message: 'Interaction error occurred',
+                message: translate('Interaction error occurred'),
                 duration: null,
             });
         }
@@ -660,7 +661,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     frame,
                     occluded: false,
                     attributes: {},
-                    descriptions: [`Trackable (${activeTracker.name})`],
+                    descriptions: [formatMessage('Trackable ({0})', [String(activeTracker.name)])],
                 })
             ));
 
@@ -682,7 +683,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         } catch (error: any) {
             notification.error({
                 description: <CVATMarkdown>{error.message}</CVATMarkdown>,
-                message: 'Tracking error occurred',
+                message: translate('Tracking error occurred'),
                 duration: null,
             });
         }
@@ -768,8 +769,8 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
         if (interactor.version < MIN_SUPPORTED_INTERACTOR_VERSION) {
             notification.warning({
-                message: 'Interactor API is outdated',
-                description: 'Probably, you should consider updating the serverless function',
+                message: translate('Interactor API is outdated'),
+                description: translate('Probably, you should consider updating the serverless function'),
             });
         }
 
@@ -808,7 +809,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
         if (!shapesToBeDrawn.length) {
             if (!this.interaction.noShapesMessage) {
                 this.interaction.noShapesMessage = message.info({
-                    content: 'No shapes to display',
+                    content: translate('No shapes to display'),
                     duration: 0,
                 });
             }
@@ -840,7 +841,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                         return ReactDOM.createPortal(
                             <Col>
                                 {isTracked ? (
-                                    <CVATTooltip overlay='Disable tracking'>
+                                    <CVATTooltip overlay={translate('Disable tracking')}>
                                         <EnvironmentFilled
                                             onClick={() => {
                                                 const filteredStates = trackedShapes.filter(
@@ -858,7 +859,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                                         />
                                     </CVATTooltip>
                                 ) : (
-                                    <CVATTooltip overlay={`Enable tracking using ${activeTracker.name}`}>
+                                    <CVATTooltip overlay={formatMessage('Enable tracking using {0}', [String(activeTracker.name)])}>
                                         <EnvironmentOutlined
                                             onClick={() => {
                                                 objectState.descriptions = [`Trackable (${activeTracker.name})`];
@@ -983,14 +984,12 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     try {
                         const [tracker] = trackers.filter((_tracker: MLModel) => _tracker.id === trackerID);
                         if (!tracker) {
-                            throw new Error(`Suitable tracker with ID ${trackerID} not found in tracker list`);
+                            throw new Error(formatMessage('Suitable tracker with ID {0} not found in tracker list', [String(trackerID)]));
                         }
 
                         const numOfObjects = trackableObjects.clientIDs.length;
                         hideMessage = message.loading({
-                            content: `${tracker.name}: states are being initialized for ${numOfObjects} ${
-                                numOfObjects > 1 ? 'objects' : 'object'
-                            } ..`,
+                            content: formatMessage('{0}: states are being initialized for {1} {2} ..', [String(tracker.name), String(numOfObjects), String(numOfObjects > 1 ? 'objects' : 'object')]),
                             duration: 0,
                             className: 'cvat-tracking-notice',
                         });
@@ -1016,7 +1015,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                         trackingData.stateless.delete(trackerID);
                     } catch (error: any) {
                         notification.error({
-                            message: 'Tracker initialization error',
+                            message: translate('Tracker initialization error'),
                             description: <CVATMarkdown>{error.message}</CVATMarkdown>,
                             duration: null,
                         });
@@ -1031,14 +1030,12 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     try {
                         const [tracker] = trackers.filter((_tracker: MLModel) => _tracker.id === trackerID);
                         if (!tracker) {
-                            throw new Error(`Suitable tracker with ID ${trackerID} not found in tracker list`);
+                            throw new Error(formatMessage('Suitable tracker with ID {0} not found in tracker list', [String(trackerID)]));
                         }
 
                         const numOfObjects = trackableObjects.clientIDs.length;
                         hideMessage = message.loading({
-                            content: `${tracker.name}: ${numOfObjects} ${
-                                numOfObjects > 1 ? 'objects are' : 'object is'
-                            } being tracked..`,
+                            content: formatMessage('{0}: {1} {2} being tracked..', [String(tracker.name), String(numOfObjects), String(numOfObjects > 1 ? 'objects are' : 'object is')]),
                             duration: 0,
                             className: 'cvat-tracking-notice',
                         });
@@ -1069,7 +1066,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                         }
                     } catch (error: any) {
                         notification.error({
-                            message: 'Tracking error',
+                            message: translate('Tracking error'),
                             description: <CVATMarkdown>{error.message}</CVATMarkdown>,
                             duration: null,
                         });
@@ -1136,12 +1133,12 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
     private async initializeOpenCV(): Promise<void> {
         if (!openCVWrapper.isInitialized) {
-            const hide = message.loading('Initializing contour utilities..', 0);
+            const hide = message.loading(translate('Initializing contour utilities..'), 0);
             try {
                 await openCVWrapper.initialize(() => {});
             } catch (error: any) {
                 notification.error({
-                    message: 'Could not initialize contour utilities',
+                    message: translate('Could not initialize contour utilities'),
                     description: <CVATMarkdown>{error.message}</CVATMarkdown>,
                     duration: null,
                 });
@@ -1161,7 +1158,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
     private receiveContoursFromMask(mask: Int32Array): [number, number][][] {
         if (!openCVWrapper.isInitialized) {
-            throw new Error('OpenCV was not initialized');
+            throw new Error(translate('OpenCV was not initialized'));
         }
 
         if (mask.length < 6) {
@@ -1174,7 +1171,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
     private approximateResponsePoints(points: [number, number][]): [number, number][] {
         if (!openCVWrapper.isInitialized) {
-            throw new Error('OpenCV was not initialized');
+            throw new Error(translate('OpenCV was not initialized'));
         }
 
         const { approxPolyAccuracy } = this.state;
@@ -1193,7 +1190,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             <>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text-color'>Label</Text>
+                        <Text className='cvat-text-color'>{translate('Label')}</Text>
                     </Col>
                 </Row>
                 <Row justify='center'>
@@ -1222,9 +1219,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             return (
                 <Row justify='center' align='middle' style={{ marginTop: '5px' }}>
                     <Col>
-                        <Text type='warning' className='cvat-text-color'>
-                            No available trackers found
-                        </Text>
+                        <Text type='warning' className='cvat-text-color'>{translate('No available trackers found')}</Text>
                     </Col>
                 </Row>
             );
@@ -1234,7 +1229,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             <>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text-color'>Tracker</Text>
+                        <Text className='cvat-text-color'>{translate('Tracker')}</Text>
                     </Col>
                 </Row>
                 <Row align='middle' justify='center'>
@@ -1272,9 +1267,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                                     onSwitchToolsBlockerState({ buttonVisible: false });
                                 }
                             }}
-                        >
-                            Track
-                        </Button>
+                        >{translate('Track')}</Button>
                     </Col>
                 </Row>
             </>
@@ -1294,9 +1287,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             return (
                 <Row justify='center' align='middle' style={{ marginTop: '5px' }}>
                     <Col>
-                        <Text type='warning' className='cvat-text-color'>
-                            No available interactors found
-                        </Text>
+                        <Text type='warning' className='cvat-text-color'>{translate('No available interactors found')}</Text>
                     </Col>
                 </Row>
             );
@@ -1316,7 +1307,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             <>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text-color'>Interactor</Text>
+                        <Text className='cvat-text-color'>{translate('Interactor')}</Text>
                     </Col>
                 </Row>
                 <Row align='middle' justify='space-between'>
@@ -1363,7 +1354,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                                 this.setState({ convertMasksToPolygons: checked });
                             }}
                         />
-                        <Text>Convert masks to polygons</Text>
+                        <Text>{translate('Convert masks to polygons')}</Text>
                     </div>
                     {renderStartWithBox && (
                         <div>
@@ -1374,7 +1365,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                                     this.setState({ startInteractingWithBox: value });
                                 }}
                             />
-                            <Text>Start with a bounding box</Text>
+                            <Text>{translate('Start with a bounding box')}</Text>
                         </div>
                     )}
                 </div>
@@ -1414,9 +1405,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                                     onInteractionStart(activeInteractor, activeLabelID, parameters);
                                 }
                             }}
-                        >
-                            Interact
-                        </Button>
+                        >{translate('Interact')}</Button>
                     </Col>
                 </Row>
             </>
@@ -1433,9 +1422,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             return (
                 <Row justify='center' align='middle' style={{ marginTop: '5px' }}>
                     <Col>
-                        <Text type='warning' className='cvat-text-color'>
-                            No available detectors found
-                        </Text>
+                        <Text type='warning' className='cvat-text-color'>{translate('No available detectors found')}</Text>
                     </Col>
                 </Row>
             );
@@ -1521,7 +1508,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     } catch (error: any) {
                         notification.error({
                             description: <CVATMarkdown>{error.message}</CVATMarkdown>,
-                            message: 'Detection error occurred',
+                            message: translate('Detection error occurred'),
                             duration: null,
                         });
                     } finally {
@@ -1537,9 +1524,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
             <div className='cvat-tools-control-popover-content'>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text-color' strong>
-                            AI Tools
-                        </Text>
+                        <Text className='cvat-text-color' strong>{translate('AI Tools')}</Text>
                     </Col>
                 </Row>
                 <Tabs
@@ -1549,7 +1534,7 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                     onChange={(key) => this.setState({ activeTab: key as 'interactors' | 'detectors' | 'trackers' })}
                     items={[{
                         key: 'interactors',
-                        label: 'Interactors',
+                        label: translate('Interactors'),
                         children: (
                             <>
                                 {this.renderLabelBlock()}
@@ -1558,11 +1543,11 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
                         ),
                     }, {
                         key: 'detectors',
-                        label: 'Detectors',
+                        label: translate('Detectors'),
                         children: this.renderDetectorBlock(),
                     }, {
                         key: 'trackers',
-                        label: 'Trackers',
+                        label: translate('Trackers'),
                         children: (
                             <>
                                 {this.renderLabelBlock()}
@@ -1633,14 +1618,14 @@ export class ToolsControlComponent extends React.PureComponent<Props, State> {
 
         const detectionContent: JSX.Element | null = showDetectionContent ? (
             <Modal
-                title='Making a server request'
+                title={translate('Making a server request')}
                 zIndex={Number.MAX_SAFE_INTEGER}
                 open
                 destroyOnClose
                 closable={false}
                 footer={[]}
             >
-                <Text>Waiting for a server response..</Text>
+                <Text>{translate('Waiting for a server response..')}</Text>
                 <LoadingOutlined style={{ marginLeft: '10px' }} />
             </Modal>
         ) : null;

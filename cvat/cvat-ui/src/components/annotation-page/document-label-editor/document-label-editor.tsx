@@ -1,3 +1,4 @@
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import 'components/common/annotation-view-switch.scss';
 import { useDispatch, useSelector } from 'react-redux';
@@ -21,7 +22,7 @@ function decode(content: string): Value {
     const value: Value = JSON.parse(content);
     if (!value || value.kind !== 'qa' || typeof value.key !== 'string' ||
         typeof value.value !== 'string' || !value.key.trim()) {
-        throw new Error('Nội dung QA cần câu hỏi và câu trả lời hợp lệ. Kiểm tra thuộc tính content.');
+        throw new Error(translate('Nội dung QA cần câu hỏi và câu trả lời hợp lệ. Kiểm tra thuộc tính content.'));
     }
     return value;
 }
@@ -43,19 +44,19 @@ function ValueForm({
         try { await onApply({ kind: 'qa', key: key.trim(), value }); } catch (reason) { setError(String(reason)); } finally { setBusy(false); }
     };
     return <div className='cvat-document-form'>
-        <span>Câu hỏi</span>
-        <AnnotationTextEditor testId='document-key' label='Câu hỏi' value={key} disabled={disabled || busy}
+        <span>{translate('Câu hỏi')}</span>
+        <AnnotationTextEditor testId='document-key' label={translate('Câu hỏi')} value={key} disabled={disabled || busy}
             onChange={setKey} />
-        <span>Câu trả lời</span>
-        <AnnotationTextEditor testId='document-value' label='Câu trả lời' value={value} disabled={disabled || busy}
+        <span>{translate('Câu trả lời')}</span>
+        <AnnotationTextEditor testId='document-value' label={translate('Câu trả lời')} value={value} disabled={disabled || busy}
             onChange={setValue} />
         {(error || oversized) && <Alert type='error' message={error ||
-             'Nội dung vượt giới hạn 65.535 ký tự mã hóa của CVAT.'} />}
-        {key.length > 4096 && <Alert type='error' message='Câu hỏi vượt giới hạn 4.096 ký tự.' />}
+             translate('Nội dung vượt giới hạn 65.535 ký tự mã hóa của CVAT.')} />}
+        {key.length > 4096 && <Alert type='error' message={translate('Câu hỏi vượt giới hạn 4.096 ký tự.')} />}
         <div className='cvat-document-form-actions'>
-            <Button disabled={busy} onClick={onCancel}>Hủy</Button>
+            <Button disabled={busy} onClick={onCancel}>{translate('Hủy')}</Button>
             <Button data-testid='document-apply' disabled={disabled || invalidQuestion || oversized} loading={busy}
-                onClick={() => { apply(); }}>Áp dụng</Button>
+                onClick={() => { apply(); }}>{translate('Áp dụng')}</Button>
         </div>
     </div>;
 }
@@ -72,16 +73,16 @@ JSX.Element {
     }
     return <article className='cvat-document-card' data-testid={`document-card-${state.clientID}`}>
         <div className='cvat-document-card-heading'>
-            <span className='cvat-document-card-badge'>QA · {state.clientID}</span>
-            <Popconfirm title='Xóa câu hỏi này?' okButtonProps={{ id: 'document-delete-confirm' }}
+            <span className='cvat-document-card-badge'>{`${translate('QA ·')} `}{state.clientID}</span>
+            <Popconfirm title={translate('Xóa câu hỏi này?')} okButtonProps={{ id: 'document-delete-confirm' }}
                 onConfirm={() => dispatch(removeObject(state, false))}>
-                <Button size='small' type='text' danger icon={<DeleteOutlined />} aria-label='Xóa câu hỏi'
+                <Button size='small' type='text' danger icon={<DeleteOutlined />} aria-label={translate('Xóa câu hỏi')}
                     data-testid='document-delete' disabled={disabled || state.lock} />
             </Popconfirm>
         </div>
         {editing ? <ValueForm initial={value} disabled={disabled || state.lock} onCancel={() => setEditing(false)}
             onApply={async (next) => {
-                if (!attribute) throw new Error('Nhãn QA thiếu thuộc tính content');
+                if (!attribute) throw new Error(translate('Nhãn QA thiếu thuộc tính content'));
                 // CVAT requires this setter to record attribute update flags before saving.
                 // eslint-disable-next-line no-param-reassign
                 state.attributes = { ...state.attributes, [attribute.id]: JSON.stringify(next) };
@@ -93,15 +94,15 @@ JSX.Element {
                 2)}</pre> : <>
                 {hasAnnotationHtml(value.key) ? <details open className='cvat-annotation-html-preview' data-testid=
                     'document-html-preview'>
-                    <summary>Câu hỏi</summary><AnnotationContent content={value.key} />
+                    <summary>{translate('Câu hỏi')}</summary><AnnotationContent content={value.key} />
                 </details> : <strong>{value.key}</strong>}
                 {hasAnnotationHtml(value.value) ? <details open className='cvat-annotation-html-preview'
                     data-testid='document-html-preview'>
-                    <summary>Câu trả lời</summary><AnnotationContent content={value.value} />
+                    <summary>{translate('Câu trả lời')}</summary><AnnotationContent content={value.value} />
                 </details> : <p className='cvat-document-value'>{value.value || '—'}</p>}
             </>}
             <Button size='small' data-testid='document-edit' disabled={disabled || state.lock}
-                onClick={() => setEditing(true)}>Chỉnh sửa</Button>
+                onClick={() => setEditing(true)}>{translate('Chỉnh sửa')}</Button>
         </>}
     </article>;
 }
@@ -124,7 +125,7 @@ export default function DocumentLabelEditor(): JSX.Element {
     const enable = async (): Promise<void> => {
         if (!job) return;
         setError('');
-        if (job.annotations.hasUnsavedChanges()) { setError('Hãy Save trước khi bật QA cho project.'); return; }
+        if (job.annotations.hasUnsavedChanges()) { setError(translate('Hãy Save trước khi bật QA cho project.')); return; }
         setEnabling(true);
         try { await enableDocumentLabels(job.taskId); window.location.reload(); } catch (reason) {
             setError(String(reason)); setEnabling(false);
@@ -134,15 +135,15 @@ export default function DocumentLabelEditor(): JSX.Element {
         {error && <Alert type='error' showIcon message={error} />}
         <div className='cvat-document-toolbar'>
             {fields.length > 0 && <Segmented className='cvat-annotation-view-switch' size='small' value={view}
-                aria-label='Cách hiển thị câu hỏi'
+                aria-label={translate('Cách hiển thị câu hỏi')}
                 options={[
-                    { value: 'rendered', label: <span data-testid='document-view-rendered'>Hiển thị</span> },
-                    { value: 'raw', label: <span data-testid='document-view-raw'>Raw</span> },
+                    { value: 'rendered', label: <span data-testid='document-view-rendered'>{translate('Hiển thị')}</span> },
+                    { value: 'raw', label: <span data-testid='document-view-raw'>{translate('Raw')}</span> },
                 ]} onChange={(value) => setView(value as ContentView)} />}
             {!attribute ? <Button data-testid='document-enable' loading={enabling} disabled={uploading}
-                onClick={() => { enable(); }}>Bật QA</Button> :
+                onClick={() => { enable(); }}>{translate('Bật QA')}</Button> :
                 <Button icon={<PlusOutlined />} data-testid='document-add' disabled={uploading}
-                    onClick={() => setAdding(true)}>Thêm câu hỏi</Button>}
+                    onClick={() => setAdding(true)}>{translate('Thêm câu hỏi')}</Button>}
         </div>
         {adding && label && attribute && <ValueForm key={frame} initial={{ kind: 'qa', key: '', value: '' }}
             disabled={uploading} onCancel={() => setAdding(false)} onApply={async (value) => {
@@ -159,7 +160,7 @@ export default function DocumentLabelEditor(): JSX.Element {
             {fields.map((item) => <FieldCard key={`${frame}-${item.clientID}`} state={item} disabled={uploading}
                 view={view} />)}
             {!fields.length && !adding && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description=
-                'Chưa có câu hỏi trên ảnh này' />}
+                {translate('Chưa có câu hỏi trên ảnh này')} />}
         </div>
     </section>;
 }

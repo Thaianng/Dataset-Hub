@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useState } from 'react';
 import {
     CaretDownOutlined,
@@ -39,17 +40,17 @@ const ATTRIBUTE_RULE_DEFAULT_THRESHOLD = 0.8;
 const attributeRulesFilterConfig: Partial<Config> = {
     fields: {
         name: {
-            label: 'Name',
+            label: translate('Name'),
             type: 'text',
             valueSources: ['value'],
         },
         enabled: {
-            label: 'Enabled',
+            label: translate('Enabled'),
             type: 'boolean',
             valueSources: ['value'],
         },
         comparator: {
-            label: 'Comparator',
+            label: translate('Comparator'),
             type: 'select',
             valueSources: ['value'],
             fieldSettings: {
@@ -135,13 +136,13 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
 
     const renderAttributeComparisonTitle = (): JSX.Element => {
         if (!attributeComparisonOverridden) {
-            return <Text strong>Attribute comparison</Text>;
+            return <Text strong>{translate('Attribute comparison')}</Text>;
         }
 
         return (
             <Space size={4} className='cvat-quality-requirement-overridden-label'>
-                <Text strong>Attribute comparison</Text>
-                <CVATTooltip title='Revert to inherited value'>
+                <Text strong>{translate('Attribute comparison')}</Text>
+                <CVATTooltip title={translate('Revert to inherited value')}>
                     <Button
                         type='link'
                         size='small'
@@ -178,11 +179,9 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                 <Checkbox>
                     <Space direction='vertical' size={0}>
                         <Space size={4}>
-                            <Text className='cvat-quality-requirement-match-unspecified-label'>
-                                Match unspecified attributes exactly
-                            </Text>
+                            <Text className='cvat-quality-requirement-match-unspecified-label'>{translate('Match unspecified attributes exactly')}</Text>
                             {matchUnspecifiedOverridden && (
-                                <CVATTooltip title='Revert to inherited value'>
+                                <CVATTooltip title={translate('Revert to inherited value')}>
                                     <Button
                                         type='link'
                                         size='small'
@@ -198,9 +197,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                 </CVATTooltip>
                             )}
                         </Space>
-                        <Text type='secondary'>
-                            Attributes without a custom rule will be matched using Exact comparator.
-                        </Text>
+                        <Text type='secondary'>{translate('Attributes without a custom rule will be matched using Exact comparator.')}</Text>
                     </Space>
                 </Checkbox>
             </Form.Item>
@@ -212,7 +209,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                             attributeOptionsBySpecId.get(rule.specId) :
                             null;
                         const name = attributeOption?.label ?? (
-                            typeof rule.specId === 'number' ? `Unknown attribute #${rule.specId}` : ''
+                            typeof rule.specId === 'number' ? formatMessage('Unknown attribute #{0}', [String(rule.specId)]) : ''
                         );
                         const comparator = rule.comparator ?? QualityRequirementAttributeComparator.EXACT;
 
@@ -253,7 +250,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
 
                     return (
                         <CVATTable
-                            tableTitle='Attribute rules'
+                            tableTitle={translate('Attribute rules')}
                             className='cvat-quality-requirement-attribute-rules-table'
                             searchDataIndex={['searchValue']}
                             queryBuilder={{
@@ -277,7 +274,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                 getAttributeComparisonStateClassName(record.isLocal, record.hasInheritedCounterpart)
                             )}
                             columns={[{
-                                title: 'Name',
+                                title: translate('Name'),
                                 dataIndex: 'name',
                                 sorter: (first: AttributeRuleRow, second: AttributeRuleRow) => (
                                     first.name.localeCompare(second.name)
@@ -286,7 +283,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                     <Form.Item
                                         name={[record.fieldName, 'specId']}
                                         className='cvat-quality-requirement-attribute-rule-field'
-                                        rules={[{ required: true, message: 'This field is required' }]}
+                                        rules={[{ required: true, message: translate('This field is required') }]}
                                     >
                                         <Select
                                             showSearch
@@ -310,7 +307,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                     </Form.Item>
                                 ),
                             }, {
-                                title: 'Enabled',
+                                title: translate('Enabled'),
                                 dataIndex: 'enabled',
                                 sorter: (first: AttributeRuleRow, second: AttributeRuleRow) => (
                                     Number(first.enabled) - Number(second.enabled)
@@ -328,7 +325,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                     </Form.Item>
                                 ),
                             }, {
-                                title: 'Comparator',
+                                title: translate('Comparator'),
                                 dataIndex: 'comparator',
                                 sorter: (first: AttributeRuleRow, second: AttributeRuleRow) => (
                                     first.comparator.localeCompare(second.comparator)
@@ -349,26 +346,22 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                                 }
                                             }}
                                         >
-                                            <Select.Option value={QualityRequirementAttributeComparator.EXACT}>
-                                                Exact
-                                            </Select.Option>
-                                            <Select.Option value={QualityRequirementAttributeComparator.LEVENSHTEIN}>
-                                                Levenshtein
-                                            </Select.Option>
+                                            <Select.Option value={QualityRequirementAttributeComparator.EXACT}>{translate('Exact')}</Select.Option>
+                                            <Select.Option value={QualityRequirementAttributeComparator.LEVENSHTEIN}>{translate('Levenshtein')}</Select.Option>
                                         </Select>
                                     </Form.Item>
                                 ),
                             }, {
-                                title: 'Actions',
+                                title: translate('Actions'),
                                 dataIndex: 'actions',
                                 render: (_: unknown, record: AttributeRuleRow): JSX.Element => {
                                     if (parentRequirementId !== null && !record.isLocal) {
-                                        return <Text type='secondary'>Inherited</Text>;
+                                        return <Text type='secondary'>{translate('Inherited')}</Text>;
                                     }
 
                                     if (parentRequirementId !== null && record.hasInheritedCounterpart) {
                                         return (
-                                            <CVATTooltip title='Revert to inherited value'>
+                                            <CVATTooltip title={translate('Revert to inherited value')}>
                                                 <Button
                                                     type='text'
                                                     className='cvat-quality-requirements-action-button'
@@ -382,7 +375,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                     }
 
                                     return (
-                                        <CVATTooltip title='Delete rule'>
+                                        <CVATTooltip title={translate('Delete rule')}>
                                             <Button
                                                 type='text'
                                                 className='cvat-quality-requirements-action-button'
@@ -433,8 +426,8 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                                 name={[record.fieldName, 'threshold']}
                                                 label={(
                                                     <Space>
-                                                        <Text>Threshold</Text>
-                                                        <CVATTooltip title='Minimum normalized similarity for Levenshtein comparator. Value must be from 0 to 1.'>
+                                                        <Text>{translate('Threshold')}</Text>
+                                                        <CVATTooltip title={translate('Minimum normalized similarity for Levenshtein comparator. Value must be from 0 to 1.')}>
                                                             <QuestionCircleOutlined className='cvat-quality-settings-tooltip-icon' />
                                                         </CVATTooltip>
                                                     </Space>
@@ -450,7 +443,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
 
                                                         return value >= 0 && value <= 1 ?
                                                             Promise.resolve() :
-                                                            Promise.reject(new Error('Value must be from 0 to 1'));
+                                                            Promise.reject(new Error(translate('Value must be from 0 to 1')));
                                                     },
                                                 }]}
                                             >
@@ -468,7 +461,7 @@ export default function QualityRequirementAttributeRules(props: Readonly<Props>)
                                     </Row>
                                 ),
                             }}
-                            locale={{ emptyText: 'No attribute rules configured' }}
+                            locale={{ emptyText: translate('No attribute rules configured') }}
                         />
                     );
                 }}

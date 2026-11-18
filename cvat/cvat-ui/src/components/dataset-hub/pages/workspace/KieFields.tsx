@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import {
   useEffect, useMemo, useRef, useState,
 } from "react";
@@ -22,9 +23,9 @@ function remember(value: boolean): void {
 }
 
 function summary(node: KieNode): string | null {
-  if (node.type === "table") return `${node.rows ?? 0} hàng`;
-  if (node.type === "list") return `${node.rows ?? 0} mục`;
-  if (node.type === "object") return `${node.children.length} trường`;
+  if (node.type === "table") return formatMessage("{0} hàng", [String(node.rows ?? 0)]);
+  if (node.type === "list") return formatMessage("{0} mục", [String(node.rows ?? 0)]);
+  if (node.type === "object") return formatMessage("{0} trường", [String(node.children.length)]);
   return null;
 }
 
@@ -39,7 +40,7 @@ function Value({ node }: { node: KieNode }): JSX.Element {
     return <code className={`hub-kie-bool ${node.value}`}>{
       String(node.value)}</code>;
   }
-  if (node.empty) return <em className="hub-kie-empty">trống</em>;
+  if (node.empty) return <em className="hub-kie-empty">{translate("trống")}</em>;
   return <span className="hub-kie-value">{typeof node.value === "string" ? node.value :
     JSON.stringify(node.value)}</span>;
 }
@@ -84,14 +85,14 @@ function Node({
       {branch ? <span className="hub-kie-caret" aria-hidden="true">
         <CaretRightOutlined rotate={open ? 90 : 0} /></span> :
         <span className={`hub-kie-number${located || remote ? " located" : ""}`} title={located ?
-          "Có vị trí trên ảnh" : remote ? `Có vị trí ở trang ${page + 1}` : undefined}>{
+          translate("Có vị trí trên ảnh") : remote ? formatMessage("Có vị trí ở trang {0}", [String(page + 1)]) : undefined}>{
             link.numbers.get(node.path)}</span>}
       <span className={`hub-kie-key${row ? " row" : ""}`} title={node.key}>{node.key}</span>
       {label && <span className={`hub-kie-type ${node.type}`}>{label}</span>}
       {!branch && <Value node={node} />}
       {preview !== undefined && <span className="hub-kie-preview">{typeof preview === "string" ? preview :
         JSON.stringify(preview)}</span>}
-      {remote && <span className="hub-kie-page" data-testid="kie-page-link">trang {page + 1}</span>}
+      {remote && <span className="hub-kie-page" data-testid="kie-page-link">{`${translate("trang")} `}{page + 1}</span>}
     </div>
     {branch && open && <ul role="group">{node.children.map((child) => <Node key={child.path} node={child} depth={
       depth + 1} collapsed={collapsed} toggle={toggle} link={link} />)}</ul>}
@@ -108,8 +109,8 @@ JSX.Element[] {
       className={`hub-kie-srow${branch ? " branch" : ""}`} data-testid={`kie-node${node.path.replace(/\//g, "-")}`}
       onClick={branch ? () => toggle(node.path) : undefined}>
       <td className="hub-kie-name" style={{ "--depth": depth } as CSSProperties}>
-        {branch ? <button type="button" className="hub-kie-caret" aria-label={open ? `Thu gọn ${node.key}` :
-          `Mở rộng ${node.key}`}
+        {branch ? <button type="button" className="hub-kie-caret" aria-label={open ? formatMessage("Thu gọn {0}", [String(node.key)]) :
+          formatMessage("Mở rộng {0}", [String(node.key)])}
         onClick={(event) => { event.stopPropagation(); toggle(node.path); }}><CaretRightOutlined rotate={open ?
             90 : 0} /></button> :
           <span className="hub-kie-caret" />}
@@ -194,33 +195,33 @@ export default function KieFields({
   const link: Link = {
     numbers, located, elsewhere: remote, selected: selectedPointer, flash, pick, jump: (pointer) => onJump?.(pointer),
   };
-  return <section className="hub-kie" data-testid="image-kie" aria-label="Trường KIE">
+  return <section className="hub-kie" data-testid="image-kie" aria-label={translate("Trường KIE")}>
     <div className="hub-kie-head">
       <div className="hub-kie-title"><strong>KIE</strong>
-        <small data-testid="image-kie-count">{all.length} trường · {empty} trống{placed > 0 ?
-          ` · ${placed} có vị trí` : ""}{remote.size > 0 && located.size > 0 ? ` (${located.size} ở trang này)` :
+        <small data-testid="image-kie-count">{all.length}{` ${translate("trường ·")} `}{empty}{` ${translate("trống")}`}{placed > 0 ?
+          formatMessage("· {0} có vị trí", [String(placed)]) : ""}{remote.size > 0 && located.size > 0 ? formatMessage("({0} ở trang này)", [String(located.size)]) :
           ""}</small>
         <Typography.Text copyable={{
           text,
-          tooltips: [schema ? "Sao chép lược đồ" : "Sao chép JSON",
+          tooltips: [schema ? translate("Sao chép lược đồ") : translate("Sao chép JSON"),
             "Đã sao chép"],
         }} data-testid="image-kie-copy" /></div>
       <div className="hub-kie-actions">
         <label className="hub-kie-switch"><Switch size="small" checked={schema} data-testid="image-kie-schema"
-          onChange={(value) => { setSchema(value); remember(value); setCollapsed(new Set()); }} />Schema</label>
+          onChange={(value) => { setSchema(value); remember(value); setCollapsed(new Set()); }} />{translate("Schema")}</label>
         {!raw && paths.length > 0 && <Button size="small" type="text" data-testid="image-kie-fold"
-          onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(paths))}>{allCollapsed ? "Mở rộng" :
-            "Thu gọn"}</Button>}
+          onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(paths))}>{allCollapsed ? translate("Mở rộng") :
+            translate("Thu gọn")}</Button>}
       </div>
     </div>
-    {schema && !declared && <small className="hub-kie-note">Schema suy ra</small>}
+    {schema && !declared && <small className="hub-kie-note">{translate("Schema suy ra")}</small>}
     {raw ? <pre className="hub-kie-raw" data-testid="image-kie-raw">{text}</pre> :
-      schema ? <table className="hub-kie-schema" aria-label="Schema trường KIE" data-testid=
+      schema ? <table className="hub-kie-schema" aria-label={translate("Schema trường KIE")} data-testid=
         "image-kie-schema-table">
-        <thead><tr><th>Trường</th><th>Kiểu</th><th>Mô tả</th></tr></thead>
+        <thead><tr><th>{translate("Trường")}</th><th>{translate("Kiểu")}</th><th>{translate("Mô tả")}</th></tr></thead>
         <tbody>{schemaRows(nodes, 0, collapsed, toggle)}</tbody>
       </table> :
-        <ul role="tree" className="hub-kie-tree" ref={tree} aria-label="Giá trị trường KIE">
+        <ul role="tree" className="hub-kie-tree" ref={tree} aria-label={translate("Giá trị trường KIE")}>
           {nodes.map((node) => <Node key={node.path} node={node} depth={0} collapsed={collapsed} toggle={toggle}
             link={link} />)}
         </ul>}

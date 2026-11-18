@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import {
   Avatar, Button, Dropdown, Layout, Menu, Space, Typography,
 } from "antd";
@@ -11,10 +12,10 @@ export default function Header(): React.JSX.Element {
   const user = useCurrentUser();
   const { pathname } = useLocation();
   const links = [
-    { key: "/datasets", label: <Link to="/datasets">Kho dữ liệu</Link> },
-    { key: "/datasets/trash", label: <Link to="/datasets/trash">Thùng rác</Link> },
+    { key: "/datasets", label: <Link to="/datasets">{translate("Kho dữ liệu")}</Link> },
+    { key: "/datasets/trash", label: <Link to="/datasets/trash">{translate("Thùng rác")}</Link> },
     ...(user?.is_admin ? [
-      { key: "/admin/users", label: <Link to="/admin/users">Tài khoản</Link> },
+      { key: "/admin/users", label: <Link to="/admin/users">{translate("Tài khoản")}</Link> },
     ] : []),
   ];
   const active = [...links].reverse().find((item) => pathname.startsWith(item.key));
@@ -24,12 +25,12 @@ export default function Header(): React.JSX.Element {
     }}>
       <Link to="/datasets"><Space><DatabaseOutlined /><Typography.Text strong>Dataset Hub</Typography.Text></Space></Link>
       <Menu mode="horizontal" selectedKeys={active ? [active.key] : []} items={links} style={{ flex: 1, minWidth: 0 }} />
-      <Button href="/datasets/new" type="primary" icon={<PlusOutlined />} data-testid="hub-create-dataset">Tạo dataset</Button>
+      <Button href="/datasets/new" type="primary" icon={<PlusOutlined />} data-testid="hub-create-dataset">{translate("Tạo dataset")}</Button>
       <Dropdown menu={{
         items: [
-          { key: "profile", label: <a href="/profile">Hồ sơ & mật khẩu</a> },
-          { key: "switch-account", icon: <SwapOutlined />, label: <a href="/auth/logout?mode=switch&next=%2Fdatasets" data-testid="switch-account">Đổi tài khoản</a> },
-          { key: "logout", icon: <LogoutOutlined />, label: <a href="/auth/logout?next=%2Fdatasets" data-testid="logout-all">Đăng xuất</a> },
+          { key: "profile", label: <a href="/profile">{translate("Hồ sơ & mật khẩu")}</a> },
+          { key: "switch-account", icon: <SwapOutlined />, label: <a href="/auth/logout?mode=switch&next=%2Fdatasets" data-testid="switch-account">{translate("Đổi tài khoản")}</a> },
+          { key: "logout", icon: <LogoutOutlined />, label: <a href="/auth/logout?next=%2Fdatasets" data-testid="logout-all">{translate("Đăng xuất")}</a> },
         ],
       }}>
         <Space style={{ cursor: "pointer" }}><Avatar icon={<UserOutlined />} /><Typography.Text>{user?.display_name}</Typography.Text></Space>

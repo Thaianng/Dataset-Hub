@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React from 'react';
 import Button from 'antd/lib/button';
@@ -31,9 +32,7 @@ function CreateWebhookPage(): JSX.Element {
                         type='link'
                         size='large'
                     >
-                        <LeftOutlined />
-                        Back to webhooks
-                    </Button>
+                        <LeftOutlined />{translate('Back to webhooks')}</Button>
                 </Col>
             </Row>
             <Row justify='center' align='top' className='cvat-create-webhook-form-wrapper'>

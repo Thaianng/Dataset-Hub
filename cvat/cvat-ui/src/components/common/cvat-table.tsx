@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Table, { TableProps } from 'antd/lib/table';
@@ -190,12 +191,12 @@ function CVATTable(props: Props): JSX.Element {
                     <Space align='center'>
                         {Array.isArray(searchDataIndex) && !!searchDataIndex.length && (
                             <CVATTooltip
-                                title={`Search across fields: ${searchDataIndex
-                                    .map((dataIndex) => stringifyDataIndex(dataIndex)).join(', ')}`}
+                                title={formatMessage('Search across fields: {0}', [String(searchDataIndex
+                                    .map((dataIndex) => stringifyDataIndex(dataIndex)).join(', '))])}
                             >
                                 <Input.Search
                                     className='cvat-table-search-bar'
-                                    placeholder='Search ..'
+                                    placeholder={translate('Search ..')}
                                     onSearch={setSearchPhrase}
                                     enterButton
                                 />
@@ -242,8 +243,8 @@ function CVATTable(props: Props): JSX.Element {
 
                                     return (
                                         <Text key={group} type='secondary' className='cvat-table-columns-settings-hint'>
-                                            {params.hint ?? `You can select up to ${params.maxVisible} columns`}
-                                            {` (${visibleCount} of ${params.maxVisible})`}
+                                            {params.hint ?? formatMessage('You can select up to {0} columns', [String(params.maxVisible)])}
+                                            {formatMessage('({0} of {1})', [String(visibleCount), String(params.maxVisible)])}
                                         </Text>
                                     );
                                 }).filter((item): item is JSX.Element => item !== null);
@@ -294,7 +295,7 @@ function CVATTable(props: Props): JSX.Element {
                                     <div className='cvat-table-columns-settings-menu'>
                                         <Input
                                             size='small'
-                                            placeholder='Search'
+                                            placeholder={translate('Search')}
                                             prefix={<SearchOutlined />}
                                             onChange={(event) => setColumnSearchPhrase(event.target.value)}
                                             value={columnSearchPhrase}

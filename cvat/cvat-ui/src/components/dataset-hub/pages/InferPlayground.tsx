@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import "components/common/annotation-view-switch.scss";
 import type { CSSProperties, ReactNode } from "react";
@@ -31,8 +33,8 @@ function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) :
-      reject(new Error("Không đọc được ảnh.")));
-    reader.onerror = () => reject(new Error("Không đọc được ảnh."));
+      reject(new Error(translate("Không đọc được ảnh."))));
+    reader.onerror = () => reject(new Error(translate("Không đọc được ảnh.")));
     reader.readAsDataURL(blob);
   });
 }
@@ -44,7 +46,7 @@ const SHRUNK_SIDE = 3000;
 /** Images over the server cap are redrawn at most 3000 px on the long side as JPEG, which lands well under it. */
 async function imageForInfer(file: File): Promise<string> {
   if (file.size <= MAX_INFER_IMAGE) return dataUrl(file);
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("Không đọc được ảnh."); });
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(translate("Không đọc được ảnh.")); });
   const scale = Math.min(1, SHRUNK_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
@@ -167,12 +169,12 @@ function Thumb({
   const blocks = state.result?.regions.length;
   return <li><button ref={button} type="button" className={`infer-thumb ${state.status}${active ? " active" : ""}`}
     aria-current={active ? "page" : undefined}
-    data-testid={`infer-thumb-${page}`} onClick={onOpen} title={`Trang ${page}`}>
+    data-testid={`infer-thumb-${page}`} onClick={onOpen} title={formatMessage("Trang {0}", [String(page)])}>
     {url ? <img src={url} alt="" /> : <span className="infer-thumb-blank" />}
     <span className="infer-thumb-label"><span>{page}</span>
-      {state.status === "running" ? <Spin size="small" /> : state.status === "done" ? <small>{blocks} khối</small> :
-        state.status === "error" ? <small className="error">Lỗi</small> : state.status === "queued" ?
-          <small>Chờ</small> : null}</span>
+      {state.status === "running" ? <Spin size="small" /> : state.status === "done" ? <small>{blocks}{` ${translate("khối")}`}</small> :
+        state.status === "error" ? <small className="error">{translate("Lỗi")}</small> : state.status === "queued" ?
+          <small>{translate("Chờ")}</small> : null}</span>
   </button></li>;
 }
 
@@ -334,7 +336,7 @@ export default function InferPlayground({
     if (id === activeId) { setActiveId(rest[rest.length - 1]?.id ?? null); setCurrent(0); }
   }
   async function fileSelected(file: File): Promise<void> {
-    if (file.size > MAX_UPLOAD) { setError(`${file.name}: vượt quá 50 MB.`); return; }
+    if (file.size > MAX_UPLOAD) { setError(formatMessage("{0}: vượt quá 50 MB.", [String(file.name)])); return; }
     if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
       setLoading(true);
       try {
@@ -344,7 +346,7 @@ export default function InferPlayground({
       return;
     }
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setError("Chỉ nhận PDF, PNG, JPG, WEBP.");
+      setError(translate("Chỉ nhận PDF, PNG, JPG, WEBP."));
       return;
     }
     try { add({ kind: "image", name: file.name, url: await imageForInfer(file) }, 1); } catch (reason) {
@@ -402,39 +404,38 @@ export default function InferPlayground({
   }));
   const { result } = page;
   const regions = boxes ? result?.regions ?? [] : [];
-  const pageLabel = multi ? `Trang ${current + 1}/${pages.length}` : source?.name ?? "";
+  const pageLabel = multi ? formatMessage("Trang {0}/{1}", [String(current + 1), String(pages.length)]) : source?.name ?? "";
 
   const notice = page.status === "running" ? <div className="infer-canvas-notice" role="status"><Spin size=
-    "small" /> Đang chạy trang này…</div> :
+    "small" />{` ${translate("Đang chạy trang này…")}`}</div> :
     page.status === "queued" ? <div className="infer-canvas-notice" role=
-      "status">Đang chờ trong hàng đợi · được ưu tiên vì đang xem</div> :
+      "status">{translate("Đang chờ trong hàng đợi · được ưu tiên vì đang xem")}</div> :
       page.status === "error" ? <div className="infer-canvas-notice failed" role="alert">{page.error}
-        <Button size="small" onClick={() => runPage(current)}>Chạy lại</Button></div> :
-        page.status === "idle" && finished ? <div className="infer-canvas-notice" role="status">Chưa chạy
-          <Button size="small" disabled={!canRun} onClick={() => runPage(current)}>Chạy trang này</Button></div> : null;
+        <Button size="small" onClick={() => runPage(current)}>{translate("Chạy lại")}</Button></div> :
+        page.status === "idle" && finished ? <div className="infer-canvas-notice" role="status">{translate("Chưa chạy")}<Button size="small" disabled={!canRun} onClick={() => runPage(current)}>{translate("Chạy trang này")}</Button></div> : null;
 
   const sidePanel = <aside className="infer-side" data-testid="infer-side">
     <div className="infer-inspector-head">
       <div className="infer-inspector-title">
         <Segmented className="cvat-annotation-view-switch" size="small" value={side} data-testid="infer-side-view"
-          aria-label="Cách hiển thị kết quả"
-          options={[{ value: "rendered", label: "Hiển thị" }, { value: "raw", label: "Raw" }]}
+          aria-label={translate("Cách hiển thị kết quả")}
+          options={[{ value: "rendered", label: translate("Hiển thị") }, { value: "raw", label: translate("Raw") }]}
           onChange={(value) => {
             setSide(value as "rendered" | "raw"); remember("dh-infer-playground-side",
               String(value));
           }} />
         {result && <InferTiming result={result} />}
-        {result && <Tooltip title="Chạy lại trang này với cấu hình hiện tại"><Button size="small" icon={
-          <RedoOutlined />} aria-label="Chạy lại trang này"
+        {result && <Tooltip title={translate("Chạy lại trang này với cấu hình hiện tại")}><Button size="small" icon={
+          <RedoOutlined />} aria-label={translate("Chạy lại trang này")}
         data-testid="infer-rerun-page" disabled={!canRun || page.status === "running" || page.status === "queued"}
         onClick={() => runPage(current)} /></Tooltip>}
       </div>
       {result?.truncated && <Alert type="warning" showIcon data-testid="infer-truncated" message=
-        "Model dừng ở giới hạn token; chỉ hiển thị các khối đã hoàn chỉnh." />}
+        {translate("Model dừng ở giới hạn token; chỉ hiển thị các khối đã hoàn chỉnh.")} />}
     </div>
     {!result ? <p className="infer-blocks-empty">{page.status === "error" ? page.error :
-      page.status === "running" || page.status === "queued" ? "Đang chờ kết quả…" :
-        "Chưa có kết quả cho trang này."}</p> :
+      page.status === "running" || page.status === "queued" ? translate("Đang chờ kết quả…") :
+        translate("Chưa có kết quả cho trang này.")}</p> :
       boxes ? <InferBlocks regions={regions} selection={selection} onSelect={select("list")} raw={side === "raw"} /> :
         side === "raw" ? <pre className="infer-raw-text" data-testid="infer-raw">{result.text}</pre> :
           <div className="infer-answer">{hasAnnotationHtml(result.text) ? <AnnotationContent content={result.text}
@@ -444,10 +445,10 @@ export default function InferPlayground({
   const docStatus = (item: Doc): ReactNode => {
     const c = countOf(item.pages);
     const n = item.pages.length;
-    const pagesLabel = item.source?.kind === "pdf" ? `${n} trang` : item.source ? "Ảnh" : "Chỉ prompt";
+    const pagesLabel = item.source?.kind === "pdf" ? `${n} trang` : item.source ? "Ảnh" : translate("Chỉ prompt");
     return <small>{pagesLabel}{c.running || c.queued ? <> · <Spin size="small" /> {c.done}/{n}</> : c.error ? <span
-      className="error"> · {c.error} lỗi</span> :
-      c.done ? <span className="done"> · {n > 1 ? `${c.done}/${n} xong` : "Xong"}</span> : " · Chưa chạy"}</small>;
+      className="error"> · {c.error}{` ${translate("lỗi")}`}</span> :
+      c.done ? <span className="done"> · {n > 1 ? `${c.done}/${n} xong` : "Xong"}</span> : ` ${translate("· Chưa chạy")}`}</small>;
   };
 
   return <div className="infer-columns infer-playground-columns">
@@ -456,21 +457,21 @@ export default function InferPlayground({
     }}>
       <div className="infer-panel-heading"><span className="infer-panel-icon"><ExperimentOutlined aria-hidden=
         "true" /></span>
-      <div><h3>Đầu vào</h3>{!settings && <p>{summary}</p>}</div>
-      <Tooltip title={settings ? "Ẩn prompt, DPI và tham số" : "Hiện prompt, DPI và tham số"}>
+      <div><h3>{translate("Đầu vào")}</h3>{!settings && <p>{summary}</p>}</div>
+      <Tooltip title={settings ? translate("Ẩn prompt, DPI và tham số") : translate("Hiện prompt, DPI và tham số")}>
         <Button size="small" type={settings ? "primary" : "default"} icon={<SettingOutlined />} data-testid=
           "infer-settings-toggle" aria-pressed={settings}
-        aria-label="Prompt, DPI và tham số" onClick={() => {
+        aria-label={translate("Prompt, DPI và tham số")} onClick={() => {
           setSettings(!settings);
           remember("dh-infer-playground-settings", settings ? "0" : "1");
         }} />
       </Tooltip></div>
       {settings && fields}
-      <div className="infer-image-field"><span>Ảnh hoặc PDF <span className="infer-field-optional">{boxes ?
-        "Bắt buộc" : "Tuỳ chọn"}</span></span>
+      <div className="infer-image-field"><span>{`${translate("Ảnh hoặc PDF")} `}<span className="infer-field-optional">{boxes ?
+        translate("Bắt buộc") : translate("Tuỳ chọn")}</span></span>
       <label className="infer-upload" htmlFor="infer-image"><CloudUploadOutlined aria-hidden="true" />
-        <span><strong>{loading ? "Đang tải PDF lên…" : "Thêm ảnh hoặc PDF"}</strong>
-          <small>PDF, PNG, JPG, WEBP (tối đa 50 MB)</small></span>
+        <span><strong>{loading ? translate("Đang tải PDF lên…") : translate("Thêm ảnh hoặc PDF")}</strong>
+          <small>{translate("PDF, PNG, JPG, WEBP (tối đa 50 MB)")}</small></span>
         <input id="infer-image" data-testid="infer-image" type="file" multiple accept=
           "image/png,image/jpeg,image/webp,application/pdf,.pdf"
         aria-required={boxes && !docs.length} disabled={loading} onChange={(event) => {
@@ -481,18 +482,17 @@ export default function InferPlayground({
           void filesSelected(files);
         }} />
       </label>
-      {settings && <label className="infer-dpi" htmlFor="infer-dpi">DPI khi render PDF
-        <InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
-          onChange={(value) => { if (value) { setDpi(value); remember("dh-infer-pdf-dpi", String(value)); } }} />
+      {settings && <label className="infer-dpi" htmlFor="infer-dpi">{translate("DPI khi render PDF")}<InputNumber id="infer-dpi" data-testid="infer-dpi" size="small" min={72} max={600} step={50} value={dpi}
+        onChange={(value) => { if (value) { setDpi(value); remember("dh-infer-pdf-dpi", String(value)); } }} />
       </label>}
-      {docs.length > 0 && <ol className="infer-docs" data-testid="infer-docs" aria-label="Tài liệu đã thêm">
+      {docs.length > 0 && <ol className="infer-docs" data-testid="infer-docs" aria-label={translate("Tài liệu đã thêm")}>
         {docs.map((item) => <li key={item.id} className={item.id === activeId ? "active" : ""} data-testid={
           `infer-doc-${item.id}`}>
           <button type="button" className="infer-doc" aria-current={item.id === activeId ? "true" : undefined}
             onClick={() => open(item.id)}>
             <span className="infer-doc-name">{item.source?.name ?? "Chỉ prompt"}</span>{docStatus(item)}</button>
-          <Tooltip title="Bỏ khỏi danh sách"><Button type="text" size="small" icon={<CloseOutlined />} aria-label=
-            {`Bỏ ${item.source?.name ?? "mục chỉ prompt"}`}
+          <Tooltip title={translate("Bỏ khỏi danh sách")}><Button type="text" size="small" icon={<CloseOutlined />} aria-label=
+            {formatMessage("Bỏ {0}", [String(item.source?.name ?? "mục chỉ prompt")])}
           onClick={() => remove(item.id)} /></Tooltip>
         </li>)}
       </ol>}</div>
@@ -501,57 +501,57 @@ export default function InferPlayground({
       <div className="infer-submit-area">
         {!ready && <p className="training-hint">{notReadyHint}</p>}
         {all.queued ? <Button danger icon={<PauseOutlined />} data-testid="infer-stop" onClick={stop}
-        >Dừng hàng đợi ({all.queued} trang chờ)</Button> :
-          all.running ? <Button type="primary" loading data-testid="infer-submit">Đang chạy {
-            all.running} trang…</Button> :
+        >{translate("Dừng hàng đợi (")}{all.queued}{` ${translate("trang chờ)")}`}</Button> :
+          all.running ? <Button type="primary" loading data-testid="infer-submit">{`${translate("Đang chạy")} `}{
+            all.running}{` ${translate("trang…")}`}</Button> :
             <Button type="primary" icon={<PlayCircleOutlined />} htmlType="submit" data-testid="infer-submit"
               disabled={!canRun || loading}>
-              {multi ? `Chạy ${finished ? "lại " : ""}tất cả ${pages.length} trang` : finished ? "Chạy lại" :
-                "Chạy infer"}</Button>}
+              {multi ? formatMessage("Chạy {0}tất cả {1} trang", [String(finished ? "lại " : ""), String(pages.length)]) : finished ? translate("Chạy lại") :
+                translate("Chạy infer")}</Button>}
       </div>
     </form>
     <section className="training-card infer-result" aria-live="polite" aria-busy={busy} data-testid="infer-result">
       <div className="infer-panel-heading"><span className="infer-panel-icon"><CheckCircleOutlined aria-hidden=
         "true" /></span>
-      <div><h3>Kết quả</h3><p>{multi ? `${counts.done}/${pages.length} trang xong${counts.running ?
-        ` · ${counts.running} đang chạy` : ""}${counts.error ? ` · ${counts.error} lỗi` : ""}` :
-        source ? source.name : "Phản hồi trực tiếp từ model."}</p></div>
+      <div><h3>{translate("Kết quả")}</h3><p>{multi ? formatMessage("{0}/{1} trang xong{2}{3}", [String(counts.done), String(pages.length), String(counts.running ?
+        ` · ${counts.running} đang chạy` : ""), String(counts.error ? ` · ${counts.error} lỗi` : "")]) :
+        source ? source.name : translate("Phản hồi trực tiếp từ model.")}</p></div>
       {multi && <Progress className="infer-queue-progress" percent={Math.round((finished / pages.length) * 100)}
         size="small"
         status={busy ? "active" : counts.error ? "exception" : "normal"} />}
-      {!multi && result && <Tag color="success">{result.elapsed_ms.toLocaleString("vi-VN")} ms</Tag>}
+      {!multi && result && <Tag color="success">{result.elapsed_ms.toLocaleString(intlLocale)} ms</Tag>}
       </div>
       {!doc ? <div className="infer-result-empty"><span className="infer-empty-icon"><ExperimentOutlined
         aria-hidden="true" /></span>
-      <strong>Chưa có kết quả</strong></div> :
+      <strong>{translate("Chưa có kết quả")}</strong></div> :
         !source ? <div className="infer-playground text-only">{sidePanel}</div> :
           <div className={`infer-playground${multi && thumbs ? " with-thumbs" : ""}`} style={{
             "--infer-side":
              `${width}px`,
           } as CSSProperties} data-testid="infer-boxes">
-            {multi && thumbs && cache && <ol className="infer-thumbs" data-testid="infer-thumbs" aria-label="Các trang">
+            {multi && thumbs && cache && <ol className="infer-thumbs" data-testid="infer-thumbs" aria-label={translate("Các trang")}>
               {pages.map((item, index) => <Thumb key={index} cache={cache} page={index + 1} state={item} active={
                 index === current} onOpen={() => go(index)} />)}
             </ol>}
             {imageUrl ? <InferCanvas url={imageUrl} alt={pageLabel} regions={regions} selection={selection}
               onSelect={select("canvas")}
               toolbar={<>
-                {multi && <Tooltip title={thumbs ? "Ẩn hình thu nhỏ" : "Hiện hình thu nhỏ"}><Button size="small"
+                {multi && <Tooltip title={thumbs ? translate("Ẩn hình thu nhỏ") : translate("Hiện hình thu nhỏ")}><Button size="small"
                   type={thumbs ? "primary" : "default"} icon={<PicLeftOutlined />}
-                  aria-pressed={thumbs} aria-label="Hình thu nhỏ" data-testid="infer-thumbs-toggle"
+                  aria-pressed={thumbs} aria-label={translate("Hình thu nhỏ")} data-testid="infer-thumbs-toggle"
                   onClick={() => { setThumbs(!thumbs); remember("dh-infer-playground-thumbs", thumbs ? "0" : "1"); }
                   } /></Tooltip>}
-                {multi && <><Button size="small" icon={<LeftOutlined />} aria-label="Trang trước" data-testid=
+                {multi && <><Button size="small" icon={<LeftOutlined />} aria-label={translate("Trang trước")} data-testid=
                   "infer-page-prev" disabled={current === 0} onClick={() => go(current - 1)} />
                 <span className="infer-canvas-title" data-testid="infer-page-label">{pageLabel}</span>
-                <Button size="small" icon={<RightOutlined />} aria-label="Trang sau" data-testid=
+                <Button size="small" icon={<RightOutlined />} aria-label={translate("Trang sau")} data-testid=
                   "infer-page-next" disabled={current === pages.length - 1} onClick={() => go(current + 1)} /></>}
                 {!multi && <span className="infer-canvas-title">{pageLabel}</span>}
               </>}>{notice}</InferCanvas> :
               <div className="infer-canvas infer-canvas-loading">{pageError ? <Alert type="error" showIcon message={
                 pageError} /> : <Spin />}</div>}
             <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label=
-              "Kéo để đổi độ rộng" onPointerDown={startResize} />
+              {translate("Kéo để đổi độ rộng")} onPointerDown={startResize} />
             {sidePanel}
           </div>}
     </section>

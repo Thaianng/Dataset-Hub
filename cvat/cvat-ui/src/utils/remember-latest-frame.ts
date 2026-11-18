@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import config from 'config';
 
 export function readLatestFrameStorage(): Map<number, number> {
@@ -15,7 +16,7 @@ export function readLatestFrameStorage(): Map<number, number> {
                 !Number.isInteger(item[1])
             ))
         ) {
-            throw new Error('Incorrect format from local storage');
+            throw new Error(translate('Incorrect format from local storage'));
         }
     } catch (_error: unknown) {
         return new Map([]);

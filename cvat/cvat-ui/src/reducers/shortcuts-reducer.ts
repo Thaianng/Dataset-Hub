@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { BoundariesActions, BoundariesActionTypes } from 'actions/boundaries-actions';
 import { AuthActions, AuthActionTypes } from 'actions/auth-actions';
 import { ShortcutsActions, ShortcutsActionsTypes } from 'actions/shortcuts-actions';
@@ -13,21 +14,21 @@ const capitalize = (text: string): string => text.slice(0, 1).toUpperCase() + te
 const prettify = (key: string): string => {
     switch (key.toLowerCase()) {
         case 'up':
-            return 'Arrow Up';
+            return translate('Arrow Up');
         case 'down':
-            return 'Arrow Down';
+            return translate('Arrow Down');
         case 'left':
-            return 'Arrow Left';
+            return translate('Arrow Left');
         case 'right':
-            return 'Arrow Right';
+            return translate('Arrow Right');
         case 'arrowup':
-            return 'Arrow Up';
+            return translate('Arrow Up');
         case 'arrowdown':
-            return 'Arrow Down';
+            return translate('Arrow Down');
         case 'arrowleft':
-            return 'Arrow Left';
+            return translate('Arrow Left');
         case 'arrowright':
-            return 'Arrow Right';
+            return translate('Arrow Right');
         default:
             return capitalize(key);
     }

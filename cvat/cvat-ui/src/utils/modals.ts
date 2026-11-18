@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import Modal from 'antd/lib/modal';
 
 import { Organization, Project, Task } from 'cvat-core-wrapper';
@@ -28,14 +29,14 @@ export function confirmTransferModal(
     }
 
     Modal.confirm({
-        title: 'Data transfer between workspaces',
-        content: `${details} Would you like to proceed?`,
+        title: translate('Data transfer between workspaces'),
+        content: formatMessage('{0} Would you like to proceed?', [String(details)]),
         className: 'cvat-modal-confirm-project-transfer-between-workspaces',
         onOk,
         okButtonProps: {
             type: 'primary',
             danger: true,
         },
-        okText: 'Continue',
+        okText: translate('Continue'),
     });
 }

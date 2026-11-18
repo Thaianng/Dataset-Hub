@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useEffect, useState } from "react";
 import {
   Alert, Badge, Button, ConfigProvider, Empty, Pagination, Popover, Segmented, Spin, Tabs, Tag,
@@ -14,7 +16,7 @@ import {
 } from "../api/client";
 import "../../header/review-notifications.scss";
 
-const stages = { annotation: "Đang gán nhãn", validation: "Chờ review", acceptance: "Chờ nghiệm thu" };
+const stages = { annotation: translate("Đang gán nhãn"), validation: "Chờ review", acceptance: "Chờ nghiệm thu" };
 const appearance: Record<WorkNotification["kind"], {
   icon: React.JSX.Element; tone: "neutral" | "brand" | "attention" | "success";
 }> = {
@@ -32,7 +34,7 @@ const appearance: Record<WorkNotification["kind"], {
 };
 
 function notificationTime(value: string): string {
-  return new Date(value).toLocaleString("vi-VN", {
+  return new Date(value).toLocaleString(intlLocale, {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
   });
 }
@@ -116,14 +118,14 @@ export default function ReviewNotifications({ administrator }: { administrator: 
   const workList = <>
     <div className="hub-notification-filters">
       <Segmented size="small" value={unreadOnly ? "unread" : "all"} data-testid="work-notifications-filter"
-        options={[{ label: "Tất cả", value: "all" }, { label: "Chưa đọc", value: "unread" }]}
+        options={[{ label: translate("Tất cả"), value: "all" }, { label: translate("Chưa đọc"), value: "unread" }]}
         onChange={(value) => { setUnreadOnly(value === "unread"); setPage(1); }} />
       <Button type="text" size="small" icon={<CheckOutlined />} data-testid="work-notifications-read-all"
-        disabled={busy || !work?.unread} onClick={() => { void markAll(); }}>Đọc tất cả</Button>
+        disabled={busy || !work?.unread} onClick={() => { void markAll(); }}>{translate("Đọc tất cả")}</Button>
     </div>
     {work === null ? <Spin /> : <>
       {work.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={unreadOnly ? "Bạn đã đọc hết thông báo" : "Chưa có thông báo công việc"} />}
+        description={unreadOnly ? translate("Bạn đã đọc hết thông báo") : translate("Chưa có thông báo công việc")} />}
       <div className="hub-review-notifications-list">{work.items.map((item) => <button type="button"
         className={`hub-review-notification${item.read_at === null ? " is-unread" : ""}`} key={item.id}
         data-testid={`work-notification-${item.id}`} data-kind={item.kind} data-frame={item.frame}
@@ -133,23 +135,22 @@ export default function ReviewNotifications({ administrator }: { administrator: 
         <span className="hub-review-notification-copy">
           <span className="hub-notification-kind">{workNotificationTitles[item.kind]}</span>
           <strong title={item.dataset_name}>{item.dataset_name}</strong>
-          <span className="hub-notification-context" title={item.task_name}>
-            Job #{item.job_id}{item.frame === null ? "" : ` · Frame ${item.frame}`}
+          <span className="hub-notification-context" title={item.task_name}>{translate("Job #")}{item.job_id}{item.frame === null ? "" : ` · Frame ${item.frame}`}
             {item.issue_id === null ? "" : ` · Issue #${item.issue_id}`}</span>
           {item.message && <span className="hub-notification-message">{item.message}</span>}
           <span className="hub-notification-status">
-            {item.issue_resolved === null ? <Tag title="Trạng thái hiện tại của job"
+            {item.issue_resolved === null ? <Tag title={translate("Trạng thái hiện tại của job")}
               data-state={item.state === "completed" ? "success" : item.state === "rejected" ? "attention" : "neutral"}>
               {item.state === "completed" ? "Đã nghiệm thu" : item.state === "rejected" ? "Cần sửa" : stages[item.stage]}</Tag> :
               <Tag data-state={item.issue_resolved ? "success" : "attention"}>
-                {item.issue_resolved ? "Issue đã đóng" : "Issue đang mở"}</Tag>}
+                {item.issue_resolved ? translate("Issue đã đóng") : translate("Issue đang mở")}</Tag>}
           </span>
           <span className="hub-notification-footer"><span title={item.actor ?? undefined}>{item.actor}</span>
-            <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString("vi-VN")}>
+            <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(intlLocale)}>
               {notificationTime(item.created_at)}</time></span>
         </span>
         <span className="hub-notification-trailing">
-          {item.read_at === null && <span className="hub-notification-unread" role="img" aria-label="Chưa đọc" />}
+          {item.read_at === null && <span className="hub-notification-unread" role="img" aria-label={translate("Chưa đọc")} />}
           <RightOutlined aria-hidden="true" />
         </span>
       </button>)}</div>
@@ -157,7 +158,7 @@ export default function ReviewNotifications({ administrator }: { administrator: 
     </>}
   </>;
   const versionList = versions === null ? <Spin /> : <>
-    {versions.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có phiên bản chờ duyệt" />}
+    {versions.items.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={translate("Không có phiên bản chờ duyệt")} />}
     <div className="hub-review-notifications-list">{versions.items.map((item) => <button type="button"
       className="hub-review-notification" data-tone="brand" key={`${item.dataset_id}/${item.dataset_version}`}
       data-testid={`hub-notification-${item.dataset_id}-${item.dataset_version}`} onClick={() => {
@@ -166,12 +167,12 @@ export default function ReviewNotifications({ administrator }: { administrator: 
       }}>
       <span className="hub-review-notification-icon" aria-hidden="true"><FileProtectOutlined /></span>
       <span className="hub-review-notification-copy">
-        <span className="hub-notification-kind">Phiên bản chờ duyệt</span>
+        <span className="hub-notification-kind">{translate("Phiên bản chờ duyệt")}</span>
         <strong title={item.dataset_name}>{item.dataset_name}</strong>
         <span className="hub-notification-message" title={item.dataset_version}>{item.dataset_version}</span>
-        <span className="hub-notification-status"><Tag>{item.member_count.toLocaleString()} ảnh</Tag></span>
+        <span className="hub-notification-status"><Tag>{item.member_count.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</Tag></span>
         <span className="hub-notification-footer"><span title={item.created_by}>{item.created_by}</span>
-          <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString("vi-VN")}>
+          <time dateTime={item.created_at} title={new Date(item.created_at).toLocaleString(intlLocale)}>
             {notificationTime(item.created_at)}</time></span>
       </span><RightOutlined aria-hidden="true" />
     </button>)}</div>
@@ -190,33 +191,31 @@ export default function ReviewNotifications({ administrator }: { administrator: 
   }}><Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
       overlayClassName="hub-review-popover" content={<div className="hub-review-notifications" data-testid="hub-notifications-panel">
         <div className="hub-review-notifications-heading">
-          <h2>Thông báo{count > 0 && <span className="hub-notification-count">{count}</span>}</h2>
+          <h2>{translate("Thông báo")}{count > 0 && <span className="hub-notification-count">{count}</span>}</h2>
           <div className="hub-notification-actions">
-            <Button type="text" icon={<ReloadOutlined />} aria-label="Làm mới thông báo" data-testid="hub-notifications-refresh"
+            <Button type="text" icon={<ReloadOutlined />} aria-label={translate("Làm mới thông báo")} data-testid="hub-notifications-refresh"
               onClick={() => setRefresh((value) => value + 1)} />
-            <Button type="text" icon={<CloseOutlined />} aria-label="Đóng thông báo" data-testid="hub-notifications-close"
+            <Button type="text" icon={<CloseOutlined />} aria-label={translate("Đóng thông báo")} data-testid="hub-notifications-close"
               onClick={() => setOpen(false)} />
           </div>
         </div>
-        {(loadError || actionError) && <Alert type="error" showIcon message="Không hoàn tất thao tác thông báo"
+        {(loadError || actionError) && <Alert type="error" showIcon message={translate("Không hoàn tất thao tác thông báo")}
           description={actionError ?? loadError} />}
         {administrator ? <Tabs activeKey={tab} onChange={(value) => { setTab(value); setPage(1); }} items={[
           {
             key: "work",
-            label: <span data-testid="hub-notifications-work-tab">Công việc
-              <span className="hub-notification-tab-count">{work?.unread ?? 0}</span></span>,
+            label: <span data-testid="hub-notifications-work-tab">{translate("Công việc")}<span className="hub-notification-tab-count">{work?.unread ?? 0}</span></span>,
             children: workList,
           },
           {
             key: "versions",
-            label: <span data-testid="hub-notifications-versions-tab">Phiên bản
-              <span className="hub-notification-tab-count">{versions?.total ?? 0}</span></span>,
+            label: <span data-testid="hub-notifications-versions-tab">{translate("Phiên bản")}<span className="hub-notification-tab-count">{versions?.total ?? 0}</span></span>,
             children: versionList,
           },
         ]} /> : workList}
       </div>}>
       <Button type="text" className="hub-notifications-bell" data-testid="hub-notifications-bell"
-        aria-label={workError || versionError ? "Thông báo: lỗi tải danh sách" : `Thông báo: ${count} mục chưa đọc hoặc chờ duyệt`}
+        aria-label={workError || versionError ? translate("Thông báo: lỗi tải danh sách") : formatMessage("Thông báo: {0} mục chưa đọc hoặc chờ duyệt", [String(count)])}
         aria-expanded={open}>
         <Badge count={workError || versionError ? "!" : count} size="small" overflowCount={99}><BellOutlined /></Badge>
       </Button>

@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useState } from "react";
 import {
   Alert, Button, Input, Modal, Space,
@@ -32,31 +33,31 @@ export default function RevertVersionDialog({
         confirm_version:
          confirmation,
       });
-      toast.success("Đã khôi phục bản đang làm",
-        `Ảnh và nhãn đã trở về ${sourceVersion}. Lịch sử phiên bản được giữ nguyên.`);
+      toast.success(translate("Đã khôi phục bản đang làm"),
+        formatMessage("Ảnh và nhãn đã trở về {0}. Lịch sử phiên bản được giữ nguyên.", [String(sourceVersion)]));
       onReverted();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally { setBusy(false); }
   }
-  return <Modal open title={<Space><RollbackOutlined />Khôi phục bản đang làm</Space>} getContainer={false}
+  return <Modal open title={<Space><RollbackOutlined />{translate("Khôi phục bản đang làm")}</Space>} getContainer={false}
     onCancel={onClose} closable={!busy} maskClosable={!busy} keyboard={!busy} footer={[
-      <Button key="cancel" disabled={busy} onClick={onClose}>Hủy</Button>,
+      <Button key="cancel" disabled={busy} onClick={onClose}>{translate("Hủy")}</Button>,
       <Button key="revert" type="primary" danger icon={<RollbackOutlined />} loading={busy}
         data-testid="version-revert-confirm" disabled={!state || confirmation !== sourceVersion ||
-           (state.reverting_to !== null && state.reverting_to !== sourceVersion)} onClick={submit}>Khôi phục về {
+           (state.reverting_to !== null && state.reverting_to !== sourceVersion)} onClick={submit}>{`${translate("Khôi phục về")} `}{
           sourceVersion}</Button>,
     ]}>
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Alert type="warning" showIcon message={`Thay bản đang làm bằng ${sourceVersion}`}
+      <Alert type="warning" showIcon message={formatMessage("Thay bản đang làm bằng {0}", [String(sourceVersion)])}
         description=
-          "Ảnh, split và nhãn sẽ trở về phiên bản này, bao gồm nhãn trong CVAT. Các thay đổi đang làm sẽ bị bỏ. Toàn bộ phiên bản đã chốt vẫn được giữ để tra cứu và so sánh." />
+          {translate("Ảnh, split và nhãn sẽ trở về phiên bản này, bao gồm nhãn trong CVAT. Các thay đổi đang làm sẽ bị bỏ. Toàn bộ phiên bản đã chốt vẫn được giữ để tra cứu và so sánh.")} />
       {state?.reverting_to && <Alert type="info" showIcon message={
-        `Lần khôi phục về ${state.reverting_to} chưa hoàn tất. Xác nhận để chạy tiếp.`} />}
-      <div><label htmlFor="version-revert-name">Nhập <strong>{sourceVersion}</strong> để xác nhận</label>
+        formatMessage("Lần khôi phục về {0} chưa hoàn tất. Xác nhận để chạy tiếp.", [String(state.reverting_to)])} />}
+      <div><label htmlFor="version-revert-name">{`${translate("Nhập")} `}<strong>{sourceVersion}</strong>{` ${translate("để xác nhận")}`}</label>
         <Input id="version-revert-name" data-testid="version-revert-name" value={confirmation}
           disabled={busy} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" /></div>
-      {busy && <p role="status">Đang khôi phục dữ liệu và nhãn CVAT…</p>}
+      {busy && <p role="status">{translate("Đang khôi phục dữ liệu và nhãn CVAT…")}</p>}
       {error && <Alert type="error" showIcon message={error} />}
     </Space>
   </Modal>;

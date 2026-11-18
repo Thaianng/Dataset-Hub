@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useState } from 'react';
 import Button from 'antd/lib/button';
 import Modal from 'antd/lib/modal';
@@ -30,8 +31,8 @@ export default function BugTrackerEditorComponent(props: Props): JSX.Element {
         if (value && !patterns.validateURL.pattern.test(value)) {
             if (!shown) {
                 Modal.error({
-                    title: `Could not update the ${instanceType} ${instance.id}`,
-                    content: 'Issue tracker is expected to be URL',
+                    title: formatMessage('Could not update the {0} {1}', [String(instanceType), String(instance.id)]),
+                    content: translate('Issue tracker is expected to be URL'),
                     onOk: () => {
                         shown = false;
                     },
@@ -50,9 +51,7 @@ export default function BugTrackerEditorComponent(props: Props): JSX.Element {
         return (
             <Row className='cvat-issue-tracker'>
                 <Col>
-                    <Text strong className='cvat-text-color'>
-                        Issue Tracker
-                    </Text>
+                    <Text strong className='cvat-text-color'>{translate('Issue Tracker')}</Text>
                     <Text editable={{ onChange: onChangeValue }} className='cvat-issue-tracker-value'>
                         {bugTracker}
                     </Text>
@@ -62,9 +61,7 @@ export default function BugTrackerEditorComponent(props: Props): JSX.Element {
                             window.open(bugTracker, '_blank');
                         }}
                         className='cvat-open-bug-tracker-button'
-                    >
-                        Open the issue
-                    </Button>
+                    >{translate('Open the issue')}</Button>
                 </Col>
             </Row>
         );
@@ -73,9 +70,7 @@ export default function BugTrackerEditorComponent(props: Props): JSX.Element {
     return (
         <Row className='cvat-issue-tracker'>
             <Col>
-                <Text strong className='cvat-text-color'>
-                    Issue Tracker
-                </Text>
+                <Text strong className='cvat-text-color'>{translate('Issue Tracker')}</Text>
                 <Text
                     className='cvat-issue-tracker-value'
                     editable={{

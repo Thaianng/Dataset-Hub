@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { RefObject } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Icon, { DeleteOutlined, PlusCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
@@ -173,7 +174,7 @@ export default class LabelForm extends React.Component<Props, State> {
                 rules={[
                     {
                         required: true,
-                        message: 'Please specify a name',
+                        message: translate('Please specify a name'),
                     },
                     {
                         pattern: patterns.validateAttributeName.pattern,
@@ -182,14 +183,14 @@ export default class LabelForm extends React.Component<Props, State> {
                     {
                         validator: (_rule: any, attrName: string) => {
                             if (attrNames.includes(attrName) && attr.name !== attrName) {
-                                return Promise.reject(new Error('Attribute name must be unique for the label'));
+                                return Promise.reject(new Error(translate('Attribute name must be unique for the label')));
                             }
                             return Promise.resolve();
                         },
                     },
                 ]}
             >
-                <Input className='cvat-attribute-name-input' placeholder='Name' data-testid={`cvat-attribute-name-${key}`} />
+                <Input className='cvat-attribute-name-input' placeholder={translate('Name')} data-testid={`cvat-attribute-name-${key}`} />
             </Form.Item>
         );
     }
@@ -199,7 +200,7 @@ export default class LabelForm extends React.Component<Props, State> {
         const locked = attr.id as number >= 0;
 
         return (
-            <CVATTooltip title='An HTML element representing the attribute'>
+            <CVATTooltip title={translate('An HTML element representing the attribute')}>
                 <Form.Item name={[key, 'type']}>
                     <Select
                         className='cvat-attribute-type-input'
@@ -219,21 +220,13 @@ export default class LabelForm extends React.Component<Props, State> {
                             });
                         }}
                     >
-                        <Select.Option value={AttributeType.SELECT} className='cvat-attribute-type-input-select'>
-                            Select
-                        </Select.Option>
-                        <Select.Option value={AttributeType.RADIO} className='cvat-attribute-type-input-radio'>
-                            Radio
-                        </Select.Option>
-                        <Select.Option value={AttributeType.CHECKBOX} className='cvat-attribute-type-input-checkbox'>
-                            Checkbox
-                        </Select.Option>
+                        <Select.Option value={AttributeType.SELECT} className='cvat-attribute-type-input-select'>{translate('Select')}</Select.Option>
+                        <Select.Option value={AttributeType.RADIO} className='cvat-attribute-type-input-radio'>{translate('Radio')}</Select.Option>
+                        <Select.Option value={AttributeType.CHECKBOX} className='cvat-attribute-type-input-checkbox'>{translate('Checkbox')}</Select.Option>
                         <Select.Option value={AttributeType.TEXT} className='cvat-attribute-type-input-text'>
-                            <span data-testid='cvat-attribute-type-text-option'>Text</span>
+                            <span data-testid='cvat-attribute-type-text-option'>{translate('Text')}</span>
                         </Select.Option>
-                        <Select.Option value={AttributeType.NUMBER} className='cvat-attribute-type-input-number'>
-                            Number
-                        </Select.Option>
+                        <Select.Option value={AttributeType.NUMBER} className='cvat-attribute-type-input-number'>{translate('Number')}</Select.Option>
                     </Select>
                 </Form.Item>
             </CVATTooltip>
@@ -248,13 +241,13 @@ export default class LabelForm extends React.Component<Props, State> {
         const validator = (_: any, values: string[]): Promise<void> => {
             if (locked && existingValues) {
                 if (!equalArrayHead(existingValues, values)) {
-                    return Promise.reject(new Error('You can only append new values'));
+                    return Promise.reject(new Error(translate('You can only append new values')));
                 }
             }
 
             for (const value of values) {
                 if (!patterns.validateAttributeValue.pattern.test(value)) {
-                    return Promise.reject(new Error(`Invalid attribute value: "${value}"`));
+                    return Promise.reject(new Error(formatMessage('Invalid attribute value: "{0}"', [String(value)])));
                 }
             }
 
@@ -262,13 +255,13 @@ export default class LabelForm extends React.Component<Props, State> {
         };
 
         return (
-            <CVATTooltip title='Press enter to add a new value'>
+            <CVATTooltip title={translate('Press enter to add a new value')}>
                 <Form.Item
                     name={[key, 'values']}
                     rules={[
                         {
                             required: true,
-                            message: 'Please specify values',
+                            message: translate('Please specify values'),
                         },
                         {
                             validator,
@@ -278,7 +271,7 @@ export default class LabelForm extends React.Component<Props, State> {
                     <Select
                         className='cvat-attribute-values-input'
                         mode='tags'
-                        placeholder='Attribute values'
+                        placeholder={translate('Attribute values')}
                         dropdownStyle={{ display: 'none' }}
                         tagRender={(props) => {
                             const attrs = this.formRef.current?.getFieldValue('attributes');
@@ -286,7 +279,7 @@ export default class LabelForm extends React.Component<Props, State> {
                             return (
                                 <CVATTooltip
                                     placement='bottom'
-                                    title={isDefault ? 'This value is default' : 'Click to set default value'}
+                                    title={isDefault ? translate('This value is default') : translate('Click to set default value')}
                                 >
                                     <Tag
                                         visible
@@ -326,12 +319,12 @@ export default class LabelForm extends React.Component<Props, State> {
         const { key } = fieldInstance;
 
         return (
-            <CVATTooltip title='Specify a default value'>
+            <CVATTooltip title={translate('Specify a default value')}>
                 <Form.Item
                     rules={[
                         {
                             required: true,
-                            message: 'Please, specify a default value',
+                            message: translate('Please, specify a default value'),
                         }]}
                     name={[key, 'values']}
                 >
@@ -366,14 +359,14 @@ export default class LabelForm extends React.Component<Props, State> {
                 rules={[
                     {
                         required: true,
-                        message: 'Please set a range',
+                        message: translate('Please set a range'),
                     },
                     {
                         validator,
                     },
                 ]}
             >
-                <Input className='cvat-attribute-values-input' disabled={locked} placeholder='min;max;step' />
+                <Input className='cvat-attribute-values-input' disabled={locked} placeholder={translate('min;max;step')} />
             </Form.Item>
         );
     }
@@ -383,7 +376,7 @@ export default class LabelForm extends React.Component<Props, State> {
 
         return (
             <Form.Item name={[key, 'values']}>
-                <Input.TextArea className='cvat-attribute-values-input' placeholder='Default value'
+                <Input.TextArea className='cvat-attribute-values-input' placeholder={translate('Default value')}
                     data-testid={`cvat-attribute-values-${key}`} />
             </Form.Item>
         );
@@ -394,14 +387,12 @@ export default class LabelForm extends React.Component<Props, State> {
         const locked = attr.id as number >= 0;
 
         return (
-            <CVATTooltip title='Can this attribute be changed frame to frame?'>
+            <CVATTooltip title={translate('Can this attribute be changed frame to frame?')}>
                 <Form.Item
                     name={[key, 'mutable']}
                     valuePropName='checked'
                 >
-                    <Checkbox className='cvat-attribute-mutable-checkbox' disabled={locked}>
-                        Mutable
-                    </Checkbox>
+                    <Checkbox className='cvat-attribute-mutable-checkbox' disabled={locked}>{translate('Mutable')}</Checkbox>
                 </Form.Item>
             </CVATTooltip>
         );
@@ -411,7 +402,7 @@ export default class LabelForm extends React.Component<Props, State> {
         const { key } = fieldInstance;
 
         return (
-            <CVATTooltip title='Delete the attribute'>
+            <CVATTooltip title={translate('Delete the attribute')}>
                 <Form.Item>
                     <Button
                         type='link'
@@ -422,9 +413,9 @@ export default class LabelForm extends React.Component<Props, State> {
                                 Modal.confirm({
                                     className: 'cvat-modal-delete-label-attribute',
                                     icon: <ExclamationCircleOutlined />,
-                                    title: `Do you want to remove the "${attr.name}" attribute?`,
-                                    content: 'This action cannot be undone. ' +
-                                        'Corresponding attribute annotation values will be removed.',
+                                    title: formatMessage('Do you want to remove the "{0}" attribute?', [String(attr.name)]),
+                                    content: `${translate('This action cannot be undone.')} ${
+                                        translate('Corresponding attribute annotation values will be removed.')}`,
                                     type: 'warning',
                                     okButtonProps: { type: 'primary', danger: true, id: 'cvat-attribute-delete-confirm' },
                                     onOk: () => {
@@ -494,7 +485,7 @@ export default class LabelForm extends React.Component<Props, State> {
                 rules={[
                     {
                         required: true,
-                        message: 'Please specify a name',
+                        message: translate('Please specify a name'),
                     },
                     {
                         pattern: patterns.validateAttributeName.pattern,
@@ -503,7 +494,7 @@ export default class LabelForm extends React.Component<Props, State> {
                     {
                         validator: (_rule: any, labelName: string) => {
                             if (labelNames.includes(labelName) && label?.name !== labelName) {
-                                return Promise.reject(new Error('Label name must be unique'));
+                                return Promise.reject(new Error(translate('Label name must be unique')));
                             }
                             return Promise.resolve();
                         },
@@ -513,7 +504,7 @@ export default class LabelForm extends React.Component<Props, State> {
                 <Input
                     data-testid='cvat-label-name'
                     ref={this.inputNameRef}
-                    placeholder='Label name'
+                    placeholder={translate('Label name')}
                     className='cvat-label-name-input'
                     onKeyUp={(event): void => {
                         if (event.key === 'Escape' || event.key === 'Esc' || event.keyCode === 27) {
@@ -548,9 +539,7 @@ export default class LabelForm extends React.Component<Props, State> {
                         <Select.Option
                             className='cvat-label-type-option-skeleton'
                             value='skeleton'
-                        >
-                            Skeleton
-                        </Select.Option>
+                        >{translate('Skeleton')}</Select.Option>
                     ) : types.map((type: string): JSX.Element => (
                         <Select.Option className={`cvat-label-type-option-${type}`} key={type} value={type}>
                             {`${type[0].toUpperCase()}${type.slice(1)}`}
@@ -564,9 +553,7 @@ export default class LabelForm extends React.Component<Props, State> {
     private renderNewAttributeButton(): JSX.Element {
         return (
             <Form.Item>
-                <Button onClick={this.addAttribute} className='cvat-new-attribute-button' data-testid='cvat-label-add-attribute'>
-                    Add an attribute
-                    <PlusCircleOutlined />
+                <Button onClick={this.addAttribute} className='cvat-new-attribute-button' data-testid='cvat-label-add-attribute'>{translate('Add an attribute')}<PlusCircleOutlined />
                 </Button>
             </Form.Item>
         );
@@ -574,7 +561,7 @@ export default class LabelForm extends React.Component<Props, State> {
 
     private renderSaveButton(): JSX.Element {
         const { label } = this.props;
-        const tooltipTitle = label ? 'Save the label and return' : 'Save the label and create one more';
+        const tooltipTitle = label ? translate('Save the label and return') : translate('Save the label and create one more');
         const buttonText = label ? 'Done' : 'Continue';
 
         return (
@@ -597,7 +584,7 @@ export default class LabelForm extends React.Component<Props, State> {
         const { onCancel } = this.props;
 
         return (
-            <CVATTooltip title='Do not save the label and return'>
+            <CVATTooltip title={translate('Do not save the label and return')}>
                 <Button
                     data-testid='cvat-label-cancel'
                     className='cvat-cancel-new-label-button'
@@ -607,9 +594,7 @@ export default class LabelForm extends React.Component<Props, State> {
                     onClick={(): void => {
                         onCancel();
                     }}
-                >
-                    Cancel
-                </Button>
+                >{translate('Cancel')}</Button>
             </CVATTooltip>
         );
     }
@@ -620,7 +605,7 @@ export default class LabelForm extends React.Component<Props, State> {
                 {() => (
                     <Form.Item name='color'>
                         <ColorPicker placement='bottom'>
-                            <CVATTooltip title='Change color of the label'>
+                            <CVATTooltip title={translate('Change color of the label')}>
                                 <Button type='default' className='cvat-change-task-label-color-button'>
                                     <Badge
                                         className='cvat-change-task-label-color-badge'

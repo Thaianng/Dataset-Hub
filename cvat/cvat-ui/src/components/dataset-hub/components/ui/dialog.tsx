@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
@@ -45,7 +46,7 @@ export const DialogContent = React.forwardRef<
           )}
         >
           <X className="size-4" />
-          <span className="sr-only">Đóng</span>
+          <span className="sr-only">{translate("Đóng")}</span>
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>

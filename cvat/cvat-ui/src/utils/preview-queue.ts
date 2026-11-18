@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { Dispatch } from 'redux';
 import {
     Job, Task, Project, CloudStorage,
@@ -22,7 +23,7 @@ export function getPreviewType(entity: PreviewEntity): PreviewType {
     if (entity instanceof Project) return 'project';
     if (entity instanceof CloudStorage) return 'cloudStorage';
     if (entity instanceof MLModel) return 'model';
-    throw new Error('Unknown entity type');
+    throw new Error(translate('Unknown entity type'));
 }
 
 export function getRequestId(entity: PreviewEntity): string {

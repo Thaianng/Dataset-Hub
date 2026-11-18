@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import * as React from "react";
 import { Button } from "./button";
 import {
@@ -80,7 +81,7 @@ export function ConfirmDialog({
             {cancelLabel}
           </Button>
           <Button variant={tone} onClick={onConfirm} disabled={busy || disabled}>
-            {busy ? (busyLabel ?? "Đang xử lý…") : confirmLabel}
+            {busy ? (busyLabel ?? translate("Đang xử lý…")) : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

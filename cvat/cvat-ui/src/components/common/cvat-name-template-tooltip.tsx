@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 interface NameTemplateTooltipProps {
@@ -10,30 +11,20 @@ interface NameTemplateTooltipProps {
 
 function NameTemplateTooltip({ example }: NameTemplateTooltipProps): React.JSX.Element {
     return (
-        <>
-            You can use the template:
-            <ul style={{ marginBottom: 0 }}>
-                <li>
-                    <code>{'{{id}}'}</code>
-                    <br />
-                    - resource id
-                </li>
-                <li>
-                    <code>{'{{name}}'}</code>
-                    <br />
-                    - resource name
-                </li>
-                <li>
-                    <code>{'{{index}}'}</code>
-                    <br />
-                    - index in selection
-                </li>
-            </ul>
-            <div>
-                Example:
-                <br />
-                <i>{example}</i>
-            </div>
+        <>{translate('You can use the template:')}<ul style={{ marginBottom: 0 }}>
+            <li>
+                <code>{'{{id}}'}</code>
+                <br />{translate('- resource id')}</li>
+            <li>
+                <code>{'{{name}}'}</code>
+                <br />{translate('- resource name')}</li>
+            <li>
+                <code>{'{{index}}'}</code>
+                <br />{translate('- index in selection')}</li>
+        </ul>
+        <div>{translate('Example:')}<br />
+            <i>{example}</i>
+        </div>
         </>
     );
 }

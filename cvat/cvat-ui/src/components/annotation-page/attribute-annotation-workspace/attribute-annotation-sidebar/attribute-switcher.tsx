@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import React from 'react';
 import Text from 'antd/lib/typography/Text';
 import Button from 'antd/lib/button';
@@ -25,7 +26,7 @@ function AttributeSwitcher(props: Props): JSX.Element {
     const title = `${currentAttribute} [${currentIndex + 1}/${attributesCount}]`;
     return (
         <div className='cvat-attribute-annotation-sidebar-attribute-switcher'>
-            <CVATTooltip title={`Previous attribute ${normalizedKeyMap.PREVIOUS_ATTRIBUTE}`}>
+            <CVATTooltip title={formatMessage('Previous attribute {0}', [String(normalizedKeyMap.PREVIOUS_ATTRIBUTE)])}>
                 <Button
                     className='cvat-attribute-annotation-sidebar-attribute-switcher-left'
                     disabled={attributesCount <= 1}
@@ -38,7 +39,7 @@ function AttributeSwitcher(props: Props): JSX.Element {
                 <Text className='cvat-text'>{currentAttribute}</Text>
                 <Text strong>{` [${currentIndex + 1}/${attributesCount}]`}</Text>
             </CVATTooltip>
-            <CVATTooltip title={`Next attribute ${normalizedKeyMap.NEXT_ATTRIBUTE}`}>
+            <CVATTooltip title={formatMessage('Next attribute {0}', [String(normalizedKeyMap.NEXT_ATTRIBUTE)])}>
                 <Button
                     className='cvat-attribute-annotation-sidebar-attribute-switcher-right'
                     disabled={attributesCount <= 1}

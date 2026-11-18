@@ -1,6 +1,7 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import {
     Label, LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
@@ -8,13 +9,13 @@ import {
 export type AnnotationTask = 'all' | 'kie' | 'detection' | 'ocr' | 'qa' | 'segmentation' | 'classification';
 
 export const annotationTaskNames: Record<AnnotationTask, string> = {
-    all: 'Tất cả',
+    all: translate('Tất cả'),
     kie: 'KIE',
-    detection: 'Detection',
+    detection: translate('Detection'),
     ocr: 'OCR',
-    qa: 'QA',
-    segmentation: 'Segmentation',
-    classification: 'Classification',
+    qa: translate('QA'),
+    segmentation: translate('Segmentation'),
+    classification: translate('Classification'),
 };
 
 export function labelTasks(label: Label): AnnotationTask[] {

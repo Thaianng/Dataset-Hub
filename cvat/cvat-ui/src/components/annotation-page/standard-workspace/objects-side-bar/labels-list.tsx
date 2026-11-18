@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -27,8 +28,8 @@ const makeKey = (index: number): string => `SWITCH_LABEL_${index}`;
 
 for (const index of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) {
     componentShortcuts[makeKey(index)] = {
-        name: 'Switch label',
-        description: 'Change label of a selected object or default label of the next created object if no one object is activated',
+        name: translate('Switch label'),
+        description: translate('Change label of a selected object or default label of the next created object if no one object is activated'),
         sequences: [`ctrl+${index}`],
         nonActive: true,
         scope: ShortcutScope.OBJECTS_SIDEBAR,
@@ -73,9 +74,8 @@ function LabelsListComponent(): JSX.Element {
                 updatedComponentShortcuts[key] = {
                     ...updatedComponentShortcuts[key],
                     nonActive: false,
-                    name: `Switch label to ${labelName}`,
-                    description: `Changes the label to ${labelName} for the activated
-                        object or for the next drawn object if no objects are activated`,
+                    name: formatMessage('Switch label to {0}', [String(labelName)]),
+                    description: formatMessage('Changes the label to {0} for the activated object or for the next drawn object if no objects are activated', [String(labelName)]),
                 };
             }
         }
@@ -130,7 +130,7 @@ function LabelsListComponent(): JSX.Element {
                 }
 
                 message.destroy();
-                message.success(`Default label has been changed to "${label.name}"`);
+                message.success(formatMessage('Default label has been changed to "{0}"', [String(label.name)]));
             }
         }
     };
@@ -147,7 +147,7 @@ function LabelsListComponent(): JSX.Element {
         <div className='cvat-objects-sidebar-labels-list'>
             <GlobalHotKeys keyMap={subKeyMap(componentShortcuts, keyMap)} handlers={handlers} />
             <div className='cvat-objects-sidebar-labels-list-header'>
-                <Text>{`Items: ${labels.length}`}</Text>
+                <Text>{formatMessage('Items: {0}', [String(labels.length)])}</Text>
             </div>
             {labelIDs.map(
                 (labelID: number): JSX.Element => (

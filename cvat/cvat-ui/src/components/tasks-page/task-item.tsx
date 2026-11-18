@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -57,7 +58,7 @@ function TaskItemComponent(props: TaskItemProps): JSX.Element {
     const [importingState, setImportingState] = useState<ImportingState | null>(
         taskInstance.size > 0 ? null : {
             state: null,
-            message: 'Request current progress',
+            message: translate('Request current progress'),
             progress: 0,
         },
     );
@@ -212,11 +213,11 @@ function TaskItemComponent(props: TaskItemProps): JSX.Element {
                 <br />
                 {owner && (
                     <>
-                        <Text type='secondary'>{`Created ${owner ? `by ${owner}` : ''} on ${created}`}</Text>
+                        <Text type='secondary'>{formatMessage('Created {0} on {1}', [String(owner ? `by ${owner}` : ''), String(created)])}</Text>
                         <br />
                     </>
                 )}
-                <Text type='secondary'>{`Last updated ${updated}`}</Text>
+                <Text type='secondary'>{formatMessage('Last updated {0}', [String(updated)])}</Text>
             </Col>
             {renderProgress()}
             <Col span={3}>
@@ -229,9 +230,7 @@ function TaskItemComponent(props: TaskItemProps): JSX.Element {
                                 type='primary'
                                 size='large'
                                 ghost
-                            >
-                                Open
-                            </Button>
+                            >{translate('Open')}</Button>
                         </Link>
                     </Col>
                 </Row>
@@ -241,7 +240,7 @@ function TaskItemComponent(props: TaskItemProps): JSX.Element {
                             onClick={handleContextMenuClick}
                             className='cvat-task-item-actions-button cvat-actions-menu-button'
                         >
-                            <Text className='cvat-text-color'>Actions</Text>
+                            <Text className='cvat-text-color'>{translate('Actions')}</Text>
                             <MoreOutlined className='cvat-menu-icon' />
                         </div>
                     </Col>

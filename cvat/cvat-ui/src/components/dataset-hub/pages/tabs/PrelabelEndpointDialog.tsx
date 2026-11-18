@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -106,28 +107,28 @@ export default function PrelabelEndpointDialog({
   function select(from: Selection["from"], index: number | null): void {
     setSelection((previous) => ({ index, from, seq: previous.seq + 1 }));
   }
-  return <Drawer rootClassName="dataset-hub-page" title={retryRunId ? "Thử lại ảnh Prelabel lỗi" : "Prelabel dataset"} open width="min(1560px, 100vw)" onClose={onClose}
+  return <Drawer rootClassName="dataset-hub-page" title={retryRunId ? translate("Thử lại ảnh Prelabel lỗi") : translate("Prelabel dataset")} open width="min(1560px, 100vw)" onClose={onClose}
     className="hub-prelabel-drawer" destroyOnClose maskClosable={busy === null} closable={busy !== "start"}
     footer={<div className="hub-prelabel-footer">
-      <span>{preview ? retryRunId ? "Duyệt kết quả trước khi thử lại ảnh lỗi." : "Kiểm tra box và nội dung trước khi chạy toàn bộ." : "Chạy thử một ảnh để kiểm tra model và cấu hình."}
-        <small>Hoàn tất Prelabel sẽ tự tạo một phiên bản dataset.</small></span>
-      <Button onClick={onClose} disabled={busy === "start"}>Đóng</Button>
+      <span>{preview ? retryRunId ? translate("Duyệt kết quả trước khi thử lại ảnh lỗi.") : translate("Kiểm tra box và nội dung trước khi chạy toàn bộ.") : translate("Chạy thử một ảnh để kiểm tra model và cấu hình.")}
+        <small>{translate("Hoàn tất Prelabel sẽ tự tạo một phiên bản dataset.")}</small></span>
+      <Button onClick={onClose} disabled={busy === "start"}>{translate("Đóng")}</Button>
       <Button type="primary" icon={<PlayCircleOutlined />} data-testid="prelabel-endpoint-start" loading={busy === "start"}
         disabled={busy !== null || !preview || preview.result.truncated} onClick={() => { void start(); }}>
-        {retryRunId ? "Thử lại ảnh lỗi" : "Prelabel toàn bộ"}
+        {retryRunId ? translate("Thử lại ảnh lỗi") : translate("Prelabel toàn bộ")}
       </Button>
     </div>}>
     <div className="hub-prelabel-setup" data-testid="prelabel-endpoint-dialog">
       <div className="hub-prelabel-intro"><h3>{dataset.pretty_name}</h3>
-        <p>{retryRunId ? "Chỉnh tham số và thử một ảnh lỗi. Các ảnh đã thành công được giữ lại." :
-          "Cấu hình → Chạy thử → Prelabel dataset"}</p></div>
+        <p>{retryRunId ? translate("Chỉnh tham số và thử một ảnh lỗi. Các ảnh đã thành công được giữ lại.") :
+          translate("Cấu hình → Chạy thử → Prelabel dataset")}</p></div>
       {(error || fetchError) && <Alert type="error" showIcon data-testid="prelabel-endpoint-error" message={error ?? fetchError} />}
       <div className="hub-prelabel-config-grid">
       <fieldset className="hub-prelabel-fields" disabled={busy !== null}>
-        <legend>Cấu hình</legend>
-        <label htmlFor="prelabel-preset">Preset<Select id="prelabel-preset" data-testid="prelabel-preset"
+          <legend>{translate("Cấu hình")}</legend>
+          <label htmlFor="prelabel-preset">{translate("Preset")}<Select id="prelabel-preset" data-testid="prelabel-preset"
           value={config.preset ?? ""} disabled={busy !== null} loading={presets.isPending}
-          options={[{ value: "", label: "Custom endpoint" }, ...(presets.data ?? []).map((item) => ({ value: item.name, label: item.name }))]}
+            options={[{ value: "", label: translate("Custom endpoint") }, ...(presets.data ?? []).map((item) => ({ value: item.name, label: item.name }))]}
           onChange={(value: string) => {
             const preset = presets.data?.find((item) => item.name === value);
             change(preset ? {
@@ -138,39 +139,37 @@ export default function PrelabelEndpointDialog({
               max_tokens: preset.max_tokens ?? config.max_tokens,
             } : { preset: null });
           }} /></label>
-        <label htmlFor="prelabel-task">Bài toán<Select id="prelabel-task" data-testid="prelabel-task"
+          <label htmlFor="prelabel-task">{translate("Bài toán")}<Select id="prelabel-task" data-testid="prelabel-task"
           value={config.task} disabled={busy !== null || retryRunId !== null} options={[
-            { value: "object-detection", label: "Detection · Box" }, { value: "text-detection", label: "Text detection · Box" },
-            { value: "document-layout", label: "Document layout · Box" },
+              { value: "object-detection", label: translate("Detection · Box") }, { value: "text-detection", label: translate("Text detection · Box") },
+              { value: "document-layout", label: translate("Document layout · Box") },
           ]} onChange={(value: PrelabelEndpointConfig["task"]) => change({ task: value })} /></label>
-        <label htmlFor="prelabel-model">Model<Input id="prelabel-model" data-testid="prelabel-model" value={config.model}
-          disabled={busy !== null || !!config.preset} maxLength={200} placeholder="Tên model, ví dụ chandra"
+          <label htmlFor="prelabel-model">{translate("Model")}<Input id="prelabel-model" data-testid="prelabel-model" value={config.model}
+            disabled={busy !== null || !!config.preset} maxLength={200} placeholder={translate("Tên model, ví dụ chandra")}
           onChange={(event) => change({ model: event.target.value })} /></label>
-        <label htmlFor="prelabel-sample">{retryRunId ? "Ảnh lỗi để thử lại" : "Ảnh thử"} · {samples.length} ảnh đầu tiên<Select id="prelabel-sample"
+          <label htmlFor="prelabel-sample">{retryRunId ? translate("Ảnh lỗi để thử lại") : translate("Ảnh thử")} · {samples.length}{` ${translate("ảnh đầu tiên")}`}<Select id="prelabel-sample"
           data-testid="prelabel-sample" showSearch optionFilterProp="label" value={image?.content_sha256}
-          loading={images.isPending} disabled={busy !== null} placeholder="Chọn một ảnh"
+            loading={images.isPending} disabled={busy !== null} placeholder={translate("Chọn một ảnh")}
           options={samples.map((item) => ({ value: item.content_sha256, label: item.original_name }))}
           onChange={(value: string) => { setHash(value); setPreview(null); setSelection(NO_SELECTION); }} /></label>
-        <label htmlFor="prelabel-max-tokens">Token đầu ra tối đa<InputNumber<number> id="prelabel-max-tokens"
+          <label htmlFor="prelabel-max-tokens">{translate("Token đầu ra tối đa")}<InputNumber<number> id="prelabel-max-tokens"
           data-testid="prelabel-max-tokens" value={config.max_tokens} min={1} max={32768} disabled={busy !== null}
           onChange={(value) => { if (value !== null) change({ max_tokens: value }); }} /></label>
       </fieldset>
       <fieldset className="hub-prelabel-endpoints" disabled={busy !== null}>
-        <legend>Endpoint</legend>
+          <legend>{translate("Endpoint")}</legend>
         <div className="hub-prelabel-endpoint-summary">
-          <span>{1 + (config.additional_endpoints?.length ?? 0)} URL · <strong>{(config.concurrency ?? 6) +
-            (config.additional_endpoints ?? []).reduce((sum, endpoint) => sum + endpoint.concurrency, 0)} request song song</strong></span>
+            <span>{1 + (config.additional_endpoints?.length ?? 0)}{` ${translate("URL ·")} `}<strong>{(config.concurrency ?? 6) +
+            (config.additional_endpoints ?? []).reduce((sum, endpoint) => sum + endpoint.concurrency, 0)}{` ${translate("request song song")}`}</strong></span>
           <Button icon={<PlusOutlined />} data-testid="prelabel-add-endpoint"
             disabled={busy !== null || (config.additional_endpoints?.length ?? 0) >= 3}
-            onClick={() => change({ additional_endpoints: [...(config.additional_endpoints ?? []), { url: "", concurrency: 8 }] })}>
-            Thêm URL
-          </Button>
+              onClick={() => change({ additional_endpoints: [...(config.additional_endpoints ?? []), { url: "", concurrency: 8 }] })}>{translate("Thêm URL")}</Button>
         </div>
         <div className="hub-prelabel-endpoint-row">
         <label htmlFor="prelabel-url">URL 1<Input id="prelabel-url" data-testid="prelabel-url" value={config.url}
-          disabled={busy !== null || !!config.preset} maxLength={2000} placeholder="https://host hoặc https://host/v1"
+              disabled={busy !== null || !!config.preset} maxLength={2000} placeholder={translate("https://host hoặc https://host/v1")}
           onChange={(event) => change({ url: event.target.value })} /></label>
-          <label htmlFor="prelabel-concurrency">Song song<InputNumber<number>
+            <label htmlFor="prelabel-concurrency">{translate("Song song")}<InputNumber<number>
             id="prelabel-concurrency" data-testid="prelabel-concurrency" min={1} max={16}
             value={config.concurrency ?? 6} disabled={busy !== null}
             onChange={(value) => { if (value !== null) change({ concurrency: value }); }} /></label>
@@ -181,48 +180,48 @@ export default function PrelabelEndpointDialog({
             placeholder="https://host/v1" maxLength={2000}
             onChange={(event) => change({ additional_endpoints: config.additional_endpoints!.map((item, i) =>
               i === index ? { ...item, url: event.target.value } : item) })} /></label>
-          <label htmlFor={`prelabel-replica-concurrency-${index}`}>Song song<InputNumber<number>
+            <label htmlFor={`prelabel-replica-concurrency-${index}`}>{translate("Song song")}<InputNumber<number>
             id={`prelabel-replica-concurrency-${index}`} min={1} max={16} value={endpoint.concurrency}
             disabled={busy !== null} onChange={(value) => { if (value !== null) change({
               additional_endpoints: config.additional_endpoints!.map((item, i) =>
                 i === index ? { ...item, concurrency: value } : item),
             }); }} /></label>
-          <Button type="text" icon={<DeleteOutlined />} aria-label={`Xóa URL ${index + 2}`}
+            <Button type="text" icon={<DeleteOutlined />} aria-label={formatMessage("Xóa URL {0}", [String(index + 2)])}
             data-testid={`prelabel-remove-endpoint-${index}`} disabled={busy !== null} onClick={() => change({
               additional_endpoints: config.additional_endpoints!.filter((_, i) => i !== index),
             })} />
         </div>)}
-        <span className="hub-prelabel-endpoint-hint">Dùng chung model và prompt · Chạy thử từng URL</span>
-        <details className="hub-prelabel-prompt"><summary>Prompt và xác thực</summary>
-          <label htmlFor="prelabel-prompt">Prompt<Input.TextArea id="prelabel-prompt" data-testid="prelabel-prompt"
+          <span className="hub-prelabel-endpoint-hint">{translate("Dùng chung model và prompt · Chạy thử từng URL")}</span>
+          <details className="hub-prelabel-prompt"><summary>{translate("Prompt và xác thực")}</summary>
+            <label htmlFor="prelabel-prompt">{translate("Prompt")}<Input.TextArea id="prelabel-prompt" data-testid="prelabel-prompt"
             value={prompt} rows={5} maxLength={16000} onChange={(event) => change({
               prompt: event.target.value,
             })} /></label>
-          <p>Endpoint cần API key: chọn preset đã được cấu hình trên server.</p>
+            <p>{translate("Endpoint cần API key: chọn preset đã được cấu hình trên server.")}</p>
         </details>
       </fieldset>
       </div>
-      <div className="hub-prelabel-test-heading"><div><h3>Kết quả thử</h3>
-        <p>{preview ? `${preview.result.regions.length} box · Kết quả thử chưa được lưu vào nhãn dataset.` : "Chọn ảnh và chạy thử để kiểm tra nhãn."}</p></div>
+      <div className="hub-prelabel-test-heading"><div><h3>{translate("Kết quả thử")}</h3>
+        <p>{preview ? formatMessage("{0} box · Kết quả thử chưa được lưu vào nhãn dataset.", [String(preview.result.regions.length)]) : translate("Chọn ảnh và chạy thử để kiểm tra nhãn.")}</p></div>
       <Button icon={<ExperimentOutlined />} data-testid="prelabel-preview" type="primary" disabled={!ready || busy !== null}
-        loading={busy === "preview"} onClick={() => { void testImage(); }}>{preview ? "Chạy thử lại" : "Chạy thử 1 ảnh"}</Button></div>
+        loading={busy === "preview"} onClick={() => { void testImage(); }}>{preview ? translate("Chạy thử lại") : translate("Chạy thử 1 ảnh")}</Button></div>
       {preview?.result.truncated && <Alert type="warning" showIcon data-testid="prelabel-preview-truncated"
-        message="Kết quả bị cắt ở giới hạn token. Tăng giới hạn và chạy thử lại trước khi Prelabel toàn bộ." />}
+        message={translate("Kết quả bị cắt ở giới hạn token. Tăng giới hạn và chạy thử lại trước khi Prelabel toàn bộ.")} />}
       <div className="infer-playground hub-prelabel-preview" style={{ "--infer-side": `${width}px` } as CSSProperties}>
         {imageUrl.data && image ? <InferCanvas url={imageUrl.data.url} alt={image.original_name}
           regions={preview?.result.regions ?? []} selection={selection} onSelect={(index) => select("canvas", index)} /> :
-          <div className="infer-canvas-loading">{images.isPending ? <Spin /> : "Dataset chưa có ảnh để chạy thử."}</div>}
-        <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label="Đổi độ rộng kết quả" onPointerDown={startResize} />
+          <div className="infer-canvas-loading">{images.isPending ? <Spin /> : translate("Dataset chưa có ảnh để chạy thử.")}</div>}
+        <div className="infer-resizer" role="separator" aria-orientation="vertical" aria-label={translate("Đổi độ rộng kết quả")} onPointerDown={startResize} />
         <aside className="infer-side" data-testid="prelabel-preview-result">
           <div className="infer-inspector-head"><div className="infer-inspector-title">
             <Segmented className="cvat-annotation-view-switch" size="small" value={raw ? "raw" : "rendered"}
-              aria-label="Cách hiển thị kết quả" options={[{ value: "rendered", label: "Hiển thị" }, { value: "raw", label: "Raw" }]}
+              aria-label={translate("Cách hiển thị kết quả")} options={[{ value: "rendered", label: translate("Hiển thị") }, { value: "raw", label: translate("Raw") }]}
               onChange={(value) => setRaw(value === "raw")} />
             {preview && <InferTiming result={preview.result} />}
           </div></div>
-          {busy === "preview" ? <div className="hub-prelabel-result-state" role="status"><Spin /><p>Đang chạy ảnh thử…</p></div> :
+          {busy === "preview" ? <div className="hub-prelabel-result-state" role="status"><Spin /><p>{translate("Đang chạy ảnh thử…")}</p></div> :
             preview ? <InferBlocks regions={preview.result.regions} selection={selection} onSelect={(index) => select("list", index)} raw={raw} /> :
-              <div className="hub-prelabel-result-state"><ExperimentOutlined /><p>Box và nội dung sẽ hiện tại đây sau khi chạy thử.</p></div>}
+              <div className="hub-prelabel-result-state"><ExperimentOutlined /><p>{translate("Box và nội dung sẽ hiện tại đây sau khi chạy thử.")}</p></div>}
         </aside>
       </div>
     </div>

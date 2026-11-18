@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { Alert, Typography } from "antd";
 import { ApiError, errorHelp } from "../api/errors";
 import "./operation-error.css";
@@ -14,11 +15,11 @@ export default function OperationError({
     description={<div>
       <strong>{help.title}</strong>
       <p>{help.action}</p>
-      <details data-testid={`${testId}-details`}><summary>Chi tiết lỗi</summary>
+      <details data-testid={`${testId}-details`}><summary>{translate("Chi tiết lỗi")}</summary>
         <Typography.Paragraph copyable={{ text: diagnostic }} className="hub-operation-diagnostic">
           <pre>{diagnostic}</pre>
         </Typography.Paragraph>
       </details>
-      <a href="/docs/guide#troubleshooting" data-testid={`${testId}-help`}>Xem hướng dẫn xử lý lỗi</a>
+      <a href="/docs/guide#troubleshooting" data-testid={`${testId}-help`}>{translate("Xem hướng dẫn xử lý lỗi")}</a>
     </div>} />;
 }

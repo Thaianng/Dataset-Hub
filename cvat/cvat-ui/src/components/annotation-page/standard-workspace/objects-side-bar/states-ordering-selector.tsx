@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { translate } from 'i18n';
 import React from 'react';
 import { Col } from 'antd/lib/grid';
 import Select from 'antd/lib/select';
@@ -20,7 +22,7 @@ function StatesOrderingSelectorComponent(props: StatesOrderingSelectorComponentP
 
     return (
         <Col>
-            <Text>Sort by</Text>
+            <Text>{translate('Sort by')}</Text>
             <Select
                 size='small'
                 className='cvat-objects-sidebar-ordering-selector'
@@ -29,19 +31,19 @@ function StatesOrderingSelectorComponent(props: StatesOrderingSelectorComponentP
                 onChange={changeStatesOrdering}
             >
                 <Select.Option key={StatesOrdering.ID_DESCENT} value={StatesOrdering.ID_DESCENT}>
-                    {StatesOrdering.ID_DESCENT}
+                    {translateValue(StatesOrdering.ID_DESCENT)}
                 </Select.Option>
                 <Select.Option key={StatesOrdering.ID_ASCENT} value={StatesOrdering.ID_ASCENT}>
-                    {StatesOrdering.ID_ASCENT}
+                    {translateValue(StatesOrdering.ID_ASCENT)}
                 </Select.Option>
                 <Select.Option key={StatesOrdering.UPDATED} value={StatesOrdering.UPDATED}>
-                    {StatesOrdering.UPDATED}
+                    {translateValue(StatesOrdering.UPDATED)}
                 </Select.Option>
                 <Select.Option key={StatesOrdering.LAYER} value={StatesOrdering.LAYER}>
-                    {StatesOrdering.LAYER}
+                    {translateValue(StatesOrdering.LAYER)}
                 </Select.Option>
                 <Select.Option key={StatesOrdering.LABEL_NAME} value={StatesOrdering.LABEL_NAME}>
-                    {StatesOrdering.LABEL_NAME}
+                    {translateValue(StatesOrdering.LABEL_NAME)}
                 </Select.Option>
             </Select>
         </Col>

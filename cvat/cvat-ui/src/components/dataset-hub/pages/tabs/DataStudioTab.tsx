@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert, Button, Empty, Input, InputNumber, Select, Spin,
@@ -17,19 +18,19 @@ import "./data-studio.css";
 
 const DEFAULT_SQL = "SELECT *\nFROM data\nLIMIT 10;";
 const SNIPPETS = [
-  { label: "Xem dữ liệu", value: DEFAULT_SQL },
+  { label: translate("Xem dữ liệu"), value: DEFAULT_SQL },
   {
-    label: "10 ảnh có nhãn header",
+    label: translate("10 ảnh có nhãn header"),
     value:
      "SELECT DISTINCT image, file_name\nFROM data\nWHERE category = 'header'\nLIMIT 10;",
   },
   {
-    label: "Tìm nội dung title",
+    label: translate("Tìm nội dung title"),
     value:
      "SELECT image, file_name, category, text\nFROM data\nWHERE category = 'title'\n  AND text ILIKE '%giấy xuất kho%'\nLIMIT 10;",
   },
   {
-    label: "Thống kê loại nhãn",
+    label: translate("Thống kê loại nhãn"),
     value:
      "SELECT category, COUNT(*) AS count\nFROM data\nWHERE category IS NOT NULL\nGROUP BY category\nORDER BY count DESC;",
   },
@@ -56,8 +57,8 @@ function searchSql(form: SearchForm): string {
 function StudioImage({ item, onOpen }: { item: AliasItem; onOpen: () => void }): JSX.Element {
   const thumbnail = useAuthenticatedThumbnail(item.content_sha256);
   return <button type="button" className="studio-image" data-testid={`studio-image-${item.alias_id}`} onClick={
-    onOpen} aria-label={`Xem ${item.original_name}`}>
-    {thumbnail.src ? <img src={thumbnail.src} alt={item.original_name} /> : <span>{thumbnail.error ? "Lỗi ảnh" :
+    onOpen} aria-label={formatMessage("Xem {0}", [String(item.original_name)])}>
+    {thumbnail.src ? <img src={thumbnail.src} alt={item.original_name} /> : <span>{thumbnail.error ? translate("Lỗi ảnh") :
       "…"}</span>}
   </button>;
 }
@@ -114,26 +115,26 @@ export default function DataStudioTab({
   };
   const ready = result?.state === "ready";
   return <section className="data-studio" data-testid="data-studio">
-    <header className="studio-heading"><h2><Table2 size={22} />Data Studio</h2>
-      <label>Phiên bản <select data-testid="studio-version" aria-label="Phiên bản Data Studio" value={version ?? ""}
+    <header className="studio-heading"><h2><Table2 size={22} />{translate("Data Studio")}</h2>
+      <label>{`${translate("Phiên bản")} `}<select data-testid="studio-version" aria-label={translate("Phiên bản Data Studio")} value={version ?? ""}
         onChange={(event) => onVersionContextChange(event.target.value ? {
           kind: "frozen",
           dataset_version:
            event.target.value,
         } : { kind: "live" })}>
-        <option value="">Bản đang làm</option>{versions.map((item) => <option key={item.dataset_version} value={
+        <option value="">{translate("Bản đang làm")}</option>{versions.map((item) => <option key={item.dataset_version} value={
           item.dataset_version}>{item.dataset_version}</option>)}
       </select></label></header>
     {versionsError && <Alert type="error" message={versionsError} />}
     <div className="studio-workbench">
-      <section className="studio-results" aria-label="Query results">
-        <div className="studio-section-heading"><strong>Kết quả</strong><span>{ready ?
-          `${result.rows.length} dòng · ${result.elapsed_ms} ms` : ""}</span>
+      <section className="studio-results" aria-label={translate("Query results")}>
+        <div className="studio-section-heading"><strong>{translate("Kết quả")}</strong><span>{ready ?
+          formatMessage("{0} dòng · {1} ms", [String(result.rows.length), String(result.elapsed_ms)]) : ""}</span>
         <Button data-testid="studio-export" size="small" icon={<Download size={14} />} disabled={!ready} onClick={
           () => { if (result) downloadCsv(result); }}>CSV</Button></div>
         {error && <Alert data-testid="studio-error" type="error" showIcon message={error} />}
         {loading ? <div className="studio-empty" role="status"><Spin /><p>{result?.state === "building" ?
-          "Đang chuẩn bị chỉ mục. Kết quả sẽ tự cập nhật…" : "Đang chạy truy vấn…"}</p></div> : ready &&
+          translate("Đang chuẩn bị chỉ mục. Kết quả sẽ tự cập nhật…") : translate("Đang chạy truy vấn…")}</p></div> : ready &&
            result.rows.length ? <div className="studio-table-scroll">
             <table data-testid="studio-results-table"><thead><tr><th>#</th>{result.columns.map((name, index) => <th
               key={index}>{name}<small>{FIELDS.find(([field]) => field === name)?.[1] ?? "result"}</small></th>)}
@@ -145,70 +146,70 @@ export default function DataStudioTab({
                 <span className="studio-cell" title={String(value ?? "")}>{value === null ? <em>null</em> :
                   String(value)}</span>}</td>;
             })}</tr>)}</tbody></table>
-          </div> : !error && <div className="studio-empty"><Empty description={ready ? "0 rows" :
-            "Chạy SQL để xem kết quả"} /></div>}
+          </div> : !error && <div className="studio-empty"><Empty description={ready ? translate("0 rows") :
+            translate("Chạy SQL để xem kết quả")} /></div>}
         {result?.truncated && <div className=
-          "studio-result-note">Hiển thị 100 dòng đầu. Dùng LIMIT / OFFSET để thu hẹp kết quả.</div>}
+          "studio-result-note">{translate("Hiển thị 100 dòng đầu. Dùng LIMIT / OFFSET để thu hẹp kết quả.")}</div>}
         {draft !== query.sql && <div className=
-          "studio-result-note">SQL đã thay đổi · Chọn Run Query để cập nhật kết quả.</div>}
+          "studio-result-note">{translate("SQL đã thay đổi · Chọn Run Query để cập nhật kết quả.")}</div>}
       </section>
-      <aside className="studio-console" aria-label="Công cụ tìm dữ liệu">
-        <div className="studio-mode-tabs" role="tablist" aria-label="Chế độ tìm kiếm">
+      <aside className="studio-console" aria-label={translate("Công cụ tìm dữ liệu")}>
+        <div className="studio-mode-tabs" role="tablist" aria-label={translate("Chế độ tìm kiếm")}>
           <button type="button" role="tab" aria-selected={mode === "simple"} onClick={() => setMode("simple")}
-          ><Search size={16} /> Tìm kiếm</button>
+          ><Search size={16} />{` ${translate("Tìm kiếm")}`}</button>
           <button type="button" role="tab" aria-selected={mode === "sql"} onClick={() => setMode("sql")}><Code2
-            size={16} /> SQL nâng cao</button>
+            size={16} />{` ${translate("SQL nâng cao")}`}</button>
         </div>
         {mode === "simple" ? <div className="studio-search-form" data-testid="studio-search-form">
           <div className=
-            "studio-form-intro"><strong>Tìm ảnh theo nhãn</strong></div>
-          <label><span>Phạm vi dữ liệu</span><Select value={form.table} data-testid="studio-search-table"
-            options={[{ value: "data", label: "Tất cả dữ liệu" }, { value: "train", label: "Train" }, {
+            "studio-form-intro"><strong>{translate("Tìm ảnh theo nhãn")}</strong></div>
+          <label><span>{translate("Phạm vi dữ liệu")}</span><Select value={form.table} data-testid="studio-search-table"
+            options={[{ value: "data", label: translate("Tất cả dữ liệu") }, { value: "train", label: translate("Train") }, {
               value:
                "val",
-              label: "Validation",
-            }, { value: "test", label: "Test" }]}
+              label: translate("Validation"),
+            }, { value: "test", label: translate("Test") }]}
             onChange={(table: string) => setForm({ ...form, table })} /></label>
-          <label><span>Loại nhãn</span><Input value={form.category} data-testid="studio-search-category"
-            placeholder="Ví dụ: paragraph, header, table"
+          <label><span>{translate("Loại nhãn")}</span><Input value={form.category} data-testid="studio-search-category"
+            placeholder={translate("Ví dụ: paragraph, header, table")}
             onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
-          <label><span>Nội dung nhãn chứa</span><Input value={form.text} data-testid="studio-search-text"
-            placeholder="Ví dụ: giấy xuất kho"
+          <label><span>{translate("Nội dung nhãn chứa")}</span><Input value={form.text} data-testid="studio-search-text"
+            placeholder={translate("Ví dụ: giấy xuất kho")}
             onChange={(event) => setForm({ ...form, text: event.target.value })} /></label>
-          <label><span>Tên file chứa</span><Input value={form.fileName} data-testid="studio-search-file"
-            placeholder="Ví dụ: page_001"
+          <label><span>{translate("Tên file chứa")}</span><Input value={form.fileName} data-testid="studio-search-file"
+            placeholder={translate("Ví dụ: page_001")}
             onChange={(event) => setForm({ ...form, fileName: event.target.value })} /></label>
-          <label><span>Số kết quả</span><InputNumber min={1} max={100} value={form.limit} data-testid=
+          <label><span>{translate("Số kết quả")}</span><InputNumber min={1} max={100} value={form.limit} data-testid=
             "studio-search-limit"
           onChange={(limit) => setForm({ ...form, limit: limit ?? 10 })} /></label>
           <Button className="studio-run" type="primary" data-testid="studio-search-run" icon={<Search size={16} />}
-            onClick={runSearch}>Tìm dữ liệu</Button>
-          <details className="studio-generated-sql"><summary>Xem câu SQL được tạo</summary><pre>{searchSql(form)}
+            onClick={runSearch}>{translate("Tìm dữ liệu")}</Button>
+          <details className="studio-generated-sql"><summary>{translate("Xem câu SQL được tạo")}</summary><pre>{searchSql(form)}
           </pre></details>
         </div> : <div className="studio-advanced" data-testid="studio-advanced">
-          <div className="studio-section-heading"><strong><Code2 size={18} /> SQL Console</strong>
-            <Select aria-label="SQL snippets" data-testid="studio-snippets" placeholder="Câu mẫu" value={null}
+          <div className="studio-section-heading"><strong><Code2 size={18} />{` ${translate("SQL Console")}`}</strong>
+            <Select aria-label={translate("SQL snippets")} data-testid="studio-snippets" placeholder={translate("Câu mẫu")} value={null}
               options={SNIPPETS} onChange={(value: string) => setDraft(value)} /></div>
           <StudioEditor value={draft} onChange={setDraft} onRun={runSql} />
-          <div className="studio-splits"><strong>Bảng dữ liệu</strong><div>{["data", "train", "val",
+          <div className="studio-splits"><strong>{translate("Bảng dữ liệu")}</strong><div>{["data", translate("train"), "val",
             "test"].map((name) => <button key={name} type="button" data-testid={`studio-table-${name}`} onClick={
             () => setDraft(`SELECT *\nFROM ${name}\nLIMIT 10;`)}><Table2 size={14} />{name}</button>)}</div></div>
           <Button className="studio-run" data-testid="studio-run" icon={<Play size={16} />} disabled={!draft.trim()}
-            onClick={runSql}>Chạy SQL <kbd>Ctrl ↵</kbd></Button>
+            onClick={runSql}>{`${translate("Chạy SQL")} `}<kbd>Ctrl ↵</kbd></Button>
         </div>}
         {loading && <Button data-testid="studio-cancel" onClick={() => {
           controller.current?.abort();
           setLoading(false); setResult(null);
-        }}>Dừng chờ</Button>}
+        }}>{translate("Dừng chờ")}</Button>}
         {mode === "sql" && <><details className="studio-schema"
-          open><summary>Các cột có thể dùng <span>8 cột</span></summary>
+          open><summary>{`${translate("Các cột có thể dùng")} `}<span>{translate("8 cột")}</span></summary>
           {FIELDS.map(([name, type]) => <div key={name}><code>{name}</code><span>{type}</span></div>)}</details>
         <p className=
-          "studio-help"><code>paragraph</code>, <code>header</code>, <code>table</code> là giá trị của <code>category</code>. Ví dụ: <code>WHERE category = 'paragraph'</code>.</p>
+          "studio-help"><code>paragraph</code>, <code>header</code>, <code>table</code>{` ${translate("là giá trị của")} `}<code>category</code>{`${translate(". Ví dụ:")} `}<code>WHERE category = 'paragraph'</code>.</p>
         <p className=
-          "studio-help">Một dòng = một nhãn trên ảnh; ảnh chưa có nhãn vẫn có dòng. <code>text</code> là nội dung đã chuẩn hóa, bỏ HTML. Dùng DISTINCT image để lấy ảnh không trùng.</p>
+          "studio-help">{`${translate("Một dòng = một nhãn trên ảnh; ảnh chưa có nhãn vẫn có dòng.")} `}<code>text</code>{` ${translate("là nội dung đã chuẩn hóa, bỏ HTML. Dùng DISTINCT image để lấy ảnh không trùng.")}`}</p>
         <details className=
-          "studio-schema"><summary>SQL được hỗ trợ</summary><p>SELECT, WHERE, ILIKE, GROUP BY, ORDER BY, LIMIT, OFFSET, JOIN, CTE và hàm thống kê. Cú pháp DuckDB thông dụng; không hỗ trợ extension hoặc đọc file bên ngoài. Tối đa 100 dòng kết quả / 10 giây.</p></details>
+          "studio-schema"><summary>{translate("SQL được hỗ trợ")}</summary><p>{translate("SELECT, WHERE, ILIKE, GROUP BY, ORDER BY, LIMIT, OFFSET, JOIN, CTE và hàm thống kê. Cú pháp DuckDB thông dụng; không hỗ trợ extension hoặc đọc file bên ngoài. Tối đa 100 dòng kết quả / 10 giây.")}</p></details>
         </>}
       </aside>
     </div>

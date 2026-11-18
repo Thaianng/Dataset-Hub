@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { useSelector } from 'react-redux';
 
@@ -88,7 +89,7 @@ function AudioCanvasWrapper(): JSX.Element {
             <div className='cvat-audio-canvas-wrapper'>
                 <div className='cvat-audio-placeholder'>
                     <p className='cvat-audio-placeholder-text'>
-                        {`Failed to load audio: ${audioError}`}
+                        {formatMessage('Failed to load audio: {0}', [String(audioError)])}
                     </p>
                 </div>
             </div>
@@ -102,9 +103,7 @@ function AudioCanvasWrapper(): JSX.Element {
         return (
             <div className='cvat-audio-canvas-wrapper'>
                 <div className='cvat-audio-placeholder'>
-                    <p className='cvat-audio-placeholder-text'>
-                        No audio data available for this job.
-                    </p>
+                    <p className='cvat-audio-placeholder-text'>{translate('No audio data available for this job.')}</p>
                 </div>
             </div>
         );

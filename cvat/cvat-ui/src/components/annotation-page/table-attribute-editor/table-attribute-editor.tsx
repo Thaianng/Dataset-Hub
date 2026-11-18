@@ -1,6 +1,7 @@
 // Copyright (C) CVAT.ai Corporation
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { CombinedState } from 'reducers';
@@ -107,96 +108,96 @@ export default function TableAttributeEditor({
     const insertItems = active ? [
         {
             key: 'row-before',
-            label: <span data-testid='table-row-before'>Hàng phía trên</span>,
+            label: <span data-testid='table-row-before'>{translate('Hàng phía trên')}</span>,
             onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row)),
         },
         {
             key: 'row-after',
-            label: <span data-testid='table-row-after'>Hàng phía dưới</span>,
+            label: <span data-testid='table-row-after'>{translate('Hàng phía dưới')}</span>,
             onClick: () => transform((html) => insertTableRow(html, tableIndex, active.row + active.height)),
         },
         {
             key: 'column-before',
-            label: <span data-testid='table-column-before'>Cột bên trái</span>,
+            label: <span data-testid='table-column-before'>{translate('Cột bên trái')}</span>,
             onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column)),
         },
         {
             key: 'column-after',
-            label: <span data-testid='table-column-after'>Cột bên phải</span>,
+            label: <span data-testid='table-column-after'>{translate('Cột bên phải')}</span>,
             onClick: () => transform((html) => insertTableColumn(html, tableIndex, active.column + active.width)),
         },
     ] : [];
     const deleteItems = active ? [
         {
             key: 'contents',
-            label: <span data-testid='table-clear-cells'>Xóa nội dung ô đã chọn</span>,
+            label: <span data-testid='table-clear-cells'>{translate('Xóa nội dung ô đã chọn')}</span>,
             onClick:
              () => transform((html) => updateTableCells(html, Object.fromEntries(selection.map((index) => [index,
                  ''])))),
         },
         {
             key: 'row',
-            label: <span data-testid='table-delete-row'>Xóa hàng hiện tại</span>,
+            label: <span data-testid='table-delete-row'>{translate('Xóa hàng hiện tại')}</span>,
             onClick: () => transform((html) => deleteTableRow(html, tableIndex, active.row)),
         },
         {
             key: 'column',
-            label: <span data-testid='table-delete-column'>Xóa cột hiện tại</span>,
+            label: <span data-testid='table-delete-column'>{translate('Xóa cột hiện tại')}</span>,
             onClick: () => transform((html) => deleteTableColumn(html, tableIndex, active.column)),
         },
     ] : [];
 
     return <>
         <Button ref={trigger} size='small' icon={<TableOutlined />} disabled={disabled} onClick={open}
-            data-testid='cvat-table-edit-open'>{hasTable ? 'Sửa bảng' : 'Tạo bảng'}</Button>
+            data-testid='cvat-table-edit-open'>{hasTable ? translate('Sửa bảng') : translate('Tạo bảng')}</Button>
         {/* Keep hit targets stable during rapid edits and release the portal immediately on close. */}
-        {source !== null && <Modal open title='Chỉnh sửa bảng' width='96vw' style={{ top: 20 }}
+        {source !== null && <Modal open title={translate('Chỉnh sửa bảng')} width='96vw' style={{ top: 20 }}
             transitionName='' maskTransitionName=''
             className='cvat-table-editor' onCancel={close} maskClosable={false}
-            footer={<div className='cvat-table-editor-footer'><span>Áp dụng rồi nhấn Save của CVAT để lưu nhãn.</
+            footer={<div className='cvat-table-editor-footer'><span>{translate('Áp dụng rồi nhấn Save của CVAT để lưu nhãn.')}</
                 span><div>
-                <Button data-testid='cvat-table-edit-cancel' onClick={close}>Hủy</Button>
+                <Button data-testid='cvat-table-edit-cancel' onClick={close}>{translate('Hủy')}</Button>
                 <Button type='primary' data-testid='cvat-table-edit-apply' disabled={locked || !table}
-                    onClick={apply}>Áp dụng</Button>
+                    onClick={apply}>{translate('Áp dụng')}</Button>
             </div></div>}>
             {error && <Alert type='error' showIcon message={error} />}
             {parsed.problem && <Alert type='error' showIcon message={parsed.problem} />}
             {stale && <Alert type='error' showIcon message=
-                'Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.' />}
+                {translate('Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.')} />}
             <div className='cvat-table-editor-layout'>
                 <TableReferenceImage clientID={clientID} />
-                <section className='cvat-table-editor-data' aria-label='Bảng chỉnh sửa'>
-                    <div className='cvat-table-pane-heading'><strong>Bảng chỉnh sửa</strong>
-                        {parsed.tables.length > 1 && <Select aria-label='Chọn bảng' value={tableIndex}
+                <section className='cvat-table-editor-data' aria-label={translate('Bảng chỉnh sửa')}>
+                    <div className='cvat-table-pane-heading'><strong>{translate('Bảng chỉnh sửa')}</strong>
+                        {parsed.tables.length > 1 && <Select aria-label={translate('Chọn bảng')} value={tableIndex}
                             options={parsed.tables.map((entry, index) => ({
                                 value: index,
                                 label: entry.caption ||
-                                 `Bảng ${index + 1}`,
+                                 formatMessage('Bảng {0}', [String(index + 1)]),
                             }))}
                             onChange={(index) => { setTableIndex(index); setSelection([]); }} />}
-                        <span>{parsed.grid?.rows || 0} hàng · {parsed.grid?.columns || 0} cột</span>
+                        <span>{parsed.grid?.rows || 0}{` ${translate('hàng ·')} `}{parsed.grid?.columns || 0}{` ${translate('cột')}`}</span>
                     </div>
                     <div className='cvat-table-editor-tools'>
                         <AnnotationTextToolbar target={editor} disabled={locked || selecting} />
                         <Dropdown trigger={['click']} menu={{ items: insertItems }} disabled={locked || !active}>
                             <Button icon={<PlusOutlined />} disabled={locked || !active} data-testid=
-                                'table-insert'>Chèn</Button>
+                                'table-insert'>{translate('Chèn')}</Button>
                         </Dropdown>
                         <Button icon={<MergeCellsOutlined />} disabled={locked || selection.length < 2}
                             data-testid='table-merge' onClick={() => transform((html) => mergeTableCells(html,
                                 tableIndex,
-                                selection))}>Gộp ô</Button>
+                                selection))}>{translate('Gộp ô')}</Button>
                         <Button icon={<SplitCellsOutlined />} disabled={locked || selection.length !== 1 ||
                              !active || active.width * active.height === 1}
                         data-testid='table-split' onClick={() => transform((html) => splitTableCell(html,
                             tableIndex,
-                            selection[0]))}>Tách ô</Button>
+                            selection[0]))}>{translate('Tách ô')}</Button>
                         <Dropdown trigger={['click']} menu={{ items: deleteItems }} disabled={locked || !active}>
                             <Button icon={<DeleteOutlined />} disabled={locked || !active} data-testid=
-                                'table-delete'>Xóa</Button>
+                                'table-delete'>{translate('Xóa')}</Button>
                         </Dropdown>
-                        <Tooltip title='Hoàn tác thay đổi gần nhất'>
-                            <Button aria-label='Hoàn tác thay đổi' icon={<UndoOutlined />} disabled={locked ||
+                        <Tooltip title={translate('Hoàn tác thay đổi gần nhất')}>
+                            <Button aria-label={translate('Hoàn tác thay đổi')} icon={<UndoOutlined />} disabled={locked ||
                                  !past.length}
                             data-testid='table-undo' onClick={() => {
                                 setDraft(past[past.length - 1]); setPast(past.slice(0, -1)); setSelection([]);
@@ -206,9 +207,9 @@ export default function TableAttributeEditor({
                     </div>
                     <div className='cvat-table-selection-bar'>
                         <Checkbox checked={selecting} onChange={(event) => setSelecting(event.target.checked)}
-                            data-testid='table-multi-select'>Chọn nhiều ô</Checkbox>
-                        <span>{selection.length ? `${selection.length} ô được chọn` :
-                            'Chọn ô để sửa · Shift + bấm để chọn vùng'}</span>
+                            data-testid='table-multi-select'>{translate('Chọn nhiều ô')}</Checkbox>
+                        <span>{selection.length ? formatMessage('{0} ô được chọn', [String(selection.length)]) :
+                            translate('Chọn ô để sửa · Shift + bấm để chọn vùng')}</span>
                     </div>
                     <div ref={editor} className='cvat-table-editor-scroll'>
                         {table && <table data-testid={`cvat-table-editor-table-${tableIndex}`} style={{
@@ -238,7 +239,7 @@ export default function TableAttributeEditor({
                                         }
                                     }}>
                                     <AnnotationTextInput
-                                        label={`Bảng ${tableIndex + 1}, hàng ${rowIndex + 1}, ô ${cell.index + 1}`}
+                                        label={formatMessage('Bảng {0}, hàng {1}, ô {2}', [String(tableIndex + 1), String(rowIndex + 1), String(cell.index + 1)])}
                                         testId={`cvat-table-editor-cell-${cell.index}`} disabled={locked || selecting}
                                         value={draft.changes[cell.index] ?? `<span>${cell.html}</span>`}
                                         onChange={(html) => {

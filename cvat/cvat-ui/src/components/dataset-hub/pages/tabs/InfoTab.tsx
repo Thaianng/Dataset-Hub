@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { translate } from "i18n";
 import { useState, type ReactNode } from "react";
 import { useHistory } from "react-router-dom";
 import MergeDatasetDialog from "./MergeDatasetDialog";
@@ -12,7 +14,7 @@ import PiiScanPanel from "./PiiScanPanel";
 import DatasetLinksPanel from "./DatasetLinksPanel";
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat(intlLocale, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -24,13 +26,13 @@ function formatMetadataValue(value: unknown): string {
   if (value === null) return "null";
   const serialized = JSON.stringify(value);
   if (serialized === undefined) {
-    throw new TypeError("Dataset metadata contains a value that cannot be rendered as JSON");
+    throw new TypeError(translate("Dataset metadata contains a value that cannot be rendered as JSON"));
   }
   return serialized;
 }
 
 function ValueList({ values }: { values: string[] }): React.JSX.Element {
-  if (values.length === 0) return <span className="metadata-empty-value">Chưa thiết lập</span>;
+  if (values.length === 0) return <span className="metadata-empty-value">{translate("Chưa thiết lập")}</span>;
   return (
     <div className="metadata-value-list">
       {values.map((value) => <span key={value}>{value}</span>)}
@@ -91,9 +93,9 @@ export default function InfoTab({
 
   return (
     <div className="info-panel metadata-panel">
-      <DatasetTabHeader title="Thông tin" description={dataset.description || null}
-        actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>Gộp dataset</button><button type="button" className="btn primary" data-testid=
-          "dataset-info-edit" onClick={() => setEditing(true)}>Sửa thông tin</button></>} />
+      <DatasetTabHeader title={translate("Thông tin")} description={dataset.description || null}
+        actions={<><button type="button" className="btn" data-testid="dataset-merge-open" onClick={() => setMerging(true)}>{translate("Gộp dataset")}</button><button type="button" className="btn primary" data-testid=
+          "dataset-info-edit" onClick={() => setEditing(true)}>{translate("Sửa thông tin")}</button></>} />
       {merging && <MergeDatasetDialog dataset={dataset} onClose={() => setMerging(false)} onMerged={(next) => {
         setMerging(false); history.push(`/datasets/${next.dataset_id}?tab=info`);
       }} />}
@@ -102,28 +104,28 @@ export default function InfoTab({
         <DatasetLinksPanel key={dataset.dataset_id} dataset={dataset} />
         <section className="metadata-section">
           <div className="metadata-section-heading">
-            <h3>Nhận diện</h3>
+            <h3>{translate("Nhận diện")}</h3>
           </div>
           <div className="metadata-item-grid">
-            <MetadataItem label="Dataset ID" value={dataset.dataset_id} icon="bbox" mono={true} />
-            <MetadataItem label="Slug" value={dataset.slug} icon="stack" mono={true} />
-            <MetadataItem label="Chủ sở hữu" value={dataset.owner} icon="users" mono={false} />
-            <MetadataItem label="Giấy phép" value={dataset.license ?? "Chưa thiết lập"} icon="doc" mono={false} />
-            <MetadataItem label="Ngày tạo" value={formatDate(dataset.created_at)} icon="clock" mono={false} />
-            <MetadataItem label="Cập nhật gần nhất" value={formatDate(dataset.updated_at)} icon="clock" mono={false} />
+            <MetadataItem label={translate("Dataset ID")} value={dataset.dataset_id} icon="bbox" mono={true} />
+            <MetadataItem label={translate("Slug")} value={dataset.slug} icon="stack" mono={true} />
+            <MetadataItem label={translate("Chủ sở hữu")} value={dataset.owner} icon="users" mono={false} />
+            <MetadataItem label={translate("Giấy phép")} value={dataset.license ?? "Chưa thiết lập"} icon="doc" mono={false} />
+            <MetadataItem label={translate("Ngày tạo")} value={formatDate(dataset.created_at)} icon="clock" mono={false} />
+            <MetadataItem label={translate("Cập nhật gần nhất")} value={formatDate(dataset.updated_at)} icon="clock" mono={false} />
           </div>
         </section>
 
         <section className="metadata-section">
           <div className="metadata-section-heading">
-            <h3>Quản trị và truy cập</h3>
+            <h3>{translate("Quản trị và truy cập")}</h3>
           </div>
           <div className="metadata-state-grid">
-            <div><small>Trạng thái</small><strong>{DATASET_STATUS_BY_KEY.get(dataset.status)?.label ??
+            <div><small>{translate("Trạng thái")}</small><strong>{DATASET_STATUS_BY_KEY.get(dataset.status)?.label ??
                dataset.status}</strong></div>
-            <div><small>Hiển thị</small><strong>{dataset.visibility}</strong></div>
+            <div><small>{translate("Hiển thị")}</small><strong>{dataset.visibility}</strong></div>
             <div>
-              <small>Kiểm soát truy cập</small>
+              <small>{translate("Kiểm soát truy cập")}</small>
               <strong title={GATED_BY_KEY.get(dataset.gated)?.hint}>
                 {GATED_BY_KEY.get(dataset.gated)?.label ?? dataset.gated}
               </strong>
@@ -133,34 +135,34 @@ export default function InfoTab({
 
         <section className="metadata-section">
           <div className="metadata-section-heading">
-            <h3>Phân loại</h3>
+            <h3>{translate("Phân loại")}</h3>
           </div>
           <div className="metadata-taxonomy-grid">
-            <div><small>Loại tác vụ</small><ValueList values={dataset.task_categories} /></div>
-            <div><small>Ngôn ngữ</small><ValueList values={dataset.languages} /></div>
-            <div><small>Tags</small><ValueList values={dataset.tags} /></div>
-            <div><small>Người tạo nhãn</small><ValueList values={dataset.annotations_creators} /></div>
+            <div><small>{translate("Loại tác vụ")}</small><ValueList values={dataset.task_categories} /></div>
+            <div><small>{translate("Ngôn ngữ")}</small><ValueList values={dataset.languages} /></div>
+            <div><small>{translate("Tags")}</small><ValueList values={dataset.tags} /></div>
+            <div><small>{translate("Người tạo nhãn")}</small><ValueList values={dataset.annotations_creators} /></div>
           </div>
         </section>
 
         <section className="metadata-section metadata-derived-section">
           <div className="metadata-section-heading">
-            <h3>Suy ra từ dữ liệu</h3>
+            <h3>{translate("Suy ra từ dữ liệu")}</h3>
           </div>
           <div className="metadata-derived-grid">
-            <div><small>Mức sẵn sàng</small><strong>{READINESS_BY_KEY.get(dataset.readiness)?.label ??
+            <div><small>{translate("Mức sẵn sàng")}</small><strong>{READINESS_BY_KEY.get(dataset.readiness)?.label ??
                dataset.readiness}</strong></div>
-            <div><small>Quy mô</small><strong>{dataset.size_bucket}</strong><span>{
-              dataset.n_assets.toLocaleString()} ảnh</span></div>
-            <div><small>Modalities</small><ValueList values={dataset.modalities} /></div>
-            <div><small>Định dạng nhãn</small><ValueList values={dataset.formats} /></div>
+            <div><small>{translate("Quy mô")}</small><strong>{dataset.size_bucket}</strong><span>{
+              dataset.n_assets.toLocaleString(intlLocale)}{` ${translate("ảnh")}`}</span></div>
+            <div><small>{translate("Modalities")}</small><ValueList values={dataset.modalities} /></div>
+            <div><small>{translate("Định dạng nhãn")}</small><ValueList values={dataset.formats} /></div>
           </div>
         </section>
 
         {customMetadataEntries.length > 0 && (
           <section className="metadata-section">
             <div className="metadata-section-heading">
-              <h3>Metadata mở rộng</h3>
+              <h3>{translate("Metadata mở rộng")}</h3>
             </div>
             <div className="metadata-custom-grid">
               {customMetadataEntries.map(([key, value]) => (
@@ -174,28 +176,18 @@ export default function InfoTab({
 
         <div className="danger-zone metadata-danger-zone">
           <div>
-            <h3>Chuyển vào Trash</h3>
-            <p className="empty-hint">
-              Ẩn dataset khỏi tìm kiếm, còn khôi phục được trong 7 ngày. Sau đó có thể xoá vĩnh
-              viễn từ trang Trash.
-            </p>
+            <h3>{translate("Chuyển vào Trash")}</h3>
+            <p className="empty-hint">{translate("Ẩn dataset khỏi tìm kiếm, còn khôi phục được trong 7 ngày. Sau đó có thể xoá vĩnh viễn từ trang Trash.")}</p>
           </div>
-          <button type="button" className="btn danger" onClick={() => setTrashing(true)}>
-            Chuyển vào Trash
-          </button>
+          <button type="button" className="btn danger" onClick={() => setTrashing(true)}>{translate("Chuyển vào Trash")}</button>
         </div>
 
         <div className="danger-zone metadata-danger-zone">
           <div>
-            <h3>Xoá dataset ngay</h3>
-            <p className="empty-hint">
-              Xoá vĩnh viễn ngay lập tức, bỏ qua Trash: bộ nhãn và alias ảnh của dataset này khỏi
-              registry. Không thể hoàn tác.
-            </p>
+            <h3>{translate("Xoá dataset ngay")}</h3>
+            <p className="empty-hint">{translate("Xoá vĩnh viễn ngay lập tức, bỏ qua Trash: bộ nhãn và alias ảnh của dataset này khỏi registry. Không thể hoàn tác.")}</p>
           </div>
-          <button type="button" className="btn danger" onClick={() => setDeleting(true)}>
-            Xoá dataset
-          </button>
+          <button type="button" className="btn danger" onClick={() => setDeleting(true)}>{translate("Xoá dataset")}</button>
         </div>
       </div>
 

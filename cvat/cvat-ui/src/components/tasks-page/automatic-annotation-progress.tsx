@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import { CloseOutlined, LoadingOutlined } from '@ant-design/icons';
@@ -41,31 +42,27 @@ function AutomaticAnnotationProgress(props: Props): JSX.Element | null {
                         {((): JSX.Element => {
                             if (activeInference.status === RQStatus.QUEUED) {
                                 return (
-                                    <>
-                                        Automatic annotation request queued
-                                        <LoadingOutlined />
+                                    <>{translate('Automatic annotation request queued')}<LoadingOutlined />
                                     </>
                                 );
                             }
 
                             if (activeInference.status === RQStatus.STARTED) {
                                 return (
-                                    <>
-                                        Automatic annotation is in progress
-                                        <LoadingOutlined />
+                                    <>{translate('Automatic annotation is in progress')}<LoadingOutlined />
                                     </>
                                 );
                             }
 
                             if (activeInference.status === RQStatus.FAILED) {
-                                return (<>Automatic annotation failed</>);
+                                return (<>{translate('Automatic annotation failed')}</>);
                             }
 
                             if (activeInference.status === RQStatus.UNKNOWN) {
-                                return (<>Unknown status received</>);
+                                return (<>{translate('Unknown status received')}</>);
                             }
 
-                            return <>Automatic annotation accomplished</>;
+                            return <>{translate('Automatic annotation accomplished')}</>;
                         })()}
                     </Text>
                 </div>
@@ -81,12 +78,12 @@ function AutomaticAnnotationProgress(props: Props): JSX.Element | null {
             </Col>
             <Col span={1} className='close-auto-annotation-icon'>
                 { activeInference.status !== RQStatus.FAILED && (
-                    <CVATTooltip title='Cancel automatic annotation'>
+                    <CVATTooltip title={translate('Cancel automatic annotation')}>
                         <CloseOutlined
                             onClick={() => {
                                 Modal.confirm({
-                                    title: 'You are going to cancel automatic annotation?',
-                                    content: 'Reached progress will be lost. Continue?',
+                                    title: translate('You are going to cancel automatic annotation?'),
+                                    content: translate('Reached progress will be lost. Continue?'),
                                     okButtonProps: {
                                         type: 'primary',
                                         danger: true,

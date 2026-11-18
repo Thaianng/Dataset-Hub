@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom';
 import Button from 'antd/lib/button';
@@ -109,15 +110,13 @@ function CanvasPointContextMenu(props: Props): React.ReactPortal | null {
                     (contextMenuFor.shapeType === ShapeType.POLYLINE && contextMenuFor.points.length > 4) ||
                     (contextMenuFor.shapeType === ShapeType.POINTS && contextMenuFor.points.length > 2)) &&
                 (
-                    <CVATTooltip title='Delete point [Alt + dblclick]'>
+                    <CVATTooltip title={translate('Delete point [Alt + dblclick]')}>
                         <Button
                             type='link'
                             icon={<DeleteOutlined />}
                             onClick={onPointDelete}
                             className='cvat-canvas-point-context-menu-delete'
-                        >
-                            Delete point
-                        </Button>
+                        >{translate('Delete point')}</Button>
                     </CVATTooltip>
                 )}
 
@@ -127,9 +126,7 @@ function CanvasPointContextMenu(props: Props): React.ReactPortal | null {
                         icon={<EnvironmentOutlined />}
                         onClick={onSetStartPoint}
                         className='cvat-canvas-point-context-menu-set-start'
-                    >
-                        Set start point
-                    </Button>
+                    >{translate('Set start point')}</Button>
                 )}
             </div>,
             window.document.body,

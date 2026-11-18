@@ -1,3 +1,4 @@
+import { formatMessage } from "i18n";
 import {
   getEngagementActivity, getEngagements, type AnnotatorImageStatistics, type DatasetEngagement,
   type EngagementImageStatistics, type EngagementWorkTime, type PartnerMember,
@@ -51,16 +52,16 @@ export function partnerPerformanceRows(items: DatasetEngagement[], members: Part
 async function readActivity(id: number, days: number, signal: AbortSignal): Promise<EngagementWorkTime[]> {
   const first = await getEngagementActivity(id, days, 1, signal);
   const pages = Math.ceil(first.total / 20);
-  if (pages > 10000) throw new Error(`Đợt #${id} vượt giới hạn xuất nhật ký thời gian.`);
+  if (pages > 10000) throw new Error(formatMessage("Đợt #{0} vượt giới hạn xuất nhật ký thời gian.", [String(id)]));
   const rows = [...first.items];
   for (let page = 2; page <= pages; page++) {
     const result = await getEngagementActivity(id, days, page, signal);
-    if (result.total !== first.total) throw new Error(`Nhật ký đợt #${id} đang thay đổi. Hãy xuất lại báo cáo.`);
+    if (result.total !== first.total) throw new Error(formatMessage("Nhật ký đợt #{0} đang thay đổi. Hãy xuất lại báo cáo.", [String(id)]));
     rows.push(...result.items);
   }
   const distinct = new Set(rows.map((row) => `${row.user_id}:${row.job_id}:${row.stage}`));
   if (distinct.size !== first.total || distinct.size !== rows.length) {
-    throw new Error(`Nhật ký đợt #${id} thay đổi trong lúc tải. Hãy xuất lại để tránh số liệu trùng hoặc thiếu.`);
+    throw new Error(formatMessage("Nhật ký đợt #{0} thay đổi trong lúc tải. Hãy xuất lại để tránh số liệu trùng hoặc thiếu.", [String(id)]));
   }
   return rows;
 }
@@ -94,7 +95,7 @@ export async function collectPartnerPerformance(
   const fresh = await getEngagements(signal);
   const items = requested.map((item) => {
     const found = fresh.items.find((entry) => entry.id === item.id && entry.partner_id === item.partner_id);
-    if (!found) throw new Error(`Đợt #${item.id} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.`);
+    if (!found) throw new Error(formatMessage("Đợt #{0} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.", [String(item.id)]));
     return found;
   });
   const activity: EngagementWorkTime[] = [];

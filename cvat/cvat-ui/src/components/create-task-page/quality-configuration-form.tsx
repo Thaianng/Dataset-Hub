@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React, { RefObject } from 'react';
 import Input from 'antd/lib/input';
 import Form, { FormInstance } from 'antd/lib/form';
@@ -90,7 +91,7 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
             ));
         }
 
-        return Promise.reject(new Error('Quality form ref is empty'));
+        return Promise.reject(new Error(translate('Quality form ref is empty')));
     }
 
     public resetFields(): void {
@@ -117,17 +118,15 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                     <Col>
                         <Form.Item
                             name='frameSelectionMethod'
-                            label='Frame selection method'
-                            rules={[{ required: true, message: 'Please, specify frame selection method' }]}
+                            label={translate('Frame selection method')}
+                            rules={[{ required: true, message: translate('Please, specify frame selection method') }]}
                         >
                             <Select
                                 className='cvat-select-frame-selection-method'
                                 onChange={onChangeFrameSelectionMethod}
                             >
-                                <Select.Option value={FrameSelectionMethod.RANDOM}>Random</Select.Option>
-                                <Select.Option value={FrameSelectionMethod.RANDOM_PER_JOB}>
-                                    Random per job
-                                </Select.Option>
+                                <Select.Option value={FrameSelectionMethod.RANDOM}>{translate('Random')}</Select.Option>
+                                <Select.Option value={FrameSelectionMethod.RANDOM_PER_JOB}>{translate('Random per job')}</Select.Option>
                             </Select>
                         </Form.Item>
                     </Col>
@@ -137,13 +136,13 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                     supportsValidationQuantity && frameSelectionMethod === FrameSelectionMethod.RANDOM && (
                         <Col span={7}>
                             <Form.Item
-                                label='Quantity'
+                                label={translate('Quantity')}
                                 name='validationFramesPercent'
                                 normalize={(value) => +value}
                                 rules={[
-                                    { required: true, message: 'The field is required' },
+                                    { required: true, message: translate('The field is required') },
                                     {
-                                        type: 'number', min: 0, max: 100, message: 'Value is not valid',
+                                        type: 'number', min: 0, max: 100, message: translate('Value is not valid'),
                                     },
                                 ]}
                             >
@@ -162,13 +161,13 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                     supportsValidationQuantity && frameSelectionMethod === FrameSelectionMethod.RANDOM_PER_JOB && (
                         <Col span={7}>
                             <Form.Item
-                                label='Quantity per job'
+                                label={translate('Quantity per job')}
                                 name='validationFramesPerJobPercent'
                                 normalize={(value) => +value}
                                 rules={[
-                                    { required: true, message: 'The field is required' },
+                                    { required: true, message: translate('The field is required') },
                                     {
-                                        type: 'number', min: 0, max: 100, message: 'Value is not valid',
+                                        type: 'number', min: 0, max: 100, message: translate('Value is not valid'),
                                     },
                                 ]}
                             >
@@ -192,13 +191,13 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
             <Row>
                 <Col span={7}>
                     <Form.Item
-                        label='Total honeypots'
+                        label={translate('Total honeypots')}
                         name='validationFramesPercent'
                         normalize={(value) => +value}
                         rules={[
-                            { required: true, message: 'The field is required' },
+                            { required: true, message: translate('The field is required') },
                             {
-                                type: 'number', min: 0, max: 100, message: 'Value is not valid',
+                                type: 'number', min: 0, max: 100, message: translate('Value is not valid'),
                             },
                         ]}
                     >
@@ -207,13 +206,13 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                 </Col>
                 <Col span={7} offset={1}>
                     <Form.Item
-                        label='Overhead per job'
+                        label={translate('Overhead per job')}
                         name='validationFramesPerJobPercent'
                         normalize={(value) => +value}
                         rules={[
-                            { required: true, message: 'The field is required' },
+                            { required: true, message: translate('The field is required') },
                             {
-                                type: 'number', min: 0, max: 100, message: 'Value is not valid',
+                                type: 'number', min: 0, max: 100, message: translate('Value is not valid'),
                             },
                         ]}
                     >
@@ -244,7 +243,7 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                 ref={this.formRef}
             >
                 <Form.Item
-                    label='Validation mode'
+                    label={translate('Validation mode')}
                     name='validationMode'
                     rules={[{ required: true }]}
                 >
@@ -254,16 +253,10 @@ export default class QualityConfigurationForm extends React.PureComponent<Props>
                             onChangeValidationMode(e.target.value);
                         }}
                     >
-                        <Radio.Button value={ValidationMode.NONE} key={ValidationMode.NONE}>
-                            None
-                        </Radio.Button>
-                        <Radio.Button value={ValidationMode.GT} key={ValidationMode.GT}>
-                            Ground Truth
-                        </Radio.Button>
+                        <Radio.Button value={ValidationMode.NONE} key={ValidationMode.NONE}>{translate('None')}</Radio.Button>
+                        <Radio.Button value={ValidationMode.GT} key={ValidationMode.GT}>{translate('Ground Truth')}</Radio.Button>
                         {supportsHoneypots && (
-                            <Radio.Button value={ValidationMode.HONEYPOTS} key={ValidationMode.HONEYPOTS}>
-                                Honeypots
-                            </Radio.Button>
+                            <Radio.Button value={ValidationMode.HONEYPOTS} key={ValidationMode.HONEYPOTS}>{translate('Honeypots')}</Radio.Button>
                         )}
                     </Radio.Group>
                 </Form.Item>

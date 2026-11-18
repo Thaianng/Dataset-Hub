@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 
 import Empty from 'antd/lib/empty';
@@ -22,22 +23,22 @@ export default function EmptyListComponent(props: Props): JSX.Element {
         <div className='cvat-empty-cloud-storages-list'>
             <Empty
                 description={notFound ? (
-                    <Text strong>No results matched your search...</Text>
+                    <Text strong>{translate('No results matched your search...')}</Text>
                 ) : (
                     <>
                         <Row justify='center' align='middle'>
                             <Col>
-                                <Text strong>No cloud storages attached yet...</Text>
+                                <Text strong>{translate('No cloud storages attached yet...')}</Text>
                             </Col>
                         </Row>
                         <Row justify='center' align='middle'>
                             <Col>
-                                <Text type='secondary'>To get started with your cloud storage</Text>
+                                <Text type='secondary'>{translate('To get started with your cloud storage')}</Text>
                             </Col>
                         </Row>
                         <Row justify='center' align='middle'>
                             <Col>
-                                <Link to='/cloudstorages/create'>attach a new one</Link>
+                                <Link to='/cloudstorages/create'>{translate('attach a new one')}</Link>
                             </Col>
                         </Row>
                     </>

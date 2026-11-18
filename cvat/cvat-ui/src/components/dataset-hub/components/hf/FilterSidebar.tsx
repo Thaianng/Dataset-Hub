@@ -1,3 +1,4 @@
+import { formatMessage, translate } from "i18n";
 import { useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "./icons";
 
@@ -79,8 +80,8 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
               <Icon name="search" />
               <input
                 data-testid={`filter-search-${group.id}`}
-                aria-label={`Tìm ${group.label.toLowerCase()}`}
-                placeholder={`Tìm ${group.label.toLowerCase()}`}
+                aria-label={formatMessage("Tìm {0}", [String(group.label.toLowerCase())])}
+                placeholder={formatMessage("Tìm {0}", [String(group.label.toLowerCase())])}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
@@ -110,18 +111,15 @@ function Group({ group, defaultOpen }: { group: FilterGroup; defaultOpen: boolea
                 </button>
               );
             })}
-            {shown.length === 0 && <p className="fs-empty">Không có mục nào khớp.</p>}
+            {shown.length === 0 && <p className="fs-empty">{translate("Không có mục nào khớp.")}</p>}
           </div>
 
           {hidden > 0 && (
-            <button type="button" className="fs-more" data-testid={`filter-expand-${group.id}`} onClick={() => setExpanded(true)}>
-              Xem thêm {hidden}
+            <button type="button" className="fs-more" data-testid={`filter-expand-${group.id}`} onClick={() => setExpanded(true)}>{`${translate("Xem thêm")} `}{hidden}
             </button>
           )}
           {expanded && !q && visible.length > PREVIEW && (
-            <button type="button" className="fs-more" data-testid={`filter-collapse-${group.id}`} onClick={() => setExpanded(false)}>
-              Thu gọn
-            </button>
+            <button type="button" className="fs-more" data-testid={`filter-collapse-${group.id}`} onClick={() => setExpanded(false)}>{translate("Thu gọn")}</button>
           )}
         </>
       )}
@@ -159,7 +157,7 @@ export default function FilterSidebar({
   const collapsed = narrow && !sheetOpen;
 
   return (
-    <aside className={`fs${narrow ? " fs-narrow" : ""}`} aria-label="Bộ lọc dataset">
+    <aside className={`fs${narrow ? " fs-narrow" : ""}`} aria-label={translate("Bộ lọc dataset")}>
       <div className="fs-head">
         {narrow ? (
           <button
@@ -169,18 +167,17 @@ export default function FilterSidebar({
             onClick={() => setSheetOpen((v) => !v)}
             aria-expanded={sheetOpen}
           >
-            <strong>Bộ lọc</strong>
+            <strong>{translate("Bộ lọc")}</strong>
             {activeCount > 0 && <span className="fs-count">{activeCount}</span>}
             <span className={`fs-caret${sheetOpen ? " on" : ""}`} aria-hidden="true">
               <Icon name="chevron-down" />
             </span>
           </button>
         ) : (
-          <strong>Bộ lọc</strong>
+          <strong>{translate("Bộ lọc")}</strong>
         )}
         {activeCount > 0 && (
-          <button type="button" data-testid="filter-clear" className="fs-clear" onClick={onClear}>
-            Xoá {activeCount}
+          <button type="button" data-testid="filter-clear" className="fs-clear" onClick={onClear}>{`${translate("Xoá")} `}{activeCount}
           </button>
         )}
       </div>

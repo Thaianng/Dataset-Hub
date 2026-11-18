@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { connect } from 'react-redux';
 import { Row, Col } from 'antd/lib/grid';
@@ -171,13 +172,13 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                 type CanvasType = HTMLCanvasElement | undefined;
                 const canvas: CanvasType = window.document.getElementById('cvat_canvas_background') as CanvasType;
                 if (!canvas) {
-                    throw new Error('Element #cvat_canvas_background was not found');
+                    throw new Error(translate('Element #cvat_canvas_background was not found'));
                 }
 
                 const { width, height } = canvas;
                 const context = canvas.getContext('2d');
                 if (!context) {
-                    throw new Error('Canvas context is empty');
+                    throw new Error(translate('Canvas context is empty'));
                 }
                 this.activeTool.setImage(context.getImageData(0, 0, width, height));
             }
@@ -288,7 +289,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
         } catch (error: any) {
             notification.error({
                 description: error.toString(),
-                message: 'OpenCV.js processing error occurred',
+                message: translate('OpenCV.js processing error occurred'),
                 className: 'cvat-notification-notice-opencv-processing-error',
             });
         }
@@ -334,7 +335,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
         } catch (error: any) {
             notification.error({
                 description: error.toString(),
-                message: 'Could not initialize OpenCV library',
+                message: translate('Could not initialize OpenCV library'),
             });
             this.setState({
                 initializationError: true,
@@ -361,7 +362,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                 </Row>
                 <Row justify='start' className='cvat-opencv-drawing-tools'>
                     <Col>
-                        <CVATTooltip title='Intelligent scissors' className='cvat-opencv-drawing-tool'>
+                        <CVATTooltip title={translate('Intelligent scissors')} className='cvat-opencv-drawing-tool'>
                             <Button
                                 className='cvat-opencv-scissors-tool-button'
                                 onClick={() => {
@@ -394,7 +395,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
         return (
             <Row justify='start'>
                 <Col>
-                    <CVATTooltip title='Histogram equalization' className='cvat-opencv-image-tool'>
+                    <CVATTooltip title={translate('Histogram equalization')} className='cvat-opencv-image-tool'>
                         <Button
                             className={
                                 hasFilter(filters, ImageFilterAlias.HISTOGRAM_EQUALIZATION) ?
@@ -428,9 +429,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
             return (
                 <Row justify='center' align='middle' className='cvat-opencv-tracker-content'>
                     <Col>
-                        <Text type='warning' className='cvat-text-color'>
-                            No available trackers found
-                        </Text>
+                        <Text type='warning' className='cvat-text-color'>{translate('No available trackers found')}</Text>
                     </Col>
                 </Row>
             );
@@ -439,12 +438,12 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
             <>
                 <Row justify='start'>
                     <Col className='cvat-opencv-tracker-help-message'>
-                        <Alert type='info' message='The tracker will be applied to drawn rectangles' />
+                        <Alert type='info' message={translate('The tracker will be applied to drawn rectangles')} />
                     </Col>
                 </Row>
                 <Row justify='start'>
                     <Col>
-                        <Text className='cvat-text-color'>Tracker</Text>
+                        <Text className='cvat-text-color'>{translate('Tracker')}</Text>
                     </Col>
                 </Row>
                 <Row align='middle' justify='center'>
@@ -476,9 +475,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                                     openAnnotationsActionModal({ defaultAnnotationAction: activeTracker.name });
                                 }
                             }}
-                        >
-                            Track
-                        </Button>
+                        >{translate('Track')}</Button>
                     </Col>
                 </Row>
             </>
@@ -502,17 +499,17 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                         tabBarGutter={8}
                         items={[{
                             key: 'drawing',
-                            label: 'Drawing',
+                            label: translate('Drawing'),
                             children: this.renderDrawingContent(),
                             className: 'cvat-opencv-control-tabpane',
                         }, {
                             key: 'image',
-                            label: 'Image',
+                            label: translate('Image'),
                             children: this.renderImageContent(),
                             className: 'cvat-opencv-control-tabpane',
                         }, {
                             key: 'tracking',
-                            label: 'Tracking',
+                            label: translate('Tracking'),
                             children: this.renderTrackingContent(),
                             className: 'cvat-opencv-control-tabpane',
                         }]}
@@ -522,13 +519,11 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                         <Col>
                             {
                                 initializationProgress >= 0 ?
-                                    <Text>OpenCV is loading</Text> : (
+                                    <Text>{translate('OpenCV is loading')}</Text> : (
                                         <Button
                                             className='cvat-opencv-initialization-button'
                                             onClick={() => { this.initializeOpenCV(); }}
-                                        >
-                                            Reload OpenCV
-                                        </Button>
+                                        >{translate('Reload OpenCV')}</Button>
                                     )
                             }
                         </Col>
@@ -597,7 +592,7 @@ class OpenCVControlComponent extends React.PureComponent<Props & DispatchToProps
                         }
                     }}
                 >
-                    <CVATTooltip title='OpenCV tools' placement='right'>
+                    <CVATTooltip title={translate('OpenCV tools')} placement='right'>
                         <Icon {...dynamicIconProps} component={OpenCVIcon} />
                     </CVATTooltip>
                 </CustomPopover>

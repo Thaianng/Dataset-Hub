@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import PartnerPortal from 'components/dataset-hub/pages/PartnerPortal';
 import React from 'react';
 import DatasetHub from 'components/dataset-hub/App';
@@ -235,7 +236,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             });
         })
             .catch((error: unknown) => {
-                const healthCheckError = error instanceof Error ? error.message : 'The CVAT server is not reachable.';
+                const healthCheckError = error instanceof Error ? error.message : translate('The CVAT server is not reachable.');
 
                 this.setState({
                     healthIinitialized: true,
@@ -251,22 +252,22 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         if (showPlatformNotification()) {
             stopNotifications(false);
             Modal.warning({
-                title: 'Unsupported platform detected',
+                title: translate('Unsupported platform detected'),
                 className: 'cvat-modal-unsupported-platform-warning',
                 content: (
                     <>
                         <Row>
                             <Col>
                                 <Text>
-                                    {`The browser you are using is ${name} ${version} based on ${engine}.` +
-                                        ' CVAT was tested in the latest versions of Chrome and Firefox.' +
-                                        ' We recommend to use Chrome (or another Chromium based browser)'}
+                                    {`${formatMessage('The browser you are using is {0} {1} based on {2}.', [String(name), String(version), String(engine)])
+                                    } ${translate('CVAT was tested in the latest versions of Chrome and Firefox.')
+                                    } ${translate('We recommend to use Chrome (or another Chromium based browser)')}`}
                                 </Text>
                             </Col>
                         </Row>
                         <Row>
                             <Col>
-                                <Text type='secondary'>{`The operating system is ${os}`}</Text>
+                                <Text type='secondary'>{formatMessage('The operating system is {0}', [String(os)])}</Text>
                             </Col>
                         </Row>
                     </>
@@ -276,13 +277,11 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
         } else if (showUnsupportedNotification()) {
             stopNotifications(false);
             Modal.warning({
-                title: 'Unsupported features detected',
+                title: translate('Unsupported features detected'),
                 className: 'cvat-modal-unsupported-features-warning',
                 content: (
                     <Text>
-                        {`${name} v${version} does not support API, which is used by CVAT. `}
-                        It is strongly recommended to update your browser.
-                    </Text>
+                        {formatMessage('{0} v{1} does not support API, which is used by CVAT.', [String(name), String(version)])}{translate('It is strongly recommended to update your browser.')}</Text>
                 ),
                 onOk: () => stopNotifications(true),
             });
@@ -461,7 +460,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                 ),
                 duration: null,
                 description: errorLength > appConfig.MAXIMUM_NOTIFICATION_MESSAGE_LENGTH ?
-                    'Open the Browser Console to get details' : <CVATMarkdown history={history}>{error}</CVATMarkdown>,
+                    translate('Open the Browser Console to get details') : <CVATMarkdown history={history}>{error}</CVATMarkdown>,
             });
 
             if (shouldLog) {
@@ -674,16 +673,14 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
             return (
                 <Space align='center' direction='vertical' className='cvat-spinner cvat-server-unavailable'>
                     <DisconnectOutlined className='cvat-disconnected' />
-                    <Text className='cvat-server-unavailable-title' strong>
-                        Cannot connect to the server
-                    </Text>
+                    <Text className='cvat-server-unavailable-title' strong>{translate('Cannot connect to the server')}</Text>
                     <ServerUnavailableComponent details={healthCheckError} />
                 </Space>
             );
         }
 
         return (
-            <Spin size='large' fullscreen className='cvat-spinner' tip='Connecting...' />
+            <Spin size='large' fullscreen className='cvat-spinner' tip={translate('Connecting...')} />
         );
     }
 }

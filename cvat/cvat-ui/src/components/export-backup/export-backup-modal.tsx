@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
@@ -52,6 +54,7 @@ function ExportBackupModal(): JSX.Element {
     const history = useHistory();
     const [form] = Form.useForm();
     const [instanceType, setInstanceType] = useState('');
+    const instanceTypeLabel = instanceType ? translateValue(instanceType) : '';
     const [useDefaultStorage, setUseDefaultStorage] = useState(true);
     const [storageLocation, setStorageLocation] = useState(StorageLocation.LOCAL);
     const [defaultStorageLocation, setDefaultStorageLocation] = useState(StorageLocation.LOCAL);
@@ -126,7 +129,7 @@ function ExportBackupModal(): JSX.Element {
     useEffect(() => {
         const loc = defaultStorageLocation ? defaultStorageLocation.split('_')[0] : 'local';
         const cloudId = defaultStorageCloudId !== undefined && defaultStorageCloudId !== null ? `№${defaultStorageCloudId}` : '';
-        setHelpMessage(`Export backup to ${loc} storage ${cloudId}`);
+        setHelpMessage(formatMessage('Export backup to {0} storage {1}', [translateValue(loc), String(cloudId)]));
     }, [defaultStorageLocation, defaultStorageCloudId]);
 
     const closeModal = (): void => {
@@ -164,14 +167,14 @@ function ExportBackupModal(): JSX.Element {
                         );
                     },
                     (inst: Exclude<ProjectOrTaskOrJob, Job>, idx: number, total: number) => (
-                        `Exporting backup for ${instanceType}#${inst.id} [${idx + 1}/${total}]`
+                        formatMessage('Exporting backup for {0}#{1} [{2}/{3}]', [instanceTypeLabel, String(inst.id), String(idx + 1), String(total)])
                     ),
                 ));
                 closeModal();
                 const description =
-                    'Bulk backup export was started. You can check progress [here](/requests).';
+                    translate('Bulk backup export was started. You can check progress [here](/requests).');
                 Notification.info({
-                    message: 'Bulk backup export started',
+                    message: translate('Bulk backup export started'),
                     description: (
                         <CVATMarkdown history={history}>{description}</CVATMarkdown>
                     ),
@@ -200,10 +203,10 @@ function ExportBackupModal(): JSX.Element {
                 closeModal();
 
                 const description = isBulkMode ?
-                    'Bulk backup export was started. You can check progress [here](/requests).' :
-                    'Backup export was started. You can check progress [here](/requests).';
+                    translate('Bulk backup export was started. You can check progress [here](/requests).') :
+                    translate('Backup export was started. You can check progress [here](/requests).');
                 Notification.info({
-                    message: isBulkMode ? 'Bulk backup export started' : 'Backup export started',
+                    message: isBulkMode ? translate('Bulk backup export started') : translate('Backup export started'),
                     description: (
                         <CVATMarkdown history={history}>{description}</CVATMarkdown>
                     ),
@@ -235,10 +238,10 @@ function ExportBackupModal(): JSX.Element {
             title={
                 isBulkMode ? (
                     <Text strong>
-                        {`Export ${selectedInstances.length} ${instanceType}s`}
+                        {formatMessage('Export {0} {1}s', [String(selectedInstances.length), instanceTypeLabel])}
                     </Text>
                 ) : (
-                    <Text strong>{`Export ${instanceType} #${instance?.id}`}</Text>
+                    <Text strong>{formatMessage('Export {0} #{1}', [instanceTypeLabel, String(instance?.id)])}</Text>
                 )
             }
             open={!!instance}
@@ -254,7 +257,7 @@ function ExportBackupModal(): JSX.Element {
                 onFinish={handleExport}
             >
                 {isBulkMode ? (
-                    <Form.Item label={<Text strong>Name template</Text>} required>
+                    <Form.Item label={<Text strong>{translate('Name template')}</Text>} required>
                         <Input
                             value={nameTemplate}
                             onChange={(e) => setNameTemplate(e.target.value)}
@@ -269,17 +272,15 @@ function ExportBackupModal(): JSX.Element {
                                         example={exampleName}
                                     />
                                 )}
-                            >
-                                When forming the backup name, a template is used.
-                                {' '}
+                            >{translate('When forming the backup name, a template is used.')}{' '}
                                 <QuestionCircleOutlined />
                             </Tooltip>
                         </Text>
                     </Form.Item>
                 ) : (
-                    <Form.Item label={<Text strong>Custom name</Text>} name='customName'>
+                    <Form.Item label={<Text strong>{translate('Custom name')}</Text>} name='customName'>
                         <Input
-                            placeholder='Custom name for a backup file'
+                            placeholder={translate('Custom name for a backup file')}
                             suffix='.zip'
                             className='cvat-modal-export-filename-input'
                         />
@@ -287,10 +288,10 @@ function ExportBackupModal(): JSX.Element {
                 )}
                 <TargetStorageField
                     instanceId={instance ? instance.id : null}
-                    switchDescription='Use default settings'
+                    switchDescription={translate('Use default settings')}
                     switchHelpMessage={helpMessage}
                     useDefaultStorage={isBulkMode ? false : useDefaultStorage}
-                    storageDescription={`Specify target storage for export ${instanceType}`}
+                    storageDescription={formatMessage('Specify target storage for export {0}', [instanceTypeLabel])}
                     locationValue={storageLocation}
                     onChangeUseDefaultStorage={isBulkMode ? undefined : (value: boolean) => setUseDefaultStorage(value)}
                     onChangeLocationValue={(value: StorageLocation) => setStorageLocation(value)}
@@ -304,8 +305,8 @@ function ExportBackupModal(): JSX.Element {
                             checked={lightweight}
                             onChange={setLightweight}
                         />
-                        <Text strong>Use lightweight backup whenever possible</Text>
-                        <Tooltip title='If a task uses media from a cloud storage, its possible to make a backup without including media. The task restored from a lightweight backup has to be manually connected to the cloud storage.'>
+                        <Text strong>{translate('Use lightweight backup whenever possible')}</Text>
+                        <Tooltip title={translate('If a task uses media from a cloud storage, its possible to make a backup without including media. The task restored from a lightweight backup has to be manually connected to the cloud storage.')}>
                             <QuestionCircleOutlined />
                         </Tooltip>
                     </Space>

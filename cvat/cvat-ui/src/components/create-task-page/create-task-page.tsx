@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import './styles.scss';
 import React from 'react';
 import { useLocation } from 'react-router';
@@ -33,7 +34,7 @@ export default function CreateTaskPage(props: Props): JSX.Element {
     return (
         <Row justify='center' align='top' className='cvat-create-work-form-wrapper'>
             <Col md={20} lg={16} xl={14} xxl={9}>
-                <Text className='cvat-title'>{audio ? 'Create a new audio task' : 'Create a new task'}</Text>
+                <Text className='cvat-title'>{audio ? translate('Create a new audio task') : translate('Create a new task')}</Text>
                 {audio ? (
                     <AudioCreateTaskContent
                         projectId={projectId}

@@ -3,6 +3,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translateValue } from 'i18n/values';
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -72,6 +74,7 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
     const { dumpers, instance } = props;
 
     const [instanceType, setInstanceType] = useState('');
+    const instanceTypeLabel = instanceType ? translateValue(instanceType) : '';
     const [useDefaultTargetStorage, setUseDefaultTargetStorage] = useState(true);
     const [selectedFormat, setSelectedFormat] = useState<string>();
     const [form] = Form.useForm();
@@ -169,7 +172,7 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
     useEffect(() => {
         const loc = defaultStorageLocation ? defaultStorageLocation.split('_')[0] : 'local';
         const cloudId = defaultStorageCloudId !== undefined && defaultStorageCloudId !== null ? `№${defaultStorageCloudId}` : '';
-        setHelpMessage(`Export to ${loc} storage ${cloudId}`);
+        setHelpMessage(formatMessage('Export to {0} storage {1}', [translateValue(loc), String(cloudId)]));
     }, [defaultStorageLocation, defaultStorageCloudId]);
 
     const closeModal = (): void => {
@@ -209,16 +212,17 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                         );
                     },
                     (inst: ProjectOrTaskOrJob, idx: number, total: number) => (
-                        `Exporting dataset for ${instanceType}#${inst.id} [${idx + 1}/${total}]`
+                        formatMessage('Exporting dataset for {0}#{1} [{2}/{3}]', [instanceTypeLabel, String(inst.id), String(idx + 1), String(total)])
                     ),
                 ));
                 closeModal();
-                const resource = values.saveImages ? 'Dataset' : 'Annotations';
-                const description =
-                    `Bulk ${resource.toLowerCase()} export was started. ` +
-                    'You can check progress and download the file [here](/requests).';
+                const resource = values.saveImages ? translate('Dataset') : translate('Annotations');
+                const description = formatMessage(
+                    'Bulk {0} export was started. You can check progress and download the file [here](/requests).',
+                    [resource.toLowerCase()],
+                );
                 Notification.info({
-                    message: `Bulk ${resource.toLowerCase()} export started`,
+                    message: formatMessage('Bulk {0} export started', [String(resource.toLowerCase())]),
                     description: (
                         <CVATMarkdown history={history}>{description}</CVATMarkdown>
                     ),
@@ -241,11 +245,13 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                 ),
             );
             closeModal();
-            const resource = values.saveImages ? 'Dataset' : 'Annotations';
-            const description = `${resource} export was started for ${instanceType}. ` +
-            'You can check progress and download the file [here](/requests).';
+            const resource = values.saveImages ? translate('Dataset') : translate('Annotations');
+            const description = formatMessage(
+                '{0} export was started for {1}. You can check progress and download the file [here](/requests).',
+                [resource, instanceTypeLabel],
+            );
             Notification.info({
-                message: `${resource} export started`,
+                message: formatMessage('{0} export started', [String(resource)]),
                 description: (
                     <CVATMarkdown history={history}>{description}</CVATMarkdown>
                 ),
@@ -286,13 +292,14 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
             title={
                 isBulkMode ? (
                     <Text strong>
-                        {`Export ${selectedInstances.length} ${instanceType}s as datasets`}
+                        {formatMessage('Export {0} {1}s as datasets', [String(selectedInstances.length), instanceTypeLabel])}
                     </Text>
                 ) : (
-                    <Text strong>{`Export ${instanceType} as a dataset`}</Text>
+                    <Text strong data-testid='annotation-export-title'>{formatMessage('Export {0} as a dataset', [instanceTypeLabel])}</Text>
                 )
             }
             open={!!instance}
+            cancelButtonProps={{ 'data-testid': 'annotation-export-cancel' }}
             onCancel={closeModal}
             onOk={() => form.submit()}
             className={`cvat-modal-export-${instanceType.split(' ')[0]}`}
@@ -312,10 +319,10 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
             >
                 <Form.Item
                     name='selectedFormat'
-                    label={<Text strong>Export format</Text>}
-                    rules={[{ required: true, message: 'Format must be selected' }]}
+                    label={<Text strong>{translate('Export format')}</Text>}
+                    rules={[{ required: true, message: translate('Format must be selected') }]}
                 >
-                    <Select virtual={false} placeholder='Select dataset format' className='cvat-modal-export-select'>
+                    <Select virtual={false} placeholder={translate('Select dataset format')} className='cvat-modal-export-select'>
                         {sortedDumpers
                             .filter(
                                 (dumper: Dumper): boolean => dumper.dimension === instance?.dimension ||
@@ -343,10 +350,10 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                     >
                         <Switch className='cvat-modal-export-save-images' />
                     </Form.Item>
-                    <Text strong>Save images</Text>
+                    <Text strong>{translate('Save images')}</Text>
                 </Space>
                 {isBulkMode ? (
-                    <Form.Item label={<Text strong>Name template</Text>} required>
+                    <Form.Item label={<Text strong>{translate('Name template')}</Text>} required>
                         <Input
                             value={nameTemplate}
                             onChange={(e) => setNameTemplate(e.target.value)}
@@ -361,17 +368,15 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                                         example={exampleName}
                                     />
                                 )}
-                            >
-                                When forming the dataset name, a template is used.
-                                {' '}
+                            >{translate('When forming the dataset name, a template is used.')}{' '}
                                 <QuestionCircleOutlined />
                             </Tooltip>
                         </Text>
                     </Form.Item>
                 ) : (
-                    <Form.Item label={<Text strong>Custom name</Text>} name='customName'>
+                    <Form.Item label={<Text strong>{translate('Custom name')}</Text>} name='customName'>
                         <Input
-                            placeholder='Custom name for a dataset'
+                            placeholder={translate('Custom name for a dataset')}
                             suffix={exportExtension}
                             className='cvat-modal-export-filename-input'
                         />
@@ -379,10 +384,10 @@ function ExportDatasetModal(props: Readonly<StateToProps>): JSX.Element {
                 )}
                 <TargetStorageField
                     instanceId={instance ? instance.id : null}
-                    switchDescription='Use default settings'
+                    switchDescription={translate('Use default settings')}
                     switchHelpMessage={helpMessage}
                     useDefaultStorage={isBulkMode ? false : useDefaultTargetStorage}
-                    storageDescription='Specify target storage for export dataset'
+                    storageDescription={translate('Specify target storage for export dataset')}
                     locationValue={targetStorage.location}
                     onChangeUseDefaultStorage={isBulkMode ? undefined : (value: boolean) => {
                         setUseDefaultTargetStorage(value);

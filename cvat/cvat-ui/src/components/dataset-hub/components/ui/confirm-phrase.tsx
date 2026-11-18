@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
 
@@ -21,13 +22,10 @@ export function ConfirmPhraseInput({
   const matched = value === phrase;
   return (
     <div className="mt-4 flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[12.5px] font-semibold text-[var(--color-muted-foreground)]">
-        Gõ{" "}
+      <label htmlFor={id} className="text-[12.5px] font-semibold text-[var(--color-muted-foreground)]">{translate("Gõ")}{" "}
         <code className="rounded-[var(--radius-sm)] bg-[var(--color-surface-sunken)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--color-foreground)]">
           {phrase}
-        </code>{" "}
-        để xác nhận
-      </label>
+        </code>{" "}{translate("để xác nhận")}</label>
       <input
         id={id}
         ref={input}
@@ -51,7 +49,7 @@ export function ConfirmPhraseInput({
       {/* Trạng thái khớp nói bằng chữ chứ không chỉ bằng màu viền — người
           không phân biệt được màu vẫn biết đã gõ đúng chưa. */}
       <span id={`${id}-state`} className="sr-only" aria-live="polite">
-        {matched ? "Cụm từ xác nhận đã khớp" : "Cụm từ xác nhận chưa khớp"}
+        {matched ? translate("Cụm từ xác nhận đã khớp") : translate("Cụm từ xác nhận chưa khớp")}
       </span>
     </div>
   );

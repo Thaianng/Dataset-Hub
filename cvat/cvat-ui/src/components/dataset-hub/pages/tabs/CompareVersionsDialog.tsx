@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useEffect, useState } from "react";
 import {
   Alert, Button, Empty, Modal, Space, Spin, Tag, Progress, Pagination,
@@ -24,43 +25,43 @@ function ImageChanges({ item, before, after }: { item: VersionImageChange; befor
   const supported = [...item.labels_before, ...item.labels_after].every((label) => label.annotation_format === "coco");
   return <div className="hub-version-image-detail">
     <div className="hub-version-canvases" data-testid="version-diff-canvases">
-      <section><h4>{before} · {oldObjects.length} nhãn</h4>{item.kind === "added" ? <Empty description=
-        "Ảnh chưa có ở phiên bản này" /> :
+      <section><h4>{before} · {oldObjects.length}{` ${translate("nhãn")}`}</h4>{item.kind === "added" ? <Empty description=
+        {translate("Ảnh chưa có ở phiên bản này")} /> :
         <ImageCanvas item={item.image_before!} objects={oldObjects} selected={selectedBefore} onSelect={
           setSelectedBefore} />}</section>
-      <section><h4>{after} · {newObjects.length} nhãn</h4>{item.kind === "removed" ? <Empty description=
-        "Ảnh không còn ở phiên bản này" /> :
+      <section><h4>{after} · {newObjects.length}{` ${translate("nhãn")}`}</h4>{item.kind === "removed" ? <Empty description=
+        {translate("Ảnh không còn ở phiên bản này")} /> :
         <ImageCanvas item={item.image_after!} objects={newObjects} selected={selectedAfter} onSelect={
           setSelectedAfter} />}</section>
     </div>
-    {item.image_changed && item.kind === "modified" && <Tag color="blue">Nội dung ảnh đã thay đổi</Tag>}
+    {item.image_changed && item.kind === "modified" && <Tag color="blue">{translate("Nội dung ảnh đã thay đổi")}</Tag>}
     {supported ? <>
       <Space data-testid="version-label-change-counts"><Tag color="green">+{changes.filter((change) => change
-        .kind === "added").length} thêm</Tag>
-      <Tag color="red">−{changes.filter((change) => change.kind === "removed").length} xóa</Tag>
-      <Tag color="gold">{changes.filter((change) => change.kind === "modified").length} sửa</Tag></Space>
+        .kind === "added").length}{` ${translate("thêm")}`}</Tag>
+      <Tag color="red">−{changes.filter((change) => change.kind === "removed").length}{` ${translate("xóa")}`}</Tag>
+      <Tag color="gold">{changes.filter((change) => change.kind === "modified").length}{` ${translate("sửa")}`}</Tag></Space>
       <div className="hub-version-object-changes">{changes.map((change, index) => <div key={index}><button type="button"
         data-testid={`version-label-change-${index}`} onClick={() => {
           setSelectedBefore(change.before?.key ??
            null); setSelectedAfter(change.after?.key ?? null);
         }}>
         <Tag color={change.kind === "added" ? "green" : change.kind === "removed" ? "red" : "gold"}>{
-          change.kind === "added" ? "Thêm" : change.kind === "removed" ? "Xóa" : "Sửa"}</Tag>
+          change.kind === "added" ? translate("Thêm") : change.kind === "removed" ? "Xóa" : "Sửa"}</Tag>
         <strong>{change.before?.category ?? change.after?.category}{change.before && change.after &&
            change.before.category !== change.after.category ? ` → ${change.after.category}` : ""}</strong>
-        <span>{change.before?.data.text !== change.after?.data.text ? "Nội dung nhãn đã thay đổi · " : ""}{
+        <span>{change.before?.data.text !== change.after?.data.text ? `${translate("Nội dung nhãn đã thay đổi ·")} ` : ""}{
           change.before?.bbox?.join(", ") ?? "—"} → {change.after?.bbox?.join(", ") ?? "—"}</span>
       </button>
       {change.before?.data.text !== change.after?.data.text && <div className="hub-version-content-pair"
         data-testid={`version-label-content-${index}`}>
         <section data-testid="version-label-content-before"><h4>{before}</h4>{change.before ? <LabelContent data={
-          change.before.data} /> : <p>Chưa có nhãn</p>}</section>
+          change.before.data} /> : <p>{translate("Chưa có nhãn")}</p>}</section>
         <section data-testid="version-label-content-after"><h4>{after}</h4>{change.after ? <LabelContent data={
-          change.after.data} /> : <p>Đã xóa nhãn</p>}</section>
+          change.after.data} /> : <p>{translate("Đã xóa nhãn")}</p>}</section>
       </div>}
       </div>)}</div>
-    </> : <Alert type="info" message="Định dạng nhãn này hiển thị thay đổi qua dữ liệu gốc bên dưới." />}
-    <details className="hub-version-raw"><summary>Dữ liệu nhãn trước / sau</summary><div>
+    </> : <Alert type="info" message={translate("Định dạng nhãn này hiển thị thay đổi qua dữ liệu gốc bên dưới.")} />}
+    <details className="hub-version-raw"><summary>{translate("Dữ liệu nhãn trước / sau")}</summary><div>
       <pre>{JSON.stringify(item.labels_before.map((entry) => entry.label), null, 2)}</pre>
       <pre>{JSON.stringify(item.labels_after.map((entry) => entry.label), null, 2)}</pre>
     </div></details>
@@ -128,40 +129,38 @@ export default function CompareVersionsDialog({
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   }
   const activeItem = items.find((item) => item.asset_id === selected);
-  return <Modal open width={1200} style={{ top: 24 }} title="So sánh phiên bản" getContainer={false}
-    onCancel={onClose} footer={<Button onClick={onClose}>Đóng</Button>} className="hub-version-diff" data-testid=
+  return <Modal open width={1200} style={{ top: 24 }} title={translate("So sánh phiên bản")} getContainer={false}
+    onCancel={onClose} footer={<Button onClick={onClose}>{translate("Đóng")}</Button>} className="hub-version-diff" data-testid=
       "version-diff-dialog">
-    <div className="hub-version-diff-heading"><label>Từ phiên bản
-      <select data-testid="version-diff-before" value={before ?? ""}
-        onChange={(event) => setOrder([event.target.value || null, after])}>
-        <option value="">Dataset rỗng</option>
-        {versions.map((version) => <option key={version} value={version}>{version}</option>)}
-      </select></label>
-    <label>Đến phiên bản
-      <select data-testid="version-diff-after" value={after ?? ""}
-        onChange={(event) => setOrder([before, event.target.value || null])}>
-        <option value="">Bản đang làm</option>
-        {versions.map((version) => <option key={version} value={version}>{version}</option>)}
-      </select></label>
+    <div className="hub-version-diff-heading"><label>{translate("Từ phiên bản")}<select data-testid="version-diff-before" value={before ?? ""}
+      onChange={(event) => setOrder([event.target.value || null, after])}>
+      <option value="">{translate("Dataset rỗng")}</option>
+      {versions.map((version) => <option key={version} value={version}>{version}</option>)}
+    </select></label>
+    <label>{translate("Đến phiên bản")}<select data-testid="version-diff-after" value={after ?? ""}
+      onChange={(event) => setOrder([before, event.target.value || null])}>
+      <option value="">{translate("Bản đang làm")}</option>
+      {versions.map((version) => <option key={version} value={version}>{version}</option>)}
+    </select></label>
     <Button icon={<SwapOutlined />} data-testid="version-diff-swap" disabled={loading || before === null ||
-       after === null} onClick={() => setOrder([after, before])}>Đổi chiều</Button></div>
+       after === null} onClick={() => setOrder([after, before])}>{translate("Đổi chiều")}</Button></div>
     {page && <Space wrap className="hub-version-diff-summary" data-testid="version-diff-summary">
-      <Tag>{page.images_before} → {page.images_after} ảnh</Tag>
-      <Tag color="green">+{page.added_count} ảnh</Tag><Tag color="red">−{page.removed_count} ảnh</Tag>
-      <Tag color="blue">{page.replaced_count} ảnh thay nội dung</Tag>
-      <Tag color="gold" data-testid="version-diff-label-total">{page.labels_changed_count} ảnh sửa nhãn</Tag>
-      <Tag data-testid="version-diff-metadata-total">{page.metadata_changed_count} ảnh đổi thuộc tính</Tag>
-      <span>{page.changed_count} tệp khác biệt · {page.labels_before} → {page.labels_after} nhãn toàn bộ dataset</span>
+      <Tag>{page.images_before} → {page.images_after}{` ${translate("ảnh")}`}</Tag>
+      <Tag color="green">+{page.added_count}{` ${translate("ảnh")}`}</Tag><Tag color="red">−{page.removed_count}{` ${translate("ảnh")}`}</Tag>
+      <Tag color="blue">{page.replaced_count}{` ${translate("ảnh thay nội dung")}`}</Tag>
+      <Tag color="gold" data-testid="version-diff-label-total">{page.labels_changed_count}{` ${translate("ảnh sửa nhãn")}`}</Tag>
+      <Tag data-testid="version-diff-metadata-total">{page.metadata_changed_count}{` ${translate("ảnh đổi thuộc tính")}`}</Tag>
+      <span>{page.changed_count}{` ${translate("tệp khác biệt ·")} `}{page.labels_before} → {page.labels_after}{` ${translate("nhãn toàn bộ dataset")}`}</span>
     </Space>}
-    {loading && progress && <div data-testid="version-diff-progress"><span>Đang lập chỉ mục toàn bộ ảnh và nhãn · {
+    {loading && progress && <div data-testid="version-diff-progress"><span>{`${translate("Đang lập chỉ mục toàn bộ ảnh và nhãn ·")} `}{
       progress.processed}/{progress.total}</span><Progress percent={progress.total ? Math.floor((progress.processed *
        100) / progress.total) : 0} /></div>}
-    {versionsError && <Alert showIcon type="error" message="Không tải được danh sách phiên bản" description={
+    {versionsError && <Alert showIcon type="error" message={translate("Không tải được danh sách phiên bản")} description={
       versionsError} />}
     {error && <Alert showIcon type="error" message={error} action={<Button data-testid="version-diff-retry" onClick=
-      {() => { void retry(); }}>Thử lại</Button>} />}
+      {() => { void retry(); }}>{translate("Thử lại")}</Button>} />}
     <Spin spinning={loading}><div className="hub-version-diff-body">
-      <nav aria-label="Ảnh thay đổi giữa hai phiên bản">{items.map((item) => <button key={item.asset_id} type="button"
+      <nav aria-label={translate("Ảnh thay đổi giữa hai phiên bản")}>{items.map((item) => <button key={item.asset_id} type="button"
         data-testid={`version-diff-image-${item.image.content_sha256}`} aria-pressed={selected === item.asset_id}
         onClick={() => setSelected(item.asset_id)}><strong>{item.image.original_name}</strong>
         <Tag color={item.kind === "added" ? "green" : item.kind === "removed" ? "red" : "gold"}>{
@@ -174,7 +173,7 @@ export default function CompareVersionsDialog({
       <main>{activeItem ? <ImageChanges key={`${before}-${after}-${activeItem.image.content_sha256}`} item={
         activeItem} before={before ?? "Dataset rỗng"} after={after ?? "Bản đang làm"} /> :
         !loading && !error && <Empty description={
-          "Đã so sánh toàn bộ dataset. Không có thay đổi về ảnh, nhãn hoặc metadata."} />}</main>
+          translate("Đã so sánh toàn bộ dataset. Không có thay đổi về ảnh, nhãn hoặc metadata.")} />}</main>
     </div></Spin>
   </Modal>;
 }

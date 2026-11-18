@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
@@ -28,14 +29,12 @@ function SetupTagPopover(props: Props): JSX.Element {
         <div className='cvat-setup-tag-popover-content'>
             <Row justify='start'>
                 <Col>
-                    <Text className='cvat-text-color' strong>
-                        Setup tag
-                    </Text>
+                    <Text className='cvat-text-color' strong>{translate('Setup tag')}</Text>
                 </Col>
             </Row>
             <Row justify='start'>
                 <Col>
-                    <Text className='cvat-text-color'>Label</Text>
+                    <Text className='cvat-text-color'>{translate('Label')}</Text>
                 </Col>
             </Row>
             <Row justify='start'>
@@ -46,7 +45,7 @@ function SetupTagPopover(props: Props): JSX.Element {
                         onChange={onChangeLabel}
                         onEnterPress={() => onSetup()}
                     />
-                    <CVATTooltip title={`Press ${repeatShapeShortcut} to add a tag again`}>
+                    <CVATTooltip title={formatMessage('Press {0} to add a tag again', [String(repeatShapeShortcut)])}>
                         <Button
                             type='primary'
                             className='cvat-add-tag-button'

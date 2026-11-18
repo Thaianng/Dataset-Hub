@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
 import {
     ActiveInference, ModelsQuery,
@@ -147,7 +148,7 @@ function listen(
                             error: message as string,
                             id,
                         },
-                        new Error(`Inference status for the task ${taskID} is ${_status}. ${message}`),
+                        new Error(formatMessage('Inference status for the task {0} is {1}. {2}', [String(taskID), String(_status), String(message)])),
                     ),
                 );
 

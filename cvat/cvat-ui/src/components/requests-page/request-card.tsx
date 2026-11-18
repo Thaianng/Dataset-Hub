@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -92,10 +93,10 @@ function constructTimestamps(request: Request): JSX.Element {
                 return (
                     <>
                         <Row>
-                            {renderEllipsisText(`Started by ${request.owner.username} on ${started}`, 'secondary')}
+                            {renderEllipsisText(formatMessage('Started by {0} on {1}', [String(request.owner.username), String(started)]), 'secondary')}
                         </Row>
                         <Row>
-                            <Text type='secondary'>{`Expires on ${expired}`}</Text>
+                            <Text type='secondary'>{formatMessage('Expires on {0}', [String(expired)])}</Text>
                         </Row>
                     </>
                 );
@@ -103,10 +104,10 @@ function constructTimestamps(request: Request): JSX.Element {
             return (
                 <>
                     <Row>
-                        {renderEllipsisText(`Started by ${request.owner.username} on ${started}`, 'secondary')}
+                        {renderEllipsisText(formatMessage('Started by {0} on {1}', [String(request.owner.username), String(started)]), 'secondary')}
                     </Row>
                     <Row>
-                        <Text type='secondary'>{`Finished on ${finished}`}</Text>
+                        <Text type='secondary'>{formatMessage('Finished on {0}', [String(finished)])}</Text>
                     </Row>
                 </>
             );
@@ -114,11 +115,11 @@ function constructTimestamps(request: Request): JSX.Element {
         case RQStatus.FAILED: {
             return (request.startedDate ? (
                 <Row>
-                    {renderEllipsisText(`Started by ${request.owner.username} on ${started}`, 'secondary')}
+                    {renderEllipsisText(formatMessage('Started by {0} on {1}', [String(request.owner.username), String(started)]), 'secondary')}
                 </Row>
             ) : (
                 <Row>
-                    {renderEllipsisText(`Enqueued by ${request.owner.username} on ${created}`, 'secondary')}
+                    {renderEllipsisText(formatMessage('Enqueued by {0} on {1}', [String(request.owner.username), String(created)]), 'secondary')}
                 </Row>
             ));
         }
@@ -126,10 +127,10 @@ function constructTimestamps(request: Request): JSX.Element {
             return (
                 <>
                     <Row>
-                        {renderEllipsisText(`Enqueued by ${request.owner.username} on ${created}`, 'secondary')}
+                        {renderEllipsisText(formatMessage('Enqueued by {0} on {1}', [String(request.owner.username), String(created)]), 'secondary')}
                     </Row>
                     <Row>
-                        <Text type='secondary'>{`Started on ${started}`}</Text>
+                        <Text type='secondary'>{formatMessage('Started on {0}', [String(started)])}</Text>
                     </Row>
                 </>
             );
@@ -137,7 +138,7 @@ function constructTimestamps(request: Request): JSX.Element {
         default: {
             return (
                 <Row>
-                    {renderEllipsisText(`Enqueued by ${request.owner.username} on ${created}`, 'secondary')}
+                    {renderEllipsisText(formatMessage('Enqueued by {0} on {1}', [String(request.owner.username), String(created)]), 'secondary')}
                 </Row>
             );
         }
@@ -238,7 +239,7 @@ function RequestCard(props: Readonly<Props>): JSX.Element {
                             {operation?.lightweight && (
                                 <Row>
                                     <Col className='cvat-lightweight-label'>
-                                        <Text type='secondary'>Lightweight backup</Text>
+                                        <Text type='secondary'>{translate('Lightweight backup')}</Text>
                                     </Col>
                                 </Row>
                             )}

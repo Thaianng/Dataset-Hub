@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import config from 'config';
 import Location from './location';
@@ -26,7 +27,7 @@ export default function S3Region(props: Props): JSX.Element {
             internalCommonProps={internalCommonProps}
             values={config.DEFAULT_AWS_REGIONS}
             name='region'
-            label='Region'
+            label={translate('Region')}
             href='https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-available-regions'
         />
     );

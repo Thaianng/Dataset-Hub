@@ -1,3 +1,5 @@
+import { intlLocale } from "i18n/language";
+import { formatMessage, translate } from "i18n";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useCurrentUser } from "../../api/useCurrentUser";
@@ -28,34 +30,34 @@ function expiryWarning(items: IngestSourceItem[]): string | null {
     .map((item) => (item.expires_at === null ? null : Date.parse(item.expires_at)))
     .filter((value): value is number => value !== null && !Number.isNaN(value));
   if (stamps.length === 0) {
-    return `${signed.length} link có chữ ký và sẽ hết hạn — bấm bắt đầu sớm.`;
+    return formatMessage("{0} link có chữ ký và sẽ hết hạn — bấm bắt đầu sớm.", [String(signed.length)]);
   }
   const soonest = Math.min(...stamps);
   const hours = (soonest - Date.now()) / 3_600_000;
   if (hours <= 0) {
-    return `Link đã HẾT HẠN lúc ${new Date(soonest).toLocaleString()} — kéo về sẽ lỗi 403. Dán lại link mới.`;
+    return formatMessage("Link đã HẾT HẠN lúc {0} — kéo về sẽ lỗi 403. Dán lại link mới.", [String(new Date(soonest).toLocaleString(intlLocale))]);
   }
-  return `Link hết hạn lúc ${new Date(soonest).toLocaleString()} (còn ~${hours.toFixed(
-    1)} giờ) — bấm bắt đầu trước lúc đó.`;
+  return formatMessage("Link hết hạn lúc {0} (còn ~{1} giờ) — bấm bắt đầu trước lúc đó.", [String(new Date(soonest).toLocaleString(intlLocale)), String(hours.toFixed(
+    1))]);
 }
 
 type ItemFilter = "all" | "selected" | "excluded" | "quarantined";
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: "Chưa bắt đầu",
-  listing: "Đang liệt kê",
-  ready: "Đang kéo",
-  done: "Đã tải về",
-  failed: "Lỗi",
+  pending: translate("Chưa bắt đầu"),
+  listing: translate("Đang liệt kê"),
+  ready: translate("Đang kéo"),
+  done: translate("Đã tải về"),
+  failed: translate("Lỗi"),
 };
 
 const ITEM_STATUS_LABEL: Record<IngestSourceItem["status"], string> = {
-  waiting: "Chờ kéo",
-  fetching: "Đang tải",
-  unpacking: "Đang bung",
-  landed: "Đã tải về",
-  quarantined: "Bị loại",
-  excluded: "Đã bỏ",
+  waiting: translate("Chờ kéo"),
+  fetching: translate("Đang tải"),
+  unpacking: translate("Đang bung"),
+  landed: translate("Đã tải về"),
+  quarantined: translate("Bị loại"),
+  excluded: translate("Đã bỏ"),
 };
 
 // Tiến độ của MỘT item đang chạy. Trả null khi không có gì để nói — item nhỏ
@@ -100,8 +102,8 @@ function sourcePercent(
 
 function itemProgress(item: IngestSourceItem): string | null {
   if (item.status === "unpacking") {
-    if (item.images_unpacked <= 0) return "đang mở archive…";
-    return `${item.images_unpacked.toLocaleString("vi-VN")} ảnh`;
+    if (item.images_unpacked <= 0) return translate("đang mở archive…");
+    return `${item.images_unpacked.toLocaleString(intlLocale)} ảnh`;
   }
   if (item.status !== "fetching") return null;
   if (item.bytes_downloaded <= 0) return null;
@@ -282,12 +284,12 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
     }
   }
 
-  if (loading) return <ListSkeleton rows={3} height={78} label="Đang tải danh sách nguồn" />;
+  if (loading) return <ListSkeleton rows={3} height={78} label={translate("Đang tải danh sách nguồn")} />;
 
   return (
     <div className="sources-panel">
-      <DatasetTabHeader title="Nguồn dữ liệu" description={null}
-        actions={<span className="hub-tab-count">{sources.length} nguồn</span>} />
+      <DatasetTabHeader title={translate("Nguồn dữ liệu")} description={null}
+        actions={<span className="hub-tab-count">{sources.length}{` ${translate("nguồn")}`}</span>} />
       {error !== null && <div className="note error">{error}</div>}
 
       <ArchiveReviews datasetId={datasetId} onSourceCreated={loadSources} />
@@ -298,12 +300,10 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
            API ra cho người dùng. Endpoint lùi vào <details> cho ai cần. */
         <div className="versions-empty">
           <span><Icon name="download" /></span>
-          <strong>Chưa có nguồn dữ liệu</strong>
-          <p>
-            Quản lý các nguồn S3, HTTP hoặc Hugging Face tại đây.
-          </p>
+          <strong>{translate("Chưa có nguồn dữ liệu")}</strong>
+          <p>{translate("Quản lý các nguồn S3, HTTP hoặc Hugging Face tại đây.")}</p>
           <details className="sources-empty-api">
-            <summary>Thêm nguồn bằng API</summary>
+            <summary>{translate("Thêm nguồn bằng API")}</summary>
             <code>POST /v1/datasets/{"{id}"}/sources</code>
           </details>
         </div>
@@ -330,26 +330,25 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                 <div>
                   <span className="mono">{source.uri}</span>
                   <small>
-                    {source.kind} · {source.n_items} file
-                    {source.n_fetched > 0 && ` · ${source.n_fetched} đã tải về`}
-                    {source.n_quarantined > 0 && ` · ${source.n_quarantined} bị loại`}
+                    {source.kind} · {source.n_items}{` ${translate("file")}`}{source.n_fetched > 0 && formatMessage("· {0} đã tải về", [String(source.n_fetched)])}
+                    {source.n_quarantined > 0 && formatMessage("· {0} bị loại", [String(source.n_quarantined)])}
                   </small>
                 </div>
                 <button className="btn" type="button" onClick={() => open(source.source_id)} aria-expanded={isOpen}
                   data-testid={`source-open-${source.source_id}`}>
-                  {isOpen ? "Đóng" : "Xem tiến độ"}
+                  {isOpen ? "Đóng" : translate("Xem tiến độ")}
                 </button>
               </header>
 
               {source.status === "ready" && (
                 <div
                   className="source-progress"
-                  aria-label={`Tiến độ nguồn ${displayLocator(source.uri)}`}
+                  aria-label={formatMessage("Tiến độ nguồn {0}", [String(displayLocator(source.uri))])}
                 >
                   {/* Đang bung thì KHÔNG hiện "100%": tải xong không phải là
                       xong, và 100% cạnh thanh đầy trông y như đã hoàn tất.
                       Dòng item bên dưới hiện "N ảnh" là tiến độ thật. */}
-                  <span>{unpacking ? "đang bung" : `${percent}%`}</span>
+                  <span>{unpacking ? translate("đang bung") : `${percent}%`}</span>
                   <div>
                     <i style={{ width: `${Math.max(percent, 4)}%` }} />
                   </div>
@@ -358,7 +357,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
 
               {source.error_msg !== null && (
                 <div className="note">
-                  <b>Lý do</b>
+                  <b>{translate("Lý do")}</b>
                   <p className="mono">{source.error_msg}</p>
                 </div>
               )}
@@ -367,7 +366,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                 <div className="source-items">
                   {page !== null && expiryWarning(page.items) !== null && (
                     <div className="note warn">
-                      <b>Link có hạn dùng</b>
+                      <b>{translate("Link có hạn dùng")}</b>
                       <p>{expiryWarning(page.items)}</p>
                     </div>
                   )}
@@ -375,7 +374,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                   <div className="review-filters">
                     {([
                       { key: "all", label: "Tất cả" },
-                      { key: "selected", label: "Sẽ kéo" },
+                      { key: "selected", label: translate("Sẽ kéo") },
                       { key: "excluded", label: "Đã bỏ" },
                       { key: "quarantined", label: "Bị loại" },
                     ] as const).map((option) => (
@@ -396,14 +395,14 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                   {page === null ? (
                     <ListSkeleton rows={2} height={44} />
                   ) : page.items.length === 0 ? (
-                    <p className="empty-hint">Không có file nào trong bộ lọc này.</p>
+                    <p className="empty-hint">{translate("Không có file nào trong bộ lọc này.")}</p>
                   ) : (
                     <table className="data-table review-table">
                       <thead>
                         <tr>
-                          <th>File</th>
-                          <th>Trạng thái</th>
-                          <th>Dung lượng</th>
+                          <th>{translate("File")}</th>
+                          <th>{translate("Trạng thái")}</th>
+                          <th>{translate("Dung lượng")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -418,7 +417,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                             >
                               <td className="mono" title={item.locator}>
                                 {displayLocator(item.locator)}
-                                {item.is_archive && <small> archive · 1 dataset</small>}
+                                {item.is_archive && <small>{` ${translate("archive · 1 dataset")}`}</small>}
                               </td>
                               <td title={item.quarantine_reason ?? undefined}>
                                 {ITEM_STATUS_LABEL[item.status]}
@@ -447,9 +446,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                       className="btn"
                       disabled={busy || offset === 0}
                       onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                    >
-                      Trang trước
-                    </button>
+                    >{translate("Trang trước")}</button>
                     <span>
                       {page === null ? "—" : `${offset + 1}–${offset + page.items.length}`}
                     </span>
@@ -457,9 +454,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                       className="btn"
                       disabled={busy || page?.next_offset == null}
                       onClick={() => setOffset(page?.next_offset ?? offset)}
-                    >
-                      Trang sau
-                    </button>
+                    >{translate("Trang sau")}</button>
                   </div>
 
                   {isPending && (
@@ -468,9 +463,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                         className="btn danger"
                         disabled={busy}
                         onClick={() => { void discard(source.source_id); }}
-                      >
-                        Bỏ nguồn này
-                      </button>
+                      >{translate("Bỏ nguồn này")}</button>
                       <button
                         className="btn primary"
                         disabled={
@@ -481,8 +474,7 @@ export default function SourcesTab({ datasetId }: { datasetId: string }): React.
                         }
                         onClick={() => { void start(source.source_id); }}
                       >
-                        <Icon name="download" /> Bắt đầu tải {page?.n_selected ?? 0} file
-                      </button>
+                        <Icon name="download" />{` ${translate("Bắt đầu tải")} `}{page?.n_selected ?? 0}{` ${translate("file")}`}</button>
                     </div>
                   )}
                 </div>

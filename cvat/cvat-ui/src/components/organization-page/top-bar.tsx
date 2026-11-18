@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, {
     useState, useRef, useEffect, useCallback,
 } from 'react';
@@ -113,10 +114,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
             },
             content: (
                 <div className='cvat-remove-organization-submit'>
-                    <Text type='warning'>
-                        To remove the organization,
-                        enter its short name below
-                    </Text>
+                    <Text type='warning'>{translate('To remove the organization, enter its short name below')}</Text>
                     <Input
                         onChange={
                             (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -135,7 +133,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                 disabled: true,
                 danger: true,
             },
-            okText: 'Remove',
+            okText: translate('Remove'),
         });
     };
 
@@ -170,7 +168,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                         <Row justify='space-between'>
                             <Col>
                                 <Text>
-                                    <Text className='cvat-title'>{`Organization: ${slug} `}</Text>
+                                    <Text className='cvat-title'>{formatMessage('Organization: {0}', [String(slug)])}</Text>
                                 </Text>
                             </Col>
                             <Col>
@@ -179,14 +177,14 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                         items: [
                                             {
                                                 key: MenuActions.SET_WEBHOOKS,
-                                                label: <Link to='/organization/webhooks'>Setup webhooks</Link>,
+                                                label: <Link to='/organization/webhooks'>{translate('Setup webhooks')}</Link>,
                                             },
                                             ...(owner && userID === owner.id ? [{
                                                 type: 'divider' as const,
                                             }, {
                                                 key: MenuActions.REMOVE_ORGANIZATION,
                                                 onClick: onRemove,
-                                                label: 'Remove organization',
+                                                label: translate('Remove organization'),
                                             }] : []),
                                         ],
                                         className: 'cvat-organization-actions-menu',
@@ -194,7 +192,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                     trigger={['click']}
                                 >
                                     <Button size='middle' className='cvat-organization-page-actions-button'>
-                                        <Text className='cvat-text-color'>Actions</Text>
+                                        <Text className='cvat-text-color'>{translate('Actions')}</Text>
                                         <MoreOutlined className='cvat-menu-icon' />
                                     </Button>
                                 </Dropdown>
@@ -225,7 +223,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                         </Text>
                         {!editingDescription ? (
                             <span style={{ display: 'grid' }}>
-                                {(description || 'Add description').split('\n').map((val: string, idx: number) => (
+                                {(description || translate('Add description')).split('\n').map((val: string, idx: number) => (
                                     <Text key={idx} type='secondary'>
                                         {val}
                                         {idx === 0 ? <EditTwoTone onClick={() => setEditingDescription(true)} /> : null}
@@ -246,9 +244,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                             className='cvat-submit-new-org-description-button'
                                             type='primary'
                                             htmlType='submit'
-                                        >
-                                            Submit
-                                        </Button>
+                                        >{translate('Submit')}</Button>
                                     </Form.Item>
                                 </Form>
                             </div>
@@ -259,7 +255,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                     <div className='cvat-organization-top-bar-contacts'>
                         <div>
                             <PhoneOutlined />
-                            { !contact.phoneNumber ? <Text type='secondary'>Add phone number</Text> : null }
+                            { !contact.phoneNumber ? <Text type='secondary'>{translate('Add phone number')}</Text> : null }
                             <Text
                                 type='secondary'
                                 editable={{
@@ -277,7 +273,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                         </div>
                         <div>
                             <MailOutlined />
-                            { !contact.email ? <Text type='secondary'>Add email</Text> : null }
+                            { !contact.email ? <Text type='secondary'>{translate('Add email')}</Text> : null }
                             <Text
                                 type='secondary'
                                 editable={{
@@ -295,7 +291,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                         </div>
                         <div>
                             <EnvironmentOutlined />
-                            { !contact.location ? <Text type='secondary'>Add location</Text> : null }
+                            { !contact.location ? <Text type='secondary'>{translate('Add location')}</Text> : null }
                             <Text
                                 type='secondary'
                                 editable={{
@@ -311,8 +307,8 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                 {contact.location}
                             </Text>
                         </div>
-                        <Text type='secondary'>{`Created ${dayjs(createdDate).format('MMMM Do YYYY')}`}</Text>
-                        <Text type='secondary'>{`Updated ${dayjs(updatedDate).fromNow()}`}</Text>
+                        <Text type='secondary'>{formatMessage('Created {0}', [String(dayjs(createdDate).format('MMMM Do YYYY'))])}</Text>
+                        <Text type='secondary'>{formatMessage('Updated {0}', [String(dayjs(updatedDate).fromNow())])}</Text>
                     </div>
                 </Col>
                 <Col span={12} className='cvat-organization-top-bar-buttons-block'>
@@ -333,29 +329,25 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                                         className: 'cvat-modal-organization-leave-confirm',
                                         content: (
                                             <>
-                                                <Text>Please, confirm leaving the organization</Text>
+                                                <Text>{translate('Please, confirm leaving the organization')}</Text>
                                                 <Text strong>{` ${organizationInstance.slug}`}</Text>
-                                                <Text>. You will not have access to the organization data anymore</Text>
+                                                <Text>{translate('. You will not have access to the organization data anymore')}</Text>
                                             </>
                                         ),
-                                        okText: 'Leave',
+                                        okText: translate('Leave'),
                                         okButtonProps: {
                                             danger: true,
                                         },
                                     });
                                 }}
-                            >
-                                Leave organization
-                            </Button>
+                            >{translate('Leave organization')}</Button>
                         ) : null}
                         <Button
                             className='cvat-invite-org-members-button'
                             type='primary'
                             onClick={() => setVisibleInviteModal(true)}
                             icon={<PlusCircleOutlined />}
-                        >
-                            Invite members
-                        </Button>
+                        >{translate('Invite members')}</Button>
                     </Space>
                 </Col>
             </Row>
@@ -368,7 +360,7 @@ function OrganizationTopBar(props: Readonly<Props>): JSX.Element {
                         }}
                         defaultValue={query.search ?? ''}
                         className='cvat-organization-page-search-bar'
-                        placeholder='Search ...'
+                        placeholder={translate('Search ...')}
                     />
                     <ResourceSelectionInfo selectedCount={selectedCount} onSelectAll={onSelectAll} />
                 </Col>

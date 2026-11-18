@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
@@ -69,7 +70,7 @@ function MemberItem(props: Readonly<Props>): JSX.Element {
             async (m) => {
                 await dispatch(updateOrganizationMemberAsync(organizationInstance, m, newRole));
             },
-            (m, idx, total) => `Updating role for ${m.user.username} (${idx + 1}/${total})`,
+            (m, idx, total) => formatMessage('Updating role for {0} ({1}/{2})', [String(m.user.username), String(idx + 1), String(total)]),
             fetchMembers,
         ));
     };
@@ -92,11 +93,11 @@ function MemberItem(props: Readonly<Props>): JSX.Element {
             <Col span={8} className='cvat-organization-member-item-dates'>
                 {invitation ? (
                     <Text type='secondary'>
-                        {`Invited ${dayjs(invitation.createdDate).fromNow()}`}
-                        {invitation.owner && ` by ${invitation.owner.username}`}
+                        {formatMessage('Invited {0}', [String(dayjs(invitation.createdDate).fromNow())])}
+                        {invitation.owner && formatMessage('by {0}', [String(invitation.owner.username)])}
                     </Text>
                 ) : null}
-                {joinedDate ? <Text type='secondary'>{`Joined ${dayjs(joinedDate).fromNow()}`}</Text> : <Text type='secondary'>Invitation pending</Text>}
+                {joinedDate ? <Text type='secondary'>{formatMessage('Joined {0}', [String(dayjs(joinedDate).fromNow())])}</Text> : <Text type='secondary'>{translate('Invitation pending')}</Text>}
             </Col>
             <Col span={3} className='cvat-organization-member-item-role'>
                 <MemberRoleSelector

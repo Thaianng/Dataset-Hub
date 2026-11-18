@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { Config } from '@react-awesome-query-builder/antd';
 import asyncFetchUsers from 'components/resource-sorting-filtering/request-users';
 
@@ -16,7 +17,7 @@ export const config: Partial<Config> = {
             valueSources: ['value'],
         },
         provider_type: {
-            label: 'Provider type',
+            label: translate('Provider type'),
             type: 'select',
             operators: ['select_equals'],
             valueSources: ['value'],
@@ -29,39 +30,39 @@ export const config: Partial<Config> = {
             },
         },
         credentials_type: {
-            label: 'Credentials type',
+            label: translate('Credentials type'),
             type: 'select',
             operators: ['select_equals'],
             valueSources: ['value'],
             fieldSettings: {
                 listValues: [
-                    { value: 'KEY_SECRET_KEY_PAIR', title: 'Key & secret key' },
-                    { value: 'ACCOUNT_NAME_TOKEN_PAIR', title: 'Account name & token' },
-                    { value: 'ANONYMOUS_ACCESS', title: 'Anonymous access' },
-                    { value: 'KEY_FILE_PATH', title: 'Key file' },
+                    { value: 'KEY_SECRET_KEY_PAIR', title: translate('Key & secret key') },
+                    { value: 'ACCOUNT_NAME_TOKEN_PAIR', title: translate('Account name & token') },
+                    { value: 'ANONYMOUS_ACCESS', title: translate('Anonymous access') },
+                    { value: 'KEY_FILE_PATH', title: translate('Key file') },
                 ],
             },
         },
         resource: {
-            label: 'Resource name',
+            label: translate('Resource name'),
             type: 'text',
             valueSources: ['value'],
             operators: ['like'],
         },
         name: {
-            label: 'Name',
+            label: translate('Name'),
             type: 'text',
             valueSources: ['value'],
             operators: ['like'],
         },
         description: {
-            label: 'Description',
+            label: translate('Description'),
             type: 'text',
             valueSources: ['value'],
             operators: ['like'],
         },
         owner: {
-            label: 'Owner',
+            label: translate('Owner'),
             type: 'select',
             valueSources: ['value'],
             operators: ['select_equals'],
@@ -72,7 +73,7 @@ export const config: Partial<Config> = {
             },
         },
         updated_date: {
-            label: 'Last updated',
+            label: translate('Last updated'),
             type: 'datetime',
             operators: ['between', 'greater', 'greater_or_equal', 'less', 'less_or_equal'],
         },

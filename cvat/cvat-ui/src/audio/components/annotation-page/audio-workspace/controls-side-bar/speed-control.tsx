@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import { DashboardOutlined } from '@ant-design/icons';
 
@@ -18,7 +19,7 @@ function SpeedControl(props: Props): JSX.Element {
     return (
         <AudioSliderControl
             icon={<DashboardOutlined />}
-            tooltip='Speed'
+            tooltip={translate('Speed')}
             value={playbackRate}
             min={0.1}
             max={4}

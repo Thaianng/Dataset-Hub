@@ -38,6 +38,13 @@ $social-google-background: #4286f5;
     height: 100%;
 }
 
+.hub-signing-header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: $grid-unit-size * 2;
+}
+
 .cvat-signing-header {
     background: transparent;
     position: fixed;

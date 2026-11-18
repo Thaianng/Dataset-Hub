@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import {
     Label, QualityRequirement, QualityRequirementSaveFields, QualitySettings,
 } from 'cvat-core-wrapper';
@@ -489,7 +490,7 @@ export function getCopiedInitialValues(
 ): RequirementFormValues {
     return {
         ...getInitialValues(copiedRequirement, null, requirements),
-        name: `Copy of ${copiedRequirement.name}`,
+        name: formatMessage('Copy of {0}', [String(copiedRequirement.name)]),
         parentRequirement: parentRequirement?.id ?? copiedRequirement.parentRequirementId ?? null,
     };
 }
@@ -738,12 +739,12 @@ export function validateJsonLogic(_: unknown, value: string | undefined): Promis
     try {
         const parsedValue = JSON.parse(value);
         if (!parsedValue || Array.isArray(parsedValue) || typeof parsedValue !== 'object') {
-            return Promise.reject(new Error('Filter must be a JSON logic object'));
+            return Promise.reject(new Error(translate('Filter must be a JSON logic object')));
         }
 
         return Promise.resolve();
     } catch (_error: unknown) {
-        return Promise.reject(new Error('Filter must be valid JSON logic'));
+        return Promise.reject(new Error(translate('Filter must be valid JSON logic')));
     }
 }
 

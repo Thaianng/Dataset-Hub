@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import './styles.scss';
 import React, {
     TransitionEvent, useEffect, useState,
@@ -173,12 +174,12 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                 className='cvat-objects-sidebar-sider'
                 onClick={collapse}
             >
-                {sidebarCollapsed ? <MenuFoldOutlined title='Show' /> : <MenuUnfoldOutlined title='Hide' />}
+                {sidebarCollapsed ? <MenuFoldOutlined title={translate('Show')} /> : <MenuUnfoldOutlined title={translate('Hide')} />}
             </span>
 
             {showTaskSelector && !sidebarCollapsed && <div className='cvat-annotation-task-selector'>
-                <span id='cvat-annotation-task-label'>Tác vụ</span>
-                <Tooltip title={taskSwitchBlocked ? 'Hoàn tất thao tác hoặc nhấn Esc trước khi đổi tác vụ.' : null}>
+                <span id='cvat-annotation-task-label'>{translate('Tác vụ')}</span>
+                <Tooltip title={taskSwitchBlocked ? translate('Hoàn tất thao tác hoặc nhấn Esc trước khi đổi tác vụ.') : null}>
                     <Select<AnnotationTask>
                         id='cvat-annotation-task'
                         data-testid='annotation-task-selector'
@@ -199,13 +200,11 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
             {showTaskSelector && !sidebarCollapsed && needsLabels && <div
                 className='cvat-annotation-task-empty' data-testid='annotation-task-empty' role='status'
             >
-                <strong>Chưa có lớp nhãn {annotationTaskNames[taskContext]}</strong>
-                <p>{projectLabels ? 'Quản lý cần thêm lớp nhãn trong Project CVAT, rồi mở lại job để gán nhãn.' :
-                    `Tải nhãn ${annotationTaskNames[taskContext]} vào Hub, rồi mở lại job để gán nhãn.`}</p>
+                <strong>{`${translate('Chưa có lớp nhãn')} `}{annotationTaskNames[taskContext]}</strong>
+                <p>{projectLabels ? translate('Quản lý cần thêm lớp nhãn trong Project CVAT, rồi mở lại job để gán nhãn.') :
+                    formatMessage('Tải nhãn {0} vào Hub, rồi mở lại job để gán nhãn.', [String(annotationTaskNames[taskContext])])}</p>
                 {projectLabels && !annotator && jobInstance?.projectId && <a href={`/projects/${jobInstance.projectId}`}
-                    target='_blank' rel='noopener noreferrer' data-testid='annotation-task-configure'>
-                    Mở cấu hình nhãn
-                </a>}
+                    target='_blank' rel='noopener noreferrer' data-testid='annotation-task-configure'>{translate('Mở cấu hình nhãn')}</a>}
             </div>}
             <Tabs
                 type='card'
@@ -214,21 +213,21 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                 className='cvat-objects-sidebar-tabs'
                 items={[{
                     key: 'objects',
-                    label: 'Objects',
+                    label: translate('Objects'),
                     children: <><CVATDocumentKie />{objectsList}</>,
                 }, {
                     key: 'labels',
-                    label: 'Labels',
+                    label: translate('Labels'),
                     forceRender: true,
                     children: <LabelsList />,
                 }, ...(is2D ? [{
                     key: 'document',
                     disabled: taskSwitchBlocked,
-                    label: <span data-testid='document-label-tab'>QA</span>,
+                    label: <span data-testid='document-label-tab'>{translate('QA')}</span>,
                     children: <DocumentLabelEditor key={jobInstance?.id} />,
                 }, {
                     key: 'issues',
-                    label: <span data-testid='annotation-issues-tab'>Issues</span>,
+                    label: <span data-testid='annotation-issues-tab'>{translate('Issues')}</span>,
                     children: <IssuesListComponent />,
                 }] : [])]}
             />

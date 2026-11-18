@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import { AnyAction } from 'redux';
 import { TasksQuery } from 'reducers';
 import {
@@ -302,12 +303,12 @@ ThunkAction {
                     let helperMessage = '';
                     if (!message) {
                         if ([RQStatus.QUEUED, RQStatus.STARTED].includes(status)) {
-                            message = 'CVAT queued the task to import';
-                            helperMessage = 'You may close the window.';
+                            message = translate('CVAT queued the task to import');
+                            helperMessage = translate('You may close the window.');
                         } else if (status === RQStatus.FAILED) {
-                            message = 'Images processing failed';
+                            message = translate('Images processing failed');
                         } else if (status === RQStatus.FINISHED) {
-                            message = 'Task creation finished';
+                            message = translate('Task creation finished');
                         } else {
                             message = 'Unknown status received';
                         }

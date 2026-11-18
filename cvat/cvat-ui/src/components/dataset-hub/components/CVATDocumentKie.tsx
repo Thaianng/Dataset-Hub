@@ -1,3 +1,4 @@
+import { translate } from "i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
 import { Alert, Spin } from "antd";
@@ -20,7 +21,7 @@ function DocumentKieContext(): JSX.Element | null {
   });
   if (!job || preview) return null;
   if (query.error) {
-    return <Alert type="error" showIcon message="Không tải được đáp án tài liệu"
+    return <Alert type="error" showIcon message={translate("Không tải được đáp án tài liệu")}
       description={String(query.error)} data-testid="document-kie-error" />;
   }
   if (query.isPending) return <Spin size="small" />;

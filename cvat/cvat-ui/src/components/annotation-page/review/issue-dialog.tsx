@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, {
     useState, useEffect, useRef, useCallback,
 } from 'react';
@@ -99,7 +100,7 @@ export default function IssueDialog(props: Props): JSX.Element {
     const onDeleteIssue = useCallback((): void => {
         const issueNumber = typeof id === 'number' ? ` #${id}` : '';
         Modal.confirm({
-            title: `The issue${issueNumber} will be deleted.`,
+            title: formatMessage('The issue{0} will be deleted.', [String(issueNumber)]),
             className: 'cvat-modal-confirm-remove-issue',
             onOk: () => {
                 collapse();
@@ -109,7 +110,7 @@ export default function IssueDialog(props: Props): JSX.Element {
                 type: 'primary',
             },
             autoFocusButton: 'cancel',
-            okText: 'Delete',
+            okText: translate('Delete'),
         });
     }, [id, collapse, dispatch]);
 
@@ -122,7 +123,7 @@ export default function IssueDialog(props: Props): JSX.Element {
                 <Comment
                     avatar={null}
                     key={_comment.id}
-                    author={<Text strong>{_comment.owner ? _comment.owner.username : 'Unknown'}</Text>}
+                    author={<Text strong>{_comment.owner ? _comment.owner.username : translate('Unknown')}</Text>}
                     content={<p>{_comment.message}</p>}
                     datetime={(
                         <CVATTooltip title={created.format('MMMM Do YYYY')}>
@@ -136,14 +137,10 @@ export default function IssueDialog(props: Props): JSX.Element {
 
     const resolveButton = resolved ? (
         <Button loading={isFetching} className='cvat-issue-dialog-reopen-button' type='primary' onClick={reopen}
-            data-testid={`issue-reopen-${id}`}>
-            Mở lại
-        </Button>
+            data-testid={`issue-reopen-${id}`}>{translate('Mở lại')}</Button>
     ) : (
         <Button loading={isFetching} className='cvat-issue-dialog-resolve-button' type='primary' onClick={resolve}
-            data-testid={`issue-resolve-${id}`}>
-            Đã xử lý
-        </Button>
+            data-testid={`issue-resolve-${id}`}>{translate('Đã xử lý')}</Button>
     );
 
     return ReactDOM.createPortal(
@@ -155,11 +152,11 @@ export default function IssueDialog(props: Props): JSX.Element {
         >
             <Row className='cvat-issue-dialog-header' justify='space-between'>
                 <Col>
-                    <Text strong>{typeof id === 'number' ? `Issue #${id}` : 'Issue'}</Text>
+                    <Text strong>{typeof id === 'number' ? formatMessage('Issue #{0}', [String(id)]) : translate('Issue')}</Text>
                 </Col>
                 <Col>
-                    <CVATTooltip title='Collapse the chat'>
-                        <Button type='text' size='small' icon={<CloseOutlined />} aria-label='Đóng Issue'
+                    <CVATTooltip title={translate('Collapse the chat')}>
+                        <Button type='text' size='small' icon={<CloseOutlined />} aria-label={translate('Đóng Issue')}
                             data-testid={`issue-collapse-${id}`} onClick={collapse} />
                     </CVATTooltip>
                 </Col>
@@ -167,14 +164,14 @@ export default function IssueDialog(props: Props): JSX.Element {
             <Row className='cvat-issue-dialog-chat' justify='start'>
                 {
                     lines.length > 0 ? <Col style={{ display: 'block' }}>{lines}</Col> : (
-                        <Col>No comments found</Col>
+                        <Col>{translate('No comments found')}</Col>
                     )
                 }
             </Row>
             <Row className='cvat-issue-dialog-input' justify='start'>
                 <Col span={24}>
                     <Input
-                        placeholder='Nhập phản hồi…'
+                        placeholder={translate('Nhập phản hồi…')}
                         data-testid='issue-comment-message'
                         value={currentText}
                         onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
@@ -191,9 +188,7 @@ export default function IssueDialog(props: Props): JSX.Element {
             </Row>
             <Row className='cvat-issue-dialog-footer' justify='space-between'>
                 <Col>
-                    <Button type='link' className='cvat-issue-dialog-remove-button' danger onClick={onDeleteIssue}>
-                        Remove
-                    </Button>
+                    <Button type='link' className='cvat-issue-dialog-remove-button' danger onClick={onDeleteIssue}>{translate('Remove')}</Button>
                 </Col>
                 <Col>
                     {currentText.length ? (
@@ -206,9 +201,7 @@ export default function IssueDialog(props: Props): JSX.Element {
                                 comment(currentText);
                                 setCurrentText('');
                             }}
-                        >
-                            Trả lời
-                        </Button>
+                        >{translate('Trả lời')}</Button>
                     ) : (
                         resolveButton
                     )}

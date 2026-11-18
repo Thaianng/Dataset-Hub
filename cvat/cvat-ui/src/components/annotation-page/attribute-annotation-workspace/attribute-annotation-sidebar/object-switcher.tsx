@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage } from 'i18n';
 import React from 'react';
 import Text from 'antd/lib/typography/Text';
 import Button from 'antd/lib/button';
@@ -27,7 +28,7 @@ function ObjectSwitcher(props: Props): JSX.Element {
     const title = `${currentLabel} ${clientID} [${currentIndex + 1}/${objectsCount}]`;
     return (
         <div className='cvat-attribute-annotation-sidebar-object-switcher'>
-            <CVATTooltip title={`Previous object ${normalizedKeyMap.PREVIOUS_OBJECT}`}>
+            <CVATTooltip title={formatMessage('Previous object {0}', [String(normalizedKeyMap.PREVIOUS_OBJECT)])}>
                 <Button
                     className='cvat-attribute-annotation-sidebar-object-switcher-left'
                     disabled={objectsCount <= 1}
@@ -41,7 +42,7 @@ function ObjectSwitcher(props: Props): JSX.Element {
                 <Text className='cvat-text'>{` ${clientID} `}</Text>
                 <Text strong>{`[${currentIndex + 1}/${objectsCount}]`}</Text>
             </CVATTooltip>
-            <CVATTooltip title={`Next object ${normalizedKeyMap.NEXT_OBJECT}`}>
+            <CVATTooltip title={formatMessage('Next object {0}', [String(normalizedKeyMap.NEXT_OBJECT)])}>
                 <Button
                     className='cvat-attribute-annotation-sidebar-object-switcher-right'
                     disabled={objectsCount <= 1}

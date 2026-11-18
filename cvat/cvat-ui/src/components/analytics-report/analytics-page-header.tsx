@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Title from 'antd/lib/typography/Title';
 import Button from 'antd/lib/button';
@@ -33,13 +34,13 @@ function AnaylyticsPageHeader(props: Props): JSX.Element {
         <Row justify='space-between' align='middle'>
             <Col className='cvat-analytics-header'>
                 <Title level={4} className='cvat-text-color'>
-                    {'Analytics for '}
+                    {`${translate('Analytics for')} `}
                     <ResourceLink resource={resource} />
                 </Title>
             </Col>
             <Col>
                 <DatePicker.RangePicker
-                    placeholder={['UTC start date', 'UTC end date']}
+                    placeholder={[translate('UTC start date'), translate('UTC end date')]}
                     className='cvat-analytics-date-picker'
                     onChange={(value) => {
                         if (value) {
@@ -59,9 +60,7 @@ function AnaylyticsPageHeader(props: Props): JSX.Element {
                     type='link'
                     icon={<DownloadOutlined />}
                     onClick={onExportEvents}
-                >
-                    Export events
-                </Button>
+                >{translate('Export events')}</Button>
             </Col>
         </Row>
     );

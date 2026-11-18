@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { RefObject } from 'react';
 import { RouteComponentProps } from 'react-router';
 import { withRouter } from 'react-router-dom';
@@ -92,8 +93,8 @@ const defaultState: State = {
     statusInProgressTask: '',
 };
 
-const NON_AUDIO_ERROR = 'Wrong list of files. Only audio files are allowed for an audio task. ';
-const LOCAL_AUDIO_FILES_HINT = 'You can upload an audio file';
+const NON_AUDIO_ERROR = `${translate('Wrong list of files. Only audio files are allowed for an audio task.')} `;
+const LOCAL_AUDIO_FILES_HINT = translate('You can upload an audio file');
 
 function localFilesHaveNonAudio(files: File[]): boolean {
     const meaningful = files.filter((f) => !f.name.endsWith('.jsonl'));
@@ -334,8 +335,8 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
 
         if (!this.validateFiles()) {
             notification.error({
-                message: 'Could not create a task',
-                description: 'A task must contain at least one file',
+                message: translate('Could not create a task'),
+                description: translate('A task must contain at least one file'),
                 className: 'cvat-notification-create-task-fail',
             });
             reject();
@@ -376,7 +377,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
                             ) : advanced.targetStorage,
                         });
                     }).catch((error: Error): void => {
-                        throw new Error(`Couldn't fetch the project ${projectId} ${error.toString()}`);
+                        throw new Error(formatMessage('Couldn\'t fetch the project {0} {1}', [String(projectId), String(error.toString())]));
                     });
                 }
 
@@ -384,7 +385,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
             }).then(resolve)
             .catch((error: Error | ValidateErrorEntity): void => {
                 notification.error({
-                    message: 'Could not create a task',
+                    message: translate('Could not create a task'),
                     description: formFieldsError(error).map((text: string): JSX.Element => <div>{text}</div>),
                     className: 'cvat-notification-create-task-fail',
                 });
@@ -409,7 +410,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
             .then(this.createOneTask)
             .then(() => {
                 notification.info({
-                    message: 'The task has been created',
+                    message: translate('The task has been created'),
                     className: 'cvat-notification-create-task-success',
                 });
             })
@@ -444,7 +445,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
         return (
             <>
                 <Col span={24}>
-                    <Text className='cvat-text-color'>Project</Text>
+                    <Text className='cvat-text-color'>{translate('Project')}</Text>
                 </Col>
                 <Col span={24}>
                     <ProjectSearchField onSelect={this.handleProjectIdChange} value={projectId} />
@@ -460,7 +461,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
             return (
                 <>
                     <Col span={24}>
-                        <Text className='cvat-text-color'>Subset</Text>
+                        <Text className='cvat-text-color'>{translate('Subset')}</Text>
                     </Col>
                     <Col span={24}>
                         <ProjectSubsetField
@@ -484,10 +485,10 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
             return (
                 <>
                     <Col span={24}>
-                        <Text className='cvat-text-color'>Labels</Text>
+                        <Text className='cvat-text-color'>{translate('Labels')}</Text>
                     </Col>
                     <Col span={24}>
-                        <Text type='secondary'>Project labels will be used</Text>
+                        <Text type='secondary'>{translate('Project labels will be used')}</Text>
                     </Col>
                 </>
             );
@@ -495,7 +496,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
 
         return (
             <Col span={24}>
-                <Text className='cvat-text-color'>Labels</Text>
+                <Text className='cvat-text-color'>{translate('Labels')}</Text>
                 <LabelsEditor
                     enableSkeletonCreator={false}
                     enableFromModelCreator={false}
@@ -516,7 +517,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
             <>
                 <Col span={24}>
                     <Text type='danger'>* </Text>
-                    <Text className='cvat-text-color'>Select files</Text>
+                    <Text className='cvat-text-color'>{translate('Select files')}</Text>
                     <FileManagerComponent
                         localFilesHint={LOCAL_AUDIO_FILES_HINT}
                         onChangeActiveKey={this.changeFileManagerTab}
@@ -562,7 +563,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
                     className='cvat-advanced-configuration-wrapper'
                     items={[{
                         key: '1',
-                        label: <Text className='cvat-title'>Advanced configuration</Text>,
+                        label: <Text className='cvat-title'>{translate('Advanced configuration')}</Text>,
                         children: (
                             <AdvancedConfigurationForm
                                 activeFileManagerTab={activeFileManagerTab}
@@ -600,7 +601,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
                     className='cvat-quality-configuration-wrapper'
                     items={[{
                         key: '1',
-                        label: <Text className='cvat-title'>Quality</Text>,
+                        label: <Text className='cvat-title'>{translate('Quality')}</Text>,
                         children: (
                             <QualityConfigurationForm
                                 ref={this.qualityConfigurationComponent}
@@ -633,9 +634,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
                         type='primary'
                         onClick={this.handleSubmitAndOpen}
                         disabled={!!uploadFileErrorMessage}
-                    >
-                        Submit & Open
-                    </Button>
+                    >{translate('Submit & Open')}</Button>
                 </Col>
                 <Col>
                     <Button
@@ -643,9 +642,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
                         type='primary'
                         onClick={this.handleSubmitAndContinue}
                         disabled={!!uploadFileErrorMessage}
-                    >
-                        Submit & Continue
-                    </Button>
+                    >{translate('Submit & Continue')}</Button>
                 </Col>
             </Row>
         );
@@ -655,7 +652,7 @@ class AudioCreateTaskContent extends React.PureComponent<Props & RouteComponentP
         return (
             <Row justify='start' align='middle' className='cvat-create-task-content'>
                 <Col span={24}>
-                    <Text className='cvat-title'>Basic configuration</Text>
+                    <Text className='cvat-title'>{translate('Basic configuration')}</Text>
                 </Col>
 
                 {this.renderBasicBlock()}

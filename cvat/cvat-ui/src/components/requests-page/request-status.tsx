@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { translate } from 'i18n';
 import React from 'react';
 import Text from 'antd/lib/typography/Text';
 import { BaseType } from 'antd/es/typography/Base';
@@ -66,7 +67,7 @@ function StatusMessage(props: Props): JSX.Element {
         >
             {((): JSX.Element => {
                 if (cancelled || status === RQStatus.CANCELED) {
-                    return statusMessage(message, 'Cancelled');
+                    return statusMessage(message, translate('Cancelled'));
                 }
 
                 if (status === RQStatus.FINISHED) {
@@ -74,15 +75,15 @@ function StatusMessage(props: Props): JSX.Element {
                 }
 
                 if ([RQStatus.QUEUED].includes(status)) {
-                    return statusMessage(message, 'Queued', <LoadingOutlined />);
+                    return statusMessage(message, translate('Queued'), <LoadingOutlined />);
                 }
 
                 if ([RQStatus.STARTED].includes(status)) {
-                    return statusMessage(message, 'In progress', <LoadingOutlined />);
+                    return statusMessage(message, translate('In progress'), <LoadingOutlined />);
                 }
 
                 if (status === RQStatus.FAILED) {
-                    return statusMessage(message, 'Failed');
+                    return statusMessage(message, translate('Failed'));
                 }
 
                 if (status === RQStatus.UNKNOWN) {

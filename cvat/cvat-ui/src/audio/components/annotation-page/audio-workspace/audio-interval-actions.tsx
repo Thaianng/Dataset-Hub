@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+import { formatMessage, translate } from 'i18n';
 import React, { useCallback, useMemo, useState } from 'react';
 import Dropdown from 'antd/lib/dropdown';
 import { Row, Col } from 'antd/lib/grid';
@@ -187,21 +188,21 @@ export default function AudioIntervalActions({
                 <Col>
                     <Row>
                         <AudioIntervalActionButton
-                            title={`Set playback to interval start ${shortcuts.setPlaybackToStart}`}
+                            title={formatMessage('Set playback to interval start {0}', [String(shortcuts.setPlaybackToStart)])}
                             className={actionClassName}
                             onAction={handleSetPlaybackToStart}
                         >
                             <Icon component={SeekToStartIcon} aria-hidden />
                         </AudioIntervalActionButton>
                         <AudioIntervalActionButton
-                            title={`Play interval as range ${shortcuts.playInterval}`}
+                            title={formatMessage('Play interval as range {0}', [String(shortcuts.playInterval)])}
                             className={playActionClassName}
                             onAction={handlePlayInterval}
                         >
                             <Icon component={PlayRangeIcon} aria-hidden />
                         </AudioIntervalActionButton>
                         <AudioIntervalActionButton
-                            title={`Set playback to interval end ${shortcuts.setPlaybackToEnd}`}
+                            title={formatMessage('Set playback to interval end {0}', [String(shortcuts.setPlaybackToEnd)])}
                             className={actionClassName}
                             onAction={handleSetPlaybackToEnd}
                         >
@@ -212,21 +213,21 @@ export default function AudioIntervalActions({
                 <Col>
                     <Row>
                         <AudioIntervalActionButton
-                            title={`${locked ? 'Unlock interval' : 'Lock interval'} ${shortcuts.switchLock}`}
+                            title={`${locked ? translate('Unlock interval') : translate('Lock interval')} ${shortcuts.switchLock}`}
                             className={actionClassName}
                             onAction={handleToggleLock}
                         >
                             {locked ? <LockFilled /> : <UnlockOutlined />}
                         </AudioIntervalActionButton>
                         <AudioIntervalActionButton
-                            title={`${interval.pinned ? 'Unpin interval' : 'Pin interval'} ${shortcuts.switchPinned}`}
+                            title={`${interval.pinned ? translate('Unpin interval') : translate('Pin interval')} ${shortcuts.switchPinned}`}
                             className={lockableActionClassName}
                             onAction={handleTogglePinned}
                         >
                             {interval.pinned ? <PushpinFilled /> : <PushpinOutlined />}
                         </AudioIntervalActionButton>
                         <AudioIntervalActionButton
-                            title={`${interval.hidden ? 'Show interval' : 'Hide interval'} ${shortcuts.switchHidden}`}
+                            title={`${interval.hidden ? translate('Show interval') : translate('Hide interval')} ${shortcuts.switchHidden}`}
                             className={lockableActionClassName}
                             onAction={handleToggleHidden}
                         >
