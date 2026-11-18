@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs as static files (sample deck)</title>
+<meta name="description" content="Sample slide deck: ten slides in ten layouts, keyboard navigation, progress, speaker notes and a print stylesheet.">
+<!--
+  DECK TEMPLATE
+  One <section class="slide"> per slide. Layout classes: slide--title, slide--statement,
+  slide--list, slide--split, slide--figure, slide--table, slide--image, slide--code,
+  slide--break (inverted), slide--close. Copy a section, change its content.
+  Keys: Right, Space, PageDown = next. Left, Shift+Space, PageUp = previous. Up and Down
+  are left alone so a tall slide can still scroll.
+  Home and End jump. N shows speaker notes. F toggles full screen. The address bar
+  keeps the slide number (#4), so a reload or a shared link lands on the same slide.
+  Print (Ctrl or Cmd + P, "Save as PDF", no margins) gives one 16:9 page per slide.
+  Without JavaScript the slides stack as one scrolling page.
+  Sample content: the project, numbers, chart and dates are invented (data-sample).
+-->
+<!-- Optional web fonts. Delete these three lines and the page falls back to system fonts. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+/* base:start (identical to assets/base.css) */
+/* base: shared tokens and reset. The same block is inlined at the top of every
+   template between the "base:start" and "base:end" markers. Retheme a page by
+   editing the two colour blocks and the three font stacks; nothing below the
+   tokens holds a literal colour or font name. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour: neutrals */
+  --bg: #f5f6f6;            /* page ground */
+  --surface: #ffffff;       /* panels, inputs, table bodies */
+  --sunken: #e9ecec;        /* bands, wells, code blocks */
+  --ink: #14181b;           /* text, primary buttons */
+  --ink-2: #454e53;         /* secondary text */
+  --ink-3: #626c72;         /* captions, meta; still 4.5:1 on --bg */
+  --line: #d6dbdc;          /* hairlines */
+  --line-strong: #7f8a8f;   /* input borders, table head rule */
+
+  /* Colour: one accent and three states */
+  --accent: #0b5f6e;
+  --accent-ink: #ffffff;    /* text on --accent */
+  --accent-soft: #d9eaed;   /* selection, active nav, tints */
+  --focus: #0b5f6e;
+  --ok: #1c6e37;
+  --ok-soft: #dff0e3;
+  --warn: #7d5200;
+  --warn-soft: #f5e9cc;
+  --err: #ae2319;
+  --err-soft: #f8e1df;
+
+  /* Type: every stack starts with a face that covers Vietnamese */
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Source Serif 4", "Noto Serif", "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+  --weight-head: 600;
+  --tracking-head: -0.015em;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;                               /* lead */
+  --text-xl: 1.5rem;                                  /* item title */
+  --text-2xl: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);   /* section head */
+  --text-3xl: clamp(2.25rem, 1.2rem + 4.6vw, 4.75rem);/* display */
+  --leading-tight: 1.15;    /* no tighter: stacked Vietnamese marks collide */
+  --leading-body: 1.6;
+
+  /* Space: 4px base */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --space-9: clamp(4.5rem, 3rem + 6vw, 8rem);         /* between sections */
+
+  /* Shape and layout */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --container: 72rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --measure: 66ch;
+  --control: 2.75rem;       /* minimum height of anything tappable */
+
+  /* Motion */
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111416;
+    --surface: #181c1f;
+    --sunken: #0b0d0f;
+    --ink: #e8ecec;
+    --ink-2: #b0b9bc;
+    --ink-3: #8b969b;
+    --line: #2a3135;
+    --line-strong: #66737b;
+    --accent: #6cc3d0;
+    --accent-ink: #06262c;
+    --accent-soft: #17363c;
+    --focus: #6cc3d0;
+    --ok: #74d290;
+    --ok-soft: #142d1b;
+    --warn: #e3b455;
+    --warn-soft: #30260d;
+    --err: #f39188;
+    --err-soft: #3a1a17;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-8); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--text-md)/var(--leading-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: var(--weight-head);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-head);
+  text-wrap: balance;
+}
+p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; }
+p { text-wrap: pretty; }
+ul[class], ol[class] { padding: 0; list-style: none; }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+a:hover { text-decoration-thickness: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+[hidden] { display: none !important; }
+
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link { position: absolute; left: var(--space-4); top: -4rem; z-index: 10; padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border-radius: var(--radius-s); }
+.skip-link:focus { top: var(--space-2); }
+.num { font-variant-numeric: tabular-nums; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--control); padding: 0 var(--space-5);
+  border: 1px solid var(--ink); border-radius: var(--radius-s);
+  background: var(--ink); color: var(--bg);
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.btn:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.btn--quiet:hover { background: var(--sunken); border-color: var(--ink); color: var(--ink); }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
+
+/* The strip that says the page still holds sample content. Delete it last. */
+.sample-note { padding: var(--space-2) var(--gutter); background: var(--warn-soft); color: var(--ink); font-size: var(--text-sm); text-align: center; }
+/* An image the page needs and does not have yet. */
+.slot {
+  display: grid; place-items: center; padding: var(--space-5); text-align: center;
+  color: var(--ink-3); font-size: var(--text-sm);
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-s);
+  background: repeating-linear-gradient(135deg, transparent 0 11px, var(--line) 11px 12px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .sample-note, .skip-link { display: none; }
+  body { background: #fff; color: #000; }
+}
+/* base:end */
+
+/* Deck. Everything inside a slide is sized in em, so one font-size scales the slide. */
+.deck { font-size: clamp(15px, 1.1vw + 1.1vh, 34px); line-height: 1.45; }
+.slide { position: relative; display: grid; align-content: center; gap: 1.2em; min-height: 100vh; min-height: 100dvh; padding: 3em 7vw 5em; border-bottom: 1px solid var(--line); }
+.slide:focus { outline: none; }
+.slide h1 { font-size: 4em; max-width: 12em; }
+.slide h2 { font-size: 2.2em; max-width: 18em; }
+.slide p, .slide li { max-width: 34em; }
+.slide .sub { font-size: 1.25em; color: var(--ink-2); }
+.slide .small { font-size: 0.7em; color: var(--ink-3); }
+.slide .sample-note { justify-self: start; border-radius: var(--radius-s); font-size: 0.65em; text-align: left; padding: 0.4em 0.8em; }
+.slide > div { display: grid; gap: 0.8em; }
+.notes { display: none; }
+
+.slide--title { align-content: end; }
+.slide--title .who { display: flex; flex-wrap: wrap; gap: 0.2em 2em; padding-top: 1em; border-top: 1px solid var(--line-strong); font-size: 0.85em; color: var(--ink-2); }
+
+.slide--statement p { font-family: var(--font-display); font-size: 3.4em; font-weight: 600; line-height: 1.15; letter-spacing: var(--tracking-head); max-width: 15em; text-wrap: balance; }
+.slide--statement .small { font-family: var(--font-body); font-size: 0.8em; font-weight: 400; line-height: 1.45; letter-spacing: 0; max-width: 34em; text-wrap: pretty; }
+
+.slide--list, .slide--split, .slide--close { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 4em; align-items: center; }
+.rows { counter-reset: row; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
+.rows li { counter-increment: row; display: grid; grid-template-columns: 2em minmax(0, 1fr); gap: 0.6em; padding: 0.7em 0; border-bottom: 1px solid var(--line); font-size: 1.15em; }
+.rows li::before { content: counter(row); color: var(--accent); font-weight: 600; }
+.rows li span { display: block; font-size: 0.75em; color: var(--ink-3); }
+
+.slide--split figure svg { width: 100%; }
+.slide--split figcaption { margin-top: 0.6em; font-size: 0.7em; color: var(--ink-3); }
+.plot text { font: 12px var(--font-sans); fill: var(--ink-3); }
+.plot .grid { stroke: var(--line); }
+.plot .line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { fill: var(--bg); stroke: var(--accent); stroke-width: 3; }
+.plot .mark { fill: var(--ink); font-weight: 600; }
+
+.slide--figure .big { font-family: var(--font-display); font-size: 9em; font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.slide--figure .big small { font-size: 0.3em; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+.slide--figure .sub { max-width: 26em; }
+
+.slide--table table { font-size: 0.95em; border-top: 1px solid var(--line-strong); }
+.slide--table th, .slide--table td { padding: 0.65em 1.5em 0.65em 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.slide--table thead th { font-size: 0.8em; font-weight: 500; color: var(--ink-3); }
+.slide--table td:last-child { font-weight: 600; }
+
+.slide--image { padding: 0; align-content: stretch; }
+.slide--image .slot { border: 0; border-radius: 0; font-size: 0.8em; min-height: 100%; }
+.slide--image figcaption { position: absolute; left: 7vw; bottom: 4.5em; max-width: 24em; margin: 0; padding: 0.8em 1em; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-s); font-size: 0.9em; }
+
+.slide--code pre { padding: 1.2em 1.4em; overflow-x: auto; background: var(--sunken); border-radius: var(--radius-m); font: 0.85em/1.6 var(--font-mono); }
+.slide--code .out { color: var(--ink-3); }
+
+.slide--break { --focus: var(--bg); background: var(--ink); color: var(--bg); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.slide--break h2 { font-size: 3.4em; max-width: 14em; }
+.slide--break .sub { color: inherit; opacity: 0.75; }
+
+.slide--close .rows li { font-size: 1.05em; }
+
+/* Controls */
+.controls { display: none; }
+.js .controls { position: fixed; inset: auto 0 0 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 3px; background: var(--bg); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-3); }
+.controls__title { margin-right: auto; padding-left: var(--space-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.controls button { display: grid; place-items: center; width: var(--control); height: var(--control); background: none; border: 0; border-radius: var(--radius-s); color: var(--ink-2); }
+.controls button:hover { background: var(--sunken); color: var(--ink); }
+.controls button[disabled] { opacity: 0.35; cursor: default; }
+.controls svg { width: 1.25rem; height: 1.25rem; }
+.controls__count { min-width: 7ch; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+.progress { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--line); }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width var(--dur) var(--ease); }
+.notes-panel { position: fixed; inset: auto var(--space-4) calc(var(--control) + var(--space-3)) auto; z-index: 3; width: min(28rem, calc(100vw - 2rem)); max-height: 40vh; overflow-y: auto; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-m); font-size: var(--text-sm); }
+.notes-panel h2 { font-size: var(--text-sm); margin-bottom: var(--space-2); letter-spacing: 0; }
+
+/* Presenting: one slide at a time */
+.js body { overflow: hidden; }
+.js .deck { position: fixed; inset: 0; }
+.js .slide { position: absolute; inset: 0; min-height: 0; overflow-y: auto; border: 0; visibility: hidden; opacity: 0; transition: opacity 200ms var(--ease), visibility 0s 200ms; }
+.js .slide.is-current { visibility: visible; opacity: 1; transition: opacity 200ms var(--ease); }
+
+/* Tall and narrow screens: one column, smaller display sizes */
+@media (max-aspect-ratio: 1/1), (max-width: 40rem) {
+  .slide { padding: 2em 1.25rem 5em; }
+  .slide--image { padding: 0; }
+  .slide h1 { font-size: 2.6em; }
+  .slide h2 { font-size: 1.8em; }
+  .slide--statement p { font-size: 2.1em; }
+  .slide--break h2 { font-size: 2.2em; }
+  .slide--figure .big { font-size: 5em; }
+  .slide--list, .slide--split, .slide--close { grid-template-columns: minmax(0, 1fr); align-content: center; }
+  .slide--table table { font-size: 0.85em; }
+  .slide--table th, .slide--table td { padding-right: 0.8em; }
+  .slide--image figcaption { left: 1.25rem; right: 1.25rem; }
+  .controls__title { visibility: hidden; }
+}
+
+@page { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  html, body { overflow: visible !important; }
+  .deck, .js .deck { position: static; font-size: 22px; }
+  .slide, .js .slide { position: relative; inset: auto; width: 13.333in; height: 7.5in; min-height: 0; padding: 0.7in 0.9in; overflow: hidden; visibility: visible; opacity: 1; border: 0; break-after: page; break-inside: avoid; }
+  .slide--image, .js .slide--image { padding: 0; }
+  .slide--image figcaption { left: 0.9in; bottom: 0.7in; }
+  .slide .sample-note, .controls, .notes-panel { display: none !important; }
+}
+
+/* ---------- Motion layer: the parts of the arriving slide rise in turn. The base
+   reduced-motion rule flattens it; delete this block for hard cuts. */
+.js .slide.is-current > * { animation: slide-part 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.js .slide.is-current > :nth-child(2) { animation-delay: 70ms; }
+.js .slide.is-current > :nth-child(3) { animation-delay: 140ms; }
+.js .slide.is-current > :nth-child(4) { animation-delay: 210ms; }
+.js .slide.is-current > :nth-child(n+5) { animation-delay: 280ms; }
+@keyframes slide-part { from { opacity: 0; transform: translateY(0.6em); } to { opacity: 1; transform: none; } }
+@media print { .js .slide.is-current > * { animation: none; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#deck">Skip to slides</a>
+
+<main class="deck" id="deck">
+
+  <section class="slide slide--title" aria-label="Title" data-sample>
+    <p class="sample-note">Sample deck. The project, numbers and dates are invented. Replace them, then delete this line.</p>
+    <h1>Docs as static files</h1>
+    <p class="sub">A proposal to replace the docs app with pages that need no server.</p>
+    <p class="who"><span>Presenter Name</span><span>Team or occasion</span><span><time datetime="2026-01-01">1 January 2026</time></span></p>
+    <aside class="notes">Open with the train story: the page that would not load when it was needed. Thirty seconds, then move on.</aside>
+  </section>
+
+  <section class="slide slide--statement" aria-label="The claim">
+    <p>Every page should open in under a second, on a train, on a five-year-old phone.</p>
+    <p class="small">Statement layout: one sentence, nothing else. Use it once or twice in a deck.</p>
+    <aside class="notes">Pause here. This is the standard the rest of the deck argues from.</aside>
+  </section>
+
+  <section class="slide slide--list" aria-label="Agenda">
+    <h2>Three things to decide today</h2>
+    <ol class="rows">
+      <li><div>What is slow now<span>Where the time goes on a cold load</span></div></li>
+      <li><div>What changes<span>Build once, serve files</span></div></li>
+      <li><div>What it costs<span>Two weeks of work, one feature given up</span></div></li>
+    </ol>
+  </section>
+
+  <section class="slide slide--split" aria-label="Evidence" data-sample>
+    <div>
+      <h2>Load time has doubled in six releases</h2>
+      <p class="sub">The title says what the chart shows. If you cannot write that sentence, the chart is not ready.</p>
+    </div>
+    <figure>
+      <svg class="plot" viewBox="0 0 520 300" role="img" aria-labelledby="plot-title plot-desc">
+        <title id="plot-title">Cold load time by release</title>
+        <desc id="plot-desc">Line chart. Load time rises from 1.6 seconds at release 1 to 3.4 seconds at release 6.</desc>
+        <g class="grid">
+          <line x1="48" x2="500" y1="250" y2="250"/><line x1="48" x2="500" y1="190" y2="190"/>
+          <line x1="48" x2="500" y1="130" y2="130"/><line x1="48" x2="500" y1="70" y2="70"/>
+        </g>
+        <g text-anchor="end"><text x="40" y="254">0 s</text><text x="40" y="194">1 s</text><text x="40" y="134">2 s</text><text x="40" y="74">3 s</text></g>
+        <polyline class="line" points="70,154 154,148 238,124 322,106 406,70 490,46"/>
+        <circle class="dot" cx="70" cy="154" r="5"/><circle class="dot" cx="490" cy="46" r="5"/>
+        <text class="mark" x="70" y="178" text-anchor="middle">1.6 s</text>
+        <text class="mark" x="484" y="30" text-anchor="end">3.4 s</text>
+        <g text-anchor="middle">
+          <text x="70" y="274">R1</text><text x="154" y="274">R2</text><text x="238" y="274">R3</text>
+          <text x="322" y="274">R4</text><text x="406" y="274">R5</text><text x="490" y="274">R6</text>
+        </g>
+      </svg>
+      <figcaption>Sample data. Say where the numbers came from and how they were measured.</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide slide--figure" aria-label="The number" data-sample>
+    <p class="big">0.4 <small>seconds</small></p>
+    <p class="sub">Measured cold load of the static prototype on the same phone and connection. Figure layout: one number and the sentence that says what it means.</p>
+  </section>
+
+  <section class="slide slide--table" aria-label="Comparison" data-sample>
+    <h2>What changes, row by row</h2>
+    <table>
+      <thead><tr><th scope="col"></th><th scope="col">Today</th><th scope="col">Proposed</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A page is made</th><td>On every request</td><td>Once, at build</td></tr>
+        <tr><th scope="row">Search</th><td>Server query</td><td>Index file in the browser</td></tr>
+        <tr><th scope="row">Works offline</th><td>No</td><td>Yes, after the first visit</td></tr>
+        <tr><th scope="row">Given up</th><td>Nothing</td><td>Per-user page history</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="slide slide--image" aria-label="Picture">
+    <figure>
+      <div class="slot" role="img" aria-label="Image slot">Image slot, full bleed, 16:9. A screenshot or photograph that fills the slide.</div>
+      <figcaption>Image layout: the picture is the slide. One short caption, placed on its calmest area.</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide slide--code" aria-label="How it runs" data-sample>
+    <h2>The whole build is one command</h2>
+    <pre tabindex="0"><code>$ node tools/build.mjs --out dist
+<span class="out">  read   214 pages
+  wrote  214 pages, 1 search index
+  done in 2.1 s</span></code></pre>
+    <p class="small">Code layout: show the real command and its real output, trimmed to what the room needs to read.</p>
+  </section>
+
+  <section class="slide slide--break" aria-label="Section break">
+    <h2 lang="vi">Phần hai: những gì chúng ta phải từ bỏ</h2>
+    <p class="sub">Section break, inverted. This one is set in Vietnamese to show that the marks hold at display size.</p>
+  </section>
+
+  <section class="slide slide--close" aria-label="Decisions">
+    <div>
+      <h2>What we need from this room</h2>
+      <p class="sub">End on the ask, not on a thank-you slide.</p>
+    </div>
+    <ol class="rows" data-sample>
+      <li><div>Agree to drop per-user history<span>Owner: name</span></div></li>
+      <li><div>Two weeks for the migration<span>Starting: date</span></div></li>
+      <li><div>One person to own the build<span>Owner: name</span></div></li>
+    </ol>
+  </section>
+
+</main>
+
+<div class="controls" id="controls">
+  <span class="controls__title" id="deck-title"></span>
+  <button type="button" id="prev" aria-label="Previous slide"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg></button>
+  <span class="controls__count" id="count" aria-live="polite"></span>
+  <button type="button" id="next" aria-label="Next slide"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l6 6-6 6"/></svg></button>
+  <div class="progress" aria-hidden="true"><span id="bar"></span></div>
+</div>
+<div class="notes-panel" id="notes" hidden><h2>Speaker notes</h2><div id="notes-body"></div></div>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  if (!slides.length) return;
+  document.documentElement.classList.add('js');
+  var count = document.getElementById('count'), bar = document.getElementById('bar');
+  var prev = document.getElementById('prev'), next = document.getElementById('next');
+  var notes = document.getElementById('notes'), notesBody = document.getElementById('notes-body');
+  document.getElementById('deck-title').textContent = document.title;
+  var i = 0;
+
+  function show(n, focus) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) {
+      s.classList.toggle('is-current', k === i);
+      s.setAttribute('aria-hidden', String(k !== i));
+      s.tabIndex = -1;
+    });
+    count.textContent = (i + 1) + ' / ' + slides.length;
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    prev.disabled = i === 0;
+    next.disabled = i === slides.length - 1;
+    var note = slides[i].querySelector('.notes');
+    notesBody.textContent = note ? note.textContent : 'No notes for this slide.';
+    if (location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+    if (focus) slides[i].focus({ preventScroll: true });
+  }
+  function fromHash() { var n = parseInt(location.hash.slice(1), 10); return isNaN(n) ? 0 : n - 1; }
+
+  prev.addEventListener('click', function () { show(i - 1); });
+  next.addEventListener('click', function () { show(i + 1); });
+  window.addEventListener('hashchange', function () { show(fromHash()); });
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var t = e.target;
+    var typing = t.closest && t.closest('input, textarea, select, [contenteditable]');
+    if (typing) return;
+    var onButton = t.tagName === 'BUTTON' || t.tagName === 'A';
+    switch (e.key) {
+      case 'ArrowRight': case 'PageDown': show(i + 1, true); break;
+      case 'ArrowLeft': case 'PageUp': show(i - 1, true); break;
+      case ' ': if (onButton) return; show(i + (e.shiftKey ? -1 : 1), true); break;
+      case 'Home': show(0, true); break;
+      case 'End': show(slides.length - 1, true); break;
+      case 'n': case 'N': notes.hidden = !notes.hidden; break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+        break;
+      case 'Escape': notes.hidden = true; return;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  // Swipe left and right on touch screens.
+  var x0 = null;
+  document.addEventListener('touchstart', function (e) { x0 = e.changedTouches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 60) show(i + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+
+  show(fromHash());
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+/* folio: a neutral page that leans faintly green-grey, blue-black ink, one deep green for links. Light and dark.
+   Suits: documentation, long articles, books and essays, changelogs; pages that are read rather than scanned.
+   Mode: light and dark. Colour posture: restrained; the frame may take --sunken, the reading column stays --bg.
+   Type: Literata for running text (a face drawn for long reading, with real Vietnamese marks), Familjen Grotesk 600
+   for heads and interface labels, IBM Plex Mono for code. Body 1.0625rem to 1.125rem at line-height 1.65 to 1.7.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+*/
+:root {
+  color-scheme: light dark;
+
+  --bg: oklch(98% 0.004 110);                /* #f8f9f6 page ground */
+  --surface: oklch(99.5% 0.002 110);         /* #fdfdfc panels, inputs, cards */
+  --sunken: oklch(94.5% 0.007 110);          /* #edede8 bands, wells, code blocks */
+
+  --ink: oklch(22% 0.02 255);                /* #141b24 text */
+  --ink-2: oklch(38% 0.02 255);              /* #3b434d secondary text */
+  --ink-3: oklch(48% 0.018 255);             /* #575e68 captions, meta */
+
+  --line: oklch(88% 0.008 110);              /* #d7d8d2 hairlines */
+  --line-strong: oklch(60% 0.012 200);       /* #788283 input borders, table head rule */
+
+  --accent: oklch(40% 0.082 165);            /* #05553c primary action, current selection */
+  --accent-hover: oklch(35% 0.077 165);      /* #004730 the action under the pointer */
+  --accent-ink: oklch(98% 0.01 165);         /* #f3fbf7 text on --accent */
+  --accent-soft: oklch(92% 0.035 165);       /* #d0ecdf selected rows, tints */
+
+  --link: oklch(40% 0.082 165);              /* #05553c link text */
+  --focus: oklch(46% 0.095 165);             /* #05684b focus ring */
+
+  --ok: oklch(43% 0.1 150);                  /* #1c5f31 success */
+  --ok-soft: oklch(93% 0.04 150);            /* #d6f0da */
+  --warn: oklch(46% 0.1 70);                 /* #7b4c00 warning */
+  --warn-soft: oklch(93% 0.05 85);           /* #f7e6c3 */
+  --err: oklch(47% 0.17 27);                 /* #a51f1e error */
+  --err-soft: oklch(93% 0.03 25);            /* #fce1de */
+
+  --shadow-color: 22% 0.02 255;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=IBM+Plex+Mono&display=swap&subset=vietnamese */
+  --font-display: "Familjen Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Literata", "Noto Serif", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 600;
+  --tracking-head: -0.02em;
+
+  --radius-s: 2px;
+  --radius-m: 4px;
+  --radius-l: 8px;
+}
+
+/* Dark: follows the OS unless the page pins data-theme="light"; data-theme="dark" forces it.
+   The two blocks hold the same values, because CSS has no way to share them.
+   :where() keeps the selectors at the weight of a plain :root, so order alone decides. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --bg: oklch(18% 0.01 255);                 /* #0f1216 page ground */
+    --surface: oklch(21.5% 0.012 255);         /* #161a1f panels, inputs, cards */
+    --sunken: oklch(15% 0.008 255);            /* #090b0f bands, wells, code blocks */
+
+    --ink: oklch(90% 0.01 100);                /* #dfded7 text */
+    --ink-2: oklch(78% 0.012 100);             /* #b9b8af secondary text */
+    --ink-3: oklch(68% 0.012 100);             /* #9a9990 captions, meta */
+
+    --line: oklch(28% 0.01 255);               /* #26292e hairlines */
+    --line-strong: oklch(54% 0.015 255);       /* #696f78 input borders, table head rule */
+
+    --accent: oklch(76% 0.1 165);              /* #6fc5a1 primary action, current selection */
+    --accent-hover: oklch(80% 0.1 165);        /* #7cd2ae the action under the pointer */
+    --accent-ink: oklch(17% 0.03 165);         /* #02130c text on --accent */
+    --accent-soft: oklch(27% 0.04 165);        /* #112d21 selected rows, tints */
+
+    --link: oklch(78% 0.1 165);                /* #75cca7 link text */
+    --focus: oklch(78% 0.11 165);              /* #6ccea6 focus ring */
+
+    --ok: oklch(77% 0.12 150);                 /* #79ca8b success */
+    --ok-soft: oklch(26% 0.04 150);            /* #15291a */
+    --warn: oklch(81% 0.11 80);                /* #e6b96b warning */
+    --warn-soft: oklch(27% 0.04 80);           /* #31240e */
+    --err: oklch(73% 0.14 25);                 /* #f3827a error */
+    --err-soft: oklch(26% 0.055 25);           /* #3b1816 */
+
+    --shadow-1: 0 0 0 1px var(--line);
+    --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+    --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+  }
+}
+:root:where([data-theme="dark"]) {
+  --bg: oklch(18% 0.01 255);                 /* #0f1216 page ground */
+  --surface: oklch(21.5% 0.012 255);         /* #161a1f panels, inputs, cards */
+  --sunken: oklch(15% 0.008 255);            /* #090b0f bands, wells, code blocks */
+
+  --ink: oklch(90% 0.01 100);                /* #dfded7 text */
+  --ink-2: oklch(78% 0.012 100);             /* #b9b8af secondary text */
+  --ink-3: oklch(68% 0.012 100);             /* #9a9990 captions, meta */
+
+  --line: oklch(28% 0.01 255);               /* #26292e hairlines */
+  --line-strong: oklch(54% 0.015 255);       /* #696f78 input borders, table head rule */
+
+  --accent: oklch(76% 0.1 165);              /* #6fc5a1 primary action, current selection */
+  --accent-hover: oklch(80% 0.1 165);        /* #7cd2ae the action under the pointer */
+  --accent-ink: oklch(17% 0.03 165);         /* #02130c text on --accent */
+  --accent-soft: oklch(27% 0.04 165);        /* #112d21 selected rows, tints */
+
+  --link: oklch(78% 0.1 165);                /* #75cca7 link text */
+  --focus: oklch(78% 0.11 165);              /* #6ccea6 focus ring */
+
+  --ok: oklch(77% 0.12 150);                 /* #79ca8b success */
+  --ok-soft: oklch(26% 0.04 150);            /* #15291a */
+  --warn: oklch(81% 0.11 80);                /* #e6b96b warning */
+  --warn-soft: oklch(27% 0.04 80);           /* #31240e */
+  --err: oklch(73% 0.14 25);                 /* #f3827a error */
+  --err-soft: oklch(26% 0.055 25);           /* #3b1816 */
+
+  --shadow-1: 0 0 0 1px var(--line);
+  --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+  --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+}
+:root:where([data-theme="light"]) { color-scheme: light; }
+:root:where([data-theme="dark"]) { color-scheme: dark; }
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 16.3, ink/surface 17.1, ink/sunken 14.7, ink-2/bg 9.4
+     ink-2/surface 9.9, ink-3/bg 6.2, ink-3/surface 6.4, ink-3/sunken 5.6
+     accent-ink/accent 8.4, accent-ink/accent-hover 10.3, accent/bg 8.3, link/bg 8.3
+     link/surface 8.7, ink/accent-soft 13.8, line-strong/bg 3.7, line-strong/surface 3.9
+     focus/bg 6.4, focus/surface 6.7, ok/bg 7.3, warn/bg 6.9
+     err/bg 7.0, ink/ok-soft 14.3, ink/warn-soft 14.1, ink/err-soft 13.9
+   dark:
+     ink/bg 14.0, ink/surface 13.0, ink/sunken 14.6, ink-2/bg 9.4
+     ink-2/surface 8.8, ink-3/bg 6.5, ink-3/surface 6.1, ink-3/sunken 6.8
+     accent-ink/accent 9.2, accent-ink/accent-hover 10.6, accent/bg 9.1, link/bg 9.8
+     link/surface 9.1, ink/accent-soft 11.0, line-strong/bg 3.7, line-strong/surface 3.5
+     focus/bg 9.8, focus/surface 9.2, ok/bg 9.5, warn/bg 10.3
+     err/bg 7.4, ink/ok-soft 11.4, ink/warn-soft 11.2, ink/err-soft 11.8
+   contrast:end */

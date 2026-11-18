@@ -1,0 +1,63 @@
+/* oxblood: a deep red ground, warm pale ink, apricot for actions, square corners.
+   Suits: restaurants and bars, wine, theatre and music venues, fashion; evening businesses with good photographs.
+   Mode: dark. Colour posture: drenched (the ground is the colour; there is no neutral grey anywhere).
+   Type: Libre Bodoni 500 for heads, Manrope for text. Radius: none to speak of.
+   Note: red cannot mean "error" on a red ground, so --err is only a paler tone; always pair it with an icon and words.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+   One mode only: the page looks like this whatever the OS setting, because a plain :root loaded
+   after the base file outranks its dark block.
+*/
+:root {
+  color-scheme: dark;
+
+  --bg: oklch(27% 0.075 18);                 /* #441318 page ground */
+  --surface: oklch(32% 0.08 18);             /* #541f23 panels, inputs, cards */
+  --sunken: oklch(23% 0.065 18);             /* #350d11 bands, wells, code blocks */
+
+  --ink: oklch(94% 0.025 60);                /* #f8e8db text */
+  --ink-2: oklch(85% 0.035 50);              /* #e2c8ba secondary text */
+  --ink-3: oklch(77% 0.04 45);               /* #cbada0 captions, meta */
+
+  --line: oklch(38% 0.07 18);                /* #623234 hairlines */
+  --line-strong: oklch(61% 0.07 22);         /* #a97370 input borders, table head rule */
+
+  --accent: oklch(84% 0.1 70);               /* #f5bf81 primary action, current selection */
+  --accent-hover: oklch(88% 0.09 70);        /* #fece96 the action under the pointer */
+  --accent-ink: oklch(24% 0.07 18);          /* #3a0d12 text on --accent */
+  --accent-soft: oklch(38% 0.09 25);         /* #6a2c29 selected rows, tints */
+
+  --link: oklch(84% 0.1 70);                 /* #f5bf81 link text */
+  --focus: oklch(84% 0.1 70);                /* #f5bf81 focus ring */
+
+  --ok: oklch(83% 0.11 150);                 /* #92dca1 success */
+  --ok-soft: oklch(33% 0.05 150);            /* #223d27 */
+  --warn: oklch(87% 0.11 90);                /* #f0d17d warning */
+  --warn-soft: oklch(36% 0.06 80);           /* #4e3914 */
+  --err: oklch(86% 0.07 30);                 /* #fcc1b6 error */
+  --err-soft: oklch(21% 0.07 22);            /* #320609 */
+
+  --shadow-1: 0 0 0 1px var(--line);
+  --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+  --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Libre+Bodoni:wght@500&family=Manrope:wght@400;500;600&display=swap&subset=vietnamese */
+  --font-display: "Libre Bodoni", "Noto Serif", Georgia, "Times New Roman", serif;
+  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 500;
+  --tracking-head: -0.01em;
+
+  --radius-s: 0px;
+  --radius-m: 2px;
+  --radius-l: 2px;
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 12.9, ink/surface 11.0, ink/sunken 14.4, ink-2/bg 9.7
+     ink-2/surface 8.2, ink-3/bg 7.4, ink-3/surface 6.3, ink-3/sunken 8.2
+     accent-ink/accent 10.2, accent-ink/accent-hover 11.6, accent/bg 9.4, link/bg 9.4
+     link/surface 7.9, ink/accent-soft 8.7, line-strong/bg 4.0, line-strong/surface 3.4
+     focus/bg 9.4, focus/surface 7.9, ok/bg 9.6, warn/bg 10.5
+     err/bg 9.9, ink/ok-soft 10.0, ink/warn-soft 9.1, ink/err-soft 15.1
+   contrast:end */

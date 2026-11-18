@@ -1,0 +1,138 @@
+/* workbench: near-neutral cool greys, blue-black ink, cobalt for the one action. Light and dark.
+   Suits: dashboards, admin screens, settings, internal tools; dense screens someone works in all day.
+   Mode: light and dark. Colour posture: restrained; state colours do the talking.
+   Type: Public Sans for everything, IBM Plex Mono for figures in columns and code. Radius: tight.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+*/
+:root {
+  color-scheme: light dark;
+
+  --bg: oklch(97.5% 0.003 255);              /* #f5f7f9 page ground */
+  --surface: oklch(99.5% 0.002 255);         /* #fcfdff panels, inputs, cards */
+  --sunken: oklch(94.5% 0.005 255);          /* #ebedf0 bands, wells, code blocks */
+
+  --ink: oklch(21% 0.02 262);                /* #131822 text */
+  --ink-2: oklch(38% 0.02 262);              /* #3d434d secondary text */
+  --ink-3: oklch(48% 0.018 262);             /* #585e68 captions, meta */
+
+  --line: oklch(89% 0.006 255);              /* #d8dbdf hairlines */
+  --line-strong: oklch(61% 0.012 258);       /* #7f848b input borders, table head rule */
+
+  --accent: oklch(46% 0.19 262);             /* #114cbf primary action, current selection */
+  --accent-hover: oklch(41% 0.19 262);       /* #003caf the action under the pointer */
+  --accent-ink: oklch(99% 0.003 262);        /* #fbfcfe text on --accent */
+  --accent-soft: oklch(93% 0.03 262);        /* #dde8fd selected rows, tints */
+
+  --link: oklch(46% 0.19 262);               /* #114cbf link text */
+  --focus: oklch(55% 0.2 262);               /* #2867e4 focus ring */
+
+  --ok: oklch(44% 0.12 150);                 /* #03642b success */
+  --ok-soft: oklch(94% 0.04 150);            /* #d9f3dd */
+  --warn: oklch(46% 0.1 70);                 /* #7b4c00 warning */
+  --warn-soft: oklch(94% 0.05 85);           /* #fbe9c6 */
+  --err: oklch(48% 0.19 27);                 /* #b00c15 error */
+  --err-soft: oklch(94% 0.03 25);            /* #ffe4e1 */
+
+  --shadow-color: 21% 0.02 262;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap&subset=vietnamese */
+  --font-display: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 600;
+  --tracking-head: -0.01em;
+
+  --radius-s: 3px;
+  --radius-m: 6px;
+  --radius-l: 10px;
+}
+
+/* Dark: follows the OS unless the page pins data-theme="light"; data-theme="dark" forces it.
+   The two blocks hold the same values, because CSS has no way to share them.
+   :where() keeps the selectors at the weight of a plain :root, so order alone decides. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    --bg: oklch(17% 0.012 262);                /* #0d0f15 page ground */
+    --surface: oklch(21% 0.014 262);           /* #15181f panels, inputs, cards */
+    --sunken: oklch(14% 0.01 262);             /* #07090d bands, wells, code blocks */
+
+    --ink: oklch(93% 0.008 262);               /* #e5e8ed text */
+    --ink-2: oklch(79% 0.012 262);             /* #b6bbc2 secondary text */
+    --ink-3: oklch(69% 0.015 262);             /* #969ca5 captions, meta */
+
+    --line: oklch(28% 0.014 262);              /* #252930 hairlines */
+    --line-strong: oklch(54% 0.02 262);        /* #686f7b input borders, table head rule */
+
+    --accent: oklch(70% 0.13 262);             /* #719def primary action, current selection */
+    --accent-hover: oklch(74% 0.13 262);       /* #7daafd the action under the pointer */
+    --accent-ink: oklch(16% 0.03 262);         /* #060d1a text on --accent */
+    --accent-soft: oklch(28% 0.06 262);        /* #182846 selected rows, tints */
+
+    --link: oklch(76% 0.11 262);               /* #8bb1f7 link text */
+    --focus: oklch(76% 0.12 262);              /* #87b1fd focus ring */
+
+    --ok: oklch(77% 0.14 150);                 /* #6ccd83 success */
+    --ok-soft: oklch(26% 0.045 150);           /* #122a18 */
+    --warn: oklch(81% 0.12 80);                /* #e9b860 warning */
+    --warn-soft: oklch(27% 0.04 80);           /* #31240e */
+    --err: oklch(73% 0.15 25);                 /* #f87e77 error */
+    --err-soft: oklch(26% 0.06 25);            /* #3c1715 */
+
+    --shadow-1: 0 0 0 1px var(--line);
+    --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+    --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+  }
+}
+:root:where([data-theme="dark"]) {
+  --bg: oklch(17% 0.012 262);                /* #0d0f15 page ground */
+  --surface: oklch(21% 0.014 262);           /* #15181f panels, inputs, cards */
+  --sunken: oklch(14% 0.01 262);             /* #07090d bands, wells, code blocks */
+
+  --ink: oklch(93% 0.008 262);               /* #e5e8ed text */
+  --ink-2: oklch(79% 0.012 262);             /* #b6bbc2 secondary text */
+  --ink-3: oklch(69% 0.015 262);             /* #969ca5 captions, meta */
+
+  --line: oklch(28% 0.014 262);              /* #252930 hairlines */
+  --line-strong: oklch(54% 0.02 262);        /* #686f7b input borders, table head rule */
+
+  --accent: oklch(70% 0.13 262);             /* #719def primary action, current selection */
+  --accent-hover: oklch(74% 0.13 262);       /* #7daafd the action under the pointer */
+  --accent-ink: oklch(16% 0.03 262);         /* #060d1a text on --accent */
+  --accent-soft: oklch(28% 0.06 262);        /* #182846 selected rows, tints */
+
+  --link: oklch(76% 0.11 262);               /* #8bb1f7 link text */
+  --focus: oklch(76% 0.12 262);              /* #87b1fd focus ring */
+
+  --ok: oklch(77% 0.14 150);                 /* #6ccd83 success */
+  --ok-soft: oklch(26% 0.045 150);           /* #122a18 */
+  --warn: oklch(81% 0.12 80);                /* #e9b860 warning */
+  --warn-soft: oklch(27% 0.04 80);           /* #31240e */
+  --err: oklch(73% 0.15 25);                 /* #f87e77 error */
+  --err-soft: oklch(26% 0.06 25);            /* #3c1715 */
+
+  --shadow-1: 0 0 0 1px var(--line);
+  --shadow-2: 0 0 0 1px var(--line), 0 8px 24px -8px oklch(0% 0 0 / 0.5);
+  --shadow-3: 0 0 0 1px var(--line), 0 24px 48px -12px oklch(0% 0 0 / 0.6);
+}
+:root:where([data-theme="light"]) { color-scheme: light; }
+:root:where([data-theme="dark"]) { color-scheme: dark; }
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 16.5, ink/surface 17.5, ink/sunken 15.1, ink-2/bg 9.3
+     ink-2/surface 9.9, ink-3/bg 6.1, ink-3/surface 6.4, ink-3/sunken 5.6
+     accent-ink/accent 7.2, accent-ink/accent-hover 9.0, accent/bg 6.9, link/bg 6.9
+     link/surface 7.3, ink/accent-soft 14.4, line-strong/bg 3.5, line-strong/surface 3.7
+     focus/bg 4.7, focus/surface 5.0, ok/bg 6.8, warn/bg 6.8
+     err/bg 6.7, ink/ok-soft 15.1, ink/warn-soft 14.9, ink/err-soft 14.7
+   dark:
+     ink/bg 15.6, ink/surface 14.4, ink/sunken 16.2, ink-2/bg 9.9
+     ink-2/surface 9.2, ink-3/bg 6.9, ink-3/surface 6.4, ink-3/sunken 7.2
+     accent-ink/accent 7.2, accent-ink/accent-hover 8.4, accent/bg 7.1, link/bg 8.9
+     link/surface 8.2, ink/accent-soft 11.9, line-strong/bg 3.8, line-strong/surface 3.5
+     focus/bg 8.9, focus/surface 8.2, ok/bg 9.7, warn/bg 10.5
+     err/bg 7.5, ink/ok-soft 12.5, ink/warn-soft 12.3, ink/err-soft 12.9
+   contrast:end */

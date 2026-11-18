@@ -1,0 +1,63 @@
+/* fjord: cool blue-grey paper, slate ink, one petrol accent.
+   Suits: B2B product pages, logistics and finance tools, anything that has to look trustworthy without being bank-blue.
+   Mode: light. Colour posture: restrained (the accent stays under about 5% of a screen).
+   Type: Commissioner throughout, 600 for heads. Radius: small and consistent.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+   One mode only: the page looks like this whatever the OS setting, because a plain :root loaded
+   after the base file outranks its dark block.
+*/
+:root {
+  color-scheme: light;
+
+  --bg: oklch(97% 0.008 235);                /* #f0f6fa page ground */
+  --surface: oklch(99.2% 0.004 235);         /* #fafdff panels, inputs, cards */
+  --sunken: oklch(93.5% 0.012 235);          /* #e2ebf0 bands, wells, code blocks */
+
+  --ink: oklch(23% 0.03 245);                /* #101e2a text */
+  --ink-2: oklch(40% 0.03 245);              /* #3a4a57 secondary text */
+  --ink-3: oklch(49% 0.025 240);             /* #54636d captions, meta */
+
+  --line: oklch(88% 0.012 235);              /* #d0d9de hairlines */
+  --line-strong: oklch(60% 0.02 240);        /* #76828b input borders, table head rule */
+
+  --accent: oklch(45% 0.078 215);            /* #056070 primary action, current selection */
+  --accent-hover: oklch(40% 0.073 215);      /* #005160 the action under the pointer */
+  --accent-ink: oklch(99% 0.003 215);        /* #fafcfd text on --accent */
+  --accent-soft: oklch(92% 0.035 215);       /* #cbebf3 selected rows, tints */
+
+  --link: oklch(43% 0.076 215);              /* #005a6a link text */
+  --focus: oklch(50% 0.105 235);             /* #046b96 focus ring */
+
+  --ok: oklch(44% 0.11 155);                 /* #006436 success */
+  --ok-soft: oklch(93% 0.04 155);            /* #d4f0dc */
+  --warn: oklch(47% 0.1 75);                 /* #7b5100 warning */
+  --warn-soft: oklch(93% 0.05 85);           /* #f7e6c3 */
+  --err: oklch(48% 0.17 27);                 /* #a92321 error */
+  --err-soft: oklch(93% 0.03 25);            /* #fce1de */
+
+  --shadow-color: 23% 0.03 245;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap&subset=vietnamese */
+  --font-display: "Commissioner", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Commissioner", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 600;
+  --tracking-head: -0.02em;
+
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --radius-l: 14px;
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 15.5, ink/surface 16.5, ink/sunken 14.0, ink-2/bg 8.4
+     ink-2/surface 9.0, ink-3/bg 5.7, ink-3/surface 6.1, ink-3/sunken 5.2
+     accent-ink/accent 7.0, accent-ink/accent-hover 8.7, accent/bg 6.6, link/bg 7.2
+     link/surface 7.7, ink/accent-soft 13.4, line-strong/bg 3.6, line-strong/surface 3.8
+     focus/bg 5.4, focus/surface 5.8, ok/bg 6.7, warn/bg 6.4
+     err/bg 6.6, ink/ok-soft 13.9, ink/warn-soft 13.7, ink/err-soft 13.6
+   contrast:end */

@@ -11,6 +11,11 @@ eval_dataset/
 .artifact-sratch
 .claude
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/viet-studio/
 .impeccable/
 .state/
 .venv/

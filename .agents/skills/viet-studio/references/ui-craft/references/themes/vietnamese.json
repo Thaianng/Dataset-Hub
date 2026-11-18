@@ -1,0 +1,496 @@
+{
+ "checked": "2026-11-17",
+ "note": "Vietnamese coverage of each theme's faces, from the Google Fonts css2 API. Faces served from Fontshare are treated as not covering. 'swap' names the closest face that does cover; it changes the theme's voice slightly, so say so in the handover.",
+ "themes": {
+  "almanac": {
+   "covers": true,
+   "faces": [
+    "Hanken Grotesk",
+    "Newsreader",
+    "IBM Plex Mono"
+   ],
+   "swap": {}
+  },
+  "arcade": {
+   "covers": false,
+   "faces": [
+    "Bungee",
+    "Chivo",
+    "Silkscreen"
+   ],
+   "swap": {
+    "Silkscreen": "Tiny5"
+   }
+  },
+  "atelier": {
+   "covers": false,
+   "faces": [
+    "Hanken Grotesk",
+    "Sentient"
+   ],
+   "swap": {
+    "Sentient": "Literata"
+   }
+  },
+  "bloom": {
+   "covers": false,
+   "faces": [
+    "Geist Mono",
+    "Ranade",
+    "Gambarino"
+   ],
+   "swap": {
+    "Ranade": "Hanken Grotesk",
+    "Gambarino": "Noto Serif Display"
+   }
+  },
+  "blueprint": {
+   "covers": true,
+   "faces": [
+    "Chakra Petch",
+    "IBM Plex Sans",
+    "IBM Plex Mono"
+   ],
+   "swap": {}
+  },
+  "broadside": {
+   "covers": false,
+   "faces": [
+    "Six Caps",
+    "Bevan",
+    "Archivo Narrow"
+   ],
+   "swap": {
+    "Six Caps": "League Gothic"
+   }
+  },
+  "brutal": {
+   "covers": true,
+   "faces": [
+    "Libre Franklin"
+   ],
+   "swap": {}
+  },
+  "carnival": {
+   "covers": false,
+   "faces": [
+    "Big Shoulders Display",
+    "Golos Text"
+   ],
+   "swap": {
+    "Golos Text": "Be Vietnam Pro"
+   }
+  },
+  "cobalt": {
+   "covers": true,
+   "faces": [
+    "Familjen Grotesk",
+    "IBM Plex Sans",
+    "JetBrains Mono"
+   ],
+   "swap": {}
+  },
+  "console": {
+   "covers": false,
+   "faces": [
+    "Host Grotesk",
+    "Atkinson Hyperlegible Mono"
+   ],
+   "swap": {
+    "Host Grotesk": "Hanken Grotesk",
+    "Atkinson Hyperlegible Mono": "JetBrains Mono"
+   }
+  },
+  "coral": {
+   "covers": false,
+   "faces": [
+    "Geist Mono",
+    "General Sans"
+   ],
+   "swap": {
+    "General Sans": "Hanken Grotesk"
+   }
+  },
+  "darkroom": {
+   "covers": false,
+   "faces": [
+    "Sofia Sans Extra Condensed",
+    "Barlow"
+   ],
+   "swap": {
+    "Sofia Sans Extra Condensed": "Saira Extra Condensed"
+   }
+  },
+  "dose": {
+   "covers": false,
+   "faces": [
+    "Schibsted Grotesk",
+    "Instrument Sans",
+    "DM Mono"
+   ],
+   "swap": {
+    "Schibsted Grotesk": "Hanken Grotesk",
+    "Instrument Sans": "Geist",
+    "DM Mono": "Geist Mono"
+   }
+  },
+  "dusk": {
+   "covers": true,
+   "faces": [
+    "Wix Madefor Display",
+    "Wix Madefor Text"
+   ],
+   "swap": {}
+  },
+  "editorial": {
+   "covers": true,
+   "faces": [
+    "Bricolage Grotesque",
+    "Source Serif 4"
+   ],
+   "swap": {}
+  },
+  "formwork": {
+   "covers": true,
+   "faces": [
+    "Oswald",
+    "Archivo",
+    "Archivo Narrow"
+   ],
+   "swap": {}
+  },
+  "furrow": {
+   "covers": false,
+   "faces": [
+    "Red Hat Display",
+    "Red Hat Text",
+    "Red Hat Mono"
+   ],
+   "swap": {
+    "Red Hat Display": "Mona Sans",
+    "Red Hat Text": "Mona Sans",
+    "Red Hat Mono": "JetBrains Mono"
+   }
+  },
+  "garden": {
+   "covers": true,
+   "faces": [
+    "Vollkorn",
+    "Hanken Grotesk",
+    "Newsreader"
+   ],
+   "swap": {}
+  },
+  "grid": {
+   "covers": false,
+   "faces": [
+    "Radio Canada Big",
+    "Radio Canada"
+   ],
+   "swap": {
+    "Radio Canada Big": "Radio Canada"
+   }
+  },
+  "halftone": {
+   "covers": false,
+   "faces": [
+    "Ultra",
+    "Chivo"
+   ],
+   "swap": {
+    "Ultra": "Alfa Slab One"
+   }
+  },
+  "hedgerow": {
+   "covers": true,
+   "faces": [
+    "Prata",
+    "Manrope"
+   ],
+   "swap": {}
+  },
+  "hum": {
+   "covers": false,
+   "faces": [
+    "Chillax"
+   ],
+   "swap": {
+    "Chillax": "Lexend"
+   }
+  },
+  "ink": {
+   "covers": true,
+   "faces": [
+    "Epilogue",
+    "IBM Plex Mono"
+   ],
+   "swap": {}
+  },
+  "kiln": {
+   "covers": false,
+   "faces": [
+    "Geist",
+    "Boska"
+   ],
+   "swap": {
+    "Boska": "Playfair Display"
+   }
+  },
+  "loom": {
+   "covers": false,
+   "faces": [
+    "Libre Caslon Display",
+    "Hanken Grotesk",
+    "DM Mono"
+   ],
+   "swap": {
+    "Libre Caslon Display": "Cormorant Garamond",
+    "DM Mono": "Geist Mono"
+   }
+  },
+  "lumen": {
+   "covers": false,
+   "faces": [
+    "Instrument Serif",
+    "Geist",
+    "Geist Mono"
+   ],
+   "swap": {
+    "Instrument Serif": "Noto Serif Display"
+   }
+  },
+  "manifesto": {
+   "covers": true,
+   "faces": [
+    "Anton",
+    "Public Sans"
+   ],
+   "swap": {}
+  },
+  "midnight": {
+   "covers": true,
+   "faces": [
+    "Mona Sans"
+   ],
+   "swap": {}
+  },
+  "newsprint": {
+   "covers": false,
+   "faces": [
+    "Zilla Slab",
+    "Spectral",
+    "Libre Franklin"
+   ],
+   "swap": {
+    "Zilla Slab": "Montagu Slab"
+   }
+  },
+  "overprint": {
+   "covers": true,
+   "faces": [
+    "Anybody",
+    "Archivo",
+    "Archivo Narrow"
+   ],
+   "swap": {}
+  },
+  "pasteup": {
+   "covers": true,
+   "faces": [
+    "League Gothic",
+    "Newsreader"
+   ],
+   "swap": {}
+  },
+  "piste": {
+   "covers": true,
+   "faces": [
+    "Barlow Condensed",
+    "Barlow"
+   ],
+   "swap": {}
+  },
+  "refract": {
+   "covers": false,
+   "faces": [
+    "Funnel Display",
+    "Funnel Sans"
+   ],
+   "swap": {
+    "Funnel Display": "Bricolage Grotesque",
+    "Funnel Sans": "Hanken Grotesk"
+   }
+  },
+  "ribbon": {
+   "covers": false,
+   "faces": [
+    "Instrument Sans",
+    "Figtree",
+    "JetBrains Mono"
+   ],
+   "swap": {
+    "Instrument Sans": "Geist",
+    "Figtree": "Be Vietnam Pro"
+   }
+  },
+  "rim": {
+   "covers": false,
+   "faces": [
+    "Geist Mono",
+    "Switzer"
+   ],
+   "swap": {
+    "Switzer": "Inter Tight"
+   }
+  },
+  "riso": {
+   "covers": false,
+   "faces": [
+    "Literata",
+    "Cabinet Grotesk"
+   ],
+   "swap": {
+    "Cabinet Grotesk": "Bricolage Grotesque"
+   }
+  },
+  "solstice": {
+   "covers": true,
+   "faces": [
+    "Yeseva One",
+    "Archivo",
+    "Archivo Narrow"
+   ],
+   "swap": {}
+  },
+  "specimen": {
+   "covers": false,
+   "faces": [
+    "Bodoni Moda",
+    "Geist",
+    "Geist Mono"
+   ],
+   "swap": {
+    "Bodoni Moda": "Libre Bodoni"
+   }
+  },
+  "spore": {
+   "covers": false,
+   "faces": [
+    "Young Serif",
+    "Instrument Sans"
+   ],
+   "swap": {
+    "Young Serif": "Fraunces",
+    "Instrument Sans": "Geist"
+   }
+  },
+  "sport": {
+   "covers": false,
+   "faces": [
+    "Saira Condensed",
+    "Albert Sans",
+    "JetBrains Mono"
+   ],
+   "swap": {
+    "Albert Sans": "Hanken Grotesk"
+   }
+  },
+  "squeeze": {
+   "covers": false,
+   "faces": [
+    "Gabarito",
+    "Manrope"
+   ],
+   "swap": {
+    "Gabarito": "Lexend"
+   }
+  },
+  "sticker": {
+   "covers": false,
+   "faces": [
+    "Bowlby One SC",
+    "Sofia Sans"
+   ],
+   "swap": {
+    "Bowlby One SC": "Dela Gothic One",
+    "Sofia Sans": "Hanken Grotesk"
+   }
+  },
+  "studio": {
+   "covers": false,
+   "faces": [
+    "Hedvig Letters Serif",
+    "Geist",
+    "Sofia Sans Extra Condensed"
+   ],
+   "swap": {
+    "Hedvig Letters Serif": "Source Serif 4",
+    "Sofia Sans Extra Condensed": "Saira Extra Condensed"
+   }
+  },
+  "terminal": {
+   "covers": false,
+   "faces": [
+    "Martian Mono"
+   ],
+   "swap": {
+    "Martian Mono": "JetBrains Mono"
+   }
+  },
+  "terrazzo": {
+   "covers": false,
+   "faces": [
+    "Syne",
+    "Onest",
+    "JetBrains Mono"
+   ],
+   "swap": {
+    "Syne": "Unbounded"
+   }
+  },
+  "ultraviolet": {
+   "covers": false,
+   "faces": [
+    "Outfit",
+    "Onest"
+   ],
+   "swap": {
+    "Outfit": "Lexend"
+   }
+  },
+  "vantage": {
+   "covers": true,
+   "faces": [
+    "Geologica"
+   ],
+   "swap": {}
+  },
+  "vellum": {
+   "covers": true,
+   "faces": [
+    "Grenze Gotisch",
+    "Grenze",
+    "Hanken Grotesk"
+   ],
+   "swap": {}
+  },
+  "wayfind": {
+   "covers": true,
+   "faces": [
+    "Chivo Mono"
+   ],
+   "swap": {}
+  },
+  "werkstatt": {
+   "covers": false,
+   "faces": [
+    "Jost",
+    "Karla"
+   ],
+   "swap": {
+    "Jost": "League Spartan",
+    "Karla": "Hanken Grotesk"
+   }
+  }
+ }
+}

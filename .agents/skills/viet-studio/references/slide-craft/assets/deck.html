@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tổng kết quý III: dự án Lịch Hẹn (deck mẫu)</title>
+<meta name="description" content="Deck mẫu 13 slide, 12 bố cục, tỉ lệ 16:9. Dữ liệu trong deck là dữ liệu mẫu.">
+<!--
+  SLIDE-CRAFT DECK
+  One <section class="slide slide--LAYOUT"> per slide. The twelve layouts:
+    slide--title    slide--section  slide--statement  slide--number
+    slide--figures  slide--chart    slide--compare    slide--process
+    slide--image    slide--quote    slide--table      slide--close
+  A content slide holds, in this order: <p class="kicker">, <h2> (the claim),
+  <div class="body">, <aside class="notes">. Copy a whole section and change its content;
+  do not move the title or resize type on a single slide.
+
+  Units. Every size is written as calc(N * var(--u)), where N is pixels on a 1920 by 1080
+  slide. The slide scales to any screen and prints at exactly 1920 by 1080.
+
+  Keys. Right, Down, Space, PageDown: next step or slide. Left, Up, PageUp: back.
+  Home, End: first, last. N: speaker notes. O: overview grid. F: full screen.
+  T: light or dark. Swipe on touch screens. The address keeps the slide (#5);
+  #overview opens the grid, which is also the contact sheet.
+
+  Builds. Give an element data-step="1", "2"... and it appears on the next key press.
+  Opening a slide by its address, going backwards, printing and the overview show every step.
+
+  Print. Ctrl or Cmd + P, Save as PDF, margins none: one slide per page.
+  Add class="print-notes" to <html> to print each slide with its notes underneath.
+
+  Theme. Set data-theme="light" or "dark" on <html>; without it the system setting decides.
+  Footer text is the --footer string on <main class="deck">.
+
+  SAMPLE DATA: the project, people, numbers and dates below are invented.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&display=swap">
+<style>
+/* ---------- Tokens. Same names as the kit's base.css; retheme here and nowhere else. */
+:root {
+  color-scheme: light;
+  --bg: #f4f4f0;            /* slide ground */
+  --surface: #fbfbf8;       /* panels */
+  --sunken: #e7e8e3;        /* image frame, wells */
+  --ink: #12161f;           /* titles, figures, text that must be read */
+  --ink-2: #474d5a;         /* secondary text */
+  --ink-3: #666c78;         /* labels, footer; 4.5:1 on --bg */
+  --line: #d5d7d2;          /* hairlines */
+  --line-strong: #7f8590;   /* rules that carry structure, the grey chart series */
+  --accent: #2443c9;        /* one meaning: the thing on this slide to look at */
+  --accent-ink: #ffffff;
+  --accent-soft: #dfe4fa;
+  --focus: #2443c9;
+  --ok: #1c6e37;
+  --warn: #7d5200;
+  --warn-soft: #f5e9cc;
+  --err: #ae2319;
+
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Fraunces", "Noto Serif", "Times New Roman", Times, serif;
+  --font-display: var(--font-serif);
+  --font-body: var(--font-sans);
+  --weight-head: 400;
+  --tracking-head: -0.02em;
+  --leading-tight: 1.14;    /* no tighter: stacked Vietnamese marks collide */
+  --leading-body: 1.4;
+
+  --dur: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+/* Dark tokens. Used by the dark theme and, in the light theme, by the three structural
+   layouts (title, section, close), so a dark slide always means "the deck is turning". */
+:root[data-theme="dark"], .slide--title, .slide--section, .slide--close {
+  --bg: #12161f;
+  --surface: #1a1f2b;
+  --sunken: #0b0e14;
+  --ink: #f1f2ee;
+  --ink-2: #b9bfcb;
+  --ink-3: #8d94a3;
+  --line: #2b3140;
+  --line-strong: #6b7384;
+  --accent: #9db0ff;
+  --accent-ink: #0b1233;
+  --accent-soft: #1d2750;
+  --focus: #9db0ff;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12161f; --surface: #1a1f2b; --sunken: #0b0e14;
+    --ink: #f1f2ee; --ink-2: #b9bfcb; --ink-3: #8d94a3;
+    --line: #2b3140; --line-strong: #6b7384;
+    --accent: #9db0ff; --accent-ink: #0b1233; --accent-soft: #1d2750; --focus: #9db0ff;
+  }
+}
+
+/* ---------- Reset */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: #08090c; color: var(--ink); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, ol, figure, blockquote, table { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+svg { display: block; }
+table { border-collapse: collapse; width: 100%; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- The slide: a 1920 by 1080 design space. --u is one design pixel. */
+.deck {
+  --slide-w: min(100vw, 177.7778vh);
+  --u: calc(var(--slide-w) / 1920);
+  --notes-h: 0px;
+  /* Type scale: six steps, each about 1.4 times the last; at most four on any one slide. */
+  --text-sm: calc(24 * var(--u));    /* label: kicker, footer, axis, table head. Minimum on a slide. */
+  --text-md: calc(32 * var(--u));    /* body */
+  --text-lg: calc(44 * var(--u));    /* lead: the one sentence under a number, asks */
+  --text-2xl: calc(64 * var(--u));   /* title of every content slide */
+  --text-3xl: calc(96 * var(--u));   /* display: cover, section divider, statement */
+  --text-fig: calc(144 * var(--u));  /* key figures */
+  --text-num: calc(480 * var(--u));  /* the one oversize number */
+  /* Space: 8-pixel unit */
+  --space-1: calc(8 * var(--u));
+  --space-2: calc(16 * var(--u));
+  --space-3: calc(24 * var(--u));
+  --space-4: calc(32 * var(--u));
+  --space-5: calc(48 * var(--u));
+  --space-6: calc(64 * var(--u));
+  --space-7: calc(96 * var(--u));
+  /* Safe margins and the fixed rows */
+  --margin-x: calc(120 * var(--u));
+  --margin-top: calc(88 * var(--u));
+  --margin-bottom: calc(128 * var(--u));
+  --row-kicker: calc(52 * var(--u));   /* title starts at y = 140 */
+  --row-title: calc(200 * var(--u));   /* body starts at y = 340 whether the title has one line or two */
+  --body-drop: calc(96 * var(--u));    /* figures, columns, steps, tables and asks all hang from one rule at y = 436 */
+  counter-reset: slide;
+  display: grid; justify-content: center; gap: 2vh; padding-block: 2vh;
+}
+.slide {
+  position: relative; overflow: hidden;
+  width: var(--slide-w); height: calc(var(--slide-w) * 0.5625 + var(--notes-h));
+  padding: var(--margin-top) var(--margin-x) calc(var(--margin-bottom) + var(--notes-h));
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--row-kicker) var(--row-title) minmax(0, 1fr);
+  background: var(--bg); color: var(--ink);
+  font: 400 var(--text-md)/var(--leading-body) var(--font-body);
+  counter-increment: slide;
+  print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.slide:focus { outline: none; }
+/* Footer: deck name left, slide number right, same place on every slide. */
+.slide::before, .slide::after {
+  position: absolute; bottom: calc(48 * var(--u) + var(--notes-h));
+  font-size: var(--text-sm); line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums;
+}
+.slide::before { content: var(--footer, ""); left: var(--margin-x); }
+.slide::after { content: counter(slide); right: var(--margin-x); }
+.slide--title::after { content: none; }
+
+.kicker { grid-row: 1; font-size: var(--text-sm); line-height: 1.2; font-weight: 500; letter-spacing: 0.01em; color: var(--ink-3); }
+.kicker b { font-weight: 500; color: var(--accent); margin-right: 0.6em; }
+.slide h1, .slide h2 {
+  font-family: var(--font-display); font-weight: var(--weight-head);
+  letter-spacing: var(--tracking-head); line-height: var(--leading-tight);
+  text-wrap: balance; margin-left: -0.03em;
+}
+.slide > h2 { grid-row: 2; font-size: var(--text-2xl); max-width: calc(1480 * var(--u)); }
+.slide h1 em, .slide h2 em, .lead em { font-style: normal; color: var(--accent); }
+.body { grid-row: 3; min-height: 0; }
+.lead { font-size: var(--text-lg); line-height: 1.3; color: var(--ink-2); text-wrap: pretty; }
+.label { font-size: var(--text-sm); line-height: 1.35; color: var(--ink-3); }
+.fig { font-family: var(--font-display); font-weight: 340; font-size: var(--text-fig); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: lining-nums tabular-nums; }
+.notes { display: none; }
+
+/* ---------- 1. Title */
+.slide--title, .slide--section { display: flex; flex-direction: column; }
+.slide--title .kicker { color: var(--ink-2); }
+.slide--title h1 { margin-top: auto; font-size: var(--text-3xl); font-weight: 360; letter-spacing: -0.028em; max-width: calc(1500 * var(--u)); }
+.slide--title .lead { margin-top: var(--space-4); max-width: calc(1100 * var(--u)); }
+.meta { display: flex; gap: var(--space-6); margin-top: var(--space-7); padding-top: var(--space-3); border-top: 1px solid var(--line-strong); font-size: var(--text-sm); color: var(--ink-2); }
+.meta span:last-child { margin-left: auto; }
+.slide--title::before { content: none; }
+
+/* ---------- 2. Section divider */
+.slide--section h2 { margin-top: auto; font-size: var(--text-3xl); font-weight: 360; letter-spacing: -0.028em; max-width: calc(1300 * var(--u)); }
+.slide--section .lead { margin-top: var(--space-4); margin-bottom: var(--space-7); max-width: calc(1000 * var(--u)); }
+
+/* ---------- 3. Statement: one sentence, nothing else */
+.slide--statement > h2 { grid-row: 2 / 4; align-self: center; font-size: var(--text-3xl); font-weight: 360; letter-spacing: -0.028em; max-width: calc(1520 * var(--u)); padding-bottom: var(--space-6); }
+
+/* ---------- 4. Big number */
+.slide--number .body { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-7); align-items: end; }
+.num { font-family: var(--font-display); font-weight: 300; font-size: var(--text-num); line-height: 0.8; letter-spacing: -0.045em; color: var(--accent); margin-left: -0.05em; font-variant-numeric: lining-nums; }
+.num small { font-size: 0.5em; font-weight: 300; letter-spacing: -0.02em; margin-left: 0.04em; }
+.slide--number .lead { max-width: calc(600 * var(--u)); padding-bottom: calc(6 * var(--u)); }
+.lead + .label { margin-top: var(--space-3); }
+
+/* ---------- 5. Two or three key figures */
+.figures { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: var(--space-6); align-content: start; padding-top: var(--body-drop); }
+.figures li { padding-top: var(--space-5); border-top: calc(2 * var(--u)) solid var(--ink); }
+.figures .fig { display: block; }
+.fig small { font-size: var(--text-lg); letter-spacing: 0; color: var(--ink-3); margin-left: 0.2em; }
+.figures .what { display: block; margin-top: var(--space-5); font-size: var(--text-md); line-height: 1.3; }
+.figures .label { display: block; margin-top: var(--space-1); }
+
+/* ---------- 6. Chart */
+.slide--chart .body svg { width: 100%; height: 100%; overflow: visible; }
+.plot text { font-family: var(--font-body); font-size: 24px; fill: var(--ink-3); }
+.plot .axis { stroke: var(--line-strong); stroke-width: 2; }
+.plot .mute { fill: none; stroke: var(--line-strong); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.plot .main { fill: none; stroke: var(--accent); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot-main { fill: var(--accent); }
+.plot .dot-mute { fill: var(--line-strong); }
+.plot .event { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 3 9; stroke-linecap: round; }
+.plot .v-main { fill: var(--accent); font-size: 44px; font-weight: 500; font-family: var(--font-display); }
+.plot .v-mute { fill: var(--ink-2); font-size: 44px; font-family: var(--font-display); }
+.plot .s-main { fill: var(--accent); font-weight: 500; }
+.plot .note { fill: var(--ink); font-weight: 500; }
+
+/* ---------- 7. Comparison */
+.compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-7); align-content: start; padding-top: var(--body-drop); }
+.compare > div { padding-top: var(--space-4); border-top: calc(2 * var(--u)) solid var(--line-strong); }
+.compare > .is-key { border-top-color: var(--accent); }
+.compare .label { font-weight: 500; }
+.compare .is-key .label { color: var(--accent); }
+.compare .fig { display: block; margin-top: var(--space-4); color: var(--ink-2); }
+.compare .is-key .fig { color: var(--accent); }
+.compare ul { margin-top: var(--space-5); display: grid; gap: var(--space-1); color: var(--ink-2); }
+.compare .is-key ul { color: var(--ink); }
+
+/* ---------- 8. Process or timeline */
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; padding-top: var(--body-drop); }
+.steps li { position: relative; padding: var(--space-5) var(--space-5) 0 0; border-top: calc(2 * var(--u)) solid var(--line-strong); }
+.steps li::before { content: ""; position: absolute; left: 0; top: calc(-9 * var(--u)); width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: 50%; background: var(--ink); }
+.steps .when { display: block; font-size: var(--text-sm); font-weight: 500; color: var(--ink-3); }
+.steps .what { display: block; margin-top: var(--space-2); font-family: var(--font-display); font-size: var(--text-lg); line-height: 1.16; letter-spacing: -0.015em; text-wrap: balance; }
+.steps .label { display: block; margin-top: var(--space-2); }
+.steps .is-key::before { background: var(--accent); }
+.steps .is-key .when, .steps .is-key .what { color: var(--accent); }
+
+/* ---------- 9. Image with caption: text on the left half, picture bleeding off the right */
+.slide--image { grid-template-columns: minmax(0, calc(800 * var(--u))) minmax(0, 1fr); }
+.slide--image > h2 { max-width: none; }
+.slide--image .body { display: flex; flex-direction: column; justify-content: end; }
+.slide--image .lead { max-width: calc(640 * var(--u)); }
+.frame { position: absolute; top: 0; right: 0; bottom: var(--notes-h); width: calc(880 * var(--u)); background: var(--sunken); overflow: hidden; }
+.frame > img, .frame > svg { width: 100%; height: 100%; object-fit: cover; }
+.slide--image::after { color: var(--ink-2); }
+
+/* ---------- 10. Quote */
+.slide--quote blockquote { grid-row: 2 / 4; align-self: center; padding-bottom: var(--space-6); max-width: calc(1440 * var(--u)); }
+.slide--quote blockquote p { font-family: var(--font-display); font-weight: 340; font-size: var(--text-2xl); line-height: 1.22; letter-spacing: -0.02em; text-wrap: balance; hanging-punctuation: first; text-indent: -0.42em; }
+.slide--quote footer { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--line-strong); font-size: var(--text-sm); color: var(--ink-2); display: inline-block; padding-right: var(--space-7); }
+.slide--quote footer b { font-weight: 600; color: var(--ink); }
+
+/* ---------- 11. Table, kept small: five rows and four columns at most */
+.slide--table .body { padding-top: var(--body-drop); }
+.slide--table table { border-top: calc(2 * var(--u)) solid var(--ink); }
+.slide--table th, .slide--table td { padding: var(--space-3) var(--space-5) var(--space-3) 0; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--line); }
+.slide--table thead th { font-size: var(--text-sm); font-weight: 500; color: var(--ink-3); border-bottom-color: var(--line-strong); }
+.slide--table tbody th { font-weight: 500; }
+.slide--table td { color: var(--ink-2); }
+.slide--table .is-key { color: var(--accent); font-weight: 600; }
+.slide--table .n { text-align: right; font-variant-numeric: tabular-nums; }   /* number cells */
+
+/* ---------- 12. Closing with the ask */
+.asks { display: grid; align-content: start; padding-top: var(--body-drop); counter-reset: ask; }
+.asks li:first-child { border-top: calc(2 * var(--u)) solid var(--ink); }
+.asks li { counter-increment: ask; display: grid; grid-template-columns: calc(120 * var(--u)) minmax(0, 1fr) auto; align-items: baseline; padding: var(--space-4) 0; border-top: 1px solid var(--line); font-family: var(--font-display); font-size: var(--text-lg); line-height: 1.2; letter-spacing: -0.015em; }
+.asks li:last-child { border-bottom: 1px solid var(--line); }
+.asks li::before { content: counter(ask); color: var(--accent); }
+.asks .label { font-family: var(--font-body); font-size: var(--text-md); letter-spacing: 0; color: var(--ink-2); }
+
+/* ---------- Presenting (JavaScript on): one slide at a time, one transition for the whole deck */
+.js body { overflow: hidden; }
+.js .deck { position: fixed; inset: 0; display: block; padding: 0; }
+.js .slide { position: absolute; left: 50%; top: 50%; translate: -50% -50%; visibility: hidden; opacity: 0; transition: opacity var(--dur) var(--ease), visibility 0s var(--dur); }
+.js .slide.is-current { visibility: visible; opacity: 1; transition: opacity var(--dur) var(--ease); }
+.js .slide.is-building [data-step] { opacity: 0; transition: opacity var(--dur) var(--ease); }
+.js .slide.is-building [data-step].is-shown { opacity: 1; }
+.progress { display: none; }
+.js .progress { display: block; position: fixed; inset: auto 0 0 0; z-index: 2; height: 3px; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width var(--dur) var(--ease); }
+.notes-panel { position: fixed; right: 16px; bottom: 16px; z-index: 3; width: min(34rem, calc(100vw - 32px)); max-height: 42vh; overflow-y: auto; padding: 16px 20px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 8px; font: 400 17px/1.55 var(--font-body); }
+.notes-panel h2 { margin-bottom: 6px; font: 600 12px/1.4 var(--font-body); letter-spacing: 0.04em; color: var(--ink-3); }
+
+/* ---------- Overview grid (O, or #overview): also the contact sheet */
+.js.is-overview body { overflow: auto; }
+.js.is-overview .deck { position: static; --slide-w: calc((100vw - 100px) / 4); display: grid; grid-template-columns: repeat(4, var(--slide-w)); justify-content: center; gap: 20px; padding: 20px; }
+.js.is-overview .slide { position: relative; left: auto; top: auto; translate: none; visibility: visible; opacity: 1; cursor: pointer; transition: none; }
+.js.is-overview .slide.is-current { outline: 3px solid var(--accent); outline-offset: 3px; }
+.js.is-overview .slide [data-step] { opacity: 1; }
+.js.is-overview .progress, .js.is-overview .notes-panel { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* ---------- Print: one slide per page at 1920 by 1080 */
+@page { size: 1920px 1080px; margin: 0; }
+@page handout { size: 1920px 1500px; margin: 0; }
+@media print {
+  html, body { overflow: visible !important; background: none; }
+  .deck, .js .deck, .js.is-overview .deck { --slide-w: 1920px; position: static; display: block; padding: 0; }
+  .slide, .js .slide { position: relative; left: auto; top: auto; translate: none; visibility: visible; opacity: 1; break-after: page; break-inside: avoid; transition: none; outline: none !important; }
+  .slide:last-child { break-after: auto; }
+  .js .slide [data-step] { opacity: 1 !important; }
+  .progress, .notes-panel, .visually-hidden { display: none !important; }
+  .print-notes .deck { --notes-h: 420px; }
+  .print-notes .slide { page: handout; }
+  .print-notes .notes { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 420px; padding: 44px 120px; background: #fff; color: #111; border-top: 2px solid #111; font: 400 30px/1.45 var(--font-body); }
+}
+</style>
+</head>
+<body>
+
+<main class="deck" id="deck" style='--footer: "Dự án Lịch Hẹn · Tổng kết quý III/2026 · Dữ liệu mẫu"'>
+
+  <!-- 1. Title: what this is, for whom, when. -->
+  <section class="slide slide--title" data-sample>
+    <p class="kicker">Dự án Lịch Hẹn · Báo cáo ban điều hành · Dữ liệu mẫu</p>
+    <h1>Tổng kết quý III:<br>tăng trưởng, rủi ro và đề xuất</h1>
+    <p class="lead">Đặt lịch khám trực tuyến cho chuỗi 8 phòng khám</p>
+    <p class="meta"><span>Trần Thu Hà, quản lý sản phẩm</span><span>Họp ban điều hành</span><span><time datetime="2026-10-08">08/10/2026</time></span></p>
+    <aside class="notes">Chào cả phòng. Mười lăm phút: kết quả quý III, ba rủi ro, rồi ba việc tôi cần ban điều hành duyệt ngay hôm nay.</aside>
+  </section>
+
+  <!-- 2. Statement: the one thing they should remember, said first. -->
+  <section class="slide slide--statement" data-sample>
+    <p class="kicker">Điều cần nhớ</p>
+    <h2>Đặt lịch trực tuyến đã thành kênh chính. Giờ là lúc <em>mở rộng trước Tết</em>.</h2>
+    <aside class="notes">Nếu chỉ nhớ một câu thì là câu này. Phần còn lại của buổi họp là bằng chứng cho vế đầu và kế hoạch cho vế sau.</aside>
+  </section>
+
+  <!-- 3. Section divider -->
+  <section class="slide slide--section">
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Quý III vượt cả ba mục tiêu</h2>
+    <p class="lead">Lượt hẹn, mức hài lòng và tỷ lệ bỏ hẹn</p>
+    <aside class="notes">Phần một, khoảng sáu phút. Đi nhanh qua số liệu, dừng lâu ở biểu đồ.</aside>
+  </section>
+
+  <!-- 4. Big number: the number is the point. -->
+  <section class="slide slide--number" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Hơn 6 trên 10 lượt hẹn nay được đặt trực tuyến</h2>
+    <div class="body">
+      <p class="num">62<small>%</small></p>
+      <div>
+        <p class="lead">lượt hẹn tháng 9 đến từ ứng dụng và Zalo, tăng từ 38% hồi tháng 6.</p>
+        <p class="label">Nguồn: hệ thống đặt lịch, 8 phòng khám</p>
+      </div>
+    </div>
+    <aside class="notes">Tháng 6 mới có 38%. Ba tháng sau, điện thoại và quầy lễ tân đã thành kênh phụ. Đây là thay đổi lớn nhất của quý.</aside>
+  </section>
+
+  <!-- 5. Key figures: two or three, never five. -->
+  <section class="slide slide--figures" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Cả ba chỉ số chính đều vượt mục tiêu quý</h2>
+    <div class="body">
+      <ul class="figures">
+        <li><span class="fig">38.300</span><span class="what">lượt hẹn trong quý</span><span class="label">Mục tiêu 35.000</span></li>
+        <li><span class="fig">4,6<small>/ 5</small></span><span class="what">điểm hài lòng của bệnh nhân</span><span class="label">Mục tiêu 4,3</span></li>
+        <li><span class="fig">9%</span><span class="what">lượt hẹn bị bỏ</span><span class="label">Mục tiêu dưới 12%</span></li>
+      </ul>
+    </div>
+    <aside class="notes">Lượt hẹn vượt 9%. Điểm hài lòng lấy từ 6.100 phiếu khảo sát sau khám. Tỷ lệ bỏ hẹn là con số tôi sẽ nói kỹ ở hai slide tới.</aside>
+  </section>
+
+  <!-- 6. Chart: the title states the finding; labels sit on the lines. -->
+  <section class="slide slide--chart" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Lượt đặt trực tuyến tăng gấp đôi sau khi có nhắc lịch qua Zalo</h2>
+    <div class="body">
+      <svg class="plot" viewBox="0 0 1680 612" role="img" aria-labelledby="c1t c1d">
+        <title id="c1t">Lượt hẹn mỗi tháng theo kênh, tháng 4 đến tháng 9</title>
+        <desc id="c1d">Kênh trực tuyến tăng từ 3.100 lên 8.600 lượt mỗi tháng, vượt kênh điện thoại và tại quầy (giảm từ 6.600 xuống 5.300) trong tháng 8.</desc>
+        <line class="axis" x1="60" x2="1380" y1="520" y2="520"/>
+        <g text-anchor="middle">
+          <text x="60" y="566">T4</text><text x="324" y="566">T5</text><text x="588" y="566">T6</text>
+          <text x="852" y="566">T7</text><text x="1116" y="566">T8</text><text x="1380" y="566">T9</text>
+        </g>
+        <line class="event" x1="852" x2="852" y1="36" y2="506"/>
+        <text class="note" x="828" y="52" text-anchor="end">Tháng 7: bật nhắc lịch qua Zalo</text>
+        <polyline class="mute" points="60,168 324,173 588,184 852,205 1116,227 1380,237"/>
+        <polyline class="main" points="60,355 324,339 588,312 852,221 1116,125 1380,61"/>
+        <circle class="dot-mute" cx="60" cy="168" r="8"/><circle class="dot-mute" cx="1380" cy="237" r="8"/>
+        <circle class="dot-main" cx="60" cy="355" r="11"/><circle class="dot-main" cx="1380" cy="61" r="11"/>
+        <text x="60" y="140">6.600</text>
+        <text class="s-main" x="60" y="404">3.100</text>
+        <text class="v-main" x="1416" y="64">8.600</text>
+        <text class="s-main" x="1416" y="102">Trực tuyến</text>
+        <text class="v-mute" x="1416" y="244">5.300</text>
+        <text x="1416" y="282">Điện thoại, tại quầy</text>
+      </svg>
+    </div>
+    <aside class="notes">Nhìn đường màu xanh. Ba tháng đầu gần như đi ngang. Tháng 7 bật nhắc lịch qua Zalo, bệnh nhân bấm vào tin nhắn để đặt lần sau, và đường xanh cắt đường xám trong tháng 8.</aside>
+  </section>
+
+  <!-- 7. Comparison: two columns, same rows, the key side in the accent. -->
+  <section class="slide slide--compare" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Nhắc lịch tự động giảm gần một nửa số lượt bỏ hẹn</h2>
+    <div class="body">
+      <div class="compare">
+        <div>
+          <p class="label">Quý II · lễ tân gọi điện nhắc</p>
+          <span class="fig">17%</span>
+          <ul><li>Nhắc được 6 trên 10 bệnh nhân</li><li>Lễ tân mất 2 giờ mỗi ngày</li></ul>
+        </div>
+        <div class="is-key">
+          <p class="label">Quý III · Zalo nhắc trước 24 giờ</p>
+          <span class="fig">9%</span>
+          <ul><li>Nhắc được mọi bệnh nhân có Zalo</li><li>Lễ tân còn 20 phút mỗi ngày</li></ul>
+        </div>
+      </div>
+    </div>
+    <aside class="notes">Mỗi lượt bỏ hẹn là một khung giờ bác sĩ ngồi không. Từ 17% xuống 9% tương đương khoảng 1.000 khung giờ được dùng lại trong quý.</aside>
+  </section>
+
+  <!-- 8. Image with caption: one picture in the same frame every time. Replace the <svg> with <img>. -->
+  <section class="slide slide--image" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <h2>Bệnh nhân đặt xong một lịch hẹn trong ba bước</h2>
+    <div class="body">
+      <p class="lead">Chọn bác sĩ, chọn giờ, xác nhận. Trung bình 48 giây.</p>
+      <p class="label">Màn hình chọn giờ, bản 2.3 (hình minh họa)</p>
+    </div>
+    <figure class="frame">
+      <svg viewBox="0 0 880 1080" role="img" aria-label="Màn hình chọn giờ khám trên điện thoại" preserveAspectRatio="xMidYMid slice" style="font-family: var(--font-body)">
+        <rect x="200" y="150" width="480" height="1000" rx="56" fill="var(--ink)"/>
+        <rect x="216" y="166" width="448" height="1000" rx="42" fill="var(--surface)"/>
+        <rect x="380" y="186" width="120" height="26" rx="13" fill="var(--ink)"/>
+        <text x="256" y="290" font-size="20" fill="var(--ink-3)">Bước 2 trên 3</text>
+        <text x="256" y="340" font-size="34" fill="var(--ink)" style="font-family: var(--font-display)">Chọn giờ khám</text>
+        <text x="256" y="384" font-size="20" fill="var(--ink-2)">BS. Lê Minh Châu · Nhi khoa</text>
+        <g font-size="20" text-anchor="middle">
+          <rect x="256" y="424" width="112" height="84" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/>
+          <text x="312" y="460" fill="var(--ink-3)">Th 5</text><text x="312" y="490" fill="var(--ink)" font-weight="600">08/10</text>
+          <rect x="384" y="424" width="112" height="84" rx="14" fill="var(--ink)"/>
+          <text x="440" y="460" fill="var(--bg)">Th 6</text><text x="440" y="490" fill="var(--bg)" font-weight="600">09/10</text>
+          <rect x="512" y="424" width="112" height="84" rx="14" fill="none" stroke="var(--line)" stroke-width="2"/>
+          <text x="568" y="460" fill="var(--ink-3)">Th 7</text><text x="568" y="490" fill="var(--ink)" font-weight="600">10/10</text>
+        </g>
+        <text x="256" y="566" font-size="20" fill="var(--ink-3)">Buổi sáng</text>
+        <g font-size="22" text-anchor="middle" fill="var(--ink)">
+          <rect x="256" y="588" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="312" y="626">08:00</text>
+          <rect x="384" y="588" width="112" height="60" rx="30" fill="var(--sunken)"/><text x="440" y="626" fill="var(--ink-3)">08:30</text>
+          <rect x="512" y="588" width="112" height="60" rx="30" fill="var(--accent)"/><text x="568" y="626" fill="var(--accent-ink)" font-weight="600">09:00</text>
+          <rect x="256" y="664" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="312" y="702">09:30</text>
+          <rect x="384" y="664" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="440" y="702">10:00</text>
+          <rect x="512" y="664" width="112" height="60" rx="30" fill="var(--sunken)"/><text x="568" y="702" fill="var(--ink-3)">10:30</text>
+        </g>
+        <text x="256" y="786" font-size="20" fill="var(--ink-3)">Buổi chiều</text>
+        <g font-size="22" text-anchor="middle" fill="var(--ink)">
+          <rect x="256" y="808" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="312" y="846">14:00</text>
+          <rect x="384" y="808" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="440" y="846">14:30</text>
+          <rect x="512" y="808" width="112" height="60" rx="30" fill="none" stroke="var(--line-strong)" stroke-width="2"/><text x="568" y="846">15:00</text>
+        </g>
+        <rect x="256" y="920" width="368" height="72" rx="36" fill="var(--ink)"/>
+        <text x="440" y="964" font-size="24" text-anchor="middle" fill="var(--bg)" font-weight="600">Tiếp tục</text>
+      </svg>
+    </figure>
+    <aside class="notes">Ba bước, không cần tạo tài khoản. Bản cũ có bảy bước và 4 trên 10 người bỏ giữa chừng.</aside>
+  </section>
+
+  <!-- 9. Quote: a real person's words, short. data-title gives the slide its claim. -->
+  <section class="slide slide--quote" data-title="Bệnh nhân quý nhất việc đặt được lịch ngoài giờ" data-sample>
+    <p class="kicker"><b>01</b>Kết quả</p>
+    <blockquote>
+      <p>“Tôi đặt lịch cho mẹ lúc mười một giờ đêm. Sáng hôm sau chỉ việc đưa bà đến.”</p>
+      <footer><b>Chị Ngọc Anh</b>, bệnh nhân tại phòng khám Thủ Đức</footer>
+    </blockquote>
+    <aside class="notes">Một phần ba lượt đặt trực tuyến diễn ra sau 19 giờ, khi tổng đài đã nghỉ. Đó là nhu cầu trước đây chúng ta không phục vụ được.</aside>
+  </section>
+
+  <!-- 10. Section divider -->
+  <section class="slide slide--section">
+    <p class="kicker"><b>02</b>Quý IV</p>
+    <h2>Mở rộng được, nếu xử lý ba rủi ro trước</h2>
+    <p class="lead">Rủi ro, lộ trình và việc cần duyệt</p>
+    <aside class="notes">Phần hai, khoảng năm phút. Đây là phần cần quyết định.</aside>
+  </section>
+
+  <!-- 11. Table, kept small. -->
+  <section class="slide slide--table" data-sample>
+    <p class="kicker"><b>02</b>Quý IV</p>
+    <h2>Mỗi rủi ro đã có người chịu trách nhiệm và hạn xử lý</h2>
+    <div class="body">
+      <table>
+        <thead><tr><th scope="col">Rủi ro</th><th scope="col">Mức</th><th scope="col">Phụ trách</th><th scope="col">Hạn</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Máy chủ quá tải lúc 7 đến 9 giờ sáng</th><td class="is-key">Cao</td><td>Minh, hạ tầng</td><td>31/10</td></tr>
+          <tr><th scope="row">Lễ tân nhập trùng lịch đã đặt trực tuyến</th><td>Vừa</td><td>Hà, vận hành</td><td>15/11</td></tr>
+          <tr><th scope="row">Chỉ một nhà cung cấp tin nhắn</th><td>Vừa</td><td>Quân, sản phẩm</td><td>30/11</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <aside class="notes">Chỉ rủi ro đầu tiên cần tiền: thêm máy chủ trước khi nối 12 phòng khám mới. Hai rủi ro còn lại xử lý bằng quy trình.</aside>
+  </section>
+
+  <!-- 12. Timeline with a build: each data-step appears on the next key press. -->
+  <section class="slide slide--process" data-sample>
+    <p class="kicker"><b>02</b>Quý IV</p>
+    <h2>Mười hai phòng khám mới lên hệ thống trong ba đợt</h2>
+    <div class="body">
+      <ol class="steps">
+        <li><span class="when">Tháng 10</span><span class="what">4 phòng&nbsp;khám TP.HCM</span><span class="label">Nâng máy chủ</span></li>
+        <li data-step="1"><span class="when">Tháng 11</span><span class="what">4 phòng&nbsp;khám Bình&nbsp;Dương</span><span class="label">Tập huấn lễ tân</span></li>
+        <li data-step="2"><span class="when">Tháng 12</span><span class="what">4 phòng&nbsp;khám Đà&nbsp;Nẵng</span><span class="label">Hai nhà cung cấp tin nhắn</span></li>
+        <li data-step="3" class="is-key"><span class="when">15/01/2027</span><span class="what">Sẵn sàng đón cao&nbsp;điểm&nbsp;Tết</span><span class="label">20 phòng khám</span></li>
+      </ol>
+    </div>
+    <aside class="notes">Mỗi đợt bốn phòng khám, cách nhau một tháng để đội vận hành kịp tập huấn. Mốc không được trễ là 15 tháng 1: ba tuần trước Tết.</aside>
+  </section>
+
+  <!-- 13. Closing: the ask, with numbers and dates. No "thank you" slide. -->
+  <section class="slide slide--close" data-sample>
+    <p class="kicker">Đề nghị</p>
+    <h2>Xin ban điều hành duyệt ba việc trong hôm nay</h2>
+    <div class="body">
+      <ol class="asks">
+        <li><span>Ngân sách hạ tầng 1,2 tỷ đồng</span><span class="label">cho quý IV</span></li>
+        <li><span>Hai nhân sự vận hành</span><span class="label">từ 01/11</span></li>
+        <li><span>Danh sách 12 phòng khám</span><span class="label">chốt trước 20/10</span></li>
+      </ol>
+    </div>
+    <aside class="notes">Ba việc, tôi xin câu trả lời trước khi rời phòng. Chi tiết ngân sách nằm trong phụ lục đã gửi hôm thứ Hai.</aside>
+  </section>
+
+</main>
+
+<div class="progress" aria-hidden="true"><span id="bar"></span></div>
+<div class="notes-panel" id="notes" hidden><h2>GHI CHÚ NGƯỜI TRÌNH BÀY</h2><div id="notes-body"></div></div>
+<p class="visually-hidden" id="live" aria-live="polite"></p>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  if (!slides.length) return;
+  root.classList.add('js');
+  var bar = document.getElementById('bar'), live = document.getElementById('live');
+  var notes = document.getElementById('notes'), notesBody = document.getElementById('notes-body');
+  var i = 0;
+
+  function titleOf(s) { var h = s.querySelector('h1, h2'); return h ? h.textContent : (s.getAttribute('data-title') || ''); }
+  function steps(s) { return Array.prototype.slice.call(s.querySelectorAll('[data-step]')); }
+
+  // building = true only when the slide is entered by moving forward.
+  function show(n, building) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (s, k) {
+      s.classList.toggle('is-current', k === i);
+      s.setAttribute('aria-hidden', String(k !== i && !root.classList.contains('is-overview')));
+      s.classList.remove('is-building');
+      steps(s).forEach(function (el) { el.classList.remove('is-shown'); });
+    });
+    if (building && steps(slides[i]).length) slides[i].classList.add('is-building');
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    var note = slides[i].querySelector('.notes');
+    notesBody.textContent = note ? note.textContent : '';
+    live.textContent = (i + 1) + ' / ' + slides.length + ': ' + titleOf(slides[i]);
+    if (!root.classList.contains('is-overview') && location.hash !== '#' + (i + 1)) history.replaceState(null, '', '#' + (i + 1));
+  }
+  function next() {
+    var s = slides[i];
+    if (s.classList.contains('is-building')) {
+      var hidden = steps(s).filter(function (el) { return !el.classList.contains('is-shown'); });
+      if (hidden.length) {
+        var min = Math.min.apply(null, hidden.map(function (el) { return Number(el.getAttribute('data-step')) || 0; }));
+        hidden.forEach(function (el) { if ((Number(el.getAttribute('data-step')) || 0) === min) el.classList.add('is-shown'); });
+        return;
+      }
+    }
+    if (i < slides.length - 1) show(i + 1, true);
+  }
+  function prev() { show(i - 1, false); }
+  function overview(on) {
+    root.classList.toggle('is-overview', on);
+    if (on) { history.replaceState(null, '', '#overview'); slides[i].scrollIntoView({ block: 'center' }); }
+    show(i, false);
+  }
+  function fromHash() {
+    if (location.hash === '#overview') { overview(true); return; }
+    var n = parseInt(location.hash.slice(1), 10);
+    if (root.classList.contains('is-overview')) root.classList.remove('is-overview');
+    show(isNaN(n) ? 0 : n - 1, false);
+  }
+
+  slides.forEach(function (s, k) {
+    s.addEventListener('click', function () { if (root.classList.contains('is-overview')) { i = k; overview(false); } });
+  });
+  window.addEventListener('hashchange', fromHash);
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case 'PageDown': next(); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': prev(); break;
+      case ' ': if (e.shiftKey) prev(); else next(); break;
+      case 'Home': show(0, false); break;
+      case 'End': show(slides.length - 1, false); break;
+      case 'n': case 'N': notes.hidden = !notes.hidden; break;
+      case 'o': case 'O': overview(!root.classList.contains('is-overview')); break;
+      case 't': case 'T':
+        var dark = root.getAttribute('data-theme') === 'dark' || (!root.hasAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+        root.setAttribute('data-theme', dark ? 'light' : 'dark'); break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (root.requestFullscreen) root.requestFullscreen();
+        break;
+      case 'Escape': if (root.classList.contains('is-overview')) overview(false); else notes.hidden = true; break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  var x0 = null;
+  document.addEventListener('touchstart', function (e) { x0 = e.changedTouches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null || root.classList.contains('is-overview')) return;
+    var dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 60) { if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+
+  fromHash();
+})();
+</script>
+</body>
+</html>

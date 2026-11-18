@@ -1,0 +1,64 @@
+/* marigold: a full yellow ground, near-black ink, cobalt for actions.
+   Suits: events and festivals, campaigns, launches, shop sales; pages that should be seen from across the room.
+   Mode: light. Colour posture: drenched (yellow is the surface; do not add a second bright colour).
+   Type: Archivo 800 for heads, set large and tight, Archivo 400 and 500 for text. Radius: square.
+   Note: keep long reading off the yellow; put text-heavy sections on --surface.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+   One mode only: the page looks like this whatever the OS setting, because a plain :root loaded
+   after the base file outranks its dark block.
+*/
+:root {
+  color-scheme: light;
+
+  --bg: oklch(89% 0.15 95);                  /* #fad957 page ground */
+  --surface: oklch(96% 0.06 98);             /* #fcf3c5 panels, inputs, cards */
+  --sunken: oklch(84% 0.15 92);              /* #eec743 bands, wells, code blocks */
+
+  --ink: oklch(20% 0.03 95);                 /* #1a1606 text */
+  --ink-2: oklch(32% 0.045 90);              /* #3c3216 secondary text */
+  --ink-3: oklch(38% 0.05 90);               /* #4d4122 captions, meta */
+
+  --line: oklch(76% 0.13 92);                /* #cfae42 hairlines */
+  --line-strong: oklch(50% 0.09 90);         /* #77601b input borders, table head rule */
+
+  --accent: oklch(38% 0.16 262);             /* #093995 primary action, current selection */
+  --accent-hover: oklch(33% 0.16 262);       /* #002985 the action under the pointer */
+  --accent-ink: oklch(97% 0.03 100);         /* #f9f6df text on --accent */
+  --accent-soft: oklch(80% 0.15 88);         /* #e6b731 selected rows, tints */
+
+  --link: oklch(36% 0.16 262);               /* #03328f link text */
+  --focus: oklch(38% 0.16 262);              /* #093995 focus ring */
+
+  --ok: oklch(36% 0.09 150);                 /* #0d4a22 success */
+  --ok-soft: oklch(86% 0.1 125);             /* #c2dd94 */
+  --warn: oklch(38% 0.08 55);                /* #623512 warning */
+  --warn-soft: oklch(85% 0.12 80);           /* #f7c56d */
+  --err: oklch(42% 0.17 27);                 /* #94020d error */
+  --err-soft: oklch(86% 0.09 60);            /* #fdc495 */
+
+  --shadow-color: 25% 0.05 90;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap&subset=vietnamese */
+  --font-display: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 800;
+  --tracking-head: -0.03em;
+
+  --radius-s: 0px;
+  --radius-m: 2px;
+  --radius-l: 4px;
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 13.0, ink/surface 16.2, ink/sunken 11.1, ink-2/bg 9.2
+     ink-2/surface 11.3, ink-3/bg 7.2, ink-3/surface 9.0, ink-3/sunken 6.1
+     accent-ink/accent 9.5, accent-ink/accent-hover 11.7, accent/bg 7.5, link/bg 8.1
+     link/surface 10.1, ink/accent-soft 9.6, line-strong/bg 4.3, line-strong/surface 5.4
+     focus/bg 7.5, focus/surface 9.3, ok/bg 7.5, warn/bg 7.4
+     err/bg 6.7, ink/ok-soft 12.1, ink/warn-soft 11.3, ink/err-soft 11.6
+   contrast:end */

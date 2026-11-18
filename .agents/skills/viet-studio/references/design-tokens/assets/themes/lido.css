@@ -1,0 +1,64 @@
+/* lido: pale pool-blue paper, navy ink, a rose accent, big soft corners.
+   Suits: learning apps, kids and family products, clubs, friendly consumer tools; playful but still legible.
+   Mode: light. Colour posture: committed (blue tint everywhere, rose only on actions and focus).
+   Type: Lexend 600 for heads, Nunito Sans for text. Radius: large, pills on controls.
+   Note: rose and the error red are neighbours; errors carry an icon and say what to do.
+   Use: load after tokens.css (or after the page-templates base block); it overrides the same names.
+   One mode only: the page looks like this whatever the OS setting, because a plain :root loaded
+   after the base file outranks its dark block.
+*/
+:root {
+  color-scheme: light;
+
+  --bg: oklch(96% 0.022 215);                /* #e2f6fb page ground */
+  --surface: oklch(99% 0.008 215);           /* #f6fdff panels, inputs, cards */
+  --sunken: oklch(91.5% 0.04 215);           /* #c6eaf4 bands, wells, code blocks */
+
+  --ink: oklch(26% 0.08 268);                /* #14204a text */
+  --ink-2: oklch(40% 0.07 268);              /* #37466e secondary text */
+  --ink-3: oklch(48% 0.06 265);              /* #4d5d80 captions, meta */
+
+  --line: oklch(85% 0.04 220);               /* #b2d4e0 hairlines */
+  --line-strong: oklch(58% 0.07 250);        /* #5a7ea3 input borders, table head rule */
+
+  --accent: oklch(54% 0.2 358);              /* #c1216e primary action, current selection */
+  --accent-hover: oklch(49% 0.2 358);        /* #af0060 the action under the pointer */
+  --accent-ink: oklch(99% 0.005 358);        /* #fffafc text on --accent */
+  --accent-soft: oklch(89% 0.055 215);       /* #b2e5f2 selected rows, tints */
+
+  --link: oklch(48% 0.19 358);               /* #a80b5d link text */
+  --focus: oklch(50% 0.2 358);               /* #b30863 focus ring */
+
+  --ok: oklch(44% 0.1 160);                  /* #00633f success */
+  --ok-soft: oklch(92% 0.05 165);            /* #c7f0dc */
+  --warn: oklch(46% 0.1 65);                 /* #7d4a07 warning */
+  --warn-soft: oklch(93% 0.06 90);           /* #f7e7bb */
+  --err: oklch(48% 0.18 32);                 /* #ac1d03 error */
+  --err-soft: oklch(93% 0.035 35);           /* #fee0d8 */
+
+  --shadow-color: 26% 0.06 265;
+  --shadow-1: 0 1px 2px oklch(var(--shadow-color) / 0.07);
+  --shadow-2: 0 2px 4px oklch(var(--shadow-color) / 0.05), 0 8px 20px -6px oklch(var(--shadow-color) / 0.14);
+  --shadow-3: 0 4px 8px oklch(var(--shadow-color) / 0.05), 0 24px 48px -12px oklch(var(--shadow-color) / 0.24);
+
+  /* Load: https://fonts.googleapis.com/css2?family=Lexend:wght@600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap&subset=vietnamese */
+  --font-display: "Lexend", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-body: "Nunito Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --weight-head: 600;
+  --tracking-head: -0.02em;
+
+  --radius-s: 12px;
+  --radius-m: 20px;
+  --radius-l: 32px;
+}
+
+/* contrast:start (WCAG 2 ratios, written by scripts/contrast.mjs; re-run after any colour change)
+   default:
+     ink/bg 14.1, ink/surface 15.3, ink/sunken 12.4, ink-2/bg 8.3
+     ink-2/surface 9.1, ink-3/bg 5.9, ink-3/surface 6.4, ink-3/sunken 5.2
+     accent-ink/accent 5.5, accent-ink/accent-hover 6.8, accent/bg 5.1, link/bg 6.5
+     link/surface 7.1, ink/accent-soft 11.5, line-strong/bg 3.8, line-strong/surface 4.1
+     focus/bg 6.0, focus/surface 6.5, ok/bg 6.6, warn/bg 6.6
+     err/bg 6.4, ink/ok-soft 12.6, ink/warn-soft 12.8, ink/err-soft 12.7
+   contrast:end */

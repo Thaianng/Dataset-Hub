@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type pairings specimen</title>
+<!-- Open in a browser (online, fonts come from Google Fonts). Every pairing here covers the
+     full Vietnamese alphabet. Each card is set with the sizes, tracking and line-height listed
+     in references/type-library.md. ?only=<id> shows one pairing full width. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:ital,wght@0,300;0,400;1,300&family=Hanken+Grotesk:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Be+Vietnam+Pro:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Geist+Mono:wght@400;500&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Manrope:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Be+Vietnam+Pro:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Gothic:wdth@75..100&family=Archivo:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montagu+Slab:opsz,wght@16..144,300..700&family=Hanken+Grotesk:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@400..800&family=Literata:opsz,wght@7..72,400..600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Nunito:wght@400;600;700&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;800&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bitter:wght@400;500;600&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Xanh+Mono:ital@0;1&family=Be+Vietnam+Pro:wght@400;500&display=swap&subset=vietnamese">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;700&family=Manrope:wght@400;500;600&display=swap&subset=vietnamese">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:#1b1b1d;color:#e9e9ea;font:14px/1.5 system-ui,sans-serif}
+header{padding:20px 24px;display:flex;gap:16px;flex-wrap:wrap;align-items:baseline}
+header h1{font-size:16px;margin:0}
+header p{margin:0;color:#a3a3a8}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,640px),1fr));gap:2px}
+.card{background:var(--bg);color:var(--ink);padding:clamp(24px,4vw,56px);min-height:440px;display:grid;align-content:space-between;gap:28px;overflow:clip}
+.meta{display:flex;justify-content:space-between;gap:16px;color:var(--mute)}
+.h{margin:0 0 20px;text-wrap:balance;max-width:16ch}
+.lead{margin:0 0 24px;max-width:38ch;font-size:1.125rem;line-height:1.6;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:999px;background:var(--acc);color:var(--bg);font-weight:600;font-size:.95rem}
+.btn2{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ink) 28%,transparent);font-size:.95rem}
+.caps{margin:18px 0 0;font-size:1.6rem;line-height:1.3;color:var(--mute)}
+.id{font:12px/1.4 ui-monospace,monospace;color:var(--mute);opacity:.9}
+</style>
+</head>
+<body>
+<header><h1>Type pairings</h1><p>All faces cover Vietnamese. Settings are the ones in the type library.</p></header>
+<div class="grid" id="grid"></div>
+<script>
+const P = [{"id":"didone-hush","name":"Didone hush","mood":"quiet luxury, craft objects, wine, ceramics","gf":"Noto+Serif+Display:ital,wght@0,300;0,400;1,300&family=Hanken+Grotesk:wght@400;500;600","d":{"f":"Noto Serif Display","w":300,"size":"clamp(2.75rem,6.4vw,6rem)","ls":"-0.022em","lh":1.1},"b":{"f":"Hanken Grotesk","w":400},"l":{"f":"Hanken Grotesk","w":500,"ls":"0","tt":"none"},"c":["#0d0908","#f3eadb","#ff6b1a","#a89c8c"]},{"id":"soft-oldstyle","name":"Soft old-style","mood":"travel, hospitality, food with a story","gf":"Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Be+Vietnam+Pro:wght@400;500;600","d":{"f":"Fraunces","w":340,"size":"clamp(2.75rem,6.2vw,5.75rem)","ls":"-0.03em","lh":1.1,"fvs":"'opsz' 144"},"b":{"f":"Be Vietnam Pro","w":400},"l":{"f":"Be Vietnam Pro","w":500,"ls":"0","tt":"none"},"c":["#f6efe3","#1c1a33","#b33a12","#6d6878"]},{"id":"newsroom","name":"Newsroom","mood":"journals, essays, research, local news","gf":"Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Geist+Mono:wght@400;500","d":{"f":"Newsreader","w":500,"size":"clamp(2.5rem,5.6vw,5rem)","ls":"-0.025em","lh":1.1,"fvs":"'opsz' 72"},"b":{"f":"Newsreader","w":400},"l":{"f":"Geist Mono","w":400,"ls":"0","tt":"none"},"c":["#f1ede3","#17140f","#b3261e","#6f695c"]},{"id":"garamond-atelier","name":"Garamond atelier","mood":"fashion, perfume, galleries, weddings","gf":"Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Manrope:wght@400;500;600","d":{"f":"Cormorant Garamond","w":400,"size":"clamp(3rem,7vw,6.75rem)","ls":"-0.02em","lh":1.08},"b":{"f":"Manrope","w":400},"l":{"f":"Manrope","w":600,"ls":"0.14em","tt":"uppercase"},"c":["#efe8dc","#231f1a","#7a5c2e","#7b7366"]},{"id":"tight-grotesk","name":"Tight grotesque","mood":"software, fintech, tools, anything Swiss","gf":"Inter+Tight:wght@400;500;600;700","d":{"f":"Inter Tight","w":600,"size":"clamp(2.75rem,6vw,5.5rem)","ls":"-0.04em","lh":1.08},"b":{"f":"Inter Tight","w":400},"l":{"f":"Inter Tight","w":500,"ls":"0","tt":"none"},"c":["#fbfaf7","#101114","#1f3bd6","#62656d"]},{"id":"geist-dark","name":"Instrument panel","mood":"developer tools, data, hardware, AI","gf":"Geist:wght@400;500;600&family=Geist+Mono:wght@400;500","d":{"f":"Geist","w":500,"size":"clamp(2.5rem,5.4vw,5rem)","ls":"-0.045em","lh":1.1},"b":{"f":"Geist","w":400},"l":{"f":"Geist Mono","w":400,"ls":"0","tt":"none"},"c":["#05090c","#eef2f3","#c5f24e","#8a959b"]},{"id":"bricolage","name":"Workshop grotesque","mood":"roasters, studios, makers, friendly brands","gf":"Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Be+Vietnam+Pro:wght@400;500;600","d":{"f":"Bricolage Grotesque","w":700,"size":"clamp(2.75rem,6.4vw,6rem)","ls":"-0.035em","lh":1.08,"fvs":"'opsz' 96, 'wdth' 88"},"b":{"f":"Be Vietnam Pro","w":400},"l":{"f":"Be Vietnam Pro","w":500,"ls":"0","tt":"none"},"c":["#25311b","#f4eedd","#f26a1b","#cfcab4"]},{"id":"poster-condensed","name":"Poster condensed","mood":"events, campaigns, hot sauce, sport","gf":"Anton&family=Barlow:wght@400;500;600","d":{"f":"Anton","w":400,"size":"clamp(3.25rem,8.4vw,8rem)","ls":"0.005em","lh":1.16,"tt":"uppercase"},"b":{"f":"Barlow","w":400},"l":{"f":"Barlow","w":600,"ls":"0.08em","tt":"uppercase"},"c":["#f4e9d2","#16110d","#d92a1c","#6b5f51"]},{"id":"tall-gothic","name":"Tall gothic","mood":"auctions, zines, fairs, manifestos","gf":"League+Gothic:wdth@75..100&family=Archivo:wght@400;500;600","d":{"f":"League Gothic","w":400,"size":"clamp(4rem,10.5vw,10rem)","ls":"0.01em","lh":1.12,"tt":"uppercase","fvs":"'wdth' 82"},"b":{"f":"Archivo","w":400},"l":{"f":"Archivo","w":600,"ls":"0.1em","tt":"uppercase"},"c":["#e9dfc8","#1a1612","#c8371f","#6a6052"]},{"id":"wide-stage","name":"Wide stage","mood":"music venues, nightlife, motorsport, launches","gf":"Archivo:wdth,wght@62..125,400..900","d":{"f":"Archivo","w":800,"size":"clamp(2rem,4.6vw,4.25rem)","ls":"0.01em","lh":1.18,"tt":"uppercase","fvs":"'wdth' 125"},"b":{"f":"Archivo","w":400},"l":{"f":"Archivo","w":600,"ls":"0.12em","tt":"uppercase"},"c":["#120b06","#f5ead8","#12b8c9","#a9977f"]},{"id":"slab-warm","name":"Warm slab","mood":"cider, bakeries, farms, hardware shops","gf":"Montagu+Slab:opsz,wght@16..144,300..700&family=Hanken+Grotesk:wght@400;500;600","d":{"f":"Montagu Slab","w":500,"size":"clamp(2.5rem,5.6vw,5rem)","ls":"-0.025em","lh":1.12,"fvs":"'opsz' 144"},"b":{"f":"Hanken Grotesk","w":400},"l":{"f":"Hanken Grotesk","w":600,"ls":"0","tt":"none"},"c":["#f5ead6","#2b1d0a","#d98a1f","#77664c"]},{"id":"mono-terminal","name":"Terminal","mood":"CLI tools, infra, security, hacker culture","gf":"JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500","d":{"f":"JetBrains Mono","w":500,"size":"clamp(2rem,4.2vw,3.75rem)","ls":"-0.03em","lh":1.18},"b":{"f":"IBM Plex Sans","w":400},"l":{"f":"JetBrains Mono","w":400,"ls":"0","tt":"none"},"c":["#06100a","#dff5e3","#5cf07a","#7d9a85"]},{"id":"blackletter","name":"Blackletter mark","mood":"heritage food and drink, breweries, old trades","gf":"Grenze+Gotisch:wght@400..800&family=Literata:opsz,wght@7..72,400..600","d":{"f":"Grenze Gotisch","w":600,"size":"clamp(2.75rem,6.2vw,5.75rem)","ls":"-0.01em","lh":1.1},"b":{"f":"Literata","w":400},"l":{"f":"Literata","w":500,"ls":"0","tt":"none"},"c":["#f3e8d2","#2a160b","#2443b8","#74604c"]},{"id":"rounded","name":"Rounded friendly","mood":"kids, learning, family apps, community","gf":"Lexend:wght@400;500;600;700&family=Nunito:wght@400;600;700","d":{"f":"Lexend","w":600,"size":"clamp(2.5rem,5.4vw,4.75rem)","ls":"-0.035em","lh":1.14},"b":{"f":"Nunito","w":400},"l":{"f":"Nunito","w":700,"ls":"0","tt":"none"},"c":["#fffdf2","#1f2a1c","#0b7a4b","#5d6b58"]},{"id":"swiss-heavy","name":"Swiss heavy","mood":"archives, museums, magazines, agencies","gf":"Hanken+Grotesk:wght@400;500;800","d":{"f":"Hanken Grotesk","w":800,"size":"clamp(3rem,7.4vw,7rem)","ls":"-0.05em","lh":1.04},"b":{"f":"Hanken Grotesk","w":400},"l":{"f":"Hanken Grotesk","w":500,"ls":"0","tt":"none"},"c":["#f4f1ea","#121212","#1f3fd1","#5f5f5f"]},{"id":"heavy-slab","name":"Heavy slab pop","mood":"soda, snacks, street food, retro packaging","gf":"Alfa+Slab+One&family=Bitter:wght@400;500;600","d":{"f":"Alfa Slab One","w":400,"size":"clamp(2.25rem,5vw,4.5rem)","ls":"0","lh":1.2},"b":{"f":"Bitter","w":400},"l":{"f":"Bitter","w":600,"ls":"0","tt":"none"},"c":["#f6e7c4","#2b1206","#d2230f","#7a5a3b"]},{"id":"viet-mono","name":"Xanh","mood":"Vietnamese editorial, poetry, quiet studios","gf":"Xanh+Mono:ital@0;1&family=Be+Vietnam+Pro:wght@400;500","d":{"f":"Xanh Mono","w":400,"size":"clamp(2.25rem,4.8vw,4.25rem)","ls":"-0.04em","lh":1.16},"b":{"f":"Be Vietnam Pro","w":400},"l":{"f":"Xanh Mono","w":400,"ls":"0","tt":"none"},"c":["#eef0e6","#14201a","#0f6b4f","#5f6c63"]},{"id":"display-wide","name":"Unbounded","mood":"crypto, gaming, festivals, bold consumer tech","gf":"Unbounded:wght@400;500;700&family=Manrope:wght@400;500;600","d":{"f":"Unbounded","w":500,"size":"clamp(2rem,4.2vw,3.75rem)","ls":"-0.035em","lh":1.2},"b":{"f":"Manrope","w":400},"l":{"f":"Manrope","w":600,"ls":"0","tt":"none"},"c":["#0b0718","#f1ecff","#9b6bff","#9a93b3"]}];
+const only = new URLSearchParams(location.search).get('only');
+const grid = document.getElementById('grid');
+for (const p of P) {
+  if (only && p.id !== only) continue;
+  const el = document.createElement('section'); el.className = 'card';
+  el.style.cssText = `--bg:${p.c[0]};--ink:${p.c[1]};--acc:${p.c[2]};--mute:${p.c[3]};font-family:'${p.b.f}',system-ui,sans-serif;font-weight:${p.b.w}`;
+  const d = p.d, l = p.l;
+  const hs = `font-family:'${d.f}',serif;font-weight:${d.w};font-size:${d.size};letter-spacing:${d.ls};line-height:${d.lh};${d.tt ? 'text-transform:' + d.tt + ';' : ''}${d.fvs ? 'font-variation-settings:' + d.fvs + ';' : ''}`;
+  const ls = `font-family:'${l.f}',sans-serif;font-weight:${l.w};letter-spacing:${l.ls};text-transform:${l.tt};font-size:${l.tt === 'uppercase' ? '.75rem' : '.875rem'}`;
+  el.innerHTML = `<div class="meta" style="${ls}"><span>${p.name}</span><span>Mẻ số 214 · thứ Sáu</span></div>
+  <div><h2 class="h" style="${hs}">Rang sáng thứ Sáu, gửi đi trước Chủ nhật.</h2>
+  <p class="lead">Xưởng rang nhỏ ở Đà Lạt. Mỗi mẻ năm ký, arabica từ ba vườn trên 1.500 mét, những túi hạt rời lò trong 48 giờ.</p>
+  <div class="row"><span class="btn">Đặt một túi</span><span class="btn2">Xem lịch rang</span></div>
+  <p class="caps" style="font-family:'${d.f}',serif;font-weight:${d.w};${d.fvs ? 'font-variation-settings:' + d.fvs + ';' : ''}${d.tt ? 'text-transform:' + d.tt : ''}">Ấm Ở Ỷ Ễ Ộ Ữ · Đặt chỗ, kỷ niệm, những người thợ · 1.550 m · 165.000 đ</p></div>
+  <div class="id">${p.id} · ${d.f} ${d.w} / ${p.b.f} · ${p.mood}</div>`;
+  grid.append(el);
+}
+</script>
+</body>
+</html>
