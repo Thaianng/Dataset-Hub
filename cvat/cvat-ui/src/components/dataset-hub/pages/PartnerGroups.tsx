@@ -2,7 +2,7 @@ import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, Empty, Form, Input, Modal, Select, Space, Tag,
+  Alert, Button, Empty, Form, Input, Modal, Select, Skeleton, Space, Tag,
 } from "antd";
 import {
   DeleteOutlined, EditOutlined, PlusOutlined, TeamOutlined,
@@ -20,7 +20,7 @@ export default function PartnerGroups({ team, refresh }: Props): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<PartnerGroupDraft>();
   const members = team.members.filter((member) => member.active);
-  const names = (ids: number[]): string => ids.map((id) => members.find((member) => member.id === id)?.name ?? `#${id}`).join(", ");
+  const names = new Map(members.map((member) => [member.id, member.name]));
   const canEdit = team.role === "administrator";
   async function save(draft: PartnerGroupDraft): Promise<void> {
     setBusy(true); setError(null);
@@ -40,22 +40,25 @@ export default function PartnerGroups({ team, refresh }: Props): JSX.Element {
     setError(null); setEditing(group);
   }
   return <section className="partner-groups" data-testid="partner-groups">
-    <div className="partner-jobs-heading"><div><h2>{translate("Nhóm làm việc")}</h2><p>{translate("Reviewer & annotator · dùng chung cho các dataset được giao")}</p></div>
+    <div className="partner-section-heading partner-team-heading"><h2>{translate("Nhóm làm việc")}</h2>
       {canEdit && <Button type="primary" icon={<PlusOutlined />} data-testid="partner-group-create" onClick={() => open("new")}>{translate("Tạo nhóm")}</Button>}</div>
     {(groups.error || error) && editing === null && <Alert type="error" showIcon message={String(groups.error ?? error)} />}
-    {groups.isLoading ? <Empty description={translate("Đang tải nhóm")} /> : groups.data?.items.length === 0 ? <Empty description={translate("Chưa có nhóm làm việc")} /> :
+    {groups.isLoading && <div className="partner-empty"><Skeleton active title paragraph={{ rows: 2 }} /></div>}
+    {groups.data?.items.length === 0 ? <Empty className="partner-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+      description={translate("Chưa có nhóm làm việc")} /> :
       <div className="partner-group-grid">{groups.data?.items.map((group) => <article className="partner-group-card" key={group.id} data-testid={`partner-group-${group.id}`}>
-        <header><TeamOutlined /><h3>{group.name}</h3>{canEdit && <Space size={0}>
+        <header><span className="partner-avatar" aria-hidden="true"><TeamOutlined /></span><h3>{group.name}</h3>{canEdit && <Space size={0}>
           <Button type="text" aria-label={formatMessage("Sửa nhóm {0}", [group.name])} icon={<EditOutlined />} data-testid={`partner-group-edit-${group.id}`} onClick={() => open(group)} />
           <Button type="text" danger aria-label={formatMessage("Xóa nhóm {0}", [group.name])} icon={<DeleteOutlined />} disabled={busy || group.active_jobs > 0}
             onClick={() => Modal.confirm({
               title: formatMessage("Xóa nhóm {0}?", [group.name]), onOk: () => remove(group.id),
             })} />
         </Space>}</header>
-        <div><small>Reviewer</small><p>{group.reviewer_ids.length ? names(group.reviewer_ids) : <Tag color="warning">{translate("Cần thêm reviewer")}</Tag>}</p></div>
-        <div><small>Annotator</small><p>{group.annotator_ids.length ? names(group.annotator_ids) : translate("Chưa có thành viên")}</p></div>
-        <footer><span><strong>{group.annotator_ids.length}</strong> annotator</span>
-          <span><strong>{group.active_jobs}</strong> job đang mở</span></footer>
+        <GroupRoster label={translate("Reviewer")} people={group.reviewer_ids.map((id) => names.get(id) ?? `#${id}`)}
+          empty={<Tag color="warning">{translate("Cần thêm reviewer")}</Tag>} />
+        <GroupRoster label={translate("Annotator")} people={group.annotator_ids.map((id) => names.get(id) ?? `#${id}`)}
+          empty={translate("Chưa có thành viên")} />
+        <footer>{formatMessage("{0} job đang mở", [String(group.active_jobs)])}</footer>
       </article>)}</div>}
     <Modal rootClassName="dataset-hub-page" open={editing !== null} title={editing === "new" ? translate("Tạo nhóm làm việc") : translate("Chỉnh sửa nhóm")}
       onCancel={() => setEditing(null)} onOk={() => form.submit()} confirmLoading={busy} destroyOnClose
@@ -74,4 +77,19 @@ export default function PartnerGroups({ team, refresh }: Props): JSX.Element {
       </Form>
     </Modal>
   </section>;
+}
+
+function GroupRoster({ label, people, empty }: {
+  label: string; people: string[]; empty: React.ReactNode;
+}): JSX.Element {
+  return <div className="partner-group-roster">
+    <small>{label} <span>{people.length}</span></small>
+    {people.length ? <>
+      <ul>{people.slice(0, 3).map((name) => <li key={name} title={name}>{name}</li>)}</ul>
+      {people.length > 3 && <details>
+        <summary>{formatMessage("Xem thêm {0} người", [String(people.length - 3)])}</summary>
+        <ul>{people.slice(3).map((name) => <li key={name} title={name}>{name}</li>)}</ul>
+      </details>}
+    </> : <div>{empty}</div>}
+  </div>;
 }
