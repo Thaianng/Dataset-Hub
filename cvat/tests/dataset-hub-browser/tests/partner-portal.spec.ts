@@ -45,11 +45,22 @@ test('internal partner management and external work portal remain separate', asy
     await work.getByTestId('partner-account-username').fill(name);
     await work.getByTestId('partner-account-password').fill(`Temporary!${randomUUID()}`);
     const saved = work.waitForResponse((response) => response.url().endsWith('/partner-portal/team') && response.request().method() === 'POST');
-    await work.locator('.ant-modal-footer .ant-btn-primary').click();
-    expect((await saved).status()).toBe(200);
+    await work.getByTestId('partner-member-submit').click();
+    const created = await saved;
+    expect(created.status()).toBe(200);
+    const team: { members: { id: number; name: string }[] } = await created.json();
+    const member = team.members.find((entry) => entry.name === name);
+    expect(member).toBeDefined();
     await expect(work.locator('.ant-modal')).toHaveCount(0);
     for (const width of [1440, 768, 390]) {
         await work.setViewportSize({ width, height: 900 });
+        const search = work.getByTestId('partner-member-search');
+        const result = work.getByTestId(width < 576 ? `partner-performance-card-${member!.id}` : `partner-image-annotator-${member!.id}`);
+        await search.fill('no-matching-team-member');
+        await expect(result).toHaveCount(0);
+        await search.fill(name);
+        await expect(result).toBeVisible();
+        await search.clear();
         await work.screenshot({ path: fileURLToPath(new URL(`../../../../.state/partner-portal/portal-${width}.png`, import.meta.url)), fullPage: true, animations: 'disabled' });
         const overflow = await work.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
         expect(overflow).toBe(false);

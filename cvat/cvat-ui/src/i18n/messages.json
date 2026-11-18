@@ -6872,8 +6872,8 @@
         "en": "Add partner"
     },
     "Giao dataset": {
-        "vi": "Assign bộ dữ liệu",
-        "en": "Giao dataset"
+        "vi": "Giao bộ dữ liệu",
+        "en": "Assign dataset"
     },
     "Đợt giao": {
         "vi": "Đợt giao",
@@ -6956,8 +6956,8 @@
         "en": "Assigned datasets"
     },
     "Chia job": {
-        "vi": "Tập dữ liệu jobs",
-        "en": "Chia job"
+        "vi": "Chia công việc",
+        "en": "Create jobs"
     },
     "Đội ngũ (": {
         "vi": "Đội ngũ (",
@@ -6980,8 +6980,8 @@
         "en": "Reviewer · can annotate"
     },
     "Chia job · {0}": {
-        "vi": "Tập dữ liệu jobs · {0}",
-        "en": "Chia job · {0}"
+        "vi": "Chia công việc · {0}",
+        "en": "Create jobs · {0}"
     },
     "Tạo job": {
         "vi": "Tạo công việc",
@@ -19958,5 +19958,93 @@
     "Nhóm": {
         "vi": "Nhóm",
         "en": "Group"
+    },
+    "Đội ngũ": {
+        "vi": "Đội ngũ",
+        "en": "Team"
+    },
+    "Hạn mức": {
+        "vi": "Hạn mức",
+        "en": "Quotas"
+    },
+    "Hạn mức chung": {
+        "vi": "Hạn mức chung",
+        "en": "Default quotas"
+    },
+    "Hạn mức theo người": {
+        "vi": "Hạn mức theo người",
+        "en": "Quotas by member"
+    },
+    "Chờ chia việc": {
+        "vi": "Chờ chia việc",
+        "en": "Awaiting job creation"
+    },
+    "Chờ phân công": {
+        "vi": "Chờ phân công",
+        "en": "Unassigned"
+    },
+    "Chưa có job": {
+        "vi": "Chưa có công việc",
+        "en": "No jobs yet"
+    },
+    "Không có job phù hợp": {
+        "vi": "Không có công việc phù hợp",
+        "en": "No matching jobs"
+    },
+    "Chọn job #{0}": {
+        "vi": "Chọn job #{0}",
+        "en": "Select job #{0}"
+    },
+    "Người phụ trách job #{0}": {
+        "vi": "Người phụ trách job #{0}",
+        "en": "Assignee for job #{0}"
+    },
+    "Không tìm thấy thành viên": {
+        "vi": "Không tìm thấy thành viên",
+        "en": "No matching members"
+    },
+    "Tìm thành viên": {
+        "vi": "Tìm thành viên",
+        "en": "Search members"
+    },
+    "Tìm dataset hoặc đối tác": {
+        "vi": "Tìm bộ dữ liệu hoặc đối tác",
+        "en": "Search datasets or partners"
+    },
+    "Tìm đối tác": {
+        "vi": "Tìm đối tác",
+        "en": "Search partners"
+    },
+    "Không có kết quả": {
+        "vi": "Không có kết quả",
+        "en": "No results"
+    },
+    "Chưa có đối tác": {
+        "vi": "Chưa có đối tác",
+        "en": "No partners yet"
+    },
+    "Xem thêm {0} người": {
+        "vi": "Xem thêm {0} người",
+        "en": "Show {0} more"
+    },
+    "{0} job đang mở": {
+        "vi": "{0} công việc đang mở",
+        "en": "{0} open jobs"
+    },
+    "{0} job": {
+        "vi": "{0} công việc",
+        "en": "{0} jobs"
+    },
+    "{0} thành viên": {
+        "vi": "{0} thành viên",
+        "en": "{0} members"
+    },
+    "{0} đợt giao": {
+        "vi": "{0} đợt giao",
+        "en": "{0} deliveries"
+    },
+    "{0} đối tác": {
+        "vi": "{0} đối tác",
+        "en": "{0} partners"
     }
 }
