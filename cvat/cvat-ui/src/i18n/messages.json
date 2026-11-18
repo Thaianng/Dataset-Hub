@@ -20046,5 +20046,73 @@
     "{0} đối tác": {
         "vi": "{0} đối tác",
         "en": "{0} partners"
+    },
+    "Sprint": {
+        "vi": "Sprint",
+        "en": "Sprint"
+    },
+    "Sắp diễn ra": {
+        "vi": "Sắp diễn ra",
+        "en": "Upcoming"
+    },
+    "Đang diễn ra": {
+        "vi": "Đang diễn ra",
+        "en": "In progress"
+    },
+    "Đã kết thúc": {
+        "vi": "Đã kết thúc",
+        "en": "Ended"
+    },
+    "Chọn Sprint": {
+        "vi": "Chọn Sprint",
+        "en": "Select a sprint"
+    },
+    "Tạo Sprint": {
+        "vi": "Tạo Sprint",
+        "en": "Create sprint"
+    },
+    "Chỉnh sửa Sprint": {
+        "vi": "Chỉnh sửa Sprint",
+        "en": "Edit sprint"
+    },
+    "Tên Sprint": {
+        "vi": "Tên Sprint",
+        "en": "Sprint name"
+    },
+    "Thời gian Sprint (UTC+7)": {
+        "vi": "Thời gian Sprint (UTC+7)",
+        "en": "Sprint dates (UTC+7)"
+    },
+    "Dataset đã giao": {
+        "vi": "Dataset đã giao",
+        "en": "Assigned datasets"
+    },
+    "{0} dataset đã giao": {
+        "vi": "{0} dataset đã giao",
+        "en": "{0} assigned datasets"
+    },
+    "Chưa có Sprint": {
+        "vi": "Chưa có Sprint",
+        "en": "No sprints yet"
+    },
+    "Giao dataset trước khi tạo Sprint.": {
+        "vi": "Giao dataset trước khi tạo Sprint.",
+        "en": "Assign a dataset before creating a sprint."
+    },
+    "Giờ hoạt động theo Sprint · giờ Việt Nam (UTC+7)": {
+        "vi": "Giờ hoạt động theo Sprint · giờ Việt Nam (UTC+7)",
+        "en": "Sprint activity · Vietnam time (UTC+7)"
+    },
+    "Tổng thời gian hoạt động": {
+        "vi": "Tổng thời gian hoạt động",
+        "en": "Total active time"
+    },
+    "Phản hồi danh sách Sprint không hợp lệ.": {
+        "vi": "Phản hồi danh sách Sprint không hợp lệ.",
+        "en": "Invalid sprint list response."
+    },
+    "Phản hồi nhật ký thời gian không hợp lệ: {0}": {
+        "vi": "Phản hồi nhật ký thời gian không hợp lệ: {0}",
+        "en": "Invalid work-time response: {0}"
     }
 }

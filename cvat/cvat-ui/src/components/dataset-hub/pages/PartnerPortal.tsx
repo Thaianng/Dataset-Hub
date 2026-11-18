@@ -1,7 +1,8 @@
 import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
-  AppstoreOutlined, DeleteOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined, TeamOutlined, UserAddOutlined,
+  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
+  TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import {
 import ProvisionLabelField from "../components/ProvisionLabelField";
 import PartnerGroups from "./PartnerGroups";
 import EngagementWork from "./EngagementWork";
+import PartnerSprints from "./PartnerSprints";
 import PartnerAccountFields from "./PartnerAccountFields";
 import DeletePartnerMemberDialog from "./DeletePartnerMemberDialog";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
@@ -131,6 +133,12 @@ function Portal(): JSX.Element {
             <EngagementWork key={item.id} item={item} refresh={refresh} admin={false} canManage={manage} />
           </>}
         </>,
+      },
+      {
+        key: "sprints",
+        label: <span className="partner-tab-label" data-testid="partner-sprints-tab"><CalendarOutlined aria-hidden="true" />
+          {translate("Sprint")}</span>,
+        children: <PartnerSprints management={null} engagements={work.data?.items ?? []} />,
       },
       ...(manage && team.data ? [{
         key: "groups",

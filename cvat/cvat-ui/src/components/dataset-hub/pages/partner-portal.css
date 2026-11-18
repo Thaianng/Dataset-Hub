@@ -322,3 +322,21 @@
   .partner-allocation-summary strong { font-size: 21px; }
   .partner-allocation-summary span { font-size: 12px; }
 }
+
+.partner-sprint-detail {
+  margin-bottom: 20px; padding: clamp(12px, 2.4vw, 20px); min-width: 0;
+  border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface);
+}
+.partner-sprint-title {
+  display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;
+}
+.partner-sprint-title .partner-section-heading { margin-bottom: 4px; overflow-wrap: anywhere; }
+.partner-sprint-period, .partner-sprint-datasets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.partner-sprint-period, .partner-sprint-detail > p { color: var(--color-muted-foreground); font-size: 13px; }
+.partner-sprint-detail > p { margin: 16px 0 8px; }
+.partner-sprint-datasets .ant-tag { margin: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.partner-sprint-total {
+  display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--color-neutral-subtle);
+}
+.partner-sprint-total > span { color: var(--color-muted-foreground); font-size: 12px; }
+.partner-sprint-total > strong { font-size: 16px; font-variant-numeric: tabular-nums; }
