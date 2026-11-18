@@ -342,5 +342,19 @@ html, body {
 
 .dataset-hub-page.partner-portal-scroll { height: 100%; overflow: auto; }
 @media (max-width: 640px) {
-  #root:has(.partner-portal) .cvat-header-user-copy { max-width: 96px; }
+  #root:has(.partner-portal) {
+    .cvat-left-header {
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      > * { flex-shrink: 0; }
+    }
+    .cvat-right-header { width: auto; flex: 0 0 auto; }
+    .cvat-brand-header [data-testid='hub-home'] { margin-right: 8px; }
+    .cvat-brand-header .cvat-workspace-switch { margin-inline: 0 8px; }
+    .cvat-header-menu-user-dropdown { margin-right: 8px; }
+    .cvat-header-user-trigger { gap: 4px; }
+    .cvat-header-user-copy { display: none; }
+    [data-testid='annotator-my-jobs'] { display: none; }
+  }
 }

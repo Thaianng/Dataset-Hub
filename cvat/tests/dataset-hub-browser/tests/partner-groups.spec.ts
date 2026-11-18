@@ -58,6 +58,9 @@ test('partner groups and redistribution preserve accepted frames and actual nati
         await expect(page.getByTestId(`partner-group-${groups.items[0].id}`)).toBeVisible();
         await page.screenshot({ path: '../../../.state/partner-groups-browser/groups-desktop.png', animations: 'disabled' });
         await page.getByTestId('partner-work-tab').click();
+        const datasets = page.getByTestId('partner-engagement-select').locator('input');
+        await datasets.fill(`#${fixture.engagement}`);
+        await datasets.press('Enter');
         await page.getByTestId(`engagement-job-select-${fixture.job}`).check();
         await page.getByTestId('engagement-bind-group').click();
         await page.keyboard.press('Enter');
@@ -98,6 +101,18 @@ test('partner groups and redistribution preserve accepted frames and actual nati
         }
         const source = await page.request.get(`/api/jobs/${fixture.job}`, { headers });
         expect((await source.json()).included_frames).toEqual([1, 3]);
+        await page.getByTestId('redistribution-done').click();
+        const job = result.jobs[0];
+        const mobileLink = page.getByTestId(`engagement-job-link-${job.job_id}`);
+        await expect(mobileLink).toHaveAttribute('href', `/tasks/${job.task_id}/jobs/${job.job_id}`);
+        const bounds = await mobileLink.boundingBox();
+        expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390).toBe(true);
+        await page.getByTestId('engagement-quota-tab').click();
+        await page.locator(`#partner-person-quota-${fixture.annotator}_jobs`).fill('4');
+        const savingQuota = page.waitForResponse((response) => response.url().endsWith(`/engagements/${fixture.engagement}/quota`) &&
+            response.request().method() === 'PUT');
+        await page.getByTestId(`person-quota-${fixture.annotator}`).click();
+        expect((await savingQuota).ok()).toBe(true);
         expect(errors).toEqual([]);
     } finally { await context.close(); }
 });

@@ -1,0 +1,147 @@
+import { formatMessage, translate } from "i18n";
+import { intlLocale } from "i18n/language";
+import { useState, type Key } from "react";
+import {
+  Button, Empty, Grid, Select, Table, type TableColumnsType,
+} from "antd";
+import { ArrowRightOutlined, RetweetOutlined } from "@ant-design/icons";
+import { Link } from "react-router-dom";
+import {
+  assignEngagementJob, bindPartnerGroup, type DatasetEngagement, type EngagementJob,
+} from "../api/client";
+import { JobStatus } from "./PartnerStatus";
+
+type Props = {
+  item: DatasetEngagement;
+  canManage: boolean;
+  busy: boolean;
+  perform: (action: () => Promise<object>) => Promise<void>;
+  openRedistribution: () => void;
+};
+
+const jobCounts = [
+  ["images", "Ảnh"], ["worked", "Đã gán"], ["accepted", "Đã duyệt"],
+  ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
+] as const;
+
+export default function EngagementJobs({
+  item, canManage, busy, perform, openRedistribution,
+}: Props): JSX.Element {
+  const compact = Grid.useBreakpoint().md === false;
+  const [selection, setSelection] = useState<Key[]>([]);
+  const [groupId, setGroupId] = useState<number | null>(null);
+  const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
+  const [filter, setFilter] = useState("all");
+  const canAllocate = canManage && !item.closed && !item.released_version;
+  const groups = item.groups.map((group) => ({ value: group.id, label: group.name }));
+  const groupRows = item.jobs.filter((job) => groupFilter === "all" ||
+    (groupFilter === "none" ? job.group_id === null : job.group_id === groupFilter));
+  const rows = groupRows.filter((job) => filter === "all" || job.stage === filter);
+  const stages = [
+    ["all", "Tất cả"], ["annotation", "Gán nhãn / cần sửa"], ["validation", "Chờ review"], ["acceptance", "Nghiệm thu"],
+  ] as const;
+  const visibleSelection = selection.filter((id) => rows.some((job) => job.id === id && job.stage === "annotation"));
+  const people = item.members.map((member) => ({ value: member.id, label: member.name }));
+
+  function assign(job: EngagementJob): JSX.Element {
+    return <Select className="partner-assignee" aria-label={formatMessage("Người phụ trách job #{0}", [String(job.id)])}
+      value={job.assignee_id} placeholder={translate("Chọn người nhận")} disabled={!canManage || busy || item.closed ||
+        (job.stage !== "annotation" && job.assignee_id !== null)}
+      showSearch optionFilterProp="label" data-testid={`engagement-assignee-${job.id}`} options={people}
+      onChange={(id: number) => { void perform(() => assignEngagementJob(item.id, job.id, id)); }} />;
+  }
+  function identity(job: EngagementJob): JSX.Element {
+    const group = groups.find((entry) => entry.value === job.group_id);
+    return <div className="partner-job-identity">
+      <Link to={`/tasks/${job.task_id}/jobs/${job.id}`} data-testid={`engagement-job-link-${job.id}`}>
+        #{job.id}<ArrowRightOutlined aria-hidden="true" />
+      </Link>
+      {group && <small title={group.label}>{group.label}</small>}
+    </div>;
+  }
+  function count(job: EngagementJob, field: typeof jobCounts[number][0]): JSX.Element {
+    return <span className="partner-job-count" data-kind={field} data-empty={!job[field]}>
+      {job[field]?.toLocaleString(intlLocale) ?? "—"}
+    </span>;
+  }
+
+  const columns: TableColumnsType<EngagementJob> = compact ? [{
+    title: translate("Job"),
+    key: "compact",
+    render: (_, job) => <div className="partner-job-compact">
+      <div className="partner-job-compact-heading">{identity(job)}<JobStatus job={job} /></div>
+      <dl>{jobCounts.map(([key, label]) => <div key={key}>
+        <dt>{translate(label)}</dt><dd>{count(job, key)}</dd>
+      </div>)}</dl>
+      {assign(job)}
+    </div>,
+  }] : [
+    {
+      title: translate("Job"), key: "job", width: 140, render: (_, job) => identity(job),
+    },
+    ...jobCounts.map(([key, label]) => ({
+      title: translate(label), key, align: "right" as const, render: (_: string, job: EngagementJob) => count(job, key),
+    })),
+    { title: translate("Trạng thái"), key: "status", render: (_, job) => <JobStatus job={job} /> },
+    {
+      title: translate("Annotator"), key: "assignee", width: 184, render: (_, job) => assign(job),
+    },
+  ];
+
+  return <section className="partner-jobs">
+    <div className="partner-job-toolbar">
+      <div className="partner-job-filters">
+        <div className="partner-filter-field">
+          <label htmlFor={`engagement-stage-${item.id}`}>{translate("Trạng thái")}</label>
+          <Select id={`engagement-stage-${item.id}`} data-testid="engagement-stage-filter" value={filter}
+            onChange={(value) => { setFilter(value); setSelection([]); }} options={stages.map(([stage, label]) => ({
+              value: stage,
+              label: `${translate(label)} (${stage === "all" ? groupRows.length : groupRows.filter((job) => job.stage === stage).length})`,
+            }))} />
+        </div>
+        {groups.length > 0 && <div className="partner-filter-field">
+          <label htmlFor={`engagement-group-${item.id}`}>{translate("Nhóm")}</label>
+          <Select id={`engagement-group-${item.id}`} data-testid="engagement-group-filter" value={groupFilter}
+            onChange={(value) => { setGroupFilter(value); setSelection([]); }} options={[
+              { value: "all", label: translate("Tất cả nhóm") }, { value: "none", label: translate("Chưa có nhóm") }, ...groups,
+            ]} />
+        </div>}
+      </div>
+      {canAllocate && item.jobs.length > 0 && <Button icon={<RetweetOutlined />} data-testid="engagement-redistribute"
+        onClick={openRedistribution}>{translate("Chia lại ảnh")}</Button>}
+    </div>
+
+    {canAllocate && visibleSelection.length > 0 && <div className="partner-allocation-toolbar">
+      <span className="partner-allocation-selected" role="status">
+        {formatMessage("{0} job đã chọn", [String(visibleSelection.length)])}
+      </span>
+      <Select aria-label={translate("Nhóm nhận công việc")} data-testid="engagement-bind-group"
+        placeholder={translate("Nhóm phụ trách")} value={groupId} onChange={setGroupId} options={groups} />
+      <Button type="primary" disabled={groupId === null || busy} data-testid="engagement-bind-submit" onClick={() => {
+        if (groupId === null) return;
+        void perform(async () => {
+          const result = await bindPartnerGroup(item.id, groupId, visibleSelection.map(Number));
+          setSelection([]);
+          return result;
+        });
+      }}>{translate("Giao nhóm")}</Button>
+    </div>}
+
+    <Table<EngagementJob> className={`partner-jobs-table${compact ? " partner-jobs-table-compact" : ""}`}
+      rowKey="id" size="small" dataSource={rows} columns={columns} scroll={compact ? undefined : { x: 740 }}
+      pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+      locale={{
+        emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={translate(item.jobs.length ? "Không có job phù hợp" : "Chưa có job")} />,
+      }}
+      rowSelection={canAllocate && groups.length > 0 ? {
+        selectedRowKeys: visibleSelection,
+        onChange: setSelection,
+        getCheckboxProps: (job) => ({
+          disabled: job.stage !== "annotation",
+          "aria-label": formatMessage("Chọn job #{0}", [String(job.id)]),
+          "data-testid": `engagement-job-select-${job.id}`,
+        }),
+      } : undefined} />
+  </section>;
+}
