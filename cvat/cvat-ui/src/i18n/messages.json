@@ -19971,6 +19971,10 @@
         "vi": "Hạn mức chung",
         "en": "Default quotas"
     },
+    "Thành viên": {
+        "vi": "Thành viên",
+        "en": "Member"
+    },
     "Hạn mức theo người": {
         "vi": "Hạn mức theo người",
         "en": "Quotas by member"
