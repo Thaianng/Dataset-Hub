@@ -1800,21 +1800,66 @@ export type EngagementWorkTime = {
   stage: "annotation" | "validation" | "acceptance" | "unclassified"; working_ms: number; last_seen: string;
 };
 
-export async function getEngagementActivity(id: number, days: number, page: number, signal: AbortSignal): Promise<{
-  items: EngagementWorkTime[]; total: number;
-}> {
-  const result = await request<{ items: EngagementWorkTime[]; total: number }>(
-    `/v1/engagements/${id}/activity?days=${days}&page=${page}`, { signal },
-  );
+type WorkTimePage = { items: EngagementWorkTime[]; total: number };
+
+async function workTimePage(path: string, signal: AbortSignal): Promise<WorkTimePage & { total_working_ms: number }> {
+  const result = await request<WorkTimePage & { total_working_ms: number }>(path, { signal });
   const invalidRow = (row: EngagementWorkTime): boolean => (
     !row || ![row.user_id, row.task_id, row.job_id].every((value) => Number.isSafeInteger(value) && value > 0) ||
     typeof row.name !== "string" || !row.name || !Number.isSafeInteger(row.working_ms) || row.working_ms < 0 ||
     !["annotation", "validation", "acceptance", "unclassified"].includes(row.stage) ||
     typeof row.last_seen !== "string" || !Number.isFinite(Date.parse(row.last_seen))
   );
-  if (!Number.isSafeInteger(result.total) || result.total < 0 ||
+  if (!result || !Number.isSafeInteger(result.total) || result.total < 0 ||
     !Array.isArray(result.items) || result.items.some(invalidRow)) {
-    throw new Error(formatMessage("Invalid activity response for engagement #{0}", [String(id)]));
+    throw new Error(formatMessage("Phản hồi nhật ký thời gian không hợp lệ: {0}", [path]));
+  }
+  return result;
+}
+
+export function getEngagementActivity(
+  id: number, days: number, page: number, signal: AbortSignal,
+): Promise<WorkTimePage> {
+  return workTimePage(`/v1/engagements/${id}/activity?days=${days}&page=${page}`, signal);
+}
+
+export type PartnerSprint = {
+  id: number; partner_id: number; partner_name: string; name: string;
+  starts_on: string; ends_on: string; engagements: { id: number; name: string }[];
+  state: "upcoming" | "active" | "ended";
+};
+export type SprintDraft = Pick<PartnerSprint, "partner_id" | "name" | "starts_on" | "ends_on"> & { engagement_ids: number[] };
+
+export async function getPartnerSprints(signal: AbortSignal): Promise<PartnerSprint[]> {
+  const rows = await request<PartnerSprint[]>("/v1/partner-sprints", { signal });
+  const isId = (id: number): boolean => Number.isSafeInteger(id) && id > 0;
+  const isDate = (date: string): boolean => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date));
+  if (!Array.isArray(rows) || rows.some((row) => (
+    !row || !isId(row.id) || !isId(row.partner_id) || typeof row.name !== "string" || typeof row.partner_name !== "string" ||
+    !isDate(row.starts_on) || !isDate(row.ends_on) || row.starts_on > row.ends_on ||
+    !["upcoming", "active", "ended"].includes(row.state) || !Array.isArray(row.engagements) ||
+    row.engagements.some((engagement) => !engagement || !isId(engagement.id) || typeof engagement.name !== "string")
+  ))) {
+    throw new Error(translate("Phản hồi danh sách Sprint không hợp lệ."));
+  }
+  return rows;
+}
+
+export function createPartnerSprint(draft: SprintDraft): Promise<{ id: number }> {
+  return request("/v1/partner-sprints", { method: "POST", body: JSON.stringify(draft) });
+}
+
+export function updatePartnerSprint(id: number, draft: SprintDraft): Promise<{ id: number }> {
+  return request(`/v1/partner-sprints/${id}`, { method: "PUT", body: JSON.stringify(draft) });
+}
+
+export async function getSprintActivity(
+  id: number, page: number, signal: AbortSignal,
+): Promise<WorkTimePage & { total_working_ms: number }> {
+  const path = `/v1/partner-sprints/${id}/activity?page=${page}`;
+  const result = await workTimePage(path, signal);
+  if (!Number.isSafeInteger(result.total_working_ms) || result.total_working_ms < 0) {
+    throw new Error(formatMessage("Phản hồi nhật ký thời gian không hợp lệ: {0}", [path]));
   }
   return result;
 }

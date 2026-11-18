@@ -1,7 +1,9 @@
 """Read activity by actor, job and recorded stage within one partner engagement."""
 
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from typing import Literal
+from uuid import UUID
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,7 +17,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from cvat.apps.dataset_hub.partner_views import engagement_jobs, require_reviewer
-from cvat.apps.engine.models import HubDatasetEngagement
+from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
+from cvat.apps.dataset_hub.partner_scope import partner_membership
+from cvat.apps.engine.models import HubDatasetEngagement, HubPartnerMember, Job
 from storage_api.routers.workforce import EventTime, event_query
 
 
@@ -37,10 +41,73 @@ class WorkTimeRow(BaseModel):
     working_ms: int = Field(ge=0)
     last_seen: EventTime
     total: int = Field(ge=0)
+    total_working_ms: int = Field(ge=0)
 
 
 class ActivityUnavailable(APIException):
     status_code = 503
+
+
+@dataclass(frozen=True)
+class ActivityWindow:
+    dataset_id: UUID
+    job_tasks: dict[int, int]
+    started: datetime
+    ended: datetime
+
+
+def activity_job_references(engagement: HubDatasetEngagement, member: HubPartnerMember | None) -> dict[int, int]:
+    if engagement.closed_at is not None:
+        if engagement.summary is None:
+            raise ValidationError("Closed engagement is missing its saved job list")
+        references = [JobReference.model_validate(job) for job in engagement.summary.get("history_jobs", engagement.summary["jobs"])]
+        jobs = {job.id: job.task_id for job in references}
+    else:
+        tasks = engagement_jobs(engagement).values_list("segment__task_id", flat=True)
+        jobs = dict(Job.objects.filter(segment__task_id__in=tasks, type="annotation").values_list("pk", "segment__task_id"))
+    if member is not None and member.reviewer and not member.administrator:
+        visible = set(scoped_review_jobs(Job.objects.filter(pk__in=jobs), member.user_id).values_list("pk", flat=True))
+        return {identifier: task for identifier, task in jobs.items() if identifier in visible}
+    return jobs
+
+
+def work_time_page(windows: list[ActivityWindow], actor: int | None, page: int) -> Response:
+    if not windows:
+        return Response({"items": [], "total": 0, "total_working_ms": 0})
+
+    parameters: dict[str, int | list[int] | str] = {"offset": (page - 1) * 20}
+    job_tasks: dict[int, int] = {}
+    predicates: list[str] = []
+    for index, window in enumerate(windows):
+        job_tasks.update(window.job_tasks)
+        parameters[f"jobs_{index}"] = list(window.job_tasks)
+        parameters[f"started_{index}"] = window.started.astimezone(datetime_timezone.utc).isoformat()
+        parameters[f"ended_{index}"] = window.ended.astimezone(datetime_timezone.utc).isoformat()
+        predicates.append(f"""(job_id IN {{jobs_{index}:Array(UInt64)}}
+            AND timestamp >= parseDateTime64BestEffort({{started_{index}:String}}, 6, 'UTC')
+            AND timestamp < parseDateTime64BestEffort({{ended_{index}:String}}, 6, 'UTC'))""")
+    actor_filter = ""
+    if actor is not None:
+        parameters["actor"] = actor
+        actor_filter = "AND user_id = {actor:UInt64}"
+    time_filter = " OR ".join(predicates)
+    try:
+        result = event_query(windows[0].dataset_id, f"""SELECT user_id,job_id,argMax(user_name,timestamp) AS name,
+            if(JSONExtractString(payload,'job_stage') IN ('annotation','validation','acceptance'),
+                JSONExtractString(payload,'job_stage'),'unclassified') AS stage,
+            sum(JSONExtractInt(payload,'working_time')) AS working_ms,max(timestamp) AS last_seen,
+            count() OVER () AS total, sum(working_ms) OVER () AS total_working_ms FROM events
+            WHERE scope='send:working_time' AND user_id > 0 {actor_filter} AND ({time_filter})
+            GROUP BY user_id,job_id,stage ORDER BY working_ms DESC,user_id,job_id,stage
+            LIMIT 20 OFFSET {{offset:UInt64}}""", parameters)
+    except HTTPException as error:
+        raise ActivityUnavailable(detail=str(error.detail)) from error
+    rows = [WorkTimeRow.model_validate(dict(zip(result.column_names, row))) for row in result.result_rows]
+    return Response({
+        "items": [{**row.model_dump(mode="json", exclude={"total", "total_working_ms"}), "task_id": job_tasks[row.job_id]}
+                  for row in rows],
+        "total": rows[0].total if rows else 0, "total_working_ms": rows[0].total_working_ms if rows else 0,
+    })
 
 
 @api_view(["GET"])
@@ -51,41 +118,8 @@ def engagement_activity(request: Request, engagement_id: int) -> Response:
     query = ActivityQuery(data=request.query_params)
     query.is_valid(raise_exception=True)
     now = timezone.now()
-    if engagement.closed_at is not None:
-        if engagement.summary is None:
-            raise ValidationError("Closed engagement is missing its saved job list")
-        references = [JobReference.model_validate(job) for job in engagement.summary.get("history_jobs", engagement.summary["jobs"])]
-        jobs = {job.id: job.task_id for job in references}
-    else:
-        from cvat.apps.engine.models import Job
-        tasks = engagement_jobs(engagement).values_list("segment__task_id", flat=True)
-        jobs = dict(Job.objects.filter(segment__task_id__in=tasks, type="annotation").values_list("pk", "segment__task_id"))
-    from cvat.apps.dataset_hub.partner_scope import partner_membership
-    from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
-    from cvat.apps.engine.models import Job
-    member = partner_membership(request.user.pk)
-    if member is not None and not member.administrator:
-        visible = set(scoped_review_jobs(Job.objects.filter(pk__in=jobs), request.user.pk).values_list("pk", flat=True))
-        jobs = {identifier: task for identifier, task in jobs.items() if identifier in visible}
-    if not jobs:
-        return Response({"items": [], "total": 0})
-    parameters: dict[str, int | list[int] | str] = {
-        "jobs": list(jobs), "started": max(engagement.created_at, now - timedelta(days=query.validated_data["days"])).isoformat(),
-        "ended": (engagement.closed_at or now).isoformat(), "offset": (query.validated_data["page"] - 1) * 20,
-    }
-    try:
-        result = event_query(engagement.dataset_id, """SELECT user_id,job_id,argMax(user_name,timestamp) AS name,
-            if(JSONExtractString(payload,'job_stage') IN ('annotation','validation','acceptance'),
-                JSONExtractString(payload,'job_stage'),'unclassified') AS stage,
-            sum(JSONExtractInt(payload,'working_time')) AS working_ms,max(timestamp) AS last_seen,
-            count() OVER () AS total FROM events
-            WHERE scope='send:working_time' AND job_id IN {jobs:Array(UInt64)} AND user_id > 0
-            AND timestamp >= parseDateTime64BestEffort({started:String})
-            AND timestamp <= parseDateTime64BestEffort({ended:String})
-            GROUP BY user_id,job_id,stage ORDER BY working_ms DESC,user_id,job_id,stage
-            LIMIT 20 OFFSET {offset:UInt64}""", parameters)
-    except HTTPException as error:
-        raise ActivityUnavailable(detail=str(error.detail)) from error
-    rows = [WorkTimeRow.model_validate(dict(zip(result.column_names, row))) for row in result.result_rows]
-    return Response({"items": [{**row.model_dump(mode="json", exclude={"total"}), "task_id": jobs[row.job_id]}
-        for row in rows], "total": rows[0].total if rows else 0})
+    jobs = activity_job_references(engagement, partner_membership(request.user.pk))
+    started = max(engagement.created_at, now - timedelta(days=query.validated_data["days"]))
+    ended = engagement.closed_at or now
+    windows = [ActivityWindow(engagement.dataset_id, jobs, started, ended)] if jobs and started < ended else []
+    return work_time_page(windows, None, query.validated_data["page"])

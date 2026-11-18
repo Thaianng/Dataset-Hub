@@ -2033,6 +2033,19 @@ class HubDatasetEngagement(models.Model):
         constraints = [models.UniqueConstraint(fields=["dataset_id"], condition=models.Q(closed_at__isnull=True), name="hub_active_engagement_unique")]
 
 
+class HubPartnerSprint(models.Model):
+    partner = models.ForeignKey(HubAnnotationPartner, on_delete=models.PROTECT)
+    name = models.CharField(max_length=150)
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    engagements = models.ManyToManyField(HubDatasetEngagement)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(ends_on__gte=models.F("starts_on")), name="hub_sprint_date_order",
+        )]
+
+
 class HubEngagementQuota(models.Model):
     engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

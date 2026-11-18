@@ -10,7 +10,8 @@ import {
 } from "antd";
 import { Link } from "react-router-dom";
 import {
-  ArrowRightOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined, SearchOutlined,
+  ArrowRightOutlined, CalendarOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
+  SearchOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import {
@@ -18,6 +19,7 @@ import {
   type AnnotationPartner, type DatasetEngagement, type EngagementImageStatistics, type PartnerAccount,
 } from "../api/client";
 import EngagementWork from "./EngagementWork";
+import PartnerSprints from "./PartnerSprints";
 import PartnerAccountFields from "./PartnerAccountFields";
 import { PartnerAnnotatorStatistics, PartnerImageOverview, partnerImageTotals } from "./PartnerImageStatistics";
 import { EngagementStatus } from "./PartnerStatus";
@@ -182,6 +184,13 @@ export default function PartnerManagementPage(): JSX.Element {
               description={translate(workTerm ? "Không có kết quả" : "Chưa giao dataset cho đối tác")} />,
           }} />
       </>,
+    }, {
+      key: "sprints",
+      label: <span className="partner-tab-label" data-testid="partner-sprints-tab"><CalendarOutlined aria-hidden="true" />
+        {translate("Sprint")}</span>,
+      children: <PartnerSprints
+        management={partners.data && query.data ? { partners: partners.data, engagements: query.data.items } : null}
+        engagements={query.data?.items ?? []} />,
     }, {
       key: "partners",
       label: <span className="partner-tab-label"><TeamOutlined />{translate("Đối tác")}{partners.data && <span>{partners.data.length}</span>}</span>,
