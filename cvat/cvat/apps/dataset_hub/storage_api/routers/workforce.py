@@ -2,34 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Annotated, Literal, TYPE_CHECKING
 from uuid import UUID
 
-import clickhouse_connect
-from clickhouse_connect.driver.exceptions import ClickHouseError
-from clickhouse_connect.driver.query import QueryResult
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q, QuerySet
 from fastapi import APIRouter, HTTPException, Query, Request
 from storage_api.native_database import NativeDatabaseRoute
-from pydantic import AfterValidator, BaseModel
+from pydantic import BaseModel
 
 if TYPE_CHECKING:
     from cvat.apps.engine.models import Job
 from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import context, current_user, require_owner
+from storage_api.work_events import EventRow, EventTime, event_query, work_logs, workflow_outcomes
 
 router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/datasets/{dataset_id}/workforce")
 admin_router = APIRouter(route_class=NativeDatabaseRoute, prefix="/v1/admin/annotators")
-
-
-def utc_timestamp(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
-
-
-EventTime = Annotated[datetime, AfterValidator(utc_timestamp)]
 
 
 class Person(BaseModel):
@@ -76,10 +65,9 @@ def access(dataset_id: UUID, request: Request) -> tuple[bool, int | None]:
 
 
 def dataset_jobs(dataset_id: UUID, request: Request) -> QuerySet[Job]:
-    from cvat.apps.engine.models import Job
+    from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 
-    task_ids = [row.task_id for row in context(request).database.cvat_tasks(dataset_id)]
-    return Job.objects.filter(segment__task_id__in=task_ids, type="annotation", hub_retired=False)
+    return dataset_annotation_jobs(context(request).database, dataset_id)
 
 
 def pending_review() -> Q:
@@ -236,15 +224,27 @@ def require_hub_admin(request: Request) -> None:
         raise HTTPException(403, "Only a Dataset Hub admin can view global annotator performance")
 
 
-def event_query(dataset_id: UUID, query: str, parameters: dict[str, int | list[int] | str]) -> QueryResult:
-    config = settings.CLICKHOUSE["events"]
-    try:
-        with clickhouse_connect.get_client(host=config["HOST"], port=config["PORT"], database=config["NAME"],
-                username=config["USER"], password=config["PASSWORD"], connect_timeout=5, send_receive_timeout=15,
-                query_retries=2) as client:
-            return client.query(query, parameters=parameters, settings={"max_execution_time": 10})
-    except ClickHouseError as error:
-        raise HTTPException(503, f"Activity statistics unavailable for dataset {dataset_id}: {error}") from error
+JOB_COUNT_FIELDS = ("assigned", "in_progress", "pending", "approved", "rejected")
+OUTCOME_FIELDS = ("submitted_jobs", "accepted_jobs", "rejected_jobs", "submissions", "acceptances", "rejections", "accepted_images")
+
+
+def job_counts(jobs: QuerySet[Job]) -> dict[int, dict[str, object]]:
+    rows = jobs.values("assignee_id", "assignee__username").annotate(assigned=Count("id"),
+        in_progress=Count("id", filter=Q(stage="annotation", state="in progress")),
+        pending=Count("id", filter=pending_review()),
+        approved=Count("id", filter=Q(stage="acceptance", state="completed")),
+        rejected=Count("id", filter=Q(state="rejected")))
+    return {row["assignee_id"]: row for row in rows}
+
+
+def activity_item(person_id: int, name: str, logs: dict[int, EventRow], totals: dict[int, dict[str, object]],
+                  outcomes: dict[int, EventRow]) -> Activity:
+    """Event names win over the account name because they reflect what the person saw while working."""
+    return Activity.model_validate({
+        "user_id": person_id, "name": name, "working_ms": 0, "changes": 0, "last_seen": None, **logs.get(person_id, {}),
+        **{key: totals.get(person_id, {}).get(key, 0) for key in JOB_COUNT_FIELDS},
+        **{key: 0 for key in OUTCOME_FIELDS}, **outcomes.get(person_id, {}),
+    })
 
 
 class EventItem(BaseModel):
@@ -269,12 +269,12 @@ def person_events(dataset_id: UUID, person_id: int, request: Request,
     task_ids = [row.task_id for row in context(request).database.cvat_tasks(dataset_id)]
     if not task_ids:
         return EventPage(items=[], more=False)
-    result = event_query(dataset_id, """SELECT timestamp,scope,task_id,job_id,count FROM events
+    result = event_query("""SELECT timestamp,scope,task_id,job_id,count FROM events
         WHERE task_id IN {tasks:Array(UInt64)} AND user_id={person:UInt64}
         AND timestamp >= now() - toIntervalDay({days:UInt32})
         AND scope IN ('save:job','create:shapes','update:shapes','delete:shapes','create:tags','update:tags','delete:tags','load:job','update:job')
         ORDER BY timestamp DESC LIMIT 21 OFFSET {offset:UInt64}""",
-        {"tasks":task_ids, "person":person_id, "days":days, "offset":(page-1)*20})
+        {"tasks":task_ids, "person":person_id, "days":days, "offset":(page-1)*20}, subject=f"dataset {dataset_id}")
     return EventPage(items=[EventItem.model_validate(dict(zip(result.column_names,row))) for row in result.result_rows[:20]],
         more=len(result.result_rows)>20)
 
@@ -285,50 +285,16 @@ def activity(dataset_id: UUID, request: Request, days: Annotated[int, Query(ge=1
     task_ids = [row.task_id for row in context(request).database.cvat_tasks(dataset_id)]
     if not task_ids or (not manager and user_id is None):
         return ActivityPage(items=[])
-    query = """SELECT user_id, argMax(user_name,timestamp) AS name,
-        coalesce(sumIf(JSONExtractInt(payload,'working_time'),scope='send:working_time'),0) AS working_ms,
-        coalesce(sumIf(count, scope IN ('create:shapes','update:shapes','delete:shapes','create:tags','update:tags','delete:tags')),0) AS changes,
-        max(timestamp) AS last_seen FROM events
-        WHERE task_id IN {tasks:Array(UInt64)} AND timestamp >= now() - toIntervalDay({days:UInt32})
-        AND user_id IS NOT NULL AND ({manager:UInt8}=1 OR user_id={user:Int64})
-        GROUP BY user_id ORDER BY working_ms DESC"""
-    try:
-        result = event_query(dataset_id, query, {"tasks": task_ids, "days": days, "manager": int(manager), "user": user_id or -1})
-        logs = {row[0]: dict(zip(result.column_names, row)) for row in result.result_rows}
-        queryset = dataset_jobs(dataset_id, request).exclude(assignee_id=None)
-        if not manager:
-            queryset = queryset.filter(assignee_id=user_id)
-        counts = queryset.values("assignee_id", "assignee__username").annotate(assigned=Count("id"),
-            in_progress=Count("id", filter=Q(stage="annotation", state="in progress")),
-            pending=Count("id", filter=pending_review()),
-            approved=Count("id", filter=Q(stage="acceptance", state="completed")),
-            rejected=Count("id", filter=Q(state="rejected")))
-        outcomes = event_query(dataset_id, """SELECT person AS user_id, argMax(name,last_event) AS name,
-            countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
-            countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
-            sum(accepted) AS acceptances, sum(rejected) AS rejections,
-            coalesce(sumIf(frames,accepted > 0),0) AS accepted_images
-            FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
-                argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
-                max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
-                countIf(obj_val='accepted') AS accepted, countIf(obj_val='rejected') AS rejected,
-                maxIf(JSONExtractInt(payload,'frames'),obj_val='accepted') AS frames
-                FROM events WHERE task_id IN {tasks:Array(UInt64)}
-                AND timestamp >= now() - toIntervalDay({days:UInt32})
-                AND scope='update:job' AND obj_name='workflow' AND person > 0
-                AND ({manager:UInt8}=1 OR person={user:Int64}) GROUP BY person,job_id)
-            GROUP BY person""", {"tasks": task_ids, "days": days, "manager": int(manager), "user": user_id or -1})
-        performance = {row[0]: dict(zip(outcomes.column_names,row)) for row in outcomes.result_rows}
-        totals = {row["assignee_id"]: row for row in counts}
-        return ActivityPage(items=[Activity.model_validate({
-            "user_id": person_id, "name": totals.get(person_id, {}).get("assignee__username", ""),
-            "working_ms": 0, "changes": 0, "last_seen": None, **logs.get(person_id, {}),
-            **{key: totals.get(person_id, {}).get(key, 0) for key in ("assigned", "in_progress", "pending", "approved", "rejected")},
-            **{key: 0 for key in ("submitted_jobs", "accepted_jobs", "rejected_jobs", "submissions", "acceptances", "rejections", "accepted_images")},
-            **performance.get(person_id, {}),
-        }) for person_id in sorted(logs.keys() | totals.keys() | performance.keys())])
-    except ClickHouseError as error:
-        raise HTTPException(503, f"Activity statistics unavailable for dataset {dataset_id}: {error}") from error
+    people = None if manager else [user_id]
+    subject = f"dataset {dataset_id}"
+    logs = work_logs(task_ids, days, people, subject=subject)
+    queryset = dataset_jobs(dataset_id, request).exclude(assignee_id=None)
+    if not manager:
+        queryset = queryset.filter(assignee_id=user_id)
+    totals = job_counts(queryset)
+    outcomes = workflow_outcomes(task_ids, days, people, subject=subject)
+    return ActivityPage(items=[activity_item(person_id, totals.get(person_id, {}).get("assignee__username", ""),
+        logs, totals, outcomes) for person_id in sorted(logs.keys() | totals.keys() | outcomes.keys())])
 
 
 @admin_router.get("/performance", response_model=ActivityPage)
@@ -342,62 +308,16 @@ def annotator_performance(request: Request, days: Annotated[int, Query(ge=1, le=
     if not annotator_ids:
         return ActivityPage(items=[])
 
-    jobs = Job.objects.filter(
-        segment__task_id__in=task_ids,
-        type="annotation",
-        assignee_id__in=annotator_ids,
-    )
-    counts = jobs.values("assignee_id", "assignee__username").annotate(
-        assigned=Count("id"),
-        in_progress=Count("id", filter=Q(stage="annotation", state="in progress")),
-        pending=Count("id", filter=pending_review()),
-        approved=Count("id", filter=Q(stage="acceptance", state="completed")),
-        rejected=Count("id", filter=Q(state="rejected")),
-    )
-    totals = {row["assignee_id"]: row for row in counts}
+    totals = job_counts(Job.objects.filter(segment__task_id__in=task_ids, type="annotation", assignee_id__in=annotator_ids))
     names = dict(
         get_user_model().objects.filter(id__in=annotator_ids, is_active=True).values_list("id", "username")
     )
-
-    logs: dict[int, dict[str, object]] = {}
-    performance: dict[int, dict[str, object]] = {}
+    logs: dict[int, EventRow] = {}
+    outcomes: dict[int, EventRow] = {}
     if task_ids:
-        result = event_query(UUID(int=0), """SELECT user_id, argMax(user_name,timestamp) AS name,
-            coalesce(sumIf(JSONExtractInt(payload,'working_time'),scope='send:working_time'),0) AS working_ms,
-            coalesce(sumIf(count, scope IN ('create:shapes','update:shapes','delete:shapes','create:tags','update:tags','delete:tags')),0) AS changes,
-            max(timestamp) AS last_seen FROM events
-            WHERE task_id IN {tasks:Array(UInt64)} AND timestamp >= now() - toIntervalDay({days:UInt32})
-            AND user_id IN {people:Array(UInt64)} GROUP BY user_id ORDER BY working_ms DESC""",
-            {"tasks": task_ids, "days": days, "people": annotator_ids})
-        logs = {row[0]: dict(zip(result.column_names, row)) for row in result.result_rows}
-        outcomes = event_query(UUID(int=0), """SELECT person AS user_id, argMax(name,last_event) AS name,
-            countIf(submitted > 0) AS submitted_jobs, countIf(accepted > 0) AS accepted_jobs,
-            countIf(rejected > 0) AS rejected_jobs, sum(submitted) AS submissions,
-            sum(accepted) AS acceptances, sum(rejected) AS rejections,
-            coalesce(sumIf(frames,accepted > 0),0) AS accepted_images
-            FROM (SELECT JSONExtractInt(payload,'assignee_id') AS person, job_id,
-                argMax(JSONExtractString(payload,'assignee_name'),timestamp) AS name,
-                max(timestamp) AS last_event, countIf(obj_val='submitted') AS submitted,
-                countIf(obj_val='accepted') AS accepted, countIf(obj_val='rejected') AS rejected,
-                maxIf(JSONExtractInt(payload,'frames'),obj_val='accepted') AS frames
-                FROM events WHERE task_id IN {tasks:Array(UInt64)}
-                AND timestamp >= now() - toIntervalDay({days:UInt32})
-                AND scope='update:job' AND obj_name='workflow'
-                AND person IN {people:Array(UInt64)} GROUP BY person,job_id)
-            GROUP BY person""", {"tasks": task_ids, "days": days, "people": annotator_ids})
-        performance = {row[0]: dict(zip(outcomes.column_names, row)) for row in outcomes.result_rows}
-
-    return ActivityPage(items=[Activity.model_validate({
-        "user_id": person_id,
-        "name": names[person_id],
-        "working_ms": 0,
-        "changes": 0,
-        "last_seen": None,
-        **logs.get(person_id, {}),
-        **{key: totals.get(person_id, {}).get(key, 0) for key in ("assigned", "in_progress", "pending", "approved", "rejected")},
-        **{key: 0 for key in ("submitted_jobs", "accepted_jobs", "rejected_jobs", "submissions", "acceptances", "rejections", "accepted_images")},
-        **performance.get(person_id, {}),
-    }) for person_id in sorted(names)])
+        logs = work_logs(task_ids, days, annotator_ids, subject="all annotators")
+        outcomes = workflow_outcomes(task_ids, days, annotator_ids, subject="all annotators")
+    return ActivityPage(items=[activity_item(person_id, names[person_id], logs, totals, outcomes) for person_id in sorted(names)])
 
 
 @admin_router.get("/{person_id}/jobs", response_model=AnnotatorJobPage)

@@ -26,6 +26,10 @@ class NotFoundError(RuntimeError):
     """Raised when a requested record does not exist."""
 
 
+class ActivityUnavailableError(RuntimeError):
+    """Raised when the ClickHouse event store cannot answer an activity query."""
+
+
 class TooManyUploadsError(RuntimeError):
     """Raised when MAX_CONCURRENT_UPLOADS is already reached server-wide."""
 

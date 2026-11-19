@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from storage_api.auth import CurrentUser, hash_api_key
 from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext, context
-from storage_api.errors import ConflictError, MembersTooLargeError
+from storage_api.errors import ActivityUnavailableError, ConflictError, MembersTooLargeError
 from storage_api.cvat_client import CVATError
 from storage_api.cvat_annotations import CVATAnnotationError
 from storage_api.iceberg import IcebergConnector, sql_catalog
@@ -299,6 +299,11 @@ async def cvat_service_error(request: Request, error: CVATError) -> JSONResponse
 @app.exception_handler(CVATAnnotationError)
 async def cvat_annotation_error(request: Request, error: CVATAnnotationError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+@app.exception_handler(ActivityUnavailableError)
+async def activity_unavailable(request: Request, error: ActivityUnavailableError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 @app.exception_handler(MembersTooLargeError)

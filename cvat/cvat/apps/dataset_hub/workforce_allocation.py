@@ -11,6 +11,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from pydantic import TypeAdapter
 
+from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction, image_capacities
 from storage_api.db import workforce_planning as store
 from storage_api.errors import ConflictError
@@ -57,8 +58,7 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
             added = set(native.values()) - set(previous)
             removed = set(previous) - set(native.values())
             if removed:
-                all_task_ids = [row.task_id for row in database.cvat_tasks(dataset_id)]
-                former_jobs = Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=all_task_ids,
+                former_jobs = dataset_annotation_jobs(database, dataset_id).filter(
                     assignee_id__in=removed).exclude(stage="acceptance", state="completed")
                 started = former_jobs.exclude(stage="annotation", state="new", hub_started_at=None)
                 if started.exists():

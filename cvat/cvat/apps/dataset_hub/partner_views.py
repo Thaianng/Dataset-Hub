@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from storage_api.app import app as hub_application
+from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction, active_annotation_jobs
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
 from cvat.apps.engine.serializers import JobWriteSerializer
@@ -58,9 +59,8 @@ def administrator(request: Request) -> bool:
 
 
 def engagement_jobs(engagement: HubDatasetEngagement) -> QuerySet[Job]:
-    database = hub_application.state.storage.database
-    tasks = [task.task_id for task in database.cvat_tasks(engagement.dataset_id)]
-    return Job.objects.filter(type="annotation", hub_retired=False, segment__task_id__in=tasks).select_related("segment__task__data", "assignee")
+    return dataset_annotation_jobs(hub_application.state.storage.database, engagement.dataset_id).select_related(
+        "segment__task__data", "assignee")
 
 
 def enforce_partner_capacity(dataset_id: UUID, job: Job, user_id: int) -> None:
