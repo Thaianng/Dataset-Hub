@@ -16,9 +16,10 @@ from storage_api.database import DatabaseConnector
 from storage_api.deps import StorageContext
 from storage_api.iceberg import IcebergConnector, sql_catalog
 from storage_api.ivp import InferResult, PredictedRegion
-from storage_api.models import PrelabelEndpointConfig
+from storage_api.models import PrelabelEndpointConfig, VersionSelector
 from storage_api.prelabel_endpoint import PrelabelPreviewRow, finish_preview, save_preview
-from storage_api.prelabel_worker import _finalize_run
+from storage_api.prelabel_batches import commit_prelabel_batches
+from storage_api.prelabel_worker import _finalize_run, _publish_prelabel_results
 from storage_api.s3 import S3Connector
 from storage_api.settings import Settings
 
@@ -47,7 +48,7 @@ def retry_test_storage(database_url: str, endpoint: str) -> StorageContext:
 
 @pytest.mark.skipif(not all(os.environ.get(name) for name in ["PRELABEL_FAILURES_TEST_DATABASE_URL",
     "PRELABEL_FAILURES_TEST_URL", "PRELABEL_RETRY_TEST_S3_ENDPOINT"]), reason="Requires disposable Hub API, PostgreSQL and S3")
-def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_results() -> None:
+def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_results(monkeypatch: pytest.MonkeyPatch) -> None:
     import hashlib
 
     storage = retry_test_storage(os.environ["PRELABEL_FAILURES_TEST_DATABASE_URL"], os.environ["PRELABEL_RETRY_TEST_S3_ENDPOINT"])
@@ -71,7 +72,7 @@ def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_res
             connection.execute("INSERT INTO dataset_members(dataset_id,user_id,role,added_by) VALUES(%s,%s,'viewer',%s)",
                 (dataset, viewer, owner))
             connection.execute("INSERT INTO prelabel_runs(run_id,dataset_id,status,n_total,n_done,n_failed,created_by,endpoint_config) "
-                "VALUES(%s,%s,'running',5,2,3,'integration',%s)", (source, dataset, Jsonb(config.model_dump(mode="json"))))
+                "VALUES(%s,%s,'failed',5,2,3,'integration',%s)", (source, dataset, Jsonb(config.model_dump(mode="json"))))
             for index in range(5):
                 content = io.BytesIO()
                 Image.new("RGB", (64, 48), (index * 40, uuid4().int % 256, uuid4().int % 256)).save(content, format="PNG")
@@ -91,10 +92,41 @@ def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_res
                 connection.execute("INSERT INTO prelabel_run_items(run_id,content_sha256,original_name,width,height,status,retry_count,error_msg,completed_at,result_landing_key) "
                     "VALUES(%s,%s,%s,64,48,%s,3,%s,clock_timestamp(),%s)",
                     (source, digest, f"ảnh-{index}.png", "done" if index < 2 else "failed", None if index < 2 else "max_tokens exceeded", stored_key if index < 2 else None))
-        _finalize_run(database, storage.s3, storage.settings, source, storage.iceberg)
+        resume_path = f"/v1/prelabel/runs/{source}/resume"
+        with httpx.Client(base_url=os.environ["PRELABEL_FAILURES_TEST_URL"], timeout=20) as client:
+            assert client.post(resume_path, headers={"X-API-Key": keys[viewer]}).status_code == 403
+            response = client.post(resume_path, headers={"X-API-Key": keys[owner]})
+            assert response.status_code == 200 and response.json()["status"] == "merging", response.text
+            assert client.post(resume_path, headers={"X-API-Key": keys[owner]}).status_code == 409
+        assert database.claim_prelabel_items(source, 5, 900) == []
+        database.finish_prelabel_run(source, "failed", None, None, "Publication failed before restart")
+
+        monkeypatch.setattr("storage_api.prelabel_batches.BATCH_ASSETS", 1)
+        rows = database.done_prelabel_items(source)
+        batch_ids = commit_prelabel_batches(database, storage.s3, source, database.prelabel_run(source), rows,
+                                            "object-detection", storage.settings.max_annotation_bytes)
+        assert len(set(batch_ids)) == 2
+        assert commit_prelabel_batches(database, storage.s3, source, database.prelabel_run(source), rows,
+                                       "object-detection", storage.settings.max_annotation_bytes) == batch_ids
+        with database.comparison_connection() as connection:
+            assert connection.execute(
+                "SELECT count(*) FROM annotation_sets WHERE dataset_id=%s AND discarded_at IS NULL", (dataset,),
+            ).fetchone()[0] == 0
+        database.save_prelabel_annotation_batches(source, batch_ids)
+        _publish_prelabel_results(database, storage.s3, storage.settings, source, storage.iceberg)
         before = database.prelabel_run(source)
         assert before["status"] == "done", before
         old_version = database.version_by_dataset(dataset, before["dataset_version"])
+        assert old_version["selector"]["prelabel_annotation_set_ids"] == [str(value) for value in batch_ids]
+        with database.comparison_connection() as connection:
+            assert connection.execute(
+                "SELECT count(*) FROM annotation_sets WHERE annotation_set_id=ANY(%s) AND discarded_at IS NULL",
+                (batch_ids,),
+            ).fetchone()[0] == 2
+        pages = database.stream_members_for_annotation_sets(
+            VersionSelector(dataset_id=dataset), database.sequence_watermark(), batch_ids, 2,
+        )
+        assert {identifier for page in pages for _, _, ids, _ in page for identifier in ids} == set(batch_ids)
         with database.comparison_connection() as connection:
             connection.execute("UPDATE image_aliases SET discarded_at=clock_timestamp() WHERE dataset_id=%s AND content_sha256=%s",
                 (dataset, bytes.fromhex(hashes[4])))

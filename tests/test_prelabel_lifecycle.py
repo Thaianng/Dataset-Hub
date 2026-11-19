@@ -113,7 +113,7 @@ class _ReleaseDatabase(_LifecycleDatabase):
         self.linked_version: str | None = None
         self.lock = object()
 
-    def annotation_set(self, annotation_set_id: UUID) -> SimpleNamespace | None:
+    def annotation_set_metadata(self, annotation_set_id: UUID) -> SimpleNamespace | None:
         if annotation_set_id != ANNOTATION_SET_ID:
             return None
         return SimpleNamespace(
@@ -150,7 +150,7 @@ def test_release_freezes_the_exact_prelabel_annotation_set() -> None:
     frozen = object()
 
     with patch("storage_api.routers.prelabel.require_owner", return_value={}), patch(
-        "storage_api.prelabel_version.freeze_version_from_annotation_set",
+        "storage_api.prelabel_version.freeze_version_from_annotation_sets",
         return_value=frozen,
     ) as freeze:
         result = release_prelabel_run(RUN_ID, body, request)
@@ -158,6 +158,6 @@ def test_release_freezes_the_exact_prelabel_annotation_set() -> None:
     assert result is frozen
     assert database.linked_version == "prelabel-v1"
     freeze.assert_called_once()
-    assert freeze.call_args.args[4] == ANNOTATION_SET_ID
+    assert freeze.call_args.args[4] == [ANNOTATION_SET_ID]
     assert freeze.call_args.args[5] == RUN_ID
     assert database.audit_actions == ["prelabel.released"]

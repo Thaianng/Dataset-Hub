@@ -363,11 +363,32 @@ def pause_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
 
 def resume_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
     with pool.connection() as connection:
+        connection.execute(
+            "SELECT dataset_id FROM datasets WHERE dataset_id=(SELECT dataset_id FROM prelabel_runs WHERE run_id=%s) FOR UPDATE",
+            (run_id,),
+        ).fetchone()
         row = connection.execute(
             """
-            UPDATE prelabel_runs
-            SET status = 'running', updated_at = clock_timestamp()
-            WHERE run_id = %s AND status = 'paused'
+            UPDATE prelabel_runs run
+            SET status = CASE WHEN status='paused' THEN 'running' ELSE 'merging' END,
+                error_msg = CASE WHEN status='paused' THEN error_msg ELSE NULL END,
+                updated_at = clock_timestamp()
+            WHERE run_id = %s AND (
+                status = 'paused' OR (
+                    status = 'failed' AND dataset_version IS NULL AND endpoint_config IS NOT NULL
+                    AND n_done > 0 AND n_done + n_failed = n_total
+                    AND (SELECT count(*) FROM prelabel_run_items item WHERE item.run_id=run.run_id
+                         AND item.status='done' AND item.result_landing_key IS NOT NULL) = n_done
+                    AND NOT EXISTS (
+                        SELECT 1 FROM prelabel_run_items item WHERE item.run_id=run.run_id
+                        AND item.status NOT IN ('done','failed')
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM prelabel_runs other WHERE other.dataset_id=run.dataset_id
+                        AND other.status IN ('pending','running','paused','merging')
+                    )
+                )
+            )
             RETURNING run_id
             """,
             (run_id,),
@@ -375,20 +396,52 @@ def resume_prelabel_run(pool: ConnectionPool, run_id: UUID) -> bool:
         return row is not None
 
 
+def save_prelabel_annotation_batches(pool: ConnectionPool, run_id: UUID, batch_ids: list[UUID]) -> None:
+    with pool.connection() as connection:
+        row = connection.execute("""
+            UPDATE prelabel_runs
+            SET annotation_set_id=%s, annotation_set_ids=%s, updated_at=clock_timestamp()
+            WHERE run_id=%s AND status IN ('merging','failed') AND annotation_set_id IS NULL
+              AND dataset_version IS NULL AND n_done > 0 AND n_done + n_failed = n_total
+              AND (status='merging' OR NOT EXISTS (
+                  SELECT 1 FROM prelabel_runs other WHERE other.dataset_id=prelabel_runs.dataset_id
+                  AND other.status IN ('pending','running','paused','merging')
+              ))
+            RETURNING run_id
+        """, (batch_ids[0], batch_ids, run_id)).fetchone()
+        if row is None:
+            raise ConflictError(f"Cannot attach annotation batches to prelabel run: run_id={run_id}")
+
+
 def link_prelabel_release(pool: ConnectionPool, run_id: UUID, dataset_version: str) -> bool:
-    """Link the immutable version only to the completed run that produced it."""
+    """Link the immutable version and expose its completed annotation batches together."""
     with pool.connection() as connection:
         row = connection.execute(
             """
             UPDATE prelabel_runs
-            SET dataset_version = %s, updated_at = clock_timestamp()
-            WHERE run_id = %s AND status IN ('done', 'merging') AND annotation_set_id IS NOT NULL
+            SET dataset_version = %s, updated_at = clock_timestamp(),
+                status = CASE WHEN status='failed' THEN 'done' ELSE status END
+            WHERE run_id = %s AND annotation_set_id IS NOT NULL
+              AND (status IN ('done','merging') OR (status='failed' AND annotation_set_ids IS NOT NULL))
               AND (dataset_version IS NULL OR dataset_version = %s)
-            RETURNING run_id
+            RETURNING dataset_id, annotation_set_ids
             """,
             (dataset_version, run_id, dataset_version),
         ).fetchone()
-        return row is not None
+        if row is None:
+            return False
+        dataset_id, batch_ids = row
+        if batch_ids:
+            connection.execute("""
+                UPDATE annotation_sets
+                SET discarded_at=NULL, metadata=metadata - 'prelabel_staged'
+                WHERE dataset_id=%s AND source_system='idp-prelabel'
+                  AND metadata->>'prelabel_staged'='true' AND metadata->>'prelabel_run_id'=%s
+                  AND (annotation_set_id=ANY(%s) OR annotation_set_id IN (
+                      SELECT supersedes FROM annotation_sets WHERE annotation_set_id=ANY(%s)
+                  ))
+            """, (dataset_id, str(run_id), batch_ids, batch_ids))
+        return True
 
 
 def mark_prelabel_item_done(

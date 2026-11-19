@@ -77,6 +77,8 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   const [version, setVersion] = useState(suggestedVersion);
   const error = actionError ?? runsQuery.error?.message;
   const open = isOpen(run);
+  const recoverPublication = run?.status === "failed" && run.endpoint_config !== null && !run.dataset_version &&
+    run.n_done > 0 && run.n_done + run.n_failed === run.n_total;
   const progress = run && run.n_total > 0 ?
     Math.round(((run.n_done + run.n_failed) / run.n_total) * 100) :
     0;
@@ -120,7 +122,7 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
   }
 
   function resume(): void {
-    if (!run || run.status !== "paused") return;
+    if (!run || (run.status !== "paused" && !recoverPublication)) return;
     void runAction("resume", () => resumePrelabelRun(run.run_id));
   }
 
@@ -225,8 +227,12 @@ export default function PrelabelPanel({ dataset }: { dataset: DatasetResponse })
           <small>{`${translate("Run")} `}{run.run_id.slice(0, 8)} · {new Date(run.updated_at).toLocaleString(intlLocale)}</small></div>
         <span className="annotation-prelabel-state">{translate("Thất bại")}</span></div><div className=
         "annotation-prelabel-failure"><strong>{translate("Nguyên nhân")}</strong><p>{run.error_msg ||
-             translate("Server không trả về nguyên nhân cụ thể.")}</p><button type="button" className="btn" onClick={() => { if (run.n_failed > 0) retry(run); else start(); }}
-          disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ? translate("Thử lại ảnh lỗi · Chỉnh tham số") : translate("Chạy Prelabel mới")}</button></div></div>}
+             translate("Server không trả về nguyên nhân cụ thể.")}</p>{recoverPublication ?
+          <button type="button" className="btn" data-testid="prelabel-recover-publication" onClick={resume}
+            disabled={action !== null || !currentUser?.is_admin}>{translate("Thử lưu lại kết quả")}</button> :
+          <button type="button" className="btn" onClick={() => { if (run.n_failed > 0) retry(run); else start(); }}
+            disabled={action !== null || !currentUser?.is_admin}>{run.n_failed > 0 ?
+              translate("Thử lại ảnh lỗi · Chỉnh tham số") : translate("Chạy Prelabel mới")}</button>}</div></div>}
       {run.status === "cancelled" && <div className="annotation-prelabel-card cancelled"><div className=
         "annotation-prelabel-card-header"><span className="annotation-prelabel-icon">■</span><div className=
           "annotation-prelabel-copy"><span>{translate("Prelabel")}</span><strong>{translate("Tiến trình đã hủy")}</strong><small>{`${translate("Run")} `}{

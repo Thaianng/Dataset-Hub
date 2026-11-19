@@ -877,11 +877,11 @@ class DatabaseConnector:
     ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
         return db_versioning.stream_members(self._pool, selector, watermark, chunk_size)
 
-    def stream_members_for_annotation_set(
-        self, selector: VersionSelector, watermark: int, annotation_set_id: UUID, chunk_size: int
+    def stream_members_for_annotation_sets(
+        self, selector: VersionSelector, watermark: int, annotation_set_ids: list[UUID], chunk_size: int
     ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
-        return db_versioning.stream_members_for_annotation_set(
-            self._pool, selector, watermark, annotation_set_id, chunk_size
+        return db_versioning.stream_members_for_annotation_sets(
+            self._pool, selector, watermark, annotation_set_ids, chunk_size
         )
 
     def insert_version(
@@ -980,6 +980,9 @@ class DatabaseConnector:
 
     def resume_prelabel_run(self, run_id: UUID) -> bool:
         return db_prelabel.resume_prelabel_run(self._pool, run_id)
+
+    def save_prelabel_annotation_batches(self, run_id: UUID, batch_ids: list[UUID]) -> None:
+        db_prelabel.save_prelabel_annotation_batches(self._pool, run_id, batch_ids)
 
     def link_prelabel_release(self, run_id: UUID, dataset_version: str) -> bool:
         return db_prelabel.link_prelabel_release(self._pool, run_id, dataset_version)

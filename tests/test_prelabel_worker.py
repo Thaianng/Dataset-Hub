@@ -1,7 +1,9 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID
 
+from storage_api.prelabel_batches import _fit_coco
 from storage_api.prelabel_worker import _finalize_run, _tick
 
 RUN_ID = UUID("00000000-0000-4000-8000-000000000010")
@@ -20,8 +22,11 @@ class _Database:
     def prelabel_run(self, run_id: UUID) -> dict:
         return {
             "dataset_id": DATASET_ID,
+            "status": "merging",
             "created_by": "owner",
             "n_total": 1,
+            "n_done": 1,
+            "dataset_version": None,
             "n_failed": 0,
             "annotation_set_id": self.annotation_set_id,
             "error_msg": None,
@@ -30,6 +35,9 @@ class _Database:
                 "prompt": "Read layout", "max_tokens": 1024, "temperature": 0,
             },
         }
+
+    def save_prelabel_annotation_batches(self, run_id: UUID, batch_ids: list[UUID]) -> None:
+        self.annotation_set_id = batch_ids[0]
 
     def done_prelabel_items(self, run_id: UUID) -> list[dict]:
         return [
@@ -74,10 +82,7 @@ class _S3:
 
 def test_prelabel_commits_and_automatically_freezes_dataset_version() -> None:
     database = _Database()
-    result = SimpleNamespace(
-        annotation_set=SimpleNamespace(annotation_set_id=ANNOTATION_SET_ID)
-    )
-    with patch("storage_api.prelabel_worker.commit_annotation", return_value=result), patch(
+    with patch("storage_api.prelabel_worker.commit_prelabel_batches", return_value=[ANNOTATION_SET_ID]), patch(
         "storage_api.prelabel_worker.release_prelabel_version",
         return_value=SimpleNamespace(dataset_version=f"prelabel-{RUN_ID}"),
     ) as release:
@@ -96,7 +101,7 @@ def test_prelabel_commits_and_automatically_freezes_dataset_version() -> None:
 def test_prelabel_resumes_version_publication_without_recommitting_labels() -> None:
     database = _Database()
     database.annotation_set_id = ANNOTATION_SET_ID
-    with patch("storage_api.prelabel_worker.commit_annotation") as commit, patch(
+    with patch("storage_api.prelabel_worker.commit_prelabel_batches") as commit, patch(
         "storage_api.prelabel_worker.release_prelabel_version",
         return_value=SimpleNamespace(dataset_version=f"prelabel-{RUN_ID}"),
     ):
@@ -113,3 +118,18 @@ def test_legacy_unfinished_run_fails_without_calling_removed_provider() -> None:
             finish_prelabel_run=database.finish_prelabel_run), _S3(), SimpleNamespace(), SimpleNamespace())
     assert database.finished[:4] == (RUN_ID, "failed", ANNOTATION_SET_ID, None)
     assert "start a new run" in database.finished[4]
+
+
+
+def test_coco_batch_splits_when_serialized_bytes_exceed_limit() -> None:
+    images = [
+        {"content_sha256": format(index, "064x"), "width": 640, "height": 480,
+         "regions": [{"label": "paragraph", "bbox_2d": [0, 0, 500, 500], "text": "x" * 600}]}
+        for index in range(2)
+    ]
+    batches = list(_fit_coco(images, 1200))
+    assert len(batches) == 2
+    assert [asset for assets, _ in batches for asset in assets] == [image["content_sha256"] for image in images]
+    for assets, content in batches:
+        assert len(content) <= 1200
+        assert json.loads(content)["images"][0]["file_name"] == assets[0]
