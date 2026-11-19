@@ -1096,79 +1096,11 @@ CREATE TABLE IF NOT EXISTS pii_scan_run_items (
 CREATE INDEX IF NOT EXISTS pii_scan_run_items_pending_idx
     ON pii_scan_run_items (run_id) WHERE status = 'pending';
 
--- ═══ 8f. LABELSTUDIO_PROJECTS — ánh xạ project Label Studio -> dataset ═══════
--- Không lưu ảnh/nhãn ở đây (Label Studio tự quản lý task/annotation state
--- trong DB riêng của nó, xem compose.yaml service `labelstudio`) — bảng này
--- chỉ tồn tại để webhook (biết project_id từ payload, không biết dataset_id)
--- tra ngược ra đúng dataset và quyền sync, xem storage_api/routers/labelstudio_bridge.py.
-CREATE TABLE IF NOT EXISTS labelstudio_projects (
-    project_id     BIGINT PRIMARY KEY,
-    dataset_id     UUID NOT NULL REFERENCES datasets (dataset_id),
-    -- Task lưu ở đây chứ KHÔNG đoán lúc sync: object-detection,
-    -- image-classification và image-segmentation đều nhận annotation_format
-    -- 'coco' (xem task_definitions), nên nhìn file COCO không suy ra được
-    -- project này gán nhãn cho task nào. Webhook auto-sync đọc lại cột này.
-    task           TEXT NOT NULL REFERENCES task_definitions (task),
-    created_by     TEXT NOT NULL,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-    last_synced_at TIMESTAMPTZ
-);
-
-CREATE INDEX IF NOT EXISTS labelstudio_projects_dataset_idx
-    ON labelstudio_projects (dataset_id);
-
--- Một dataset lớn được CẮT thành nhiều project (mỗi project tối đa
--- LABELSTUDIO_MAX_TASKS_PER_PROJECT ảnh) — Label Studio mở một project vài
--- chục nghìn task thì grid/filter chậm thấy rõ, và chia nhỏ còn cho nhiều
--- annotator làm song song không giẫm chân nhau. shard_index là số thứ tự
--- phần trong CÙNG (dataset, task); title lưu lại để UI hiển thị mà không
--- phải gọi sang Label Studio.
-ALTER TABLE labelstudio_projects
-    ADD COLUMN IF NOT EXISTS shard_index INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '',
-    -- Webhook Label Studio đã đăng ký cho project này (id bên Label Studio).
-    -- Giữ lại để provision chạy lần hai không tạo webhook trùng.
-    ADD COLUMN IF NOT EXISTS webhook_id BIGINT,
-    -- The webhook only marks the latest change time. Dataset version creation
-    -- commits dirty projects before freezing one immutable snapshot.
-    ADD COLUMN IF NOT EXISTS sync_requested_at TIMESTAMPTZ,
-    ADD COLUMN IF NOT EXISTS last_annotation_set_id UUID
-        REFERENCES annotation_sets (annotation_set_id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS last_error TEXT;
-
--- ON DELETE CASCADE là BẮT BUỘC, không phải tiện tay: FK không cascade làm
--- DELETE /v1/datasets/{id} trả 500 ForeignKeyViolation với mọi bộ đã từng mở
--- gán nhãn (đã gặp thật). CREATE TABLE IF NOT EXISTS ở trên không sửa được
--- ràng buộc của bảng đã tồn tại nên phải DROP rồi ADD lại ở đây.
-ALTER TABLE labelstudio_projects
-    DROP CONSTRAINT IF EXISTS labelstudio_projects_dataset_id_fkey;
-ALTER TABLE labelstudio_projects
-    ADD CONSTRAINT labelstudio_projects_dataset_id_fkey
-    FOREIGN KEY (dataset_id) REFERENCES datasets (dataset_id) ON DELETE CASCADE;
-
--- Một (dataset, task) không được có hai phần cùng số thứ tự — provision chạy
--- song song hai lần sẽ vỡ ở đây thay vì lặng lẽ tạo trùng.
-CREATE UNIQUE INDEX IF NOT EXISTS labelstudio_projects_shard_idx
-    ON labelstudio_projects (dataset_id, task, shard_index);
-
--- Dirty projects waiting for the next dataset-version checkpoint.
-CREATE INDEX IF NOT EXISTS labelstudio_projects_pending_sync_idx
-    ON labelstudio_projects (sync_requested_at)
-    WHERE sync_requested_at IS NOT NULL;
-
--- Ảnh nào đã được đẩy vào phần nào. KHÔNG suy ra được từ COCO export (export
--- chỉ chứa task ĐÃ gán nhãn), mà provision lần sau cần biết ảnh nào CHƯA
--- được giao cho project nào để chỉ đẩy phần mới — nếu không, thêm ảnh vào
--- dataset rồi provision lại sẽ đẩy trùng toàn bộ ảnh cũ.
-CREATE TABLE IF NOT EXISTS labelstudio_project_assets (
-    project_id     BIGINT NOT NULL REFERENCES labelstudio_projects (project_id)
-        ON DELETE CASCADE,
-    content_sha256 BYTEA NOT NULL REFERENCES images (content_sha256),
-    PRIMARY KEY (project_id, content_sha256)
-);
-
-CREATE INDEX IF NOT EXISTS labelstudio_project_assets_content_idx
-    ON labelstudio_project_assets (content_sha256);
+-- ═══ 8f. (đã bỏ) LABELSTUDIO_PROJECTS / LABELSTUDIO_PROJECT_ASSETS ═══════════
+-- Tích hợp Label Studio đã gỡ khỏi code (2026-11-19). Xoá hai bảng ánh xạ cũ;
+-- bảng assets tham chiếu bảng projects nên xoá trước.
+DROP TABLE IF EXISTS labelstudio_project_assets;
+DROP TABLE IF EXISTS labelstudio_projects;
 
 -- ═══════════════ 9. Backfill datasets cho dữ liệu đã có ═════════════════════
 -- Mọi dataset_id đang được asset/nhãn tham chiếu phải có một dòng datasets, nếu
@@ -1733,7 +1665,7 @@ ALTER TABLE ingest_source_items
     ADD COLUMN IF NOT EXISTS unpack_started_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS images_unpacked BIGINT NOT NULL DEFAULT 0;
 
--- CVAT task IDs have their own namespace; historical Label Studio mappings remain intact.
+-- CVAT task IDs have their own namespace.
 CREATE TABLE IF NOT EXISTS cvat_projects (
     dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
     project_id BIGINT NOT NULL UNIQUE

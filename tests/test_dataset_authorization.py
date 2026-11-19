@@ -28,7 +28,6 @@ from storage_api.routers import (
     assets,
     datasets,
     ingest,
-    labelstudio_bridge,
     pii_scan,
     prelabel,
     uploads,
@@ -41,7 +40,6 @@ ROUTERS = (
     assets.router,
     datasets.router,
     ingest.router,
-    labelstudio_bridge.router,
     pii_scan.router,
     prelabel.router,
     uploads.router,
@@ -86,7 +84,7 @@ def test_every_dataset_route_authorizes() -> None:
         if any(guard in source for guard in GUARDS):
             continue
         if path_matches_scope(path, SERVICE_PATH_PREFIXES + PUBLIC_PATH_PREFIXES):
-            # Caller là NiFi hoặc Label Studio, không đại diện user nào —
+            # Caller là NiFi, không đại diện user nào —
             # credential riêng đã được middleware/route tự verify.
             continue
         assert path in AUTHORIZED_ANOTHER_WAY, (

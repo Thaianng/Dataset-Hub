@@ -5,7 +5,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
+from storage_api.coco_document import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_annotations, frame_hash
 from storage_api.cvat_attributes import RESERVED_ATTRIBUTES, AttributeDefinition, AttributeValueError, merged_definitions
 from storage_api.db.cvat import CVATTaskRow

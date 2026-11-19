@@ -65,11 +65,11 @@ serialized with provisioning and checkpoints and removes mapped CVAT tasks.
 
 Supported exchanges are image detection boxes and segmentation polygons,
 including multiple polygons grouped into one object. Unsupported geometry,
-tags, tracks, rotation, attributes, occlusion, and z-order fail explicitly at
-synchronization. RLE masks are not imported. Interrupted provisioning with existing
-annotations requires reconciliation instead of overwriting annotation work.
-Historical Label Studio mappings retain cleanup; their checkpoint path applies
-only to datasets without CVAT tasks. New UI provisioning uses CVAT.
+tracks, rotation, occlusion, and z-order fail explicitly at synchronization.
+Custom label attributes (select, radio, checkbox, number, text) round-trip as
+COCO `annotations[].attributes`, with definitions in `categories[].attributes`.
+RLE masks are not imported. Interrupted provisioning with existing annotations
+requires reconciliation instead of overwriting annotation work.
 
 ## Isolated integration checks
 

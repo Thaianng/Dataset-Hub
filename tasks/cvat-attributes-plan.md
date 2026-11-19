@@ -12,7 +12,7 @@ Mục tiêu: nhãn CVAT được có thuộc tính tuỳ ý (select, radio, chec
 | So sánh version | `label_semantics.py:52` và UI `labelObjects.ts:183-191` **đã tính** `attributes` | Chỉ cần hiển thị |
 | COCO → CVAT (dựng task) | `cvat_revert.image_label_document` bỏ `attributes`; project chỉ tạo `{"name": label}` | `cvat_revert.py:16-64`, `cvat_projects.py:40, 89-91`, `cvat_annotations.py:124-169, 370-406`, `routers/cvat.py:76-121, 207-237`, `cvat_revert.py:141-150` |
 | Viewer | Dữ liệu `attributes` đã tới client nhưng không hiển thị | `labelObjects.ts`, `ImageInspector` |
-| Label Studio | Bỏ thuộc tính khi xuất; sync ngược ghi đè → **mất dữ liệu âm thầm** | `coco_to_labelstudio.py:196`, `labelstudio_sync.py:81-114` |
+| Label Studio | Code tích hợp đã chết (router không mount, UI không gọi) | Đã gỡ hẳn khỏi code (2026-11-19) |
 | Nơi lưu định nghĩa lớp | Không có bảng riêng; nguồn là nhãn của project CVAT | Lưu định nghĩa vào COCO `categories[].attributes` |
 
 ## Định dạng (giống CVAT/Datumaro export, `dataset_manager/bindings.py:2170-2184`)
@@ -60,10 +60,11 @@ Module thuần `storage_api/cvat_attributes.py`: định nghĩa ⇄ JSON, giá t
 - Tiêu chí: ảnh có thuộc tính hiện đủ trong Viewer (desktop + mobile); đổi một giá trị rồi so sánh 2 version thì thấy dòng thay đổi.
 - Kiểm tra: tsc, eslint, node test cho hàm định dạng; ảnh chụp Playwright.
 
-### 4. Chặn mất dữ liệu ở Label Studio và hợp đồng upload (S)
-Dataset có thuộc tính tuỳ ý: chặn xuất/sync sang Label Studio với thông báo rõ (vì LS sẽ xoá thuộc tính). Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Upload COCO có `attributes` không khớp định nghĩa trong `categories` → báo lỗi.
-- Tiêu chí: thử xuất LS dataset có thuộc tính → 409 kèm lý do; upload COCO có giá trị sai kiểu → 422 nêu tên thuộc tính.
-- Kiểm tra: `pytest tests/test_coco_validation.py tests/test_labelstudio_sync.py` (thêm ca mới).
+### 4. Hợp đồng upload (S)
+Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Upload COCO có `attributes` không khớp định nghĩa trong `categories` → báo lỗi. Bản ghi JSONL có `attributes` mà không có định nghĩa → báo lỗi lúc upload thay vì lúc dựng task CVAT.
+- Tiêu chí: upload COCO có giá trị sai kiểu → 422 nêu tên thuộc tính.
+- Kiểm tra: `pytest tests/test_coco_validation.py` (thêm ca mới).
+- Label Studio không còn trong phạm vi: code tích hợp đã gỡ hẳn.
 
 **Checkpoint B:** toàn bộ test, build, round-trip thật: tạo thuộc tính trong CVAT → gán → sync → version → dựng task mới → Viewer → so sánh version. Rồi mới commit/publish theo quy trình (GitHub main + nhánh dựng từ Gitea main).
 
@@ -71,7 +72,7 @@ Dataset có thuộc tính tuỳ ý: chặn xuất/sync sang Label Studio với t
 - Hướng chung: trong CVAT chỉ là COCO thuần (nhãn + thuộc tính tuỳ ý); loại task ở Hub (OCR, classification, KIE, …) chỉ là tag mô tả dataset. Ánh xạ nhãn/thuộc tính → dữ liệu train để sau, vì hiện chưa dùng train.
 - Thuộc tính định nghĩa trong CVAT; Hub học lại qua sync và lưu trong `categories[].attributes`. Chưa làm form trong Hub.
 - Tag cả ảnh cũng mang thuộc tính tuỳ ý như shape (làm trong bước 1–2, không để đợt sau). Bản ghi JSONL của tag giữ thuộc tính trong khoá `attributes` theo từng nhãn.
-- Label Studio: chặn với dataset có thuộc tính tuỳ ý, báo rõ lý do.
+- Label Studio: gỡ hẳn code tích hợp (đã chết từ trước). Bảng `labelstudio_projects`, `labelstudio_project_assets` bị `DROP TABLE IF EXISTS` trong `schema.sql`, nên tự xoá khi code mới khởi động (prod lúc kiểm tra: 1 project, 1.357 dòng assets, 424 kB, project cuối tạo 2026-09-03).
 - Dữ liệu cũ (`content`, `kie_key`, nhãn `OCR`/`KIE`/`QA`) vẫn đọc được và ra đúng bytes cũ.
 
 ## Đợt sau
@@ -85,7 +86,8 @@ Dataset có thuộc tính tuỳ ý: chặn xuất/sync sang Label Studio với t
 - [x] 2. COCO → CVAT khi dựng task
 - [x] Checkpoint A
 - [x] 3. Viewer và so sánh version
-- [ ] 4. Label Studio và hợp đồng upload
+- [x] Gỡ code Label Studio
+- [ ] 4. Hợp đồng upload
 - [ ] Checkpoint B
 - [ ] 5. (đợt sau, chờ xác nhận) Dataset mới không tự tạo nhãn OCR/KIE/QA
 

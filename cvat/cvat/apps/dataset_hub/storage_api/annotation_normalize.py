@@ -10,7 +10,7 @@ import pyarrow as arrow
 from pyarrow import parquet
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from storage_api.canonical_paths import canonical_image_path
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.coco_validation import validate_coco
 from storage_api.errors import AnnotationValidationError
 from storage_api.normalization_contract import COCO_TASKS

@@ -24,6 +24,18 @@ def normalization_images(pool: ConnectionPool, hashes: list[bytes]) -> dict[str,
     return {image.content_sha256:image for image in images}
 
 
+def image_dimensions(pool: ConnectionPool, content_hashes: list[bytes]) -> dict[str, tuple[int, int]]:
+    """content_sha256 hex -> (width, height), measured at ingest."""
+    if not content_hashes:
+        return {}
+    with pool.connection() as connection:
+        rows = connection.execute(
+            "SELECT encode(content_sha256, 'hex'), width, height FROM display_images WHERE content_sha256 = ANY(%s)",
+            (content_hashes,),
+        ).fetchall()
+    return {str(row[0]): (int(row[1]), int(row[2])) for row in rows}
+
+
 @dataclass(frozen=True)
 class BlobRow:
     content_sha256: bytes

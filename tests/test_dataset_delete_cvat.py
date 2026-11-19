@@ -26,11 +26,6 @@ class FakeDatabase:
     def release_dataset_version_lock(self, lock: object, dataset_id: UUID) -> None:
         pass
 
-    def list_labelstudio_projects(
-        self, dataset_id: UUID, task: str | None
-    ) -> list[dict[str, int]]:
-        return [{"project_id": 11}, {"project_id": 12}]
-
     def record_audit(
         self,
         user_id: UUID | None,

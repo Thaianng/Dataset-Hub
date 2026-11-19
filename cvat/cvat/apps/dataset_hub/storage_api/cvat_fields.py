@@ -2,7 +2,7 @@
 
 import hashlib
 
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.cvat_content import CVATField
 from storage_api.cvat_client import CVATError
 from storage_client.document_labels import DocumentField

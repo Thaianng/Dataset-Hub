@@ -224,7 +224,7 @@ def task_contract(task: str) -> TaskContract:
             description = "Khoanh vùng chữ và ghi nội dung." if task == "text-detection" else "Khoanh vùng đối tượng bằng bounding box."
         example = {"images": [{"id": 1, "file_name": "image.jpg", "width": 160, "height": 100}],
                    "categories": [{"id": 1, "name": category}], "annotations": [annotation]}
-        from storage_api.coco_to_labelstudio import CocoDocument
+        from storage_api.coco_document import CocoDocument
         schema = CocoDocument.model_json_schema()
         example_format = "coco"
         rules.extend(["COCO bbox = [x, y, width, height] theo pixel; gốc ở góc trên trái.",

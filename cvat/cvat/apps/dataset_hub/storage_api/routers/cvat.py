@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
-from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
+from storage_api.coco_document import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
 from storage_api.cvat_revert import editable_image_labels, entry_definitions, image_label_document
 from storage_api.workspace_models import ImageLabels
 from storage_api.routers.asset_workspace import read_labels

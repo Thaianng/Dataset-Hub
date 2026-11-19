@@ -11,7 +11,7 @@ from typing import cast
 
 from pydantic import JsonValue, TypeAdapter
 
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.task_contracts import CVAT_FORMATS
 
 LABEL_PARTITION_REVISION = 2

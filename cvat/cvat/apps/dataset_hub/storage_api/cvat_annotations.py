@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue
 
-from storage_api.coco_to_labelstudio import CocoAnnotation, CocoDocument
+from storage_api.coco_document import CocoAnnotation, CocoDocument
 from storage_api.cvat_attributes import AttributeDefinition, AttributeValueError, cvat_values, typed_values
 from storage_api.cvat_content import CVATField
 from storage_client.custom_labels import MAX_CONTENT_CHARACTERS
