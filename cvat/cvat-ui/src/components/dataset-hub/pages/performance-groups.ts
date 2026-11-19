@@ -15,6 +15,11 @@ export type GroupedPerson<K extends string> = {
  */
 export type BucketKind = "group" | "ungrouped" | "staff" | "former";
 
+/** Message keys for the buckets that are not partner groups. */
+export const bucketLabels = {
+  ungrouped: "Chưa vào nhóm", staff: "Reviewer & quản trị", former: "Ngoài danh sách thành viên",
+} as const;
+
 export type PerformanceBucket<K extends string> = {
   key: string; kind: BucketKind; groupId: number | null; name: string | null;
   people: GroupedPerson<K>[]; totals: PerformanceValues<K> | null;

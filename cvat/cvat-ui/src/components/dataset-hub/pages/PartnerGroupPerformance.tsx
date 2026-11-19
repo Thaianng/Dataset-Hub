@@ -5,7 +5,7 @@ import {
   Grid, Select, Table, Tooltip,
 } from "antd";
 import {
-  acceptanceRate, sumValues, type GroupedPerson, type PerformanceBucket, type PerformanceValues,
+  acceptanceRate, bucketLabels, sumValues, type GroupedPerson, type PerformanceBucket, type PerformanceValues,
 } from "./performance-groups";
 
 export type PerformanceMetric<K extends string> = {
@@ -15,10 +15,6 @@ type Rate<K extends string> = { accepted: K; rejected: K };
 type Row<K extends string> = {
   key: string; bucket: PerformanceBucket<K>; person: GroupedPerson<K> | null; children?: Row<K>[];
 };
-
-const bucketLabels = {
-  ungrouped: "Chưa vào nhóm", staff: "Reviewer & quản trị", former: "Không còn trong đối tác",
-} as const;
 
 export function bucketName<K extends string>(bucket: PerformanceBucket<K>): string {
   return bucket.kind === "group" ? bucket.name ?? "" : translate(bucketLabels[bucket.kind]);

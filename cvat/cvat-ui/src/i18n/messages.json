@@ -20135,9 +20135,9 @@
         "vi": "Reviewer & quản trị",
         "en": "Reviewers & administrators"
     },
-    "Không còn trong đối tác": {
-        "vi": "Không còn trong đối tác",
-        "en": "No longer with the partner"
+    "Ngoài danh sách thành viên": {
+        "vi": "Ngoài danh sách thành viên",
+        "en": "Not on the member list"
     },
     "Lọc theo nhóm": {
         "vi": "Lọc theo nhóm",
@@ -20198,5 +20198,25 @@
     "Chưa có hoạt động trong Sprint": {
         "vi": "Chưa có hoạt động trong Sprint",
         "en": "No activity in this sprint yet"
+    },
+    "Người": {
+        "vi": "Người",
+        "en": "People"
+    },
+    "Phút hoạt động": {
+        "vi": "Phút hoạt động",
+        "en": "Active minutes"
+    },
+    "Tổng hợp theo nhóm": {
+        "vi": "Tổng hợp theo nhóm",
+        "en": "Summary by group"
+    },
+    "{0} · {1} người": {
+        "vi": "{0} · {1} người",
+        "en": "{0} · {1} people"
+    },
+    "Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn.": {
+        "vi": "Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn.",
+        "en": "Groups follow the current member list. Image counts are as of export; active minutes cover the selected period."
     }
 }
