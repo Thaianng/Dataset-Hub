@@ -27,7 +27,7 @@ from storage_api.normalization_models import AnnotationArtifact
 # và active_sibling_annotation_set() bên dưới — rút thành 1 hằng số để sửa 1
 # chỗ không quên chỗ kia, thay vì viết SQL fragment này độc lập nhiều nơi.
 def active_annotation_set_condition(eligibility: str) -> str:
-    """Apply the same eligibility predicate to a candidate and its successors."""
+    """Apply eligibility to successors and treat the batches of a Prelabel run as one revision."""
     return (
         "{alias}.discarded_at IS NULL AND ({alias}.metadata->>'cvat_retired_snapshot' IS DISTINCT FROM 'true') AND " + eligibility.format(alias="{alias}") + " AND "
         "NOT EXISTS (SELECT 1 FROM annotation_sets newer "
@@ -39,6 +39,10 @@ def active_annotation_set_condition(eligibility: str) -> str:
         "AND newer_prelabel.task = {alias}.task "
         "AND newer_prelabel.annotation_format = {alias}.annotation_format "
         "AND newer_prelabel.source_system = {alias}.source_system "
+        "AND newer_prelabel.discarded_at IS NULL "
+        "AND " + eligibility.format(alias="newer_prelabel") + " "
+        "AND COALESCE(newer_prelabel.metadata->>'prelabel_run_id', newer_prelabel.annotation_set_id::text) "
+        "IS DISTINCT FROM COALESCE({alias}.metadata->>'prelabel_run_id', {alias}.annotation_set_id::text) "
         "AND newer_prelabel.created_at > {alias}.created_at)) "
         "AND ({alias}.source_system <> 'cvat' OR NOT ({alias}.metadata ? 'cvat_job_id') OR NOT EXISTS ("
         "SELECT 1 FROM annotation_sets newer_cvat "

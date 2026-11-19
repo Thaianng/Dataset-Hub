@@ -127,6 +127,13 @@ def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_res
             VersionSelector(dataset_id=dataset), database.sequence_watermark(), batch_ids, 2,
         )
         assert {identifier for page in pages for _, _, ids, _ in page for identifier in ids} == set(batch_ids)
+        summary_path = f"/v1/datasets/{dataset}/workspace/summary"
+        with httpx.Client(base_url=os.environ["PRELABEL_FAILURES_TEST_URL"], headers={"X-API-Key": keys[owner]}, timeout=20) as client:
+            response = client.post(summary_path, json={"hashes": hashes[:2], "version": None})
+            assert response.status_code == 200, response.text
+            assert {row["content_sha256"]: row["label_count"] for row in response.json()} == {
+                digest: 1 for digest in hashes[:2]
+            }
         with database.comparison_connection() as connection:
             connection.execute("UPDATE image_aliases SET discarded_at=clock_timestamp() WHERE dataset_id=%s AND content_sha256=%s",
                 (dataset, bytes.fromhex(hashes[4])))
@@ -180,7 +187,23 @@ def test_retry_changes_parameters_preserves_versions_and_exposes_incremental_res
                 database.mark_prelabel_item_failed(retried_id, hashes[3], "endpoint unavailable")
                 remaining = database.claim_prelabel_items(retried_id, 10, 900)
                 assert len(remaining) == (1 if attempt < 2 else 0)
+            assert database.mark_prelabel_run_merging(retried_id)
+            retry_batches = commit_prelabel_batches(database, storage.s3, retried_id,
+                database.prelabel_run(retried_id), database.done_prelabel_items(retried_id),
+                "object-detection", storage.settings.max_annotation_bytes)
+            assert len(retry_batches) == 3
+            response = client.post(summary_path, json={"hashes": hashes[:4], "version": None})
+            assert response.status_code == 200, response.text
+            assert {row["content_sha256"]: row["label_count"] for row in response.json()} == {
+                digest: int(index < 2) for index, digest in enumerate(hashes[:4])
+            }
+            database.save_prelabel_annotation_batches(retried_id, retry_batches)
             _finalize_run(database, storage.s3, storage.settings, retried_id, storage.iceberg)
+            response = client.post(summary_path, json={"hashes": hashes[:4], "version": None})
+            assert response.status_code == 200, response.text
+            assert {row["content_sha256"]: row["label_count"] for row in response.json()} == {
+                digest: int(index < 3) for index, digest in enumerate(hashes[:4])
+            }
             after = database.prelabel_run(retried_id)
             assert after["status"] == "done" and after["n_failed"] == 1, after
             assert database.prelabel_run(source) == before
