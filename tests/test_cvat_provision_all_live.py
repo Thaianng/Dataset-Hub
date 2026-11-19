@@ -272,6 +272,7 @@ def test_provision_all() -> None:
         else:
             check(deleted, 204)
         with psycopg.connect(database_url) as connection:
+            connection.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             connection.execute("DELETE FROM audit_log WHERE actor_id=ANY(%s)", (identities,))
             connection.execute("DELETE FROM users WHERE user_id=ANY(%s)", (identities,))
         for user in reversed(users):

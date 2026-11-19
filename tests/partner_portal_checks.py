@@ -12,7 +12,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 from cvat.apps.engine.models import (
     HubDatasetEngagement, HubEngagementQuota, HubFrameProgress, HubFrameReview, HubFrameReviewEvent,
-    HubPartnerMember, Task, Job, Segment, Data, Label, Issue, Comment,
+    HubAuditEvent, HubPartnerMember, Task, Job, Segment, Data, Label, Issue, Comment,
 )
 from cvat.apps.dataset_hub.partner_views import engagement_summary
 from storage_api.cvat_provision_worker import advance
@@ -223,8 +223,8 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         with storage.database.comparison_connection() as db:
             assert db.execute("SELECT actor_id FROM audit_log WHERE action='test.partner_work' AND dataset_id=%s",
                 (dataset,)).fetchone()[0] == actor_id
-            assert db.execute("SELECT 1 FROM audit_log WHERE action='partner.member_removed' "
-                "AND (detail->>'cvat_user_id')::integer=%s", (native_id,)).fetchone() is not None
+        removal = HubAuditEvent.objects.get(action="partner.member_removed", subject_id=native_id)
+        assert (removal.partner_id, removal.target) == (accounts[0][0], name), removal
         recreated = first.post("/api/dataset-hub/v1/partner-portal/team", body, format="json")
         assert recreated.status_code == 200, recreated.content
         new_id = next(row["id"] for row in recreated.data["members"] if row["name"] == name)

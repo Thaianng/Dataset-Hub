@@ -16,6 +16,7 @@ export default function Header(): React.JSX.Element {
     { key: "/datasets/trash", label: <Link to="/datasets/trash">{translate("Thùng rác")}</Link> },
     ...(user?.is_admin ? [
       { key: "/admin/users", label: <Link to="/admin/users">{translate("Tài khoản")}</Link> },
+      { key: "/admin/audit", label: <Link to="/admin/audit">{translate("Nhật ký")}</Link> },
     ] : []),
   ];
   const active = [...links].reverse().find((item) => pathname.startsWith(item.key));

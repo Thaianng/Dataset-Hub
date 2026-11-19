@@ -3,6 +3,7 @@ quyền (tạo/xoá dataset, thêm/xoá/đổi role member, tạo user). KHÔNG 
 GET, không phải access log đầy đủ — xem ghi chú ở schema.sql::audit_log.
 """
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -24,6 +25,12 @@ def record(
             "VALUES (%s, %s, %s, %s)",
             (actor_id, action, dataset_id, Jsonb(detail or {})),
         )
+
+
+def purge_before(pool: ConnectionPool, cutoff: datetime) -> int:
+    """Retention: the append-only trigger lets only rows older than one year go."""
+    with pool.connection() as connection:
+        return connection.execute("DELETE FROM audit_log WHERE at < %s", (cutoff,)).rowcount
 
 
 def list_for_dataset(

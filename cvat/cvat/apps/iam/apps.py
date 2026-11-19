@@ -13,3 +13,7 @@ class IAMConfig(AppConfig):
         from .signals import register_signals
 
         register_signals(self)
+
+        from cvat.apps.dataset_hub.audit import connect_auth_signals
+
+        connect_auth_signals()

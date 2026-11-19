@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.dataset_hub.partner_groups import require_group_manager, require_job_manager
 from cvat.apps.dataset_hub.partner_views import engagement_jobs, require_reviewer
@@ -54,10 +55,20 @@ def groups(request: Request) -> Response:
                 raise CapacityConflict("A group with this name already exists in your partner")
             group = HubPartnerGroup.objects.create(partner_id=actor.partner_id, name=body.validated_data["name"])
             save_roster(group, body.validated_data)
+            audit.record(request, "access", "group.created", partner_id=actor.partner_id, target=group.name,
+                detail={"group_id": group.pk, **roster(group)})
     return Response({"items": group_rows(actor.partner_id)})
 
 
-def save_roster(group: HubPartnerGroup, values: dict[str, object]) -> None:
+def roster(group: HubPartnerGroup) -> dict[str, object]:
+    return {"name": group.name,
+        "reviewer_ids": sorted(group.reviewers.values_list("user_id", flat=True)),
+        "annotator_ids": sorted(group.memberships.values_list("member__user_id", flat=True))}
+
+
+def save_roster(group: HubPartnerGroup, values: dict[str, object]) -> dict[str, dict[str, object]]:
+    """Apply a roster; returns `{field: {before, after}}` for the audit trail."""
+    before = roster(group)
     reviewers = values["reviewer_ids"]
     annotators = values["annotator_ids"]
     if len(set(reviewers)) != len(reviewers) or len(set(annotators)) != len(annotators):
@@ -80,6 +91,8 @@ def save_roster(group: HubPartnerGroup, values: dict[str, object]) -> None:
     group.memberships.exclude(member__user_id__in=annotators).delete()
     for member in members.filter(user_id__in=annotators):
         HubPartnerGroupMember.objects.get_or_create(group=group, member=member)
+    after = roster(group)
+    return audit.changes(before, after)
 
 
 @api_view(["PUT", "DELETE"])
@@ -93,11 +106,16 @@ def manage_group(request: Request, group_id: int) -> Response:
         if request.method == "DELETE":
             if Job.objects.filter(hub_group=group).exists():
                 raise CapacityConflict("This group has job history and cannot be deleted")
+            audit.record(request, "access", "group.deleted", partner_id=actor.partner_id, target=group.name,
+                detail={"group_id": group.pk, **roster(group)})
             group.delete()
         else:
             body = GroupDraft(data=request.data)
             body.is_valid(raise_exception=True)
-            save_roster(group, body.validated_data)
+            changed = save_roster(group, body.validated_data)
+            if changed:
+                audit.record(request, "access", "group.updated", partner_id=actor.partner_id, target=group.name,
+                    detail={"group_id": group.pk, **changed})
     return Response({"items": group_rows(actor.partner_id)})
 
 
@@ -124,4 +142,7 @@ def bind_jobs(request: Request, engagement_id: int) -> Response:
                 raise CapacityConflict(f"Annotator of job #{job.pk} is outside the selected group")
         from django.db.models import F
         Job.objects.filter(pk__in=[job.pk for job in jobs]).update(hub_group=group, hub_assignment_revision=F("hub_assignment_revision")+1)
+        audit.record(request, "workflow", "group.jobs_bound", partner_id=engagement.partner_id, target=group.name,
+            detail={"group_id": group.pk, "engagement_id": engagement.pk,
+                "jobs": [{"job_id": job.pk, "before": job.hub_group_id} for job in jobs]})
     return Response({"ok": True})
