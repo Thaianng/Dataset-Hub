@@ -10,7 +10,7 @@ export type ActivityPerson = {
 };
 export type PartnerPerformanceReport = {
   partnerName: string; generatedAt: Date; days: number; items: DatasetEngagement[];
-  people: PerformanceRow[]; activity: ActivityPerson[];
+  people: PerformanceRow[]; activity: ActivityPerson[]; groups: PartnerGroup[];
 };
 
 export function partnerImageTotals(items: DatasetEngagement[]): EngagementImageStatistics | null {
@@ -116,5 +116,6 @@ export async function collectPartnerPerformance(
     items,
     people: partnerPerformanceRows(items, members),
     activity: activityPeople(activity),
+    groups: partnerGroups(items),
   };
 }

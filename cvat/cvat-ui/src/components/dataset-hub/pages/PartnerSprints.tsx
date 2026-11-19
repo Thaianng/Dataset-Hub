@@ -46,7 +46,7 @@ const sprintMetrics: PerformanceMetric<SprintMetric>[] = [
 ];
 const sprintKeys = sprintMetrics.map((metric) => metric.key);
 const roleLabels = {
-  administrator: "Quản trị đối tác", reviewer: "Reviewer", annotator: "Annotator", former: "Không còn trong đối tác",
+  administrator: "Quản trị đối tác", reviewer: "Reviewer", annotator: "Annotator", former: "Ngoài danh sách thành viên",
 } as const;
 
 function SprintPerson({ person }: { person: { name: string; role: SprintPerformancePerson["role"] } }): JSX.Element {
