@@ -65,6 +65,8 @@ class CocoAnnotation(BaseModel):
     document_scope: DocumentScope | None = None
     kie_schema: KieSchema | None = None
     label_task: Literal["image-classification"] | None = None
+    # Typed CVAT label attribute values ({name: value}); definitions live in the category.
+    attributes: dict[str, JsonValue] | None = None
 
 
 class CocoDocument(BaseModel):

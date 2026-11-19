@@ -12,6 +12,7 @@ from storage_api.db.assets import resolve_reference_rows
 from storage_api.task_contracts import is_empty_checkpoint
 from storage_api.annotation_preview import parse_annotation_preview
 from storage_api.cvat_annotations import CVATDataMeta, frame_hash
+from storage_api.cvat_attributes import ATTRIBUTE_DEFINITIONS_KEY
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.asset_workspace import WorkspaceAsset
@@ -78,6 +79,7 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
     try:
         for annotation_id, members in linked.items():
             row = descriptors[annotation_id]
+            definitions = row.metadata.get(ATTRIBUTE_DEFINITIONS_KEY)
             content = storage.s3.read_annotation_preview(row.s3_bucket, row.s3_key,
                 storage.settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES",
                 row.content_sha256, row.size_bytes)
@@ -105,7 +107,8 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
                 if is_empty_checkpoint(entry.label):
                     continue
                 result[content_hash].append(ImageLabels(**image_revision(row).model_dump(),
-                    annotation_format=row.annotation_format, label=entry.label))
+                    annotation_format=row.annotation_format, label=entry.label,
+                    attribute_definitions=definitions))
             missing = {asset.content_sha256 for asset in members} - found
             if missing:
                 raise HTTPException(422, f"Stored labels do not contain the linked image references: annotation_set_id={annotation_id}, hashes={sorted(missing)}")

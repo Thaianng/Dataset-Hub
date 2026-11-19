@@ -107,7 +107,7 @@ def test_mixed_labels() -> None:
                 else:
                     raise AssertionError('Partial replacement removed existing OCR labels')
                 assert database.annotation_set_metadata(replacement.annotation_set_id) is None
-        documents, _, scopes = load_documents(storage, datasets[0], 'object-detection', [digest])
+        documents, _, scopes, _ = load_documents(storage, datasets[0], 'object-detection', [digest])
         assert sum(len(document.annotations) for document in documents) == 7
         assert 'FOREIGN' not in str(documents)
         assert len(scopes) == 7

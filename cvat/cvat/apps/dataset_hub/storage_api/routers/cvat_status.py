@@ -15,6 +15,7 @@ from storage_api.deps import actor_name, context, current_user, require_owner
 from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
 from storage_api.models import AliasItem
 from storage_api.cvat_annotations import CVATShape, CVATTag, coco_to_annotations
+from storage_api.cvat_attributes import specs_by_name
 from storage_api.cvat_revert import prepare_tasks
 from storage_api.cvat_content import content_attributes, named_fields
 from storage_api.routers.asset_workspace import image_workspace
@@ -123,7 +124,8 @@ def history_shapes(task_id: int, name: str, revision: UUID, request: Request) ->
         plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
         labels = configured_cvat().labels(task_id)
         converted = coco_to_annotations(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
-            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels), named_fields(labels))
+            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels), named_fields(labels),
+            specs_by_name(labels))
         frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == item.content_sha256]
         if len(frames) != 1:
             raise HTTPException(409, "Cannot locate a unique frame for this image")

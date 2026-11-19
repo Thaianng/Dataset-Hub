@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 import json
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, coco_to_annotations, frame_hash
+from storage_api.cvat_attributes import RESERVED_ATTRIBUTES, AttributeDefinition, AttributeValueError, merged_definitions
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.workspace_models import ImageLabels
 from storage_api.task_contracts import CVAT_FORMATS, Classification, ImageText, VisualQA
@@ -22,17 +23,41 @@ class ImageCOCO(BaseModel):
     annotations: list[NamedAnnotation]
 
 
+def entry_definitions(entries: list[ImageLabels]) -> dict[str, list[AttributeDefinition]]:
+    """One attribute definition list per label across the annotation sets being sent to CVAT."""
+    try:
+        return merged_definitions([entry.attribute_definitions for entry in entries])
+    except AttributeValueError as error:
+        raise CVATAnnotationError(str(error)) from error
+
+
 def editable_image_labels(entries: list[ImageLabels]) -> list[ImageLabels]:
     """CVAT owns its supported task scopes; other labels stay in the Hub workspace."""
     return [entry for entry in entries if entry.task in CVAT_FORMATS]
 
 
+def record_attributes(label: object) -> dict[str, JsonValue] | None:
+    """The ``attributes`` object a CVAT sync stores on JSONL rows (classification: per class); CSV holds it as JSON text."""
+    if not isinstance(label, dict) or label.get("attributes") in (None, ""):
+        return None
+    raw = label["attributes"]
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise CVATAnnotationError("Record attributes must be a JSON object") from error
+    if not isinstance(raw, dict):
+        raise CVATAnnotationError("Record attributes must be an object")
+    return raw
+
+
 def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
     """Use the same lossless import conversion for assignment and version restore."""
     if entry.annotation_format in {"jsonl", "csv"}:
+        values = record_attributes(entry.label)
         if entry.task == "text-recognition":
             text = ImageText.model_validate(entry.label).text
-            annotations = [CocoAnnotation(id=0, image_id=0, category_id=0, text=text)]
+            annotations = [CocoAnnotation(id=0, image_id=0, category_id=0, text=text, attributes=values)]
             categories = [CocoCategory(id=0, name="OCR")]
         elif entry.task == "image-classification":
             raw = entry.label
@@ -41,12 +66,16 @@ def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
             labels = Classification.model_validate(raw).labels
             if any(name in {"OCR", "KIE", "QA"} for name in labels):
                 raise CVATAnnotationError("Classification classes OCR, KIE and QA are reserved; rename these classes before CVAT assignment")
-            annotations = [CocoAnnotation(id=index, image_id=0, category_id=index, label_task="image-classification") for index, _ in enumerate(labels)]
+            per_label = values or {}
+            if any(not isinstance(item, dict) for item in per_label.values()):
+                raise CVATAnnotationError("Classification attributes must map each class to an object of attribute values")
+            annotations = [CocoAnnotation(id=index, image_id=0, category_id=index, label_task="image-classification",
+                attributes=per_label.get(name)) for index, name in enumerate(labels)]
             categories = [CocoCategory(id=index, name=name) for index, name in enumerate(labels)]
         elif entry.task == "visual-question-answering":
             record = VisualQA.model_validate(entry.label)
             annotations = [CocoAnnotation(id=0, image_id=0, category_id=0, text=record.answer,
-                document_annotation=DocumentField(kind="qa", key=record.question))]
+                document_annotation=DocumentField(kind="qa", key=record.question), attributes=values)]
             categories = [CocoCategory(id=0, name="QA")]
         else:
             raise CVATAnnotationError(f"No editable CVAT representation: task={entry.task}, format={entry.annotation_format}; see the task upload contract")
@@ -70,6 +99,7 @@ class TaskRevert:
     categories: list[str]
     hashes: set[str]
     approved_hashes: set[str]
+    definitions: dict[str, list[AttributeDefinition]]
 
 
 def native_meta(task_id: int) -> CVATDataMeta:
@@ -94,17 +124,41 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
         hashes = {frame_hash(frame.name) for frame in meta.frames} & labels.keys()
         documents: list[CocoDocument] = []
         approved: set[str] = set()
+        chosen: list[ImageLabels] = []
         for digest in sorted(hashes):
             entries = editable_image_labels(labels[digest])
             if entries and all(entry.review_status == "accepted" for entry in entries):
                 approved.add(digest)
             for entry in entries:
                 documents.append(image_label_document(entry, digest))
+            chosen.extend(entries)
+        definitions = entry_definitions(chosen)
         categories = sorted({category.name for document in documents for category in document.categories})
         coco_to_annotations(documents, {digest: digest for digest in hashes}, meta.frames,
-            {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)}, {})
-        plans.append(TaskRevert(row.task_id, row.task, meta.frames, documents, categories, hashes, approved))
+            {name: index for index, name in enumerate(categories)}, row.task, {name: index for index, name in enumerate(categories)}, {},
+            {name: {item.name: (index, item) for index, item in enumerate(items)} for name, items in definitions.items()})
+        plans.append(TaskRevert(row.task_id, row.task, meta.frames, documents, categories, hashes, approved, definitions))
     return plans
+
+
+def native_custom_specs(labels, definitions: dict[str, list[AttributeDefinition]]) -> dict[str, dict[str, tuple[int, AttributeDefinition]]]:
+    """Add the attribute specs a restored version needs (never changing existing ones) and return all custom specs."""
+    from cvat.apps.engine import models
+    custom: dict[str, dict[str, tuple[int, AttributeDefinition]]] = {}
+    for label in labels:
+        for definition in definitions.get(label.name, []):
+            models.AttributeSpec.objects.get_or_create(label=label, name=definition.name, defaults={
+                "mutable": definition.mutable, "input_type": definition.input_type,
+                "default_value": definition.default_value, "values": "\n".join(definition.values)})
+        specs = [spec for spec in label.attributespec_set.order_by("id") if spec.name not in RESERVED_ATTRIBUTES]
+        if specs:
+            try:
+                custom[label.name] = {spec.name: (spec.id, AttributeDefinition(name=spec.name, input_type=spec.input_type,
+                    mutable=spec.mutable, default_value=spec.default_value, values=spec.values.split("\n") if spec.values else []))
+                    for spec in specs}
+            except ValueError as error:
+                raise CVATAnnotationError(f"Label {label.name!r}: CVAT attribute is invalid: {error}") from error
+    return custom
 
 
 def apply_native_tasks(plans: list[TaskRevert]) -> None:
@@ -146,8 +200,9 @@ def restore_native_tasks(plans: list[TaskRevert]) -> None:
                 if attribute.input_type != "text" or not attribute.mutable:
                     raise CVATAnnotationError(f"Label {label.name!r}: content must be mutable text")
                 attributes[label.name] = attribute.id
+        custom = native_custom_specs(labels.all(), plan.definitions)
         converted = coco_to_annotations(plan.documents, {digest: digest for digest in plan.hashes}, plan.frames,
-            {label.name: label.id for label in labels.all()}, plan.task, attributes, fields)
+            {label.name: label.id for label in labels.all()}, plan.task, attributes, fields, custom)
         data.deleted_frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) not in plan.hashes]
         data.save(update_fields=["deleted_frames"])
         jobs = JobAnnotation.add_prefetch_info(models.Job.objects.filter(segment__task_id=plan.task_id, type="annotation", hub_retired=False)).select_for_update(of=("self",))

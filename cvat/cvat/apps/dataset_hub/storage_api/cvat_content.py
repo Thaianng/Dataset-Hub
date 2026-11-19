@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from storage_client.document_labels import DocumentField
 
 from storage_api.cvat_client import CVATError, CVATLabel, configured_cvat
+from storage_api.cvat_attributes import AttributeDefinition
 
 
 @dataclass(frozen=True)
@@ -51,3 +52,19 @@ def ensure_content_attributes(task_id: int, categories: set[str]) -> dict[str, i
                 {**attribute.model_dump(mode="json"), "id": attribute.id} for attribute in label.attributes
             ] + [{"name": "content", "mutable": True, "input_type": "text", "default_value": "", "values": []}]})
     return content_attributes(client.labels(task_id))
+
+
+def ensure_custom_attributes(task_id: int, definitions: dict[str, list[AttributeDefinition]]) -> list[CVATLabel]:
+    """Add the dataset's custom attribute specs that the task's CVAT labels lack; existing specs are never changed."""
+    client = configured_cvat()
+    labels = client.labels(task_id)
+    changed = False
+    for label in labels:
+        present = {attribute.name for attribute in label.attributes}
+        missing = [definition for definition in definitions.get(label.name, []) if definition.name not in present]
+        if missing:
+            client.request("PATCH", f"labels/{label.id}", {"attributes": [
+                {**attribute.model_dump(mode="json"), "id": attribute.id} for attribute in label.attributes
+            ] + [definition.model_dump(mode="json") for definition in missing]})
+            changed = True
+    return client.labels(task_id) if changed else labels
