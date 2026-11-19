@@ -7,7 +7,6 @@ from uuid import UUID
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
@@ -20,7 +19,8 @@ from cvat.apps.dataset_hub.partner_views import engagement_jobs, require_reviewe
 from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.engine.models import HubDatasetEngagement, HubPartnerMember, Job
-from storage_api.routers.workforce import EventTime, event_query
+from storage_api.errors import ActivityUnavailableError
+from storage_api.work_events import EventTime, event_query
 
 
 class ActivityQuery(serializers.Serializer):
@@ -92,16 +92,16 @@ def work_time_page(windows: list[ActivityWindow], actor: int | None, page: int) 
         actor_filter = "AND user_id = {actor:UInt64}"
     time_filter = " OR ".join(predicates)
     try:
-        result = event_query(windows[0].dataset_id, f"""SELECT user_id,job_id,argMax(user_name,timestamp) AS name,
+        result = event_query(f"""SELECT user_id,job_id,argMax(user_name,timestamp) AS name,
             if(JSONExtractString(payload,'job_stage') IN ('annotation','validation','acceptance'),
                 JSONExtractString(payload,'job_stage'),'unclassified') AS stage,
             sum(JSONExtractInt(payload,'working_time')) AS working_ms,max(timestamp) AS last_seen,
             count() OVER () AS total, sum(working_ms) OVER () AS total_working_ms FROM events
             WHERE scope='send:working_time' AND user_id > 0 {actor_filter} AND ({time_filter})
             GROUP BY user_id,job_id,stage ORDER BY working_ms DESC,user_id,job_id,stage
-            LIMIT 20 OFFSET {{offset:UInt64}}""", parameters)
-    except HTTPException as error:
-        raise ActivityUnavailable(detail=str(error.detail)) from error
+            LIMIT 20 OFFSET {{offset:UInt64}}""", parameters, subject=f"dataset {windows[0].dataset_id}")
+    except ActivityUnavailableError as error:
+        raise ActivityUnavailable(detail=str(error)) from error
     rows = [WorkTimeRow.model_validate(dict(zip(result.column_names, row))) for row in result.result_rows]
     return Response({
         "items": [{**row.model_dump(mode="json", exclude={"total", "total_working_ms"}), "task_id": job_tasks[row.job_id]}

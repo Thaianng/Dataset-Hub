@@ -73,11 +73,24 @@ def get_dataset_version_release(dataset_id: UUID, dataset_version: str, request:
 
 
 # ── Version ────────────────────────────────────────────────────────────────────
+def require_no_active_engagement(dataset_id: UUID) -> None:
+    """A partner engagement publishes its own version once admin accepts every job."""
+    from cvat.apps.engine.models import HubDatasetEngagement
+
+    if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists():
+        raise ConflictError("This dataset has an active partner engagement. Its version is published automatically after admin accepts every job; close the engagement before creating another version")
+
+
 @router.post("/v1/versions", response_model=VersionResponse, status_code=status.HTTP_201_CREATED)
 def freeze(body: FreezeVersionRequest, request: Request) -> VersionResponse:
     storage = context(request)
     require_owner(storage, request, body.dataset_id)
     body = stamp_creator(request, body)
+    # Reject before the lock wait and the CVAT checkpoint, which pulls and stores every changed job.
+    try:
+        require_no_active_engagement(body.dataset_id)
+    except ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     checkpoint_lock = storage.database.try_acquire_dataset_version_lock(body.dataset_id)
     if checkpoint_lock is None:
         try:
@@ -98,10 +111,9 @@ def freeze(body: FreezeVersionRequest, request: Request) -> VersionResponse:
             checkpoint_cvat(storage, body.dataset_id, body.created_by)
             from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
             from cvat.apps.dataset_hub.engagement_release import assert_checkpoint_current
-            from cvat.apps.engine.models import HubDatasetEngagement
             with capacity_transaction():
-                if HubDatasetEngagement.objects.filter(dataset_id=body.dataset_id, closed_at=None).exists():
-                    raise ConflictError("This dataset has an active partner engagement. Its version is published automatically after admin accepts every job; close the engagement before creating another version")
+                # Repeat under the capacity lock: an engagement may open during the checkpoint.
+                require_no_active_engagement(body.dataset_id)
                 assert_checkpoint_current(storage, body.dataset_id)
                 return freeze_version(storage.s3, storage.database, storage.iceberg, body)
         except (CVATError, CVATAnnotationError) as error:

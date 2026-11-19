@@ -75,12 +75,18 @@ def verify_release(storage, dataset, task, job, engagement_id, admin, review_fra
         from storage_api.routers.versions import freeze
         from storage_api.models import FreezeVersionRequest
         request = Request({"type":"http","app":app,"state":{"current_user":storage.database.resolve_cvat_user(admin.pk)}})
+        from storage_api.routers import versions as version_routes
+        def checkpoint_must_not_run(*args):
+            raise AssertionError("Manual freeze checkpointed CVAT before rejecting the active engagement")
+        version_routes.checkpoint_cvat, original_checkpoint = checkpoint_must_not_run, version_routes.checkpoint_cvat
         try:
             freeze(FreezeVersionRequest(dataset_id=dataset,dataset_name=str(dataset),dataset_version="premature",
                 created_by=admin.username,selector=VersionSelector(dataset_id=dataset)),request)
             raise AssertionError("Manual freeze bypassed partner acceptance")
         except HTTPException as error:
-            assert error.status_code == 409, error
+            assert error.status_code == 409 and "active partner engagement" in error.detail, error
+        finally:
+            version_routes.checkpoint_cvat = original_checkpoint
         selected = list(storage.database.stream_members(VersionSelector(dataset_id=dataset), storage.database.sequence_watermark(),100))
         assert len(selected[0]) == 3
         assert selected[0][-1][2] == []
