@@ -16,7 +16,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from storage_api.app import app as hub_application
 
-from cvat.apps.dataset_hub.partner_activity import ActivityWindow, activity_job_references, work_time_page
+from cvat.apps.dataset_hub.partner_activity import ActivityWindow, activity_job_references, work_time_by_person, work_time_page
+from cvat.apps.dataset_hub.partner_performance import image_counts, sprint_report
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.dataset_hub.partner_views import administrator
 from cvat.apps.engine.models import HubAnnotationPartner, HubDatasetEngagement, HubPartnerMember, HubPartnerSprint
@@ -145,13 +146,8 @@ class SprintActivityQuery(serializers.Serializer):
     page = serializers.IntegerField(min_value=1, max_value=10000)
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def sprint_activity(request: Request, sprint_id: int) -> Response:
-    rows, member = sprint_scope(request)
-    sprint = get_object_or_404(rows, pk=sprint_id)
-    query = SprintActivityQuery(data=request.query_params)
-    query.is_valid(raise_exception=True)
+def sprint_windows(sprint: HubPartnerSprint, member: HubPartnerMember | None) -> list[ActivityWindow]:
+    """Sprint days in Vietnam time, clipped to each engagement's lifetime and the caller's visible jobs."""
     now = timezone.now()
     start = datetime.combine(sprint.starts_on, time.min, tzinfo=SPRINT_TIMEZONE)
     end = min(now, datetime.combine(sprint.ends_on + timedelta(days=1), time.min, tzinfo=SPRINT_TIMEZONE))
@@ -163,5 +159,30 @@ def sprint_activity(request: Request, sprint_id: int) -> Response:
             jobs = activity_job_references(engagement, member)
             if jobs:
                 windows.append(ActivityWindow(engagement.dataset_id, jobs, started, ended))
-    actor = member.user_id if member is not None and not member.reviewer and not member.administrator else None
-    return work_time_page(windows, actor, query.validated_data["page"])
+    return windows
+
+
+def own_actor(member: HubPartnerMember | None) -> int | None:
+    """Annotators see only their own work; administrators and reviewers see their scope."""
+    return member.user_id if member is not None and not member.reviewer and not member.administrator else None
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def sprint_activity(request: Request, sprint_id: int) -> Response:
+    rows, member = sprint_scope(request)
+    sprint = get_object_or_404(rows, pk=sprint_id)
+    query = SprintActivityQuery(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    return work_time_page(sprint_windows(sprint, member), own_actor(member), query.validated_data["page"])
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def sprint_performance(request: Request, sprint_id: int) -> Response:
+    rows, member = sprint_scope(request)
+    sprint = get_object_or_404(rows, pk=sprint_id)
+    windows = sprint_windows(sprint, member)
+    actor = own_actor(member)
+    report = sprint_report(sprint.partner_id, member, image_counts(windows, actor), work_time_by_person(windows, actor))
+    return Response(report.model_dump())

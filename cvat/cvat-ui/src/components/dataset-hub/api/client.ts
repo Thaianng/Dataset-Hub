@@ -1863,6 +1863,30 @@ export async function getSprintActivity(
   }
   return result;
 }
+export type SprintPerformancePerson = {
+  user_id: number; name: string; role: "administrator" | "reviewer" | "annotator" | "former"; group_id: number | null;
+  working_ms: number; accepted: number; rejected: number; returned: number; unlabeled: number;
+};
+export type SprintPerformance = { groups: { id: number; name: string }[]; people: SprintPerformancePerson[] };
+
+export async function getSprintPerformance(id: number, signal: AbortSignal): Promise<SprintPerformance> {
+  const path = `/v1/partner-sprints/${id}/performance`;
+  const result = await request<SprintPerformance>(path, { signal });
+  const isId = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) > 0;
+  const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 0;
+  const invalidPerson = (row: SprintPerformancePerson): boolean => (
+    !row || !isId(row.user_id) || typeof row.name !== "string" ||
+    !["administrator", "reviewer", "annotator", "former"].includes(row.role) ||
+    (row.group_id !== null && !isId(row.group_id)) ||
+    ![row.working_ms, row.accepted, row.rejected, row.returned, row.unlabeled].every(isCount)
+  );
+  if (!result || !Array.isArray(result.groups) || !Array.isArray(result.people) ||
+    result.groups.some((group) => !group || !isId(group.id) || typeof group.name !== "string") ||
+    result.people.some(invalidPerson)) {
+    throw new Error(formatMessage("Phản hồi hiệu suất Sprint không hợp lệ: {0}", [path]));
+  }
+  return result;
+}
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
     configuration: { task: string; labels: string[]; target_jobs: number } } | null;

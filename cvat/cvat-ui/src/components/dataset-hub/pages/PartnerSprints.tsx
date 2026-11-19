@@ -12,10 +12,12 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatMessage, translate } from "i18n";
 import {
-  createPartnerSprint, getPartnerSprints, getSprintActivity, updatePartnerSprint,
-  type AnnotationPartner, type DatasetEngagement, type PartnerSprint,
+  createPartnerSprint, getPartnerSprints, getSprintActivity, getSprintPerformance, updatePartnerSprint,
+  type AnnotationPartner, type DatasetEngagement, type PartnerSprint, type SprintPerformancePerson,
 } from "../api/client";
 import { WorkTimeTable, formatWorkingMinutes } from "./EngagementActivity";
+import GroupedPerformance, { type PerformanceMetric } from "./PartnerGroupPerformance";
+import { groupPerformance } from "./performance-groups";
 
 const vietnamTime = "Asia/Ho_Chi_Minh";
 const sprintSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "sprint-submit" };
@@ -25,6 +27,62 @@ const stateLabels = {
 const stateTones = { upcoming: "info", active: "success", ended: "neutral" } as const;
 type SprintFields = { name: string; partner_id: number; period: [Dayjs, Dayjs]; engagement_ids: number[] };
 type Management = { partners: AnnotationPartner[]; engagements: DatasetEngagement[] };
+
+type SprintMetric = "working_ms" | "accepted" | "rejected" | "returned" | "unlabeled";
+const sprintMetrics: PerformanceMetric<SprintMetric>[] = [
+  { key: "working_ms", title: "Giờ làm", format: formatWorkingMinutes },
+  { key: "accepted", title: "Được duyệt", tone: "accepted" },
+  { key: "rejected", title: "Cần sửa", tone: "rejected" },
+  {
+    key: "returned",
+    title: "Từng trả sửa",
+    hint: "Số ảnh bị reviewer trả sửa trong Sprint; một ảnh chỉ tính một lần trong mỗi job.",
+  },
+  {
+    key: "unlabeled",
+    title: "Không nhãn",
+    hint: "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.",
+  },
+];
+const sprintKeys = sprintMetrics.map((metric) => metric.key);
+const roleLabels = {
+  administrator: "Quản trị đối tác", reviewer: "Reviewer", annotator: "Annotator", former: "Không còn trong đối tác",
+} as const;
+
+function SprintPerson({ person }: { person: { name: string; role: SprintPerformancePerson["role"] } }): JSX.Element {
+  return <div className="partner-member-name"><span className="partner-avatar" aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>
+    <div className="partner-member-copy"><strong>{person.name}</strong><small>{translate(roleLabels[person.role])}</small></div>
+  </div>;
+}
+
+function SprintPerformanceSection({ item, userId }: { item: PartnerSprint; userId: number | undefined }): JSX.Element {
+  const report = useQuery({
+    queryKey: ["sprint-performance", userId, item.id, item.starts_on, item.ends_on],
+    queryFn: ({ signal }) => getSprintPerformance(item.id, signal),
+    staleTime: 30_000,
+  });
+  const buckets = report.data ? groupPerformance(sprintKeys, report.data.groups, report.data.people.map((row) => ({
+    id: row.user_id, name: row.name, role: row.role, groupId: row.group_id, values: row,
+  }))) : [];
+  return <section aria-labelledby="sprint-performance-heading" data-testid="sprint-performance">
+    <div className="partner-jobs-heading">
+      <div>
+        <h3 id="sprint-performance-heading">{translate("Hiệu suất Sprint")}</h3>
+        <p className="partner-activity-note">{translate("Ảnh tính theo ngày reviewer duyệt, nhóm theo thành viên hiện tại · giờ Việt Nam (UTC+7)")}</p>
+      </div>
+      <Button icon={<ReloadOutlined />} aria-label={translate("Làm mới hiệu suất Sprint")}
+        data-testid="sprint-refresh-performance" loading={report.isFetching}
+        onClick={() => { void report.refetch(); }} />
+    </div>
+    {report.error ? <Alert type="error" showIcon message={translate("Chưa tải được hiệu suất Sprint")}
+      description={report.error.message} /> :
+      report.isLoading ? <Skeleton active title={false} paragraph={{ rows: 3 }} /> :
+        <GroupedPerformance buckets={buckets} metrics={sprintMetrics} rate={{ accepted: "accepted", rejected: "rejected" }}
+          renderPerson={(person) => <SprintPerson person={person} />} renderActions={null}
+          testId="sprint-performance" cardPrefix="sprint-performance-card" label={translate("Hiệu suất Sprint theo nhóm")}
+          empty={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={translate("Chưa có hoạt động trong Sprint")} />} />}
+  </section>;
+}
 
 function SprintLog({ item, jobs, userId }: {
   item: PartnerSprint; jobs: ReadonlySet<number>; userId: number | undefined;
@@ -140,6 +198,7 @@ export default function PartnerSprints({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey }),
         queryClient.invalidateQueries({ queryKey: ["sprint-activity", userId, result.id] }),
+        queryClient.invalidateQueries({ queryKey: ["sprint-performance", userId, result.id] }),
       ]);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -188,6 +247,7 @@ export default function PartnerSprints({
         <p>{formatMessage("{0} dataset đã giao", [String(item.engagements.length)])}</p>
         <div className="partner-sprint-datasets">{item.engagements.map((row) => <Tag key={row.id}>{row.name} · #{row.id}</Tag>)}</div>
       </div>
+      <SprintPerformanceSection key={`performance:${item.id}`} item={item} userId={userId} />
       <SprintLog key={`${item.id}:${item.starts_on}:${item.ends_on}:${item.engagements.map((row) => row.id).join(",")}`}
         item={item} jobs={visibleJobIds} userId={userId} />
     </>}

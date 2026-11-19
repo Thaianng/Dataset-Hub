@@ -1,7 +1,7 @@
 import { formatMessage } from "i18n";
 import {
   getEngagementActivity, getEngagements, type AnnotatorImageStatistics, type DatasetEngagement,
-  type EngagementImageStatistics, type EngagementWorkTime, type PartnerMember,
+  type EngagementImageStatistics, type EngagementWorkTime, type PartnerGroup, type PartnerMember,
 } from "../api/client";
 
 export type PerformanceRow = PartnerMember & { statistics: AnnotatorImageStatistics | null };
@@ -26,6 +26,15 @@ export function partnerImageTotals(items: DatasetEngagement[]): EngagementImageS
   }), {
     delivered: 0, assigned: 0, accepted: 0, rejected: 0, unlabeled: 0, unattributed: 0,
   });
+}
+
+/** Current partner groups; open engagements carry the live roster, closed ones a saved copy. */
+export function partnerGroups(items: DatasetEngagement[]): PartnerGroup[] {
+  const groups = new Map<number, PartnerGroup>();
+  for (const item of [...items].sort((first, second) => Number(second.closed) - Number(first.closed))) {
+    for (const group of item.groups) groups.set(group.id, group);
+  }
+  return [...groups.values()].sort((first, second) => first.name.localeCompare(second.name) || first.id - second.id);
 }
 
 export function partnerPerformanceRows(items: DatasetEngagement[], members: PartnerMember[]): PerformanceRow[] {
