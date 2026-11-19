@@ -87,7 +87,7 @@ Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Uploa
 - [x] Checkpoint A
 - [x] 3. Viewer và so sánh version
 - [x] Gỡ code Label Studio
-- [ ] 4. Hợp đồng upload
+- [x] 4. Hợp đồng upload
 - [ ] Checkpoint B
 - [ ] 5. (đợt sau, chờ xác nhận) Dataset mới không tự tạo nhãn OCR/KIE/QA
 
@@ -103,3 +103,11 @@ Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Uploa
 - So sánh version và lịch sử nhãn: dòng `tên: trước → sau` cho thuộc tính đổi. Tag cả ảnh cùng lớp được ghép thành "sửa" thay vì xoá + thêm. Màn so sánh version liệt kê thay đổi cho cả task bản ghi JSONL mà Viewer đọc được.
 - `npm run test:hub-labels` (thêm hook `i18n-loader.mjs`; test này trước đó không chạy được vì import `i18n`).
 - Ghi nhận, chưa sửa: bộ nhãn phân loại upload dạng COCO (lưu thành JSONL) không thay được bằng file COCO mới: "Partial COCO update requires matching canonical formats: previous=coco, new=jsonl".
+
+## Bước 4 (2026-11-19)
+- Hợp đồng upload của các task CVAT (`task_contracts.ATTRIBUTE_RULE`) mô tả `categories[].attributes` và `annotations[].attributes`.
+- COCO có giá trị sai kiểu → 422 nêu annotation và tên thuộc tính (đã có từ bước 0, nay có test).
+- Bản ghi JSONL/CSV/Parquet có `attributes` → 422 lúc upload, hướng dẫn dùng COCO.
+- `metadata.attribute_definitions` do server đặt; client gửi lên → 422.
+- Cập nhật một phần giữ định nghĩa của lớp không bị đụng; khai lại một lớp với định nghĩa khác → 422.
+- Sửa lỗi có sẵn ở `merge_coco`: category gộp theo id nên lớp mới trùng id đổi nhãn của ảnh không sửa (vd. `paragraph` → `stamp`); nay gộp theo tên.

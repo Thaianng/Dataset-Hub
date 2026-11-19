@@ -64,3 +64,10 @@ def test_classification_and_vqa_roundtrip_without_geometry() -> None:
         writer.writeheader(); writer.writerow({'file_name': 'image.jpg', 'labels': '["Invoice"]'})
         assert validate_records(output.getvalue().encode(), 'image-classification', 'csv') == 1
         assert extract_references(output.getvalue().encode(), 'csv', 'labels.csv')[0] == {'image.jpg'}
+
+
+def test_cvat_tasks_document_custom_attributes_and_text_tasks_do_not() -> None:
+    from storage_api.task_contracts import ATTRIBUTE_RULE, CVAT_FORMATS, task_contract
+
+    assert all(ATTRIBUTE_RULE in task_contract(task).rules for task in CVAT_FORMATS)
+    assert ATTRIBUTE_RULE not in task_contract("translation").rules

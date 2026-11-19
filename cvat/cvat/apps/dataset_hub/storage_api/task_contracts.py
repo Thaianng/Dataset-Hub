@@ -154,6 +154,12 @@ CVAT_FORMATS: dict[str, list[str]] = {
     "text-recognition": ["coco", "jsonl"], "image-classification": ["coco", "jsonl", "csv"],
 }
 
+ATTRIBUTE_RULE = ('Thuộc tính tuỳ ý chỉ nhận qua COCO: khai ở categories[].attributes, ví dụ '
+    '{"name":"quality","input_type":"select","values":["clear","blurry"],"default_value":"clear","mutable":true} '
+    '(input_type: select, radio, checkbox, number, text; number dùng values=[min,max,step]); gán ở '
+    'annotations[].attributes={"quality":"blurry"}. Checkbox là true/false, number là số, còn lại là chuỗi; thiếu '
+    'thì lấy default_value. Không dùng tên content và kie_key. Bản ghi JSONL/CSV/Parquet có attributes bị từ chối.')
+
 TEXT_TASKS = frozenset({"text-classification", "token-classification", "table-question-answering",
     "question-answering", "zero-shot-classification", "translation", "summarization",
     "text-generation", "text-to-text", "fill-mask"})
@@ -229,6 +235,8 @@ def task_contract(task: str) -> TaskContract:
         example_format = "coco"
         rules.extend(["COCO bbox = [x, y, width, height] theo pixel; gốc ở góc trên trái.",
                       "ID duy nhất; image_id và category_id phải tồn tại; polygon có ít nhất 3 điểm."])
+    if task in CVAT_FORMATS:
+        rules.append(ATTRIBUTE_RULE)
     limitations = "Chỉnh sửa, Save và version trong CVAT với định dạng: " + ", ".join(cvat_formats) if cvat_formats else "Nhận file và xem record; chưa có editor và luồng kiểm duyệt cho task này."
     if task == "video-classification":
         limitations = "Catalog có task này; ingest video và editor video chưa được hỗ trợ trên Hub."

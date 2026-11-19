@@ -128,6 +128,27 @@ def merge_coco(
         if isinstance(entry, dict) and isinstance(entry.get("image_id"), int):
             new_anns_by_image_id.setdefault(entry["image_id"], []).append(entry)
 
+    # Category gộp theo TÊN, không theo id: mỗi file tự đánh số, nên "stamp" id=1 của
+    # file mới không được đè "paragraph" id=1 mà ảnh không đổi của file cũ vẫn dùng.
+    # Cùng tên thì giữ id cũ, định nghĩa lấy theo file mới (new thắng).
+    categories_by_id: dict[Any, dict[str, Any]] = {}
+    old_id_by_name: dict[Any, Any] = {}
+    for entry in old_doc.get("categories", []) or []:
+        if isinstance(entry, dict) and "id" in entry:
+            categories_by_id[entry["id"]] = entry
+            old_id_by_name.setdefault(entry.get("name"), entry["id"])
+    new_category_ids: dict[Any, Any] = {}
+    for entry in new_doc.get("categories", []) or []:
+        if not isinstance(entry, dict) or "id" not in entry:
+            continue
+        target = old_id_by_name.get(entry.get("name"))
+        if target is None:
+            target = entry["id"]
+            if target in categories_by_id:
+                target = max([value for value in categories_by_id if isinstance(value, int)], default=0) + 1
+        new_category_ids[entry["id"]] = target
+        categories_by_id[target] = {**entry, "id": target}
+
     next_annotation_id = 0
 
     def assign_image(content_hash: str, source_entry: dict[str, Any]) -> int:
@@ -144,11 +165,14 @@ def merge_coco(
 
     scope_hashes: dict[int, list[str]] = {}
 
-    def append_annotations(entries: list[dict[str, Any]], new_image_id: int, source_images: dict[int, str]) -> None:
+    def append_annotations(entries: list[dict[str, Any]], new_image_id: int, source_images: dict[int, str],
+                           category_ids: dict[Any, Any] | None = None) -> None:
         nonlocal next_annotation_id
         for entry in entries:
             merged_entry = dict(entry)
             merged_entry["image_id"] = new_image_id
+            if category_ids is not None and entry.get("category_id") in category_ids:
+                merged_entry["category_id"] = category_ids[entry["category_id"]]
             merged_entry["id"] = next_annotation_id
             scope = entry.get("document_scope")
             if isinstance(scope, dict):
@@ -163,7 +187,7 @@ def merge_coco(
         if entry is None:
             continue
         new_image_id = assign_image(content_hash, entry)
-        append_annotations(new_anns_by_image_id.get(old_image_id, []), new_image_id, new_by_id)
+        append_annotations(new_anns_by_image_id.get(old_image_id, []), new_image_id, new_by_id, new_category_ids)
 
     # Ảnh CHỈ có trong "old" (không đổi ở lần relabel này): giữ nguyên annotation cũ.
     for old_image_id, content_hash in old_by_id.items():
@@ -178,16 +202,6 @@ def merge_coco(
     merged_annotations = [{**entry, "document_scope": {**entry["document_scope"],
         "image_ids": [content_to_new_id[digest] for digest in scope_hashes[entry["id"]]]}}
         if entry["id"] in scope_hashes else entry for entry in merged_annotations]
-
-    categories_by_id: dict[Any, dict[str, Any]] = {}
-    for entry in old_doc.get("categories", []) or []:
-        if isinstance(entry, dict) and "id" in entry:
-            categories_by_id[entry["id"]] = entry
-    for entry in new_doc.get("categories", []) or []:
-        # new thắng nếu category id trùng nhưng định nghĩa khác — nhất quán
-        # với "new thắng" ở phần ảnh trùng.
-        if isinstance(entry, dict) and "id" in entry:
-            categories_by_id[entry["id"]] = entry
 
     merged_document = {
         "images": merged_images,

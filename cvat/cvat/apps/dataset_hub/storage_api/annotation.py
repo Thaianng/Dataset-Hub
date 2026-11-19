@@ -14,10 +14,11 @@ from storage_api.annotation_normalize import (
 )
 from storage_api.coco_merge import merge_coco
 from storage_api.coco_validation import validate_coco
+from storage_api.cvat_attributes import ATTRIBUTE_DEFINITIONS_KEY, AttributeValueError, definitions_json, merged_definitions
 from storage_api.database import AnnotationSetRow, DatabaseConnector
 from storage_api.errors import AnnotationValidationError, ConflictError, NotFoundError
 from storage_api.models import AnnotationCommitRequest, AnnotationValidateRequest
-from storage_api.normalization_models import AnnotationArtifact
+from storage_api.normalization_models import AnnotationArtifact, NormalizedAnnotation
 from storage_api.s3 import S3Connector
 from storage_api.task_contracts import TEXT_TASKS, validate_records
 from storage_api.kie_schema import fill_document_schemas
@@ -153,6 +154,10 @@ def commit_annotation(
         raise AnnotationValidationError(
             f"metadata.{NORMALIZATION_KEY} is reserved for server normalization"
         )
+    if ATTRIBUTE_DEFINITIONS_KEY in request.metadata:
+        raise AnnotationValidationError(
+            f"metadata.{ATTRIBUTE_DEFINITIONS_KEY} is set by the server from COCO categories[].attributes"
+        )
     database.assert_task_accepts_format(request.task, request.annotation_format)
     inferred = request.supersedes
     if inferred is None:
@@ -220,6 +225,7 @@ def commit_annotation(
                     descriptors,
                 )
                 normalized = replace(merged_normalized, metadata=normalized.metadata)
+                normalized = with_kept_definitions(normalized, previous, merged_normalized)
             elif (
                 previous.annotation_format == "jsonl"
                 and normalized.annotation_format == "jsonl"
@@ -250,6 +256,7 @@ def commit_annotation(
                     content=b"".join(json_bytes(row) + b"\n" for row in rows),
                     assets=sorted(set(previous.assets) | changed),
                 )
+                normalized = with_kept_definitions(normalized, previous)
             else:
                 raise AnnotationValidationError(
                     f"Partial COCO update requires matching canonical formats: previous={previous.annotation_format}, new={normalized.annotation_format}"
@@ -300,6 +307,16 @@ def commit_annotation(
             f"Canonical annotation disappeared after commit: annotation_set_id={canonical_request.annotation_set_id}"
         )
     return AnnotationCommitResult(annotation_set=committed, replayed=False)
+
+
+def with_kept_definitions(normalized: NormalizedAnnotation, *sources: AnnotationSetRow | NormalizedAnnotation) -> NormalizedAnnotation:
+    """A partial update keeps the attribute definitions of labels it did not touch; a changed definition is refused."""
+    try:
+        definitions = merged_definitions([source.metadata.get(ATTRIBUTE_DEFINITIONS_KEY) for source in (*sources, normalized)])
+    except AttributeValueError as error:
+        raise AnnotationValidationError(str(error)) from error
+    metadata = {key: value for key, value in normalized.metadata.items() if key != ATTRIBUTE_DEFINITIONS_KEY}
+    return replace(normalized, metadata={**metadata, ATTRIBUTE_DEFINITIONS_KEY: definitions_json(definitions)} if definitions else metadata)
 
 
 def validate_against_dataset(

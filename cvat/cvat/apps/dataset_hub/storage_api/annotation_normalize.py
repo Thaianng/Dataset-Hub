@@ -261,6 +261,13 @@ def normalize_annotation(
             rewrite_record(row, resolved, images)
             for row in read_records(content, annotation_format)
         ]
+        for index, row in enumerate(rows, 1):
+            if row.get("attributes") not in (None, "", {}):
+                # Records cannot declare attribute types, so CVAT could not recreate them.
+                raise AnnotationValidationError(
+                    f"Record row {index} has attributes; upload these labels as COCO with "
+                    "categories[].attributes definitions and annotations[].attributes values"
+                )
         if task in COCO_TASKS:
             raise AnnotationValidationError(
                 f"Task={task} requires COCO or its supported spatial converter, not arbitrary record JSON"

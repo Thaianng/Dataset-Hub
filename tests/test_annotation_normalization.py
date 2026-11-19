@@ -245,3 +245,36 @@ def test_legacy_conversations_are_normalized_without_changing_messages() -> None
     assert "conversations" not in canonical
     assert canonical["messages"] == record["conversations"]
     assert canonical["source_files"] == record["source_files"]
+
+
+QUALITY = {"name": "quality", "input_type": "select", "mutable": True, "default_value": "clear", "values": ["clear", "blurry"]}
+
+
+def coco_with(category: dict, annotation: dict) -> bytes:
+    return json.dumps({"images": [{"id": 1, "file_name": "page.png", "width": 160, "height": 100}],
+        "categories": [category], "annotations": [{"id": 7, "image_id": 1, "category_id": 1, "bbox": [1, 1, 10, 10], **annotation}]}).encode()
+
+
+def test_coco_attributes_keep_their_definitions_and_reject_wrong_values() -> None:
+    normalized = normalize_annotation(coco_with({"id": 1, "name": "paragraph", "attributes": [QUALITY]}, {"attributes": {"quality": "blurry"}}),
+        uuid4(), "object-detection", "coco", "labels.json", {}, {"page.png": HASH}, {HASH: IMAGE})
+    assert normalized.metadata["attribute_definitions"] == {"paragraph": [QUALITY]}
+    with pytest.raises(AnnotationValidationError, match=r"Annotation 7: Attribute 'quality': 'sharp' is not one of"):
+        normalize_annotation(coco_with({"id": 1, "name": "paragraph", "attributes": [QUALITY]}, {"attributes": {"quality": "sharp"}}),
+            uuid4(), "object-detection", "coco", "labels.json", {}, {"page.png": HASH}, {HASH: IMAGE})
+
+
+@pytest.mark.parametrize(("annotation_format", "content"), [
+    ("jsonl", b'{"file_name": "page.png", "labels": ["invoice"], "attributes": {"invoice": {"language": "en"}}}\n'),
+    ("csv", b'file_name,labels,attributes\npage.png,"[""invoice""]","{""invoice"": {""language"": ""en""}}"\n'),
+])
+def test_record_uploads_cannot_carry_attributes_without_definitions(annotation_format: str, content: bytes) -> None:
+    with pytest.raises(AnnotationValidationError, match=r"row 1 has attributes.*categories\[\]\.attributes"):
+        normalize_annotation(content, uuid4(), "image-classification", annotation_format, "labels." + annotation_format, {},
+            {"page.png": HASH}, {HASH: IMAGE})
+
+
+def test_record_uploads_with_an_empty_attributes_column_still_work() -> None:
+    normalized = normalize_annotation(b'file_name,labels,attributes\npage.png,"[""invoice""]",\n', uuid4(), "image-classification", "csv",
+        "labels.csv", {}, {"page.png": HASH}, {HASH: IMAGE})
+    assert json.loads(normalized.content)["labels"] == ["invoice"]
