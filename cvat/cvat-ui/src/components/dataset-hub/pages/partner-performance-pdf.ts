@@ -5,6 +5,10 @@ import { autoTable, type RowInput } from "jspdf-autotable";
 import regularUrl from "assets/fonts/BeVietnamPro-Regular.ttf";
 import boldUrl from "assets/fonts/BeVietnamPro-Bold.ttf";
 import { partnerImageTotals, type PartnerPerformanceReport } from "./partner-performance-data";
+import {
+  acceptanceRate, bucketLabels, groupPerformance, sumValues,
+  type GroupedPerson, type PerformanceBucket, type PerformanceRole, type PerformanceValues,
+} from "./performance-groups";
 
 export type ReportFonts = { regular: string; bold: string };
 const palette = {
@@ -19,6 +23,22 @@ const date = (value: Date): string => value.toLocaleString(intlLocale, {
 });
 const minutes = (value: number): string => (value > 0 && value < 6000 ? "<0,1" :
   (value / 60000).toLocaleString(intlLocale, { maximumFractionDigits: 1 }));
+const rate = (values: { accepted_images: number; rejected_images: number } | null): string => {
+  const share = values && acceptanceRate(values.accepted_images, values.rejected_images);
+  return share == null ? "—" : `${(share * 100).toLocaleString(intlLocale, { maximumFractionDigits: 1 })}%`;
+};
+const imageKeys = ["assigned_images", "accepted_images", "rejected_images", "returned_images", "unlabeled_images"] as const;
+const timeKeys = ["annotation", "validation", "acceptance", "unclassified", "total"] as const;
+const roleLabels = {
+  administrator: "Quản trị đối tác", reviewer: "Reviewer", annotator: "Annotator", former: bucketLabels.former,
+} as const;
+const groupCell = { fontStyle: "bold", fillColor: palette.wash } as const;
+const personCell = {
+  cellPadding: {
+    top: 7, bottom: 7, left: 16, right: 6,
+  },
+} as const;
+const totalCell = { fontStyle: "bold" } as const;
 
 async function readFont(url: string): Promise<string> {
   const response = await fetch(url);
@@ -73,7 +93,7 @@ export function createPartnerPerformancePdf(report: PartnerPerformanceReport, fo
     if (y + 160 > height - 55) { doc.addPage(); return heading(value, 96); }
     return heading(value, y + 18);
   }
-  function table(headers: string[], body: RowInput[], y: number, nameWidth: number): number {
+  function table(headers: string[], body: RowInput[], y: number, nameWidth: number, striped = true): number {
     let bottom = y;
     autoTable(doc, {
       startY: y,
@@ -100,7 +120,7 @@ export function createPartnerPerformancePdf(report: PartnerPerformanceReport, fo
       headStyles: {
         fillColor: palette.wash, fontStyle: "bold", textColor: palette.ink, fontSize: 8,
       },
-      alternateRowStyles: { fillColor: "#fafbf8" },
+      alternateRowStyles: striped ? { fillColor: "#fafbf8" } : {},
       columnStyles: Object.fromEntries(headers.map((_, index) => [index, index === 0 ?
         { cellWidth: nameWidth, halign: "left" } : { halign: "right" }])),
       didDrawCell: ({ cell, section: tableSection, row }) => {
@@ -138,44 +158,88 @@ export function createPartnerPerformancePdf(report: PartnerPerformanceReport, fo
     text(label, x, y + 46, 8, "normal", palette.muted);
   });
   y += 78;
-  text(translate("Kết quả theo người thực hiện"), margin, y, 11, "bold", palette.ink);
-  y = paragraph(translate("Kết quả review tại thời điểm xuất, tổng hợp theo đợt giao."), y + 20);
-  const performance: RowInput[] = [...report.people].sort((first, second) => first.name.localeCompare(second.name, "vi", { numeric: true })).map((person) => [
-    `${plain(person.name)}\n${person.administrator ? "Quản trị đối tác" : person.reviewer ? "Reviewer" : "Annotator"}`,
-    number(person.statistics?.assigned_images), number(person.statistics?.accepted_images),
-    number(person.statistics?.rejected_images), number(person.statistics?.returned_images),
-    number(person.statistics?.unlabeled_images),
-  ]);
-  y = table(["Người thực hiện", translate("Ảnh giao"), translate("Được duyệt"), "Cần sửa", translate("Từng trả sửa"), "Không nhãn"],
-    performance.length ? performance : [[{ content: translate("Chưa có thành viên"), colSpan: 6 }]],
-    y,
-    169);
+  const membership = new Map(report.groups.flatMap((group) => group.annotator_ids
+    .map((id) => [id, group.id] as const)));
+  const roles = new Map(report.people.map((person) => [person.id, (person.administrator ? "administrator" :
+    person.reviewer ? "reviewer" : "annotator") as PerformanceRole]));
+  const person = <K extends string>(
+    id: number, name: string, values: PerformanceValues<K> | null,
+  ): GroupedPerson<K> => ({
+    id, name, role: roles.get(id) ?? "former", groupId: membership.get(id) ?? null, values,
+  });
+  const imageBuckets = groupPerformance(imageKeys, report.groups, [...report.people]
+    .sort((first, second) => first.name.localeCompare(second.name, "vi", { numeric: true }))
+    .map((row) => person(row.id, row.name, row.statistics)));
+  const timeBuckets = groupPerformance(timeKeys, report.groups, report.activity
+    .map((row) => person(row.id, row.name, { ...row.stages, total: row.total })));
+  const bucketLabel = <K extends string>(bucket: PerformanceBucket<K>): string => (bucket.kind === "group" ?
+    plain(bucket.name ?? "") : translate(bucketLabels[bucket.kind]));
+  function groupedRows<K extends string>(
+    keys: readonly K[], buckets: PerformanceBucket<K>[], cells: (values: PerformanceValues<K> | null) => string[],
+    label: (row: GroupedPerson<K>) => string,
+  ): RowInput[] {
+    if (!buckets.length) return [];
+    const rows: RowInput[] = buckets.flatMap((bucket) => [
+      [formatMessage("{0} · {1} người", [bucketLabel(bucket), String(bucket.people.length)]), ...cells(bucket.totals)]
+        .map((content) => ({ content, styles: groupCell })),
+      ...bucket.people.map((row) => [{ content: label(row), styles: personCell }, ...cells(row.values)]),
+    ]);
+    const total = sumValues(keys, buckets.map((bucket) => bucket.totals));
+    rows.push([translate("Tổng cộng"), ...cells(total)].map((content) => ({ content, styles: totalCell })));
+    return rows;
+  }
+
+  text(translate("Tổng hợp theo nhóm"), margin, y, 11, "bold", palette.ink);
+  y = paragraph(translate("Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn."), y + 20);
+  const everyone = new Map<number, GroupedPerson<never>>();
+  for (const bucket of [...imageBuckets, ...timeBuckets]) {
+    for (const row of bucket.people) everyone.set(row.id, { ...row, values: {} });
+  }
+  const imageTotals = new Map(imageBuckets.map((bucket) => [bucket.key, bucket.totals]));
+  const timeTotals = new Map(timeBuckets.map((bucket) => [bucket.key, bucket.totals?.total ?? 0]));
+  const noImages = {
+    assigned_images: 0, accepted_images: 0, rejected_images: 0, returned_images: 0, unlabeled_images: 0,
+  };
+  const summary = groupPerformance([] as never[], report.groups, [...everyone.values()]);
+  const summaryRows: RowInput[] = summary.map((bucket) => {
+    const images = imageTotals.has(bucket.key) ? imageTotals.get(bucket.key)! : noImages;
+    return [bucketLabel(bucket), number(bucket.people.length), number(images?.assigned_images),
+      number(images?.accepted_images), number(images?.rejected_images), rate(images),
+      minutes(timeTotals.get(bucket.key) ?? 0)];
+  });
+  if (summaryRows.length) {
+    const images = sumValues(imageKeys, imageBuckets.map((bucket) => bucket.totals));
+    summaryRows.push([translate("Tổng cộng"), number(everyone.size), number(images?.assigned_images),
+      number(images?.accepted_images), number(images?.rejected_images), rate(images),
+      minutes(timeBuckets.reduce((sum, bucket) => sum + (bucket.totals?.total ?? 0), 0))]
+      .map((content) => ({ content, styles: totalCell })));
+  }
+  y = table([translate("Nhóm"), translate("Người"), translate("Ảnh giao"), translate("Được duyệt"), "Cần sửa",
+    translate("Tỷ lệ đạt"), translate("Phút hoạt động")],
+  summaryRows.length ? summaryRows : [[{ content: translate("Chưa có thành viên"), colSpan: 7 }]],
+  y,
+  150);
+
+  y = section(translate("Kết quả theo người thực hiện"), y);
+  y = paragraph(translate("Kết quả review tại thời điểm xuất, tổng hợp theo đợt giao."), y);
+  const performance = groupedRows(imageKeys, imageBuckets, (values) => [...imageKeys.map((key) => number(values?.[key])), rate(values)], (row) => `${plain(row.name)}\n${translate(roleLabels[row.role])}`);
+  y = table(["Người thực hiện", translate("Ảnh giao"), translate("Được duyệt"), "Cần sửa", translate("Từng trả sửa"), "Không nhãn",
+    translate("Tỷ lệ đạt")],
+  performance.length ? performance : [[{ content: translate("Chưa có thành viên"), colSpan: 7 }]],
+  y,
+  150,
+  false);
   y = note(translate("Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được reviewer duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt."), y);
   y = section("Thời gian hoạt động", y);
   const started = new Date(report.generatedAt.getTime() - report.days * 86400000);
   y = paragraph(`${date(started)} – ${date(report.generatedAt)} (GMT+7)`, y);
   y = paragraph(translate("Đơn vị: phút hoạt động. Log cũ chưa ghi giai đoạn được giữ ở cột Chưa phân loại."), y);
-  const timeRows: RowInput[] = report.activity.map((person) => [
-    plain(person.name), minutes(person.stages.annotation), minutes(person.stages.validation),
-    minutes(person.stages.acceptance), minutes(person.stages.unclassified), minutes(person.total),
-  ]);
-  if (timeRows.length) {
-    const sums = report.activity.reduce((sum, person) => ({
-      annotation: sum.annotation + person.stages.annotation,
-      validation: sum.validation + person.stages.validation,
-      acceptance: sum.acceptance + person.stages.acceptance,
-      unclassified: sum.unclassified + person.stages.unclassified,
-      total: sum.total + person.total,
-    }), {
-      annotation: 0, validation: 0, acceptance: 0, unclassified: 0, total: 0,
-    });
-    timeRows.push([translate("Tổng cộng"), minutes(sums.annotation), minutes(sums.validation), minutes(sums.acceptance),
-      minutes(sums.unclassified), minutes(sums.total)]);
-  }
+  const timeRows = groupedRows(timeKeys, timeBuckets, (values) => timeKeys.map((key) => (values ? minutes(values[key]) : "—")), (row) => plain(row.name));
   y = table(["Người thực hiện", translate("Gán nhãn"), "Review", "Nghiệm thu", translate("Chưa phân loại"), translate("Tổng phút")],
     timeRows.length ? timeRows : [[{ content: translate("Chưa có log hoạt động trong kỳ"), colSpan: 6 }]],
     y,
-    169);
+    169,
+    false);
   y = note(translate("Ước tính từ thao tác khi job có focus; loại khoảng gián đoạn từ 100 giây. Log gửi khoảng 90 giây/lần. Thời gian tính trong kỳ, số ảnh là trạng thái tại thời điểm xuất."), y);
   y = section(translate("Phạm vi bàn giao"), y);
   y = paragraph(translate("Mỗi dòng là một đợt giao. Đợt đã đóng giữ thống kê tại thời điểm đóng."), y);
