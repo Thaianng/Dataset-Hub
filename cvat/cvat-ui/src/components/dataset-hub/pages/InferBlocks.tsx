@@ -74,6 +74,10 @@ export default function InferBlocks<R extends Region>({
           <strong>{region.label}</strong>
           <code>{region.geometry ?? region.bbox_2d?.map(Math.round).join(" ")}</code>
         </button>
+        {region.attributes && region.attributes.length > 0 && <dl className="infer-block-attributes" aria-label={
+          translate("Attributes")} data-testid={`infer-block-attributes-${index}`}>
+          {region.attributes.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>}
         {selected && editable ? <div className="infer-block-editor">
           <div className="infer-block-row">
             <label>{translate("Nhãn")}<AutoComplete value={region.label} options={labels.map((value) => ({ value }))} data-testid=

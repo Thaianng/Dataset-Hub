@@ -16471,9 +16471,9 @@
         "vi": "Lược đồ KIE không hợp lệ: document_id={0}.",
         "en": "Invalid KIE schema: document_id={0}."
     },
-    "Lần lưu này chưa hỗ trợ so sánh object. Chức năng so sánh hiện hỗ trợ nhãn COCO.": {
-        "vi": "Lần lưu này chưa hỗ trợ so sánh đối tượng. Chức năng so sánh hiện hỗ trợ nhãn COCO.",
-        "en": "This save does not support object comparison. Comparison currently supports COCO annotations."
+    "Lần lưu này chưa hỗ trợ so sánh object. Chức năng so sánh hỗ trợ nhãn COCO và bản ghi phân loại, OCR, VQA.": {
+        "vi": "Lần lưu này chưa hỗ trợ so sánh đối tượng. Chức năng so sánh hỗ trợ nhãn COCO và bản ghi phân loại, OCR, VQA.",
+        "en": "This save does not support object comparison. Comparison supports COCO annotations and classification, OCR and VQA records."
     },
     "Có {0} ảnh bị loại: {1}. Các ảnh hợp lệ đã vào bản đang làm.": {
         "vi": "Có {0} ảnh bị loại: {1}. Các ảnh hợp lệ đã vào bản đang làm.",

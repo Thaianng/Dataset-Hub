@@ -9,9 +9,10 @@ import { SwapOutlined } from "@ant-design/icons";
 import { imageHistoryOptions, imageRevisionOptions } from "../../api/imageQueries";
 import { useCurrentUser } from "../../api/useCurrentUser";
 import type { AliasItem, ImageLabels, ImageRevision } from "../../api/types";
+import AttributeChanges from "./AttributeChanges";
 import ImageCanvas from "./ImageCanvas";
 import {
-  compareLabels, isRecord, labelObjects, type LabelObject,
+  comparableLabels, compareLabels, isRecord, labelObjects, type LabelObject,
 } from "./labelObjects";
 
 function revisionTitle(entry: ImageRevision): string {
@@ -25,8 +26,9 @@ function previousRevision(history: ImageRevision[], id: string): string {
 }
 
 function revisionObjects(labels: ImageLabels[]): LabelObject[] {
-  if (labels.some((entry) => !isRecord(entry.label) || !Array.isArray(entry.label.annotations))) {
-    throw new Error(translate("Lần lưu này chưa hỗ trợ so sánh object. Chức năng so sánh hiện hỗ trợ nhãn COCO."));
+  if (!comparableLabels(labels) || labels.some((entry) => entry.annotation_format === "coco" &&
+    (!isRecord(entry.label) || !Array.isArray(entry.label.annotations)))) {
+    throw new Error(translate("Lần lưu này chưa hỗ trợ so sánh object. Chức năng so sánh hỗ trợ nhãn COCO và bản ghi phân loại, OCR, VQA."));
   }
   return labelObjects(labels);
 }
@@ -146,6 +148,7 @@ export default function ImageLabelHistory({ datasetId, item }: { datasetId: stri
            change.before.geometry}</div>}
         {change.after && <div className="hub-diff-after">{`${translate("Sau ·")} `}{change.after.bbox?.join(", ") ??
            change.after.geometry}</div>}
+        <AttributeChanges before={change.before} after={change.after} testId={`image-change-attributes-${index}`} />
         <details><summary>{translate("Nội dung thay đổi")}</summary>
           {change.before && <pre className="hub-diff-before">{JSON.stringify(change.before.data, null, 2)}</pre>}
           {change.after && <pre className="hub-diff-after">{JSON.stringify(change.after.data, null, 2)}</pre>}
