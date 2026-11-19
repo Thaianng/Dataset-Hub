@@ -151,6 +151,21 @@ class BaseResourceExporter(AbstractRequestManager):
                             status=status.HTTP_404_NOT_FOUND,
                         )
 
+                    from cvat.apps.dataset_hub import audit as hub_audit
+
+                    try:
+                        parsed = job.parsed_id
+                    except Exception:
+                        parsed = None
+                    target = getattr(parsed, "target", None)
+                    target_id = getattr(parsed, "target_id", None)
+                    hub_audit.record(
+                        self.request, "data", "cvat.export_downloaded",
+                        job_id=target_id if target == "job" else None,
+                        target=job_meta.result_filename or self.request_id,
+                        detail={"request_id": self.request_id, "target": target, "target_id": target_id,
+                                "subresource": getattr(parsed, "subresource", None)},
+                    )
                     return sendfile(
                         self.request,
                         file_path,

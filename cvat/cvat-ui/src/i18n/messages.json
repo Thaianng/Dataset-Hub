@@ -20218,5 +20218,417 @@
     "Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn.": {
         "vi": "Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn.",
         "en": "Groups follow the current member list. Image counts are as of export; active minutes cover the selected period."
+    },
+    "Bạn, các nhóm bạn phụ trách và người chưa vào nhóm": {
+        "vi": "Bạn, các nhóm bạn phụ trách và người chưa vào nhóm",
+        "en": "You, the groups you manage and ungrouped people"
+    },
+    "Chia lại job": {
+        "vi": "Chia lại job",
+        "en": "Redistribute jobs"
+    },
+    "Chuyển dataset vào thùng rác": {
+        "vi": "Chuyển dataset vào thùng rác",
+        "en": "Move dataset to trash"
+    },
+    "Chưa tải được nhật ký hệ thống": {
+        "vi": "Chưa tải được nhật ký hệ thống",
+        "en": "Could not load the audit log"
+    },
+    "Chưa xác thực": {
+        "vi": "Chưa xác thực",
+        "en": "Not signed in"
+    },
+    "Chưa đọc được nhật ký thao tác CVAT. Các nguồn khác vẫn hiển thị đầy đủ.": {
+        "vi": "Chưa đọc được nhật ký thao tác CVAT. Các nguồn khác vẫn hiển thị đầy đủ.",
+        "en": "CVAT activity could not be read. All other sources are complete."
+    },
+    "Duyệt version": {
+        "vi": "Duyệt version",
+        "en": "Review version"
+    },
+    "Giao dataset cho đối tác": {
+        "vi": "Giao dataset cho đối tác",
+        "en": "Assign dataset to partner"
+    },
+    "Gán job": {
+        "vi": "Gán job",
+        "en": "Assign job"
+    },
+    "Gán job vào nhóm": {
+        "vi": "Gán job vào nhóm",
+        "en": "Assign jobs to group"
+    },
+    "Hoạt động của bạn": {
+        "vi": "Hoạt động của bạn",
+        "en": "Your activity"
+    },
+    "Hành động": {
+        "vi": "Hành động",
+        "en": "Action"
+    },
+    "Hủy kết quả duyệt": {
+        "vi": "Hủy kết quả duyệt",
+        "en": "Invalidate review"
+    },
+    "Khoảng thời gian": {
+        "vi": "Khoảng thời gian",
+        "en": "Time range"
+    },
+    "Khóa tài khoản": {
+        "vi": "Khóa tài khoản",
+        "en": "Disable account"
+    },
+    "Khôi phục dataset": {
+        "vi": "Khôi phục dataset",
+        "en": "Restore dataset"
+    },
+    "Không có hoạt động trong khoảng này": {
+        "vi": "Không có hoạt động trong khoảng này",
+        "en": "No activity in this range"
+    },
+    "Loại hoạt động": {
+        "vi": "Loại hoạt động",
+        "en": "Activity type"
+    },
+    "Làm mới nhật ký hệ thống": {
+        "vi": "Làm mới nhật ký hệ thống",
+        "en": "Refresh audit log"
+    },
+    "Lấy bản phát hành để train": {
+        "vi": "Lấy bản phát hành để train",
+        "en": "Fetch release for training"
+    },
+    "Lọc theo mã job": {
+        "vi": "Lọc theo mã job",
+        "en": "Filter by job ID"
+    },
+    "Mã job": {
+        "vi": "Mã job",
+        "en": "Job ID"
+    },
+    "Mọi người": {
+        "vi": "Mọi người",
+        "en": "Everyone"
+    },
+    "Nhật ký hệ thống": {
+        "vi": "Nhật ký hệ thống",
+        "en": "Audit log"
+    },
+    "Quyền & tài khoản": {
+        "vi": "Quyền & tài khoản",
+        "en": "Access & accounts"
+    },
+    "Sửa Sprint": {
+        "vi": "Sửa Sprint",
+        "en": "Edit sprint"
+    },
+    "Sửa dataset": {
+        "vi": "Sửa dataset",
+        "en": "Edit dataset"
+    },
+    "Sửa nhóm": {
+        "vi": "Sửa nhóm",
+        "en": "Edit group"
+    },
+    "Sửa tài khoản": {
+        "vi": "Sửa tài khoản",
+        "en": "Edit account"
+    },
+    "Thu hồi quyền dataset": {
+        "vi": "Thu hồi quyền dataset",
+        "en": "Revoke dataset access"
+    },
+    "Thêm thành viên đối tác": {
+        "vi": "Thêm thành viên đối tác",
+        "en": "Add partner member"
+    },
+    "Toàn bộ hệ thống": {
+        "vi": "Toàn bộ hệ thống",
+        "en": "Whole system"
+    },
+    "Toàn bộ đối tác của bạn": {
+        "vi": "Toàn bộ đối tác của bạn",
+        "en": "Your whole partner"
+    },
+    "Trả sửa ảnh": {
+        "vi": "Trả sửa ảnh",
+        "en": "Return image for fixes"
+    },
+    "Tạo đối tác": {
+        "vi": "Tạo đối tác",
+        "en": "Create partner"
+    },
+    "Tải ZIP dataset": {
+        "vi": "Tải ZIP dataset",
+        "en": "Download dataset ZIP"
+    },
+    "Tải file export CVAT": {
+        "vi": "Tải file export CVAT",
+        "en": "Download CVAT export"
+    },
+    "Tải thêm": {
+        "vi": "Tải thêm",
+        "en": "Load more"
+    },
+    "Tất cả loại": {
+        "vi": "Tất cả loại",
+        "en": "All types"
+    },
+    "Xuất": {
+        "vi": "Xuất",
+        "en": "Export"
+    },
+    "Xóa dataset": {
+        "vi": "Xóa dataset",
+        "en": "Delete dataset"
+    },
+    "Xóa nhóm": {
+        "vi": "Xóa nhóm",
+        "en": "Delete group"
+    },
+    "Xóa thành viên đối tác": {
+        "vi": "Xóa thành viên đối tác",
+        "en": "Remove partner member"
+    },
+    "Xóa vĩnh viễn dataset": {
+        "vi": "Xóa vĩnh viễn dataset",
+        "en": "Purge dataset"
+    },
+    "Yêu cầu tạo job": {
+        "vi": "Yêu cầu tạo job",
+        "en": "Request job creation"
+    },
+    "Yêu cầu tải ZIP dataset": {
+        "vi": "Yêu cầu tải ZIP dataset",
+        "en": "Request dataset ZIP"
+    },
+    "access token": {
+        "vi": "access token",
+        "en": "access token"
+    },
+    "bình luận": {
+        "vi": "bình luận",
+        "en": "comment"
+    },
+    "cloud storage": {
+        "vi": "cloud storage",
+        "en": "cloud storage"
+    },
+    "lời mời": {
+        "vi": "lời mời",
+        "en": "invitation"
+    },
+    "giờ Việt Nam (UTC+7) · lưu 1 năm": {
+        "vi": "giờ Việt Nam (UTC+7) · lưu 1 năm",
+        "en": "Vietnam time (UTC+7) · kept for one year"
+    },
+    "hình gán nhãn": {
+        "vi": "hình gán nhãn",
+        "en": "shapes"
+    },
+    "model tự động": {
+        "vi": "model tự động",
+        "en": "automatic model"
+    },
+    "thành viên tổ chức": {
+        "vi": "thành viên tổ chức",
+        "en": "organization member"
+    },
+    "tài khoản": {
+        "vi": "tài khoản",
+        "en": "account"
+    },
+    "tổ chức": {
+        "vi": "tổ chức",
+        "en": "organization"
+    },
+    "{0} {1}": {
+        "vi": "{0} {1}",
+        "en": "{0} {1}"
+    },
+    "Đóng đợt giao": {
+        "vi": "Đóng đợt giao",
+        "en": "Close engagement"
+    },
+    "Đăng nhập thất bại": {
+        "vi": "Đăng nhập thất bại",
+        "en": "Failed sign-in"
+    },
+    "Đối tượng": {
+        "vi": "Đối tượng",
+        "en": "Target"
+    },
+    "Đổi hạn mức cá nhân": {
+        "vi": "Đổi hạn mức cá nhân",
+        "en": "Change personal quota"
+    },
+    "Đổi hạn mức đợt giao": {
+        "vi": "Đổi hạn mức đợt giao",
+        "en": "Change engagement quota"
+    },
+    "→ {0}": {
+        "vi": "→ {0}",
+        "en": "→ {0}"
+    },
+    "Phản hồi nhật ký hệ thống không hợp lệ: {0}": {
+        "vi": "Phản hồi nhật ký hệ thống không hợp lệ: {0}",
+        "en": "Invalid audit log response: {0}"
+    },
+    "issue": {
+        "vi": "issue",
+        "en": "issue"
+    },
+    "project": {
+        "vi": "project",
+        "en": "project"
+    },
+    "tag": {
+        "vi": "tag",
+        "en": "tag"
+    },
+    "task": {
+        "vi": "task",
+        "en": "task"
+    },
+    "track": {
+        "vi": "track",
+        "en": "track"
+    },
+    "webhook": {
+        "vi": "webhook",
+        "en": "webhook"
+    },
+    "Khôi phục version cũ": {
+        "vi": "Khôi phục version cũ",
+        "en": "Revert to an earlier version"
+    },
+    "Liên kết nguồn dữ liệu": {
+        "vi": "Liên kết nguồn dữ liệu",
+        "en": "Link a data source"
+    },
+    "Gỡ liên kết nguồn dữ liệu": {
+        "vi": "Gỡ liên kết nguồn dữ liệu",
+        "en": "Unlink a data source"
+    },
+    "Phân bổ job cho nhân sự": {
+        "vi": "Phân bổ job cho nhân sự",
+        "en": "Allocate jobs to people"
+    },
+    "Áp dụng hạn mức job": {
+        "vi": "Áp dụng hạn mức job",
+        "en": "Apply the job limit"
+    },
+    "Áp dụng hạn mức ảnh": {
+        "vi": "Áp dụng hạn mức ảnh",
+        "en": "Apply the image limit"
+    },
+    "Chuyển job chưa làm": {
+        "vi": "Chuyển job chưa làm",
+        "en": "Transfer untouched jobs"
+    },
+    "Xóa giao việc CVAT": {
+        "vi": "Xóa giao việc CVAT",
+        "en": "Delete a CVAT assignment"
+    },
+    "Task CVAT bị xóa bên ngoài": {
+        "vi": "Task CVAT bị xóa bên ngoài",
+        "en": "CVAT task deleted outside the Hub"
+    },
+    "Task CVAT đã mất trước khi xóa": {
+        "vi": "Task CVAT đã mất trước khi xóa",
+        "en": "CVAT task already missing before delete"
+    },
+    "Liên kết tài khoản CVAT": {
+        "vi": "Liên kết tài khoản CVAT",
+        "en": "Link a CVAT account"
+    },
+    "Bật đăng nhập bằng mật khẩu": {
+        "vi": "Bật đăng nhập bằng mật khẩu",
+        "en": "Enable password sign-in"
+    },
+    "Khóa tài khoản CVAT thất bại": {
+        "vi": "Khóa tài khoản CVAT thất bại",
+        "en": "Failed to disable the CVAT account"
+    },
+    "Bắt đầu chuẩn bị dữ liệu train": {
+        "vi": "Bắt đầu chuẩn bị dữ liệu train",
+        "en": "Start preparing training data"
+    },
+    "Bắt đầu train": {
+        "vi": "Bắt đầu train",
+        "en": "Start a training run"
+    },
+    "Dừng train": {
+        "vi": "Dừng train",
+        "en": "Stop a training run"
+    },
+    "Xóa lượt train": {
+        "vi": "Xóa lượt train",
+        "en": "Delete a training run"
+    },
+    "Bắt đầu đánh giá model": {
+        "vi": "Bắt đầu đánh giá model",
+        "en": "Start a model evaluation"
+    },
+    "Chạy script train": {
+        "vi": "Chạy script train",
+        "en": "Run a training script"
+    },
+    "Đồng bộ lại script train": {
+        "vi": "Đồng bộ lại script train",
+        "en": "Retry the training script sync"
+    },
+    "Phát hành checkpoint": {
+        "vi": "Phát hành checkpoint",
+        "en": "Release a checkpoint"
+    },
+    "Xếp hàng phát hành model": {
+        "vi": "Xếp hàng phát hành model",
+        "en": "Queue a model publish"
+    },
+    "Bật bản triển khai model": {
+        "vi": "Bật bản triển khai model",
+        "en": "Start a model deployment"
+    },
+    "Dừng bản triển khai model": {
+        "vi": "Dừng bản triển khai model",
+        "en": "Stop a model deployment"
+    },
+    "Xóa bản triển khai model": {
+        "vi": "Xóa bản triển khai model",
+        "en": "Delete a model deployment"
+    },
+    "Chạy suy luận model": {
+        "vi": "Chạy suy luận model",
+        "en": "Run model inference"
+    },
+    "Tạo lượt suy luận": {
+        "vi": "Tạo lượt suy luận",
+        "en": "Create an inference run"
+    },
+    "Hủy lượt suy luận": {
+        "vi": "Hủy lượt suy luận",
+        "en": "Cancel an inference run"
+    },
+    "Xóa kết quả suy luận": {
+        "vi": "Xóa kết quả suy luận",
+        "en": "Remove an inference result"
+    },
+    "Xóa kho model": {
+        "vi": "Xóa kho model",
+        "en": "Remove a model repository"
+    },
+    "Xóa bản model": {
+        "vi": "Xóa bản model",
+        "en": "Remove a model revision"
+    },
+    "Bật dịch vụ gán nhãn sơ bộ": {
+        "vi": "Bật dịch vụ gán nhãn sơ bộ",
+        "en": "Start the prelabel service"
+    },
+    "Chạy lại gán nhãn sơ bộ": {
+        "vi": "Chạy lại gán nhãn sơ bộ",
+        "en": "Retry prelabeling"
     }
 }

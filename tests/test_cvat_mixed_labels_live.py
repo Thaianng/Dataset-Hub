@@ -189,6 +189,7 @@ def test_mixed_labels() -> None:
             connection.execute('DELETE FROM dataset_versions WHERE dataset_id=ANY(%s)', (datasets,))
             connection.execute('DELETE FROM annotation_sets WHERE dataset_id=ANY(%s)', (datasets,))
             connection.execute('DELETE FROM image_aliases WHERE dataset_id=ANY(%s)', (datasets,))
+            connection.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             connection.execute('DELETE FROM audit_log WHERE dataset_id=ANY(%s)', (datasets,))
             connection.execute('DELETE FROM datasets WHERE dataset_id=ANY(%s)', (datasets,))
         database._pool.close()

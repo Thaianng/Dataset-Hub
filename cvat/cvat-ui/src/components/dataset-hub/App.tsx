@@ -6,6 +6,7 @@ import "./index.css";
 import ApiKeyGate from "./components/ApiKeyGate";
 import { ToastProvider } from "./components/ui/toast";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import AuditLogPage from "./pages/AuditLogPage";
 import DataDictionaryPage from "./pages/DataDictionaryPage";
 import DatasetListPage from "./pages/DatasetListPage";
 import DatasetDetailPage from "./pages/DatasetDetailPage";
@@ -53,6 +54,7 @@ export default function App(): React.JSX.Element {
                 thẳng URL vẫn phải bị chặn đúng ở backend, không phải ở route. */}
             <Route exact path="/admin/partners"><Page className="catalog-page"><PartnerManagementPage /></Page></Route>
             <Route exact path="/admin/users"><Page className="catalog-page"><AdminUsersPage /></Page></Route>
+            <Route exact path="/admin/audit"><Page className="catalog-page"><AuditLogPage /></Page></Route>
             <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
             <Route exact path="/docs/guide"><Page className="catalog-page"><GuideRoadmapPage /></Page></Route>
             <Route exact path="/training"><Page className="catalog-page"><TrainingPage /></Page></Route>

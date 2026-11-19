@@ -146,6 +146,7 @@ def test_transfer() -> None:
             db.execute("DELETE FROM dataset_members WHERE dataset_id=%s", (dataset,))
             db.execute("DELETE FROM cvat_tasks WHERE dataset_id=%s", (dataset,))
             db.execute("DELETE FROM image_aliases WHERE dataset_id=%s", (dataset,))
+            db.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             db.execute("DELETE FROM audit_log WHERE dataset_id=%s OR actor_id=ANY(%s)", (dataset, identities))
             db.execute("DELETE FROM datasets WHERE dataset_id=%s", (dataset,))
             db.execute("DELETE FROM users WHERE user_id=ANY(%s)", (identities,))

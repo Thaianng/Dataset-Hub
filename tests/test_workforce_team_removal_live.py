@@ -144,6 +144,7 @@ def test_team_removal() -> None:
         with psycopg.connect(database_url) as connection:
             connection.execute("DELETE FROM workforce_team_drafts WHERE dataset_id=%s", (dataset_id,))
             connection.execute("DELETE FROM cvat_tasks WHERE dataset_id=%s", (dataset_id,))
+            connection.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             connection.execute("DELETE FROM audit_log WHERE dataset_id=%s OR actor_id=ANY(%s)",
                                (dataset_id, identities))
             connection.execute("DELETE FROM datasets WHERE dataset_id=%s", (dataset_id,))

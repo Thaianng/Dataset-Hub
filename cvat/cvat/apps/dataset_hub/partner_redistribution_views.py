@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.partner_views import require_reviewer, engagement_jobs
 from cvat.apps.dataset_hub.partner_redistribution import RedistributionDraft, plan_redistribution, apply_redistribution
 from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction, CapacityConflict
@@ -65,6 +66,9 @@ def execute(request: Request, engagement_id: int) -> Response:
             if plan.signature != values["signature"]:
                 raise CapacityConflict("Jobs, saved labels, reviews, groups or quotas changed. Preview the allocation again before confirming")
             result = apply_redistribution(engagement, plan, values["operation_id"], request.user.pk)
+            audit.record(request, "workflow", "jobs.redistributed", partner_id=engagement.partner_id,
+                target=f"engagement #{engagement.pk}", detail={"operation_id": str(values["operation_id"]),
+                    "job_ids": list(values["job_ids"]), "result": result})
         return Response(result)
     finally:
         database.release_dataset_version_lock(lock, engagement.dataset_id)

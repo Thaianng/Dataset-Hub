@@ -26,7 +26,7 @@ from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.work_notification_views import inbox, read_notification, read_inbox
 from cvat.apps.dataset_hub.partner_views import partners, engagements, manage_engagement, person_quota
 from cvat.apps.dataset_hub.partner_activity import engagement_activity
-from cvat.apps.dataset_hub import partner_sprints
+from cvat.apps.dataset_hub import audit_views, partner_sprints
 from cvat.apps.dataset_hub.document_context import document_context
 from cvat.apps.dataset_hub.export_views import download as dataset_zip_download
 
@@ -108,6 +108,8 @@ urlpatterns = [
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>", partner_sprints.update_sprint),
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>/activity", partner_sprints.sprint_activity),
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>/performance", partner_sprints.sprint_performance),
+    path("dataset-hub/v1/audit-logs", audit_views.audit_logs),
+    path("dataset-hub/v1/audit-logs/people", audit_views.audit_people),
     path("dataset-hub/v1/partner-portal/team", portal_team),
     path("dataset-hub/v1/partner-portal/team/<int:user_id>", delete_portal_member),
     path("dataset-hub/v1/engagements/<int:engagement_id>/provision", provision_engagement),

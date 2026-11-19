@@ -1,7 +1,7 @@
 import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
-  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
+  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
@@ -18,6 +18,7 @@ import ProvisionLabelField from "../components/ProvisionLabelField";
 import PartnerGroups from "./PartnerGroups";
 import EngagementWork from "./EngagementWork";
 import PartnerSprints from "./PartnerSprints";
+import AuditLogView from "./AuditLogView";
 import PartnerAccountFields from "./PartnerAccountFields";
 import DeletePartnerMemberDialog from "./DeletePartnerMemberDialog";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
@@ -139,6 +140,12 @@ function Portal(): JSX.Element {
         label: <span className="partner-tab-label" data-testid="partner-sprints-tab"><CalendarOutlined aria-hidden="true" />
           {translate("Sprint")}</span>,
         children: <PartnerSprints management={null} engagements={work.data?.items ?? []} />,
+      },
+      {
+        key: "audit",
+        label: <span className="partner-tab-label" data-testid="partner-audit-tab"><HistoryOutlined aria-hidden="true" />
+          {translate("Nhật ký")}</span>,
+        children: <AuditLogView />,
       },
       ...(manage && team.data ? [{
         key: "groups",

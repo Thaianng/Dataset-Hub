@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from storage_api.app import app as hub_application
 
+from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.partner_activity import ActivityWindow, activity_job_references, work_time_by_person, work_time_page
 from cvat.apps.dataset_hub.partner_performance import image_counts, sprint_report
 from cvat.apps.dataset_hub.partner_scope import partner_membership
@@ -107,6 +108,8 @@ def sprints(request: Request) -> Response:
             sprint = HubPartnerSprint.objects.create(partner=partner, name=values["name"],
                 starts_on=values["starts_on"], ends_on=values["ends_on"])
             sprint.engagements.set(ids)
+            audit.record(request, "workflow", "sprint.created", partner_id=partner.pk, target=sprint.name,
+                detail={"sprint_id": sprint.pk, **sprint_fields(sprint)})
         return Response({"id": sprint.pk}, status=status.HTTP_201_CREATED)
 
     items = list(rows.prefetch_related("engagements").order_by("-starts_on", "-id"))
@@ -134,12 +137,22 @@ def update_sprint(request: Request, sprint_id: int) -> Response:
         if values["partner_id"] != sprint.partner_id:
             raise ValidationError({"partner_id": "A sprint must stay with its original partner."})
         ids = accepted_engagement_ids(sprint.partner_id, values["engagement_ids"])
+        before = sprint_fields(sprint)
         sprint.name = values["name"]
         sprint.starts_on = values["starts_on"]
         sprint.ends_on = values["ends_on"]
         sprint.save(update_fields=["name", "starts_on", "ends_on"])
         sprint.engagements.set(ids)
+        changed = audit.changes(before, sprint_fields(sprint))
+        if changed:
+            audit.record(request, "workflow", "sprint.updated", partner_id=sprint.partner_id, target=sprint.name,
+                detail={"sprint_id": sprint.pk, **changed})
     return Response({"id": sprint.pk})
+
+
+def sprint_fields(sprint: HubPartnerSprint) -> dict[str, object]:
+    return {"name": sprint.name, "starts_on": str(sprint.starts_on), "ends_on": str(sprint.ends_on),
+        "engagement_ids": sorted(sprint.engagements.values_list("id", flat=True))}
 
 
 class SprintActivityQuery(serializers.Serializer):
