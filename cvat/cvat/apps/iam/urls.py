@@ -107,6 +107,7 @@ urlpatterns = [
     path("dataset-hub/v1/partner-sprints", partner_sprints.sprints),
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>", partner_sprints.update_sprint),
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>/activity", partner_sprints.sprint_activity),
+    path("dataset-hub/v1/partner-sprints/<int:sprint_id>/performance", partner_sprints.sprint_performance),
     path("dataset-hub/v1/partner-portal/team", portal_team),
     path("dataset-hub/v1/partner-portal/team/<int:user_id>", delete_portal_member),
     path("dataset-hub/v1/engagements/<int:engagement_id>/provision", provision_engagement),

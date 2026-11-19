@@ -20,7 +20,7 @@ from cvat.apps.dataset_hub.partner_groups import scoped_review_jobs
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.engine.models import HubDatasetEngagement, HubPartnerMember, Job
 from storage_api.errors import ActivityUnavailableError
-from storage_api.work_events import EventTime, event_query
+from storage_api.work_events import EventParameters, EventTime, event_query
 
 
 class ActivityQuery(serializers.Serializer):
@@ -71,15 +71,10 @@ def activity_job_references(engagement: HubDatasetEngagement, member: HubPartner
     return jobs
 
 
-def work_time_page(windows: list[ActivityWindow], actor: int | None, page: int) -> Response:
-    if not windows:
-        return Response({"items": [], "total": 0, "total_working_ms": 0})
-
-    parameters: dict[str, int | list[int] | str] = {"offset": (page - 1) * 20}
-    job_tasks: dict[int, int] = {}
+def window_filter(windows: list[ActivityWindow], actor: int | None, parameters: EventParameters) -> str:
+    """ClickHouse predicate for work time inside each window's jobs, optionally for one actor."""
     predicates: list[str] = []
     for index, window in enumerate(windows):
-        job_tasks.update(window.job_tasks)
         parameters[f"jobs_{index}"] = list(window.job_tasks)
         parameters[f"started_{index}"] = window.started.astimezone(datetime_timezone.utc).isoformat()
         parameters[f"ended_{index}"] = window.ended.astimezone(datetime_timezone.utc).isoformat()
@@ -90,14 +85,39 @@ def work_time_page(windows: list[ActivityWindow], actor: int | None, page: int) 
     if actor is not None:
         parameters["actor"] = actor
         actor_filter = "AND user_id = {actor:UInt64}"
-    time_filter = " OR ".join(predicates)
+    return f"scope='send:working_time' AND user_id > 0 {actor_filter} AND ({' OR '.join(predicates)})"
+
+
+def work_time_by_person(windows: list[ActivityWindow], actor: int | None) -> dict[int, int]:
+    """Total working milliseconds per person across the windows."""
+    if not windows:
+        return {}
+    parameters: EventParameters = {}
+    condition = window_filter(windows, actor, parameters)
+    try:
+        result = event_query(f"""SELECT user_id, sum(JSONExtractInt(payload,'working_time')) AS working_ms
+            FROM events WHERE {condition} GROUP BY user_id""", parameters, subject=f"dataset {windows[0].dataset_id}")
+    except ActivityUnavailableError as error:
+        raise ActivityUnavailable(detail=str(error)) from error
+    return {int(user_id): int(working_ms) for user_id, working_ms in result.result_rows}
+
+
+def work_time_page(windows: list[ActivityWindow], actor: int | None, page: int) -> Response:
+    if not windows:
+        return Response({"items": [], "total": 0, "total_working_ms": 0})
+
+    parameters: EventParameters = {"offset": (page - 1) * 20}
+    job_tasks: dict[int, int] = {}
+    for window in windows:
+        job_tasks.update(window.job_tasks)
+    condition = window_filter(windows, actor, parameters)
     try:
         result = event_query(f"""SELECT user_id,job_id,argMax(user_name,timestamp) AS name,
             if(JSONExtractString(payload,'job_stage') IN ('annotation','validation','acceptance'),
                 JSONExtractString(payload,'job_stage'),'unclassified') AS stage,
             sum(JSONExtractInt(payload,'working_time')) AS working_ms,max(timestamp) AS last_seen,
             count() OVER () AS total, sum(working_ms) OVER () AS total_working_ms FROM events
-            WHERE scope='send:working_time' AND user_id > 0 {actor_filter} AND ({time_filter})
+            WHERE {condition}
             GROUP BY user_id,job_id,stage ORDER BY working_ms DESC,user_id,job_id,stage
             LIMIT 20 OFFSET {{offset:UInt64}}""", parameters, subject=f"dataset {windows[0].dataset_id}")
     except ActivityUnavailableError as error:

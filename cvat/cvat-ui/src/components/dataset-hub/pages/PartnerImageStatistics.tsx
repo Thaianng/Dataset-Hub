@@ -2,7 +2,7 @@ import { intlLocale } from "i18n/language";
 import { formatMessage, translate } from "i18n";
 import { useState, type ReactNode } from "react";
 import {
-  Alert, Empty, Grid, Input, Pagination, Progress, Table, Tooltip,
+  Alert, Empty, Input, Progress, Tooltip,
 } from "antd";
 import {
   ApartmentOutlined, CheckCircleOutlined, PictureOutlined, SearchOutlined, StopOutlined, UndoOutlined,
@@ -10,8 +10,10 @@ import {
 import type {
   AnnotatorImageStatistics, DatasetEngagement, PartnerMember,
 } from "../api/client";
-import { partnerImageTotals, partnerPerformanceRows, type PerformanceRow } from "./partner-performance-data";
+import { partnerGroups, partnerImageTotals, partnerPerformanceRows } from "./partner-performance-data";
 import PartnerPerformanceExport from "./PartnerPerformanceExport";
+import GroupedPerformance, { type PerformanceMetric } from "./PartnerGroupPerformance";
+import { groupPerformance } from "./performance-groups";
 
 export { partnerImageTotals } from "./partner-performance-data";
 
@@ -44,11 +46,18 @@ export function PartnerImageOverview({ items }: { items: DatasetEngagement[] }):
   </section>;
 }
 
-const personMetrics = [
-  ["assigned_images", "Ảnh được giao"], ["accepted_images", "Được duyệt"], ["rejected_images", "Cần sửa"],
-  ["returned_images", "Từng trả sửa"], ["unlabeled_images", "Không nhãn"],
-] as const;
-const peoplePageSize = 15;
+const personMetrics: PerformanceMetric<keyof AnnotatorImageStatistics>[] = [
+  { key: "assigned_images", title: "Ảnh được giao" },
+  { key: "accepted_images", title: "Được duyệt" },
+  { key: "rejected_images", title: "Cần sửa" },
+  {
+    key: "returned_images",
+    title: "Từng trả sửa",
+    hint: "Số ảnh từng bị từ chối khi người này phụ trách; một ảnh chỉ tính một lần trong mỗi job.",
+  },
+  { key: "unlabeled_images", title: "Không nhãn" },
+];
+const imageKeys = personMetrics.map((metric) => metric.key);
 
 export function PartnerAnnotatorStatistics({
   items, members, renderActions, partnerName,
@@ -56,16 +65,20 @@ export function PartnerAnnotatorStatistics({
   items: DatasetEngagement[]; members: PartnerMember[]; renderActions: ((member: PartnerMember) => ReactNode) | null;
   partnerName: string;
 }): JSX.Element {
-  const compact = Grid.useBreakpoint().sm === false;
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
   const people = partnerPerformanceRows(items, members);
+  const groups = partnerGroups(items);
+  const membership = new Map(groups.flatMap((group) => group.annotator_ids.map((id) => [id, group.id] as const)));
   const term = search.trim().toLocaleLowerCase(intlLocale);
   const rows = people.filter((member) => member.name.toLocaleLowerCase(intlLocale).includes(term));
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / peoplePageSize)));
-  const pagination = {
-    current: currentPage, pageSize: peoplePageSize, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage,
-  };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const buckets = groupPerformance(imageKeys, groups, rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    groupId: membership.get(row.id) ?? null,
+    values: row.statistics,
+    role: row.administrator ? "administrator" as const : row.reviewer ? "reviewer" as const : "annotator" as const,
+  })));
   const empty = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
     description={translate(people.length ? "Không tìm thấy thành viên" : "Chưa có thành viên")} />;
   return <section className="partner-image-performance" data-testid="partner-image-performance">
@@ -75,51 +88,14 @@ export function PartnerAnnotatorStatistics({
     {people.length > 0 && <div className="partner-search-toolbar">
       <Input aria-label={translate("Tìm thành viên")} data-testid="partner-member-search" prefix={<SearchOutlined />}
         allowClear value={search} placeholder={translate("Tìm thành viên")}
-        onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+        onChange={(event) => setSearch(event.target.value)} />
       <span role="status">{formatMessage("{0} thành viên", [String(rows.length)])}</span>
     </div>}
-    {!compact ? <div className="partner-performance-table">
-      <Table<PerformanceRow> rowKey="id" size="small" tableLayout="fixed" dataSource={rows} scroll={{ x: 820 }}
-        onRow={(row) => ({ "data-testid": `partner-image-annotator-${row.id}`, "aria-label": row.name })}
-        pagination={pagination} locale={{ emptyText: empty }} columns={[
-          {
-            title: translate("Annotator"), key: "name", width: 240, render: (_, row) => <MemberIdentity member={row} />,
-          },
-          ...personMetrics.map(([key, title]) => ({
-            title: key === "returned_images" ? <Tooltip title={translate("Số ảnh từng bị từ chối khi người này phụ trách; một ảnh chỉ tính một lần trong mỗi job.")}>{translate(title)}</Tooltip> : translate(title),
-            key,
-            align: "right" as const,
-            render: (_: object, row: PerformanceRow) => <span className="partner-count" data-kind={key}
-              data-empty={row.statistics === null || row.statistics[key] === 0} data-testid={`partner-image-${row.id}-${key}`}>
-              {imageValue(row.statistics, key)}</span>,
-          })),
-          ...(renderActions ? [{
-            title: "",
-            key: "actions",
-            width: 80,
-            render: (_: object, row: PerformanceRow) => renderActions(row),
-          }] : []),
-        ]} />
-    </div> : rows.length ? <>
-      <ul className="partner-performance-cards" data-testid="partner-performance-cards">
-        {rows.slice((currentPage - 1) * peoplePageSize, currentPage * peoplePageSize).map((row) => <li key={row.id} data-testid={`partner-performance-card-${row.id}`}>
-          <header><MemberIdentity member={row} /><div className="partner-assigned-count">
-            <strong>{imageValue(row.statistics, "assigned_images")}</strong><span>{translate("ảnh giao")}</span>
-          </div>{renderActions?.(row)}</header>
-          <dl>{personMetrics.filter(([key]) => key !== "assigned_images").map(([key, title]) => <div key={key}>
-            <dt>{translate(title)}</dt>
-            <dd data-kind={key} data-empty={row.statistics === null || row.statistics[key] === 0}
-              data-testid={`partner-image-card-${row.id}-${key}`}>{imageValue(row.statistics, key)}</dd>
-          </div>)}</dl>
-        </li>)}
-      </ul>
-      <Pagination {...pagination} total={rows.length} className="partner-person-pagination" />
-    </> : empty}
+    <GroupedPerformance buckets={buckets} metrics={personMetrics} rate={{ accepted: "accepted_images", rejected: "rejected_images" }}
+      renderPerson={(person) => <MemberIdentity member={byId.get(person.id)!} />}
+      renderActions={renderActions ? (person) => renderActions(byId.get(person.id)!) : null}
+      testId="partner-image" cardPrefix="partner-performance-card" empty={empty} label={translate("Hiệu suất ảnh theo nhóm")} />
   </section>;
-}
-
-function imageValue(statistics: AnnotatorImageStatistics | null, key: keyof AnnotatorImageStatistics): string {
-  return statistics === null ? "—" : statistics[key].toLocaleString(intlLocale);
 }
 
 function MemberIdentity({ member }: { member: PartnerMember }): JSX.Element {
