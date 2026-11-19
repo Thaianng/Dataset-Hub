@@ -507,6 +507,9 @@ class DatabaseConnector:
     ) -> None:
         return db_audit.record(self._pool, actor_id, action, dataset_id, detail)
 
+    def purge_audit_before(self, cutoff: datetime) -> int:
+        return db_audit.purge_before(self._pool, cutoff)
+
     def dataset_audit_log(
         self, dataset_id: UUID, limit: int, offset: int
     ) -> tuple[list[dict[str, Any]], int]:

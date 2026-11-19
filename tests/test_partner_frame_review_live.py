@@ -77,6 +77,8 @@ def test_workflow():
         verify_activity(events, engagement["id"], job, users[:3])
         from partner_sprint_checks import verify_sprints
         verify_sprints(events, engagement["id"], job, users)
+    from audit_checks import verify_audit
+    verify_audit(engagement["id"], job, users)
     client = APIClient()
     client.force_authenticate(user=users[1])
     assert client.get("/api/dataset-hub/v1/engagements").status_code == 200

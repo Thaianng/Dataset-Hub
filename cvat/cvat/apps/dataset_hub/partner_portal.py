@@ -18,6 +18,7 @@ from storage_api.routers.cvat_provision import ProvisionRunConfig
 from storage_api.cvat_provision_labels import label_options, validate_label_names
 from storage_api.cvat_annotations import CVATAnnotationError
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubEngagementQuota
+from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.partner_scope import partner_membership
 from cvat.apps.dataset_hub.partner_views import administrator, require_reviewer
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
@@ -85,6 +86,8 @@ def create_partner_account(request: Request) -> Response:
         partner = HubAnnotationPartner.objects.create(name=values["name"])
         native_id = create_external_account(**values["account"])
         HubPartnerMember.objects.create(partner=partner, user_id=native_id, reviewer=True, administrator=True)
+        audit.record(request, "access", "partner.created", partner_id=partner.pk, subject_id=native_id, target=partner.name,
+            detail={"administrator": {"user_id": native_id, "username": values["account"]["username"]}})
     return Response({"id": partner.pk, "name": partner.name, "members": member_rows(partner)}, status=201)
 
 
@@ -99,6 +102,8 @@ def create_partner_administrator(request: Request, partner_id: int) -> Response:
     with transaction.atomic():
         native_id = create_external_account(**body.validated_data)
         HubPartnerMember.objects.create(partner=partner, user_id=native_id, reviewer=True, administrator=True)
+        audit.record(request, "access", "partner.member_added", partner_id=partner.pk, subject_id=native_id,
+            target=body.validated_data["username"], detail={"role": "administrator"})
     return Response({"id": partner.pk, "name": partner.name, "members": member_rows(partner)}, status=201)
 
 
@@ -117,6 +122,8 @@ def portal_team(request: Request) -> Response:
         with transaction.atomic():
             native_id = create_external_account(values["display_name"], values["username"], values["password"], values["email"])
             HubPartnerMember.objects.create(partner=member.partner, user_id=native_id, reviewer=values["reviewer"], administrator=False)
+            audit.record(request, "access", "partner.member_added", partner_id=member.partner_id, subject_id=native_id,
+                target=values["username"], detail={"role": "reviewer" if values["reviewer"] else "annotator"})
     return Response({"id": member.partner_id, "name": member.partner.name,
         "role": "administrator" if member.administrator else "reviewer" if member.reviewer else "annotator",
         "members": member_rows(member.partner) if member.reviewer else [], "tasks": sorted(CVAT_FORMATS)})
@@ -160,12 +167,12 @@ def delete_portal_member(request: Request, user_id: int) -> Response:
         target.delete()
         # Native SET_NULL relations retain jobs, issues and comments; review history stores scalar actor IDs.
         target.user.delete()
+        audit.record(request, "access", "partner.member_removed", partner_id=actor.partner_id, subject_id=user_id,
+            target=target.user.username, detail={"reviewer": target.reviewer})
         # Keep only an anonymous audit key for metadata foreign keys, with no usable credentials or profile.
         db.execute("""UPDATE users SET display_name=%s,disabled_at=coalesce(disabled_at,clock_timestamp()),
             api_key_hash=NULL,keycloak_subject=NULL,cvat_disabled_at=clock_timestamp() WHERE user_id=%s""",
             (f"deleted-account:{account[0]}", account[0]))
-    database.record_audit(owner.user_id, "partner.member_removed", None,
-        {"partner_id": actor.partner_id, "cvat_user_id": user_id})
     return Response(status=204)
 
 
@@ -224,6 +231,9 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
                     configuration=EXCLUDED.configuration,cvat_user_id=EXCLUDED.cvat_user_id,
                     actor=EXCLUDED.actor,state='queued',error=NULL,updated_at=now()""",
                     (engagement.dataset_id, Jsonb(plan.model_dump()), engagement.created_by, f"partner:{engagement.partner_id}:user:{request.user.pk}"))
+            audit.record(request, "workflow", "engagement.jobs_requested", partner_id=engagement.partner_id,
+                target=f"engagement #{engagement.pk}", detail={"task": plan.task, "labels": plan.labels,
+                    "target_jobs": plan.target_jobs})
         return Response({"state": "queued"}, status=202)
     finally:
         storage.database.release_dataset_version_lock(lock, engagement.dataset_id)

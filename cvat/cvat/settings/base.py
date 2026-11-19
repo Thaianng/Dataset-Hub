@@ -493,6 +493,13 @@ PERIODIC_RQ_JOBS = [
         "func": "cvat.apps.access_tokens.cron.clear_unusable_access_tokens",
         "cron_string": "0 0 * * 0",
     },
+    {
+        "queue": CVAT_QUEUES.CLEANING.value,
+        "id": "hub_audit_retention",
+        "func": "cvat.apps.dataset_hub.audit.purge_expired",
+        # Audit rows are kept for one year (Nhật ký hệ thống)
+        "cron_string": "30 1 * * *",
+    },
 ]
 
 # Password validation

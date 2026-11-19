@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from storage_api.app import app as hub_application
+from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction, active_annotation_jobs
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
@@ -110,6 +111,8 @@ def partners(request: Request) -> Response:
                 raise CapacityConflict("Partner name already exists")
             partner = HubAnnotationPartner.objects.create(name=values["name"])
             HubPartnerMember.objects.bulk_create([HubPartnerMember(partner=partner, **member) for member in values["members"]])
+            audit.record(request, "access", "partner.created", partner_id=partner.pk, target=partner.name,
+                detail={"members": [dict(member) for member in values["members"]]})
     return Response([{ "id": partner.pk, "name": partner.name,
         "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator}
             for member in partner.hubpartnermember_set.select_related("user").all()]}
@@ -204,8 +207,11 @@ def engagements(request: Request) -> Response:
             from django.db.models import F
             Job.objects.filter(segment__task_id__in=task_ids).exclude(hub_group=None).exclude(
                 hub_group__partner_id=values["partner_id"]).update(hub_group=None, hub_assignment_revision=F("hub_assignment_revision")+1)
-            HubDatasetEngagement.objects.create(**values, created_by=request.user.pk, closed_at=None)
+            created = HubDatasetEngagement.objects.create(**values, created_by=request.user.pk, closed_at=None)
             HubAllocation.objects.filter(dataset_id=values["dataset_id"]).delete()
+            audit.record(request, "workflow", "engagement.created", partner_id=created.partner_id,
+                target=f"engagement #{created.pk}", detail={"engagement_id": created.pk, "dataset_id": str(created.dataset_id),
+                    "max_active_jobs": created.max_active_jobs, "max_rejections": created.max_rejections})
     rows = HubDatasetEngagement.objects.select_related("partner").order_by("-created_at")
     from cvat.apps.dataset_hub.partner_scope import partner_membership
     member = partner_membership(request.user.pk)
@@ -255,9 +261,12 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
                 raise PermissionDenied("Only the partner administrator may change engagement-wide quotas; use individual quotas for your groups")
             draft = Quota(data=request.data)
             draft.is_valid(raise_exception=True)
+            before = {key: getattr(engagement, key) for key in draft.validated_data}
             for key, value in draft.validated_data.items():
                 setattr(engagement, key, value)
             engagement.save(update_fields=["max_active_jobs", "max_rejections"])
+            audit.record(request, "workflow", "engagement.quota_changed", partner_id=engagement.partner_id,
+                target=f"engagement #{engagement.pk}", detail=audit.changes(before, dict(draft.validated_data)))
         elif request.method == "DELETE":
             if not administrator(request):
                 raise PermissionDenied("Only Hub administrators may close an engagement")
@@ -268,6 +277,9 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
             engagement.summary = {**engagement_summary(engagement), "closed": True}
             engagement.closed_at = timezone.now()
             engagement.save(update_fields=["closed_at", "summary"])
+            audit.record(request, "workflow", "engagement.closed", partner_id=engagement.partner_id,
+                target=f"engagement #{engagement.pk}", detail={"dataset_id": str(engagement.dataset_id),
+                    "released_version": str(engagement.released_version)})
         else:
             draft = Assignment(data=request.data)
             draft.is_valid(raise_exception=True)
@@ -277,10 +289,14 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
             require_job_manager(job, request.user.pk)
             require_target_manager(engagement.partner_id, values["user_id"], request.user.pk)
             enforce_partner_capacity(engagement.dataset_id, job, values["user_id"])
+            previous = job.assignee_id
             serializer = JobWriteSerializer(job, data={"assignee": values["user_id"]}, partial=True,
                 context={"hub_actor_id": request.user.pk})
             serializer.is_valid(raise_exception=True)
             serializer.save()
+            audit.record(request, "workflow", "job.assigned", partner_id=engagement.partner_id, job_id=job.pk,
+                subject_id=values["user_id"], target=f"job #{job.pk}",
+                detail={"assignee": {"before": previous, "after": values["user_id"]}})
         return Response({"ok": True})
 
 
@@ -297,6 +313,10 @@ def person_quota(request: Request, engagement_id: int) -> Response:
             raise ValidationError("Selected annotator is outside this partner")
         from cvat.apps.dataset_hub.partner_groups import require_target_manager
         require_target_manager(engagement.partner_id, values["user_id"], request.user.pk)
-        HubEngagementQuota.objects.update_or_create(engagement=engagement, user_id=values["user_id"], defaults={
-            "max_active_jobs": values["max_active_jobs"], "max_rejections": values["max_rejections"]})
+        current = HubEngagementQuota.objects.filter(engagement=engagement, user_id=values["user_id"]).values(
+            "max_active_jobs", "max_rejections").first() or {}
+        after = {"max_active_jobs": values["max_active_jobs"], "max_rejections": values["max_rejections"]}
+        HubEngagementQuota.objects.update_or_create(engagement=engagement, user_id=values["user_id"], defaults=after)
+        audit.record(request, "workflow", "quota.person_changed", partner_id=engagement.partner_id,
+            subject_id=values["user_id"], target=f"engagement #{engagement.pk}", detail=audit.changes(current, after))
         return Response({"ok": True})

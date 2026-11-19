@@ -59,6 +59,7 @@ def test_synthetic_marking_creates_metadata_and_preserves_imported_details() -> 
         assert DatasetResponse.model_validate(database.dataset(imported_id)).metadata == imported
     finally:
         with database.comparison_connection() as connection:
+            connection.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             connection.execute("DELETE FROM audit_log WHERE dataset_id=ANY(%s)", ([created_id, edited_id, imported_id],))
             connection.execute("DELETE FROM datasets WHERE dataset_id=ANY(%s)", ([created_id, edited_id, imported_id],))
             connection.execute("DELETE FROM users WHERE user_id=%s", (user_id,))

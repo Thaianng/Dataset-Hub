@@ -2,6 +2,8 @@
 
 from uuid import UUID, uuid4
 
+from psycopg.types.json import Jsonb
+
 from fastapi import APIRouter, HTTPException, Request, Response
 from storage_api.native_database import NativeDatabaseRoute
 from fastapi.responses import StreamingResponse
@@ -16,6 +18,12 @@ router = APIRouter(route_class=NativeDatabaseRoute)
 
 class ExportRequest(BaseModel):
     dataset_version: str | None = Field(min_length=1,max_length=128)
+
+
+def client_address(request: Request) -> str | None:
+    """First forwarded address (Traefik sets it), else the socket peer."""
+    forwarded = request.headers.get("x-forwarded-for","").split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else None)
 
 
 def export_actor(request: Request) -> UUID:
@@ -48,6 +56,9 @@ def create_export(dataset_id: UUID, body: ExportRequest, request: Request) -> Ex
             connection.execute("INSERT INTO dataset_exports(export_id,dataset_id,requested_by,created_by,dataset_version,filename,s3_key) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s)",(identifier,dataset_id,actor,user.display_name,body.dataset_version,filename,
                 f"{storage.s3.curated_root}exports/{identifier}.zip"))
+        connection.execute("INSERT INTO audit_log(actor_id,action,dataset_id,detail) VALUES (%s,'dataset.export_requested',%s,%s)",
+            (actor,dataset_id,Jsonb({"export_id":str(identifier),"dataset_version":body.dataset_version,
+                "reused":existing is not None,"ip":client_address(request)})))
     return get_export(storage,dataset_id,identifier,actor)
 
 
@@ -72,6 +83,10 @@ def cancel_export(dataset_id: UUID, export_id: UUID, request: Request) -> Respon
 def download_export(dataset_id: UUID, export_id: UUID, request: Request) -> StreamingResponse:
     storage = context(request)
     require_owner(storage,request,dataset_id,min_role="viewer")
-    result = get_export(storage,dataset_id,export_id,export_actor(request))
+    actor = export_actor(request)
+    result = get_export(storage,dataset_id,export_id,actor)
     headers = download_headers(storage,result)
+    storage.database.record_audit(actor,"dataset.export_downloaded",dataset_id,{"export_id":str(export_id),
+        "dataset_version":result.dataset_version,"filename":result.filename,"size_bytes":result.size_bytes,
+        "n_images":result.n_images,"ip":client_address(request),"via":"api"})
     return StreamingResponse(download_chunks(storage,result),media_type="application/zip",headers=headers)

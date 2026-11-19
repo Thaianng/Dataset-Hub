@@ -1887,6 +1887,38 @@ export async function getSprintPerformance(id: number, signal: AbortSignal): Pro
   }
   return result;
 }
+
+export const auditCategories = ["auth", "data", "labels", "review", "access", "workflow", "system"] as const;
+export type AuditCategory = typeof auditCategories[number];
+export type AuditEntry = {
+  key: string; at: string; source: "partner" | "review" | "hub" | "cvat"; category: AuditCategory; action: string;
+  actor_id: number | null; actor_name: string; subject_id: number | null; subject_name: string;
+  job_id: number | null; target: string; detail: Record<string, unknown>; ip: string | null; user_agent: string;
+};
+export type AuditPage = {
+  items: AuditEntry[]; next_cursor: string | null; unavailable: string[]; scope: "all" | "partner" | "team" | "self";
+};
+export type AuditQuery = {
+  start: string; end: string; category?: AuditCategory; actor?: number; job?: number; cursor?: string; limit?: number;
+};
+
+export async function getAuditLogs(query: AuditQuery, signal: AbortSignal): Promise<AuditPage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== "") params.set(key, String(value));
+  const path = `/v1/audit-logs?${params.toString()}`;
+  const result = await request<AuditPage>(path, { signal });
+  if (!result || !Array.isArray(result.items) || !Array.isArray(result.unavailable) ||
+    (result.next_cursor !== null && typeof result.next_cursor !== "string") ||
+    result.items.some((row) => !row || typeof row.key !== "string" || typeof row.action !== "string" ||
+      Number.isNaN(Date.parse(row.at)) || !auditCategories.includes(row.category))) {
+    throw new Error(formatMessage("Phản hồi nhật ký hệ thống không hợp lệ: {0}", ["/v1/audit-logs"]));
+  }
+  return result;
+}
+
+export async function getAuditPeople(signal: AbortSignal): Promise<{ id: number; name: string }[]> {
+  return request("/v1/audit-logs/people", { signal });
+}
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
     configuration: { task: string; labels: string[]; target_jobs: number } } | null;

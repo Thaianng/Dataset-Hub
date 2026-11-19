@@ -560,7 +560,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         {user.partner && !/^\/(partner|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) && <Redirect to='/partner' />}
                                         {user.accountType === 'annotator' && !user.partner && !/^\/(jobs|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) &&
                                             <Redirect to='/jobs' />}
-                                        <Route path={['/datasets', '/admin/users', '/admin/partners', '/docs/data-dictionary', '/docs/guide', '/training', '/infer']} component={DatasetHub} />
+                                        <Route path={['/datasets', '/admin/users', '/admin/audit', '/admin/partners', '/docs/data-dictionary', '/docs/guide', '/training', '/infer']} component={DatasetHub} />
                                         <Route exact path='/auth/logout' component={LogoutComponent} />
                                         <Route exact path='/projects' component={ProjectsPageComponent} />
                                         <Route exact path='/projects/create' component={CreateProjectPageComponent} />

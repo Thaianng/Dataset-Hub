@@ -283,7 +283,7 @@ function HeaderComponent(props: Props): JSX.Element {
 
     const annotator = user.accountType === 'annotator' || !!user.partner;
     const isDatasetHub = !annotator &&
-         /^\/(datasets|admin\/(users|partners)|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
+         /^\/(datasets|admin\/(users|partners|audit)|profile|training(?:\/|$)|infer(?:\/|$)|docs(?:\/|$))/.test(location.pathname);
     let workspaceHome = '/projects';
     if (user.partner) workspaceHome = '/partner';
     else if (annotator) workspaceHome = '/jobs';
@@ -511,6 +511,10 @@ function HeaderComponent(props: Props): JSX.Element {
                     getHubButtonClassName('/admin/users') : 'cvat-header-button'}
                 aria-current={location.pathname === '/admin/users' ? 'page' : undefined} data-testid='hub-accounts'
                 onClick={() => history.push('/admin/users')}>{translate('Tài khoản')}</Button>}
+                {user.isStaff && <Button type='link' className={isDatasetHub ?
+                    getHubButtonClassName('/admin/audit') : 'cvat-header-button'}
+                aria-current={location.pathname === '/admin/audit' ? 'page' : undefined} data-testid='hub-audit'
+                onClick={() => history.push('/admin/audit')}>{translate('Nhật ký')}</Button>}
             </div>
             <div className='cvat-right-header'>
                 <LanguageSelector />

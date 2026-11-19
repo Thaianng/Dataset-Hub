@@ -403,12 +403,14 @@ def upsert_member(
             status_code=status.HTTP_409_CONFLICT,
             detail="the dataset owner already has full access, cannot also be a member",
         )
+    previous = next((m["role"] for m in storage.database.list_dataset_members(dataset_id)
+                     if m["user_id"] == target_user_id), None)
     storage.database.upsert_dataset_member(dataset_id, target_user_id, body.role, user.user_id)
     storage.database.record_audit(
         user.user_id,
         "member.upserted",
         dataset_id,
-        {"target": body.display_name, "role": body.role},
+        {"target": body.display_name, "role": body.role, "previous_role": previous},
     )
     members = storage.database.list_dataset_members(dataset_id)
     added = next(m for m in members if m["user_id"] == target_user_id)
@@ -420,6 +422,7 @@ def remove_member(dataset_id: UUID, user_id: UUID, request: Request) -> None:
     storage = context(request)
     _require_owner_or_admin(storage, request, dataset_id)
     user = current_user(request)
+    previous = next((m for m in storage.database.list_dataset_members(dataset_id) if m["user_id"] == user_id), None)
     try:
         storage.database.remove_dataset_member(dataset_id, user_id)
     except NotFoundError as error:
@@ -428,7 +431,8 @@ def remove_member(dataset_id: UUID, user_id: UUID, request: Request) -> None:
         user.user_id if user is not None else None,
         "member.removed",
         dataset_id,
-        {"target_user_id": str(user_id)},
+        {"target_user_id": str(user_id), "previous_role": previous["role"] if previous else None,
+         "target": previous.get("display_name") if previous else None},
     )
 
 

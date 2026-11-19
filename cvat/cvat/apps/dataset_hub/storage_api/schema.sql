@@ -251,6 +251,25 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS audit_log_dataset_id_idx ON audit_log (dataset_id, at DESC);
 CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+CREATE INDEX IF NOT EXISTS audit_log_actor_idx ON audit_log (actor_id, at DESC);
+
+-- Nhật ký hệ thống: dataset_id giữ nguyên sau khi dataset bị xoá cứng (FK cũ
+-- ON DELETE SET NULL làm mất dấu chính dòng "dataset.deleted"). Trigger chặn
+-- UPDATE, chỉ cho DELETE dòng đã quá hạn lưu 1 năm; setting maintenance chỉ
+-- dùng để DB test cô lập tự dọn, code production không bật.
+ALTER TABLE audit_log DROP CONSTRAINT IF EXISTS audit_log_dataset_id_fkey;
+CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger AS $$
+BEGIN
+    IF TG_OP = 'DELETE' AND (OLD.at < now() - interval '1 year'
+            OR current_setting('dataset_hub.audit_maintenance', true) = 'on') THEN
+        RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'audit log rows are append-only (% on %)', TG_OP, TG_TABLE_NAME
+        USING ERRCODE = 'insufficient_privilege';
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS audit_log_append_only ON audit_log;
+CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
+    FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
 
 -- ═══════════════ 0f. Quy trình phê duyệt publish (GOV-10) ═══════════════════
 -- Phạm vi CHỈ chặn status: draft -> published qua PATCH. Các chuyển trạng thái

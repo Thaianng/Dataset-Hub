@@ -1968,6 +1968,9 @@ class HubFrameReviewEvent(models.Model):
     annotator_id = models.PositiveIntegerField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        indexes = [models.Index(fields=["-created_at", "-id"], name="hub_review_event_time_idx")]
+
 
 class HubWorkNotification(models.Model):
     """Recipient-specific work events; opening a notification never changes review state."""
@@ -2093,3 +2096,35 @@ class HubFrameTransfer(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["destination", "frame"], name="hub_frame_transfer_unique")]
+
+
+class HubAuditEvent(models.Model):
+    """Append-only audit trail for Hub actions handled by Django.
+
+    Rows are written in the same transaction as the action they describe. A database trigger
+    rejects UPDATE and only lets DELETE through once a row is past the retention period. User
+    ids are plain integers with a name snapshot so a log survives account deletion.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    at = models.DateTimeField(default=timezone.now)
+    category = models.CharField(max_length=16)
+    action = models.CharField(max_length=64)
+    actor_id = models.PositiveIntegerField(null=True)
+    actor_name = models.CharField(max_length=150, blank=True)
+    subject_id = models.PositiveIntegerField(null=True)
+    partner_id = models.PositiveIntegerField(null=True)
+    job_id = models.PositiveIntegerField(null=True)
+    target = models.CharField(max_length=200, blank=True)
+    detail = models.JSONField(default=dict)
+    ip = models.GenericIPAddressField(null=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["-at", "-id"], name="hub_audit_time_idx"),
+            models.Index(fields=["partner_id", "-at"], name="hub_audit_partner_idx"),
+            models.Index(fields=["actor_id", "-at"], name="hub_audit_actor_idx"),
+            models.Index(fields=["subject_id", "-at"], name="hub_audit_subject_idx"),
+            models.Index(fields=["job_id", "-at"], name="hub_audit_job_idx"),
+        ]

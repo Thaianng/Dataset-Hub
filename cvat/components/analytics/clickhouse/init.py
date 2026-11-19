@@ -70,10 +70,20 @@ def migration_002_add_remote_addr(client: clickhouse_connect.driver.client.Clien
         """))
 
 
+def migration_003_audit_retention(client: clickhouse_connect.driver.client.Client):
+    # Dataset Hub keeps its audit trail for one year. Working-time rows feed partner
+    # performance reports and are kept.
+    client.query(textwrap.dedent("""\
+        ALTER TABLE events
+        MODIFY TTL toDateTime(timestamp) + INTERVAL 1 YEAR DELETE WHERE scope != 'send:working_time'
+        """))
+
+
 migrations = [
     migration_000_initial,
     migration_001_add_access_token,
     migration_002_add_remote_addr,
+    migration_003_audit_retention,
 ]
 
 

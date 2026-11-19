@@ -81,6 +81,7 @@ def test_recovery() -> None:
         print("PASS: unfinished upload blocks deletion, marker released on preflight failure, native Save/state and provision/version barriers, persisted partial-deletion recovery, repeat deletion, rejection history retained")
     finally:
         with psycopg.connect(url) as db:
+            db.execute("SELECT set_config('dataset_hub.audit_maintenance', 'on', false)")
             db.execute("DELETE FROM audit_log WHERE dataset_id=%s", (dataset,))
             db.execute("DELETE FROM datasets WHERE dataset_id=%s", (dataset,))
             db.execute("DELETE FROM users WHERE user_id=%s", (editor_id,))
