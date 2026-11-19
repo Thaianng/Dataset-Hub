@@ -8,9 +8,11 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from rest_framework.test import APIClient
 
+from cvat.apps.dataset_hub.frame_review import empty_annotation_fingerprint
 from cvat.apps.dataset_hub.partner_sprints import SPRINT_TIMEZONE
 from cvat.apps.engine.models import (
-    Data, HubAnnotationPartner, HubDatasetEngagement, HubPartnerGroup, HubPartnerMember, HubPartnerSprint, Job, Segment, Task,
+    Data, HubAnnotationPartner, HubDatasetEngagement, HubFrameReview, HubFrameReviewEvent, HubPartnerGroup,
+    HubPartnerGroupMember, HubPartnerMember, HubPartnerSprint, Job, Segment, Task,
 )
 
 
@@ -80,10 +82,14 @@ def verify_sprints(events: Client, engagement_id: int, job: Job, users: list[Use
         reviewer_member = HubPartnerMember.objects.get(partner=partner, user=reviewer)
         group.reviewers.add(reviewer_member)
         assert review.get(activity).data["total_working_ms"] == 180_000
+        verify_sprint_performance(f"{path}/{sprint_id}/performance", clients, users, group, job, second_job, start, end)
         assert manager.put(f"{path}/{sprint_id}", {**draft, "engagement_ids": [engagement_id]}, format="json").status_code == 200
         assert manager.get(activity).data["total_working_ms"] == 90_000
         HubPartnerSprint.objects.get(pk=sprint_id).delete()
     finally:
+        HubFrameReview.objects.filter(job__in=[job, second_job]).delete()
+        HubFrameReviewEvent.objects.filter(job__in=[job, second_job]).delete()
+        HubPartnerGroupMember.objects.filter(group=group).delete()
         HubDatasetEngagement.objects.filter(pk=engagement_id).update(created_at=engagement.created_at)
         outsider_member.delete()
         other_engagement.delete()
@@ -92,3 +98,48 @@ def verify_sprints(events: Client, engagement_id: int, job: Job, users: list[Use
         second_task.delete()
         group.delete()
     print("PASS: sprint assignment, historical datasets, inclusive Vietnam days, time totals, reviewer groups and partner isolation")
+
+
+def verify_sprint_performance(path: str, clients: list[APIClient], users: list[User], group: HubPartnerGroup,
+                              job: Job, second_job: Job, start: datetime, end: datetime) -> None:
+    """Review outcomes inside the sprint days, grouped by the annotator's partner group."""
+    manager, review, worker, outsider = clients
+    admin, reviewer, annotator, _ = users
+    HubPartnerGroupMember.objects.create(group=group, member=HubPartnerMember.objects.get(partner=group.partner, user=annotator))
+    def decide(target: Job, frame: int, decision: str, fingerprint: str, when: datetime) -> None:
+        HubFrameReview.objects.create(job=target, frame=frame, fingerprint=fingerprint, decision=decision, reason="",
+            actor_id=reviewer.pk, annotator_id=annotator.pk, reviewed_at=when, workspace_generation=0)
+    def returned(target: Job, frame: int, when: datetime) -> None:
+        event = HubFrameReviewEvent.objects.create(job=target, frame=frame, fingerprint="r" * 64, decision="rejected",
+            reason="fix", actor_id=reviewer.pk, annotator_id=annotator.pk)
+        HubFrameReviewEvent.objects.filter(pk=event.pk).update(created_at=when)
+    decide(job, 0, "accepted", empty_annotation_fingerprint(0), start + timedelta(hours=1))
+    decide(job, 1, "rejected", "x" * 64, start - timedelta(microseconds=1))
+    decide(second_job, 0, "accepted", "y" * 64, start + timedelta(hours=2))
+    returned(job, 1, start + timedelta(minutes=30))
+    returned(job, 1, start + timedelta(minutes=40))
+    returned(job, 0, end)
+
+    assert outsider.get(path).status_code == 404
+    response = manager.get(path)
+    assert response.status_code == 200, response.content
+    people = {row["user_id"]: row for row in response.data["people"]}
+    assert response.data["groups"] == [{"id": group.pk, "name": group.name}]
+    worked = people[annotator.pk]
+    assert worked["group_id"] == group.pk and worked["role"] == "annotator", worked
+    assert {key: worked[key] for key in ("working_ms", "accepted", "rejected", "returned", "unlabeled")} == {
+        "working_ms": 150_000, "accepted": 2, "rejected": 0, "returned": 1, "unlabeled": 1}, worked
+    assert people[reviewer.pk]["working_ms"] == 30_000 and people[reviewer.pk]["group_id"] is None
+    assert admin.pk not in people, "Hub administrators outside the partner are not partner members"
+
+    scoped = review.get(path).data
+    assert scoped["groups"] == [{"id": group.pk, "name": group.name}]
+    assert {row["user_id"] for row in scoped["people"]} == {reviewer.pk, annotator.pk}
+    own = worker.get(path).data
+    assert [row["user_id"] for row in own["people"]] == [annotator.pk]
+    assert own["people"][0]["accepted"] == 2 and own["groups"] == [{"id": group.pk, "name": group.name}]
+    group.reviewers.clear()
+    assert review.get(path).data["groups"] == [] and annotator.pk not in {
+        row["user_id"] for row in review.get(path).data["people"]}, "Reviewers only compare groups they manage"
+    group.reviewers.add(HubPartnerMember.objects.get(partner=group.partner, user=reviewer))
+    print("PASS: sprint performance by group, review-date boundaries, returned images, empty approvals and role scopes")

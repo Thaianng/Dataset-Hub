@@ -20122,5 +20122,81 @@
     "Phản hồi nhật ký thời gian không hợp lệ: {0}": {
         "vi": "Phản hồi nhật ký thời gian không hợp lệ: {0}",
         "en": "Invalid work-time response: {0}"
+    },
+    "Phản hồi hiệu suất Sprint không hợp lệ: {0}": {
+        "vi": "Phản hồi hiệu suất Sprint không hợp lệ: {0}",
+        "en": "Invalid sprint performance response: {0}"
+    },
+    "Chưa vào nhóm": {
+        "vi": "Chưa vào nhóm",
+        "en": "Not in a group"
+    },
+    "Reviewer & quản trị": {
+        "vi": "Reviewer & quản trị",
+        "en": "Reviewers & administrators"
+    },
+    "Không còn trong đối tác": {
+        "vi": "Không còn trong đối tác",
+        "en": "No longer with the partner"
+    },
+    "Lọc theo nhóm": {
+        "vi": "Lọc theo nhóm",
+        "en": "Filter by group"
+    },
+    "{0} người": {
+        "vi": "{0} người",
+        "en": "{0} people"
+    },
+    "Tỷ lệ đạt": {
+        "vi": "Tỷ lệ đạt",
+        "en": "Pass rate"
+    },
+    "Nhóm / thành viên": {
+        "vi": "Nhóm / thành viên",
+        "en": "Group / member"
+    },
+    "Ảnh được duyệt trên tổng số ảnh đã review.": {
+        "vi": "Ảnh được duyệt trên tổng số ảnh đã review.",
+        "en": "Accepted images out of all reviewed images."
+    },
+    "Hiệu suất ảnh theo nhóm": {
+        "vi": "Hiệu suất ảnh theo nhóm",
+        "en": "Image performance by group"
+    },
+    "Giờ làm": {
+        "vi": "Giờ làm",
+        "en": "Working time"
+    },
+    "Số ảnh bị reviewer trả sửa trong Sprint; một ảnh chỉ tính một lần trong mỗi job.": {
+        "vi": "Số ảnh bị reviewer trả sửa trong Sprint; một ảnh chỉ tính một lần trong mỗi job.",
+        "en": "Images a reviewer sent back during the sprint; each image counts once per job."
+    },
+    "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.": {
+        "vi": "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.",
+        "en": "Images accepted with no labels left; included in accepted images."
+    },
+    "Hiệu suất Sprint": {
+        "vi": "Hiệu suất Sprint",
+        "en": "Sprint performance"
+    },
+    "Ảnh tính theo ngày reviewer duyệt, nhóm theo thành viên hiện tại · giờ Việt Nam (UTC+7)": {
+        "vi": "Ảnh tính theo ngày reviewer duyệt, nhóm theo thành viên hiện tại · giờ Việt Nam (UTC+7)",
+        "en": "Images count on the day a reviewer decided them, grouped by current membership · Vietnam time (UTC+7)"
+    },
+    "Làm mới hiệu suất Sprint": {
+        "vi": "Làm mới hiệu suất Sprint",
+        "en": "Refresh sprint performance"
+    },
+    "Chưa tải được hiệu suất Sprint": {
+        "vi": "Chưa tải được hiệu suất Sprint",
+        "en": "Could not load sprint performance"
+    },
+    "Hiệu suất Sprint theo nhóm": {
+        "vi": "Hiệu suất Sprint theo nhóm",
+        "en": "Sprint performance by group"
+    },
+    "Chưa có hoạt động trong Sprint": {
+        "vi": "Chưa có hoạt động trong Sprint",
+        "en": "No activity in this sprint yet"
     }
 }
