@@ -6,7 +6,6 @@ from running the worker loop concurrently.
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
@@ -16,18 +15,15 @@ from uuid import UUID, uuid4
 from pydantic import JsonValue
 
 from storage_api.prelabel_endpoint import prelabel_slots
-from storage_api.annotation import commit_annotation
 from storage_api.database import DatabaseConnector
-from storage_api.models import AnnotationCommitRequest
 from storage_api.deps import StorageContext
 from storage_api.iceberg import IcebergConnector
-from storage_api.infer_worker import build_coco as build_endpoint_coco
 from storage_api.inference_geometry import LAYOUT_ERROR_PREFIX
-from storage_api.ivp import InferResult
 from storage_api.prelabel_endpoint import (
     PrelabelEndpointConfig, PrelabelRetryState, checked_preview_result, claim_preview, fail_preview, finish_preview,
     infer_dataset_image, prelabel_correction_config,
 )
+from storage_api.prelabel_batches import commit_prelabel_batches
 from storage_api.prelabel_version import release_prelabel_version
 from storage_api.s3 import S3Connector, landing_key
 from storage_api.settings import Settings
@@ -182,69 +178,48 @@ def _finalize_run(
     run_id: UUID,
     iceberg: IcebergConnector,
 ) -> None:
-    if not database.mark_prelabel_run_merging(run_id):
-        return
+    if database.mark_prelabel_run_merging(run_id):
+        _publish_prelabel_results(database, s3, settings, run_id, iceberg)
+
+
+def _publish_prelabel_results(
+    database: DatabaseConnector, s3: S3Connector, settings: Settings, run_id: UUID, iceberg: IcebergConnector,
+) -> None:
     run = database.prelabel_run(run_id)
-    if run is None:
-        return
+    if run is None or run["status"] not in {"merging", "failed"}:
+        raise ValueError(f"Prelabel run is not ready for publication: run_id={run_id}")
     endpoint_config = PrelabelEndpointConfig.model_validate(run["endpoint_config"])
 
-    done_items = database.done_prelabel_items(run_id)
-    if not done_items:
-        database.finish_prelabel_run(
-            run_id, "failed", None, None,
-            f"no images processed successfully: n_total={run['n_total']}, n_failed={run['n_failed']}",
-        )
-        return
-
     committed_annotation_set_id = run["annotation_set_id"]
+    error_msg = None
+    if run["n_failed"] > 0:
+        error_msg = f"{run['n_failed']}/{run['n_total']} ảnh lỗi, bộ nhãn chỉ gồm ảnh xử lý thành công"
     try:
-        if committed_annotation_set_id is not None:
-            version = release_prelabel_version(StorageContext(settings, database, s3, iceberg), run_id,
-                f"prelabel-{run_id}", run["created_by"], None)
-            database.finish_prelabel_run(run_id, "done", committed_annotation_set_id, version.dataset_version, run["error_msg"])
-            return
-        endpoint_images: list[dict[str, JsonValue]] = []
-        for row in done_items:
-            content = s3.read_object(s3.bucket, row["result_landing_key"], settings.max_annotation_bytes, "MAX_ANNOTATION_BYTES")
-            result = InferResult.model_validate_json(content)
-            endpoint_images.append({"content_sha256": row["content_sha256"], "width": row["width"], "height": row["height"],
-                "regions": [region.model_dump(mode="json") for region in result.regions]})
-
-        coco_document = build_endpoint_coco(endpoint_images)
-        coco_bytes = json.dumps(coco_document).encode("utf-8")
-        moment = datetime.now(UTC)
-        coco_landing_key = landing_key(s3.raw_root, "idp-prelabel", f"prelabel-{run_id}.json", moment, uuid4().hex)
-        s3.put_landing(coco_landing_key, coco_bytes, "application/json")
-
-        commit_request = AnnotationCommitRequest(
-            annotation_set_id=uuid4(),
-            dataset_id=run["dataset_id"],
-            task="text-detection" if endpoint_config.task == "text-detection" else "object-detection",
-            annotation_format="coco",
-            media_type="application/json",
-            source_system="idp-prelabel",
-            original_name=f"prelabel-{run_id}.json",
-            landing_key=coco_landing_key,
-            created_by=run["created_by"],
-            assets=[row["content_sha256"] for row in done_items],
-            metadata={"prelabel_run_id": str(run_id), "endpoint": run.get("endpoint_config"),
-                "retry_of_run_id": str(run["retry_of_run_id"]) if run.get("retry_of_run_id") is not None else None},
-        )
-        commit_result = commit_annotation(
-            s3, database, commit_request, settings.max_annotation_bytes, "accepted"
-        )
-        committed_annotation_set_id = commit_result.annotation_set.annotation_set_id
-
-        error_msg = None
-        if run["n_failed"] > 0:
-            error_msg = f"{run['n_failed']}/{run['n_total']} ảnh lỗi, annotation set chỉ gồm ảnh xử lý thành công"
-        database.finish_prelabel_run(run_id, "merging", committed_annotation_set_id, None, error_msg)
+        if committed_annotation_set_id is None:
+            done_items = database.done_prelabel_items(run_id)
+            if not done_items:
+                database.finish_prelabel_run(
+                    run_id, "failed", None, None,
+                    f"no images processed successfully: n_total={run['n_total']}, n_failed={run['n_failed']}",
+                )
+                return
+            if len(done_items) != run["n_done"]:
+                raise ValueError(f"Prelabel successful result count changed: run_id={run_id}, "
+                                 f"expected={run['n_done']}, found={len(done_items)}")
+            batch_ids = commit_prelabel_batches(database, s3, run_id, run, done_items,
+                "text-detection" if endpoint_config.task == "text-detection" else "object-detection",
+                settings.max_annotation_bytes)
+            database.save_prelabel_annotation_batches(run_id, batch_ids)
+            committed_annotation_set_id = batch_ids[0]
         version = release_prelabel_version(StorageContext(settings, database, s3, iceberg), run_id,
             f"prelabel-{run_id}", run["created_by"], None)
         database.finish_prelabel_run(run_id, "done", committed_annotation_set_id, version.dataset_version, error_msg)
     except Exception as error:
-        logger.exception("prelabel finalize lỗi: run_id=%s", run_id)
+        logger.exception("prelabel.finalize_failed", extra={"run_id": str(run_id)})
+        current = database.prelabel_run(run_id)
+        if current is not None and current["dataset_version"] is not None:
+            database.finish_prelabel_run(run_id, "done", committed_annotation_set_id, current["dataset_version"], error_msg)
+            return
         detail = str(error)
         if committed_annotation_set_id is not None:
             detail += f"; annotation_set_id={committed_annotation_set_id} was committed before the failure"

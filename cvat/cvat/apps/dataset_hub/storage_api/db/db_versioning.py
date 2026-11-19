@@ -168,11 +168,11 @@ def stream_members(
                 ]
 
 
-def stream_members_for_annotation_set(
+def stream_members_for_annotation_sets(
     pool: ConnectionPool,
     selector: VersionSelector,
     watermark: int,
-    annotation_set_id: UUID,
+    annotation_set_ids: list[UUID],
     chunk_size: int,
 ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
     """Stream dataset members while pinning exactly one prelabel revision."""
@@ -217,7 +217,7 @@ def stream_members_for_annotation_set(
                        SELECT array_agg(sa.annotation_set_id)
                        FROM annotation_set_assets sa
                        WHERE sa.content_sha256 = b.content_sha256
-                         AND sa.annotation_set_id = %s
+                         AND sa.annotation_set_id = ANY(%s)
                    ),
                    ARRAY[]::uuid[]
                ) AS annotation_set_ids,
@@ -234,7 +234,7 @@ def stream_members_for_annotation_set(
         WHERE {' AND '.join(conditions)}
         ORDER BY b.seq
     """
-    parameters: list[object] = [annotation_set_id, selector.dataset_id, *where_parameters]
+    parameters: list[object] = [annotation_set_ids, selector.dataset_id, *where_parameters]
     with pool.connection() as connection:
         with connection.cursor(name="prelabel_release_members") as cursor:
             cursor.itersize = chunk_size

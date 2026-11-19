@@ -138,12 +138,12 @@ def freeze_version(
     )
 
 
-def freeze_version_from_annotation_set(
+def freeze_version_from_annotation_sets(
     s3: S3Connector,
     database: DatabaseConnector,
     iceberg: IcebergConnector,
     request: FreezeVersionRequest,
-    annotation_set_id: UUID,
+    annotation_set_ids: list[UUID],
     prelabel_run_id: UUID,
 ) -> VersionResponse:
     """Freeze the exact prelabel revision produced by one completed run."""
@@ -153,7 +153,8 @@ def freeze_version_from_annotation_set(
         {
             "label_source": "idp-prelabel",
             "prelabel_run_id": str(prelabel_run_id),
-            "prelabel_annotation_set_id": str(annotation_set_id),
+            "prelabel_annotation_set_id": str(annotation_set_ids[0]),
+            "prelabel_annotation_set_ids": [str(identifier) for identifier in annotation_set_ids],
         }
     )
     return _freeze_version_from_members(
@@ -163,8 +164,8 @@ def freeze_version_from_annotation_set(
         request,
         watermark,
         selector,
-        database.stream_members_for_annotation_set(
-            request.selector, watermark, annotation_set_id, MEMBER_CHUNK_SIZE
+        database.stream_members_for_annotation_sets(
+            request.selector, watermark, annotation_set_ids, MEMBER_CHUNK_SIZE
         ),
     )
 

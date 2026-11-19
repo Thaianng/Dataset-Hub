@@ -15107,6 +15107,10 @@
         "vi": "Tạm dừng",
         "en": "Pause"
     },
+    "Thử lưu lại kết quả": {
+        "vi": "Thử lưu lại kết quả",
+        "en": "Retry saving results"
+    },
     "Đang tiếp tục…": {
         "vi": "Đang tiếp tục…",
         "en": "Resuming…"

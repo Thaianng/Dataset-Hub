@@ -511,7 +511,8 @@ def register_annotation(connection: Connection, artifact: AnnotationArtifact) ->
             review_status,
             len(assets),
             (request.source_system == "cvat" and request.metadata.get("cvat_staged_snapshot") is True)
-            or request.metadata.get("kie_schema_staged") is True,
+            or request.metadata.get("kie_schema_staged") is True
+            or (request.source_system == "idp-prelabel" and request.metadata.get("prelabel_staged") is True),
         ),
     )
     if assets:

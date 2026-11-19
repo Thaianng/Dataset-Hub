@@ -267,7 +267,7 @@ def resume_prelabel_run(run_id: UUID, request: Request) -> PrelabelRunResponse:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "only a paused prelabel run can be resumed: "
+                "Only paused runs or failed publications with saved results can be resumed, and another run cannot be active for the same dataset: "
                 f"run_id={run_id!s}, status={current['status']!r}"
             ),
         )

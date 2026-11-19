@@ -987,6 +987,7 @@ CREATE TABLE IF NOT EXISTS prelabel_runs (
 CREATE INDEX IF NOT EXISTS prelabel_runs_dataset_idx
     ON prelabel_runs (dataset_id, created_at DESC);
 
+ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS annotation_set_ids UUID[];
 ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS endpoint_config JSONB;
 ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS preview_id UUID;
 ALTER TABLE prelabel_runs ADD COLUMN IF NOT EXISTS retry_of_run_id UUID REFERENCES prelabel_runs(run_id);

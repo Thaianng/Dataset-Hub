@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from storage_api.deps import StorageContext
 from storage_api.errors import ConflictError
 from storage_api.models import FreezeVersionRequest, SplitRatio, VersionResponse, VersionSelector
-from storage_api.versioning import describe_version, freeze_version_from_annotation_set
+from storage_api.versioning import describe_version, freeze_version_from_annotation_sets
 
 
 def release_prelabel_version(
@@ -16,20 +16,19 @@ def release_prelabel_version(
     run = storage.database.prelabel_run(run_id)
     if run is None or run["annotation_set_id"] is None:
         raise ConflictError(f"Prelabel annotation is not committed: run_id={run_id}")
-    annotation_set = storage.database.annotation_set(run["annotation_set_id"])
-    if (
-        annotation_set is None
-        or annotation_set.dataset_id != run["dataset_id"]
-        or annotation_set.source_system != "idp-prelabel"
-        or annotation_set.metadata.get("prelabel_run_id") != str(run_id)
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "prelabel annotation set does not match its run provenance: "
-                f"run_id={run_id!s}, annotation_set_id={run['annotation_set_id']!s}"
-            ),
-        )
+    batch_ids = run.get("annotation_set_ids") or [run["annotation_set_id"]]
+    for identifier in batch_ids:
+        annotation_set = storage.database.annotation_set_metadata(identifier)
+        if (
+            annotation_set is None
+            or annotation_set.dataset_id != run["dataset_id"]
+            or annotation_set.source_system != "idp-prelabel"
+            or annotation_set.metadata.get("prelabel_run_id") != str(run_id)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Prelabel batch does not match its run provenance: run_id={run_id}, annotation_set_id={identifier}",
+            )
 
     lock = storage.database.try_acquire_dataset_version_lock(run["dataset_id"])
     if lock is None:
@@ -67,12 +66,12 @@ def release_prelabel_version(
             selector=VersionSelector(dataset_id=run["dataset_id"]),
             split=SplitRatio(train=100, val=0, test=0),
         )
-        version = freeze_version_from_annotation_set(
+        version = freeze_version_from_annotation_sets(
             storage.s3,
             storage.database,
             storage.iceberg,
             freeze_request,
-            run["annotation_set_id"],
+            batch_ids,
             run_id,
         )
         if not storage.database.link_prelabel_release(run_id, dataset_version):
@@ -86,7 +85,7 @@ def release_prelabel_version(
             run["dataset_id"],
             {
                 "run_id": str(run_id),
-                "annotation_set_id": str(run["annotation_set_id"]),
+                "annotation_set_ids": [str(identifier) for identifier in batch_ids],
                 "dataset_version": dataset_version,
             },
         )

@@ -116,6 +116,9 @@ def resolved_references(
         raise AnnotationValidationError(
             f"Cannot resolve annotation images: format={request.annotation_format}, reason={reason}"
         )
+    # Exact hashes take precedence over filenames and are verified against the dataset below.
+    if request.source_system == "idp-prelabel" and references == set(request.assets):
+        return {reference: reference for reference in references}
     resolved, ambiguous, _total = database.resolve_asset_references(
         request.dataset_id, references
     )
