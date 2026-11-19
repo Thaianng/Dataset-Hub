@@ -62,6 +62,8 @@ GUARDS = (
 # lý do riêng, viết ra đây để cái thứ tư không lọt vào im lặng.
 AUTHORIZED_ANOTHER_WAY = {
     "/v1/datasets": "chưa có dataset nào để uỷ quyền — route tự 403 nếu caller là service key",
+    "/v1/datasets/owners": "SQL tự lọc theo caller: chỉ owner của dataset caller là owner hoặc member; "
+    "admin và service key thấy hết, cùng phạm vi với POST /v1/datasets/search",
 }
 
 

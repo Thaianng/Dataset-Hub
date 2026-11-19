@@ -57,8 +57,9 @@ worker checks saved revisions every three seconds and synchronizes changed jobs
 as immutable annotation sets. Drafts remain pending; Acceptance / Completed jobs
 are accepted. Editing annotations or label definitions reopens accepted jobs.
 The annotation toolbar and Hub show synchronization progress and errors.
-Versions drain saved changes and freeze the current images and labels, including
-unfinished jobs. Version publication is a separate administrator decision.
+Versions drain saved changes and freeze the current images. CVAT labels enter a
+version only after their job passes acceptance; unfinished jobs stay in Live for
+editing and history. Version publication is a separate administrator decision.
 Hub membership authorizes native CVAT task/job access: viewers read, editors
 annotate, and removed members lose access immediately. Dataset deletion is
 serialized with provisioning and checkpoints and removes mapped CVAT tasks.
