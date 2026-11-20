@@ -7,10 +7,12 @@ from fastapi import APIRouter, HTTPException, Request
 from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
-from storage_api.coco_to_labelstudio import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
-from storage_api.cvat_revert import editable_image_labels, image_label_document
+from storage_api.coco_document import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
+from storage_api.cvat_revert import editable_image_labels, entry_definitions, image_label_document
+from storage_api.workspace_models import ImageLabels
 from storage_api.routers.asset_workspace import read_labels
-from storage_api.cvat_content import ensure_content_attributes
+from storage_api.cvat_content import ensure_content_attributes, ensure_custom_attributes
+from storage_api.cvat_attributes import AttributeDefinition, specs_by_name
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, coco_to_annotations, frame_hash
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
@@ -55,8 +57,10 @@ class DeleteCVATAssignmentResponse(BaseModel):
     deleted_project: bool
 
 
-def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes: list[str]) -> tuple[list[CocoDocument], dict[str, str], list[str]]:
-    """Assign the exact working labels, including unreviewed imports, to CVAT."""
+def load_documents(
+    storage: StorageContext, dataset_id: UUID, task: str, hashes: list[str],
+) -> tuple[list[CocoDocument], dict[str, str], list[str], dict[str, list[AttributeDefinition]]]:
+    """Assign the exact working labels, including unreviewed imports, to CVAT, with their attribute definitions."""
     assets = storage.database.workspace_assets(dataset_id, hashes)
     descriptors: dict[UUID, AnnotationSetRow] = {}
     for identifier in {value for asset in assets for value in asset.annotation_set_ids}:
@@ -66,11 +70,13 @@ def load_documents(storage: StorageContext, dataset_id: UUID, task: str, hashes:
         descriptors[identifier] = descriptor
     documents: list[CocoDocument] = []
     scopes: set[str] = {task}
+    chosen: list[ImageLabels] = []
     for digest, entries in read_labels(storage, assets, descriptors, None).items():
         for entry in editable_image_labels(entries):
             documents.append(image_label_document(entry, digest))
             scopes.add(entry.task)
-    return documents, {digest: digest for digest in hashes}, sorted(scopes)
+            chosen.append(entry)
+    return documents, {digest: digest for digest in hashes}, sorted(scopes), entry_definitions(chosen)
 
 
 def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
@@ -94,7 +100,7 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
         request_id = row.request_id
     client.wait_for_request(request_id)
     meta = CVATDataMeta.model_validate_json(client.request("GET", f"tasks/{row.task_id}/data/meta", None).content)
-    documents, references, label_tasks = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
+    documents, references, label_tasks, definitions = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
     from storage_api.cvat_fields import document_keys, ensure_native_fields
@@ -103,7 +109,9 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     labels = client.labels(row.task_id)
     fields = named_fields(labels)
     attributes = ensure_content_attributes(row.task_id, text_categories | set(fields) | {"KIE", "QA", "OCR"})
-    converted = coco_to_annotations(documents, references, meta.frames, {label.name: label.id for label in labels}, row.task, attributes, fields)
+    labels = ensure_custom_attributes(row.task_id, definitions)
+    converted = coco_to_annotations(documents, references, meta.frames, {label.name: label.id for label in labels}, row.task,
+                                    attributes, fields, specs_by_name(labels))
     existing = CVATAnnotations.model_validate_json(client.request("GET", f"tasks/{row.task_id}/annotations", None).content)
     if existing.shapes or existing.tags or existing.tracks:
         expected = converted.model_dump(exclude={"version"}, exclude_none=True)
@@ -215,7 +223,7 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             finish_task(storage, row)
     else:
         if hashes:
-            documents, references, label_tasks = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
+            documents, references, label_tasks, definitions = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
             project = storage.database.cvat_project(dataset_id)
             configured = configured_cvat().project_labels(project.project_id) if project is not None else []
             labels = sorted(set(builtin_labels(task_type)) | set(labels_requested) |
@@ -226,7 +234,9 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             dimensions = storage.database.image_dimensions(hashes)
             from storage_api.cvat_annotations import CVATFrame
             frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
-            coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type, {label: index for index, label in enumerate(labels)}, {})
+            coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type,
+                {label: index for index, label in enumerate(labels)}, {},
+                {name: {item.name: (index, item) for index, item in enumerate(items)} for name, items in definitions.items()})
             title = f"{slug} / {task_type} / {len(rows) + 1}"
             project = ensure_provision_project(storage, dataset_id, slug, labels)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)

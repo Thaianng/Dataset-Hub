@@ -11,7 +11,8 @@ import type {
 } from "../../api/types";
 import LabelContent from "../workspace/LabelContent";
 import ImageCanvas from "../workspace/ImageCanvas";
-import { compareLabels, labelObjects } from "../workspace/labelObjects";
+import AttributeChanges from "../workspace/AttributeChanges";
+import { comparableLabels, compareLabels, labelObjects } from "../workspace/labelObjects";
 import "../workspace/data-workspace.css";
 import "./version-diff.css";
 
@@ -22,7 +23,7 @@ function ImageChanges({ item, before, after }: { item: VersionImageChange; befor
   const oldObjects = labelObjects(item.labels_before);
   const newObjects = labelObjects(item.labels_after);
   const changes = compareLabels(oldObjects, newObjects);
-  const supported = [...item.labels_before, ...item.labels_after].every((label) => label.annotation_format === "coco");
+  const supported = comparableLabels([...item.labels_before, ...item.labels_after]);
   return <div className="hub-version-image-detail">
     <div className="hub-version-canvases" data-testid="version-diff-canvases">
       <section><h4>{before} · {oldObjects.length}{` ${translate("nhãn")}`}</h4>{item.kind === "added" ? <Empty description=
@@ -52,6 +53,7 @@ function ImageChanges({ item, before, after }: { item: VersionImageChange; befor
         <span>{change.before?.data.text !== change.after?.data.text ? `${translate("Nội dung nhãn đã thay đổi ·")} ` : ""}{
           change.before?.bbox?.join(", ") ?? "—"} → {change.after?.bbox?.join(", ") ?? "—"}</span>
       </button>
+      <AttributeChanges before={change.before} after={change.after} testId={`version-label-attributes-${index}`} />
       {change.before?.data.text !== change.after?.data.text && <div className="hub-version-content-pair"
         data-testid={`version-label-content-${index}`}>
         <section data-testid="version-label-content-before"><h4>{before}</h4>{change.before ? <LabelContent data={

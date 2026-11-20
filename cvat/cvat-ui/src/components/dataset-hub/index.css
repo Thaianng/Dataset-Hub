@@ -6499,7 +6499,7 @@ button {
   }
 }
 
-/* ── Tab "Gán nhãn": phần (project Label Studio) và version nhãn của từng phần
+/* ── Tab "Gán nhãn": phần (task CVAT) và version nhãn của từng phần
    ─────────────────────────────────────────────────────────────────────────── */
 .hf-scope .labeling-prelabel {
   margin-bottom: 1.25rem;

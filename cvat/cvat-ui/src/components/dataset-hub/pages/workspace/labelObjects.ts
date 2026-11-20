@@ -23,6 +23,34 @@ function numbers(value: JsonValue): value is number[] {
   return Array.isArray(value) && value.every((item) => typeof item === "number" && Number.isFinite(item));
 }
 
+/**
+ * Custom CVAT attributes as display rows sorted by name (stored key order differs between label files): checkbox
+ * values read as yes/no, empty text as a dash.
+ */
+export function attributeRows(value: JsonValue | undefined): [string, string][] {
+  if (value === undefined || !isRecord(value)) return [];
+  return Object.entries(value).sort(([left], [right]) => left.localeCompare(right)).map(([name, item]) => [name, typeof item === "boolean" ? translate(item ? "Có" : "Không") :
+    item === null || item === "" ? "—" : typeof item === "string" ? item : JSON.stringify(item)]);
+}
+
+export interface AttributeChange { name: string; before: string | null; after: string | null }
+
+/** Attributes whose value differs between two versions of one label, by name. */
+export function attributeChanges(before: LabelObject, after: LabelObject): AttributeChange[] {
+  const old = new Map(attributeRows(before.data.attributes));
+  const now = new Map(attributeRows(after.data.attributes));
+  return [...new Set([...old.keys(), ...now.keys()])].filter((name) => old.get(name) !== now.get(name))
+    .map((name) => ({ name, before: old.get(name) ?? null, after: now.get(name) ?? null }));
+}
+
+/** Record tasks whose JSONL rows labelObjects reads as label objects (other records only show raw data). */
+const RECORD_TASKS = ["image-classification", "visual-question-answering", "text-recognition", "image-text-to-text"];
+
+export function comparableLabels(labels: ImageLabels[]): boolean {
+  return labels.every((entry) => entry.annotation_format === "coco" ||
+    (entry.annotation_format === "jsonl" && RECORD_TASKS.includes(entry.task)));
+}
+
 function conversationText(value: JsonValue, annotationId: string): string {
   if (!Array.isArray(value) || value.length < 2) {
     throw new Error(formatMessage("Hội thoại cần ít nhất hai lượt: annotation_set_id={0}.", [String(annotationId)]));
@@ -65,16 +93,21 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         throw new Error(
           translate("Nhãn phân loại phải có mảng labels."));
       }
-      return values.map((category, index) => ({
-        key: `${entry.annotation_set_id}-${index}`,
-        identity: null,
-        category: String(category),
-        task: entry.task,
-        bbox: null,
-        polygons: [],
-        geometry: translate("Lớp · Toàn ảnh"),
-        data: { labels: values },
-      }));
+      // Tag attributes are stored per class: {"attributes": {"invoice": {"language": "vi"}}}.
+      const perClass = isRecord(entry.label.attributes) ? entry.label.attributes : {};
+      return values.map((category, index) => {
+        const attributes = perClass[String(category)];
+        return {
+          key: `${entry.annotation_set_id}-${index}`,
+          identity: null,
+          category: String(category),
+          task: entry.task,
+          bbox: null,
+          polygons: [],
+          geometry: translate("Lớp · Toàn ảnh"),
+          data: { labels: values, ...(attributes !== undefined ? { attributes } : {}) },
+        };
+      });
     }
     if (entry.task === "visual-question-answering" && entry.annotation_format === "jsonl") {
       if (typeof entry.label.question !== "string" || typeof entry.label.answer !== "string") {
@@ -89,7 +122,11 @@ export function labelObjects(labels: ImageLabels[]): LabelObject[] {
         bbox: null,
         polygons: [],
         geometry: translate("QA · Toàn ảnh"),
-        data: { text: entry.label.answer, document_annotation: { kind: "qa", key: entry.label.question } },
+        data: {
+          text: entry.label.answer,
+          document_annotation: { kind: "qa", key: entry.label.question },
+          ...(entry.label.attributes !== undefined ? { attributes: entry.label.attributes } : {}),
+        },
       }];
     }
     if (["text-recognition", "image-text-to-text"].includes(entry.task) && entry.annotation_format === "jsonl") {
@@ -155,6 +192,7 @@ function polygonBounds(polygons: number[][]): number[] | null {
  * body.
  */
 export function labelRegion(object: LabelObject, width: number, height: number): Region {
+  const attributes = attributeRows(object.data.attributes);
   const sx = 1000 / Math.max(1, width);
   const sy = 1000 / Math.max(1, height);
   const clamp = (value: number): number => Math.min(1000, Math.max(0, value));
@@ -169,6 +207,7 @@ export function labelRegion(object: LabelObject, width: number, height: number):
     geometry: bbox ? undefined : object.geometry,
     text: typeof object.data.text === "string" ? object.data.text : typeof object.data.content === "string" ?
       object.data.content : null,
+    ...(attributes.length ? { attributes } : {}),
   };
 }
 
@@ -228,8 +267,12 @@ export function compareLabels(before: LabelObject[], after: LabelObject[]): Labe
       canonical(old.data.document_annotation) === canonical(item.data.document_annotation));
     const recognition = candidates.filter(({ item }) => old.task === "text-recognition" && item.task === old.task &&
        item.category === old.category);
+    // A whole-image tag (a class, an answer) is the same label when its class is: its attributes may have changed.
+    const tags = candidates.filter(({ item }) => old.bbox === null && !old.polygons.length && item.bbox === null &&
+      !item.polygons.length && item.task === old.task && item.category === old.category);
     const same = recognition.length === 1 ? recognition[0] : fields.length === 1 ? fields[0] :
-      identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : null;
+      identities.length === 1 ? identities[0] : geometry.length === 1 ? geometry[0] : tags.length === 1 ? tags[0] :
+        null;
     if (same) { pairs.set(index, same.candidate); matched.add(same.candidate); }
   });
   // Imported COCO has no native shape IDs. Pair only a unique mutual best overlap.

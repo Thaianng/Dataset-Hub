@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 from psycopg.types.json import Jsonb
@@ -25,6 +26,7 @@ def check(response: requests.Response, status: int) -> requests.Response:
     return response
 
 
+@pytest.mark.usefixtures("no_workforce_quota")
 def test_review() -> None:
     assert not HubWorkforceLimit.objects.exists(), "Run in dev before activating real quotas"
     url = load_settings().database_url
@@ -94,15 +96,35 @@ def test_review() -> None:
         workforce = check(requests.get(root.removesuffix("/planning") + "/jobs",
             headers=headers[0], params={"page":1,"mine":"false","person":0,"status":"all"}, timeout=20),200).json()
         assert {person["id"] for person in workforce["candidates"]} == {users[2].pk, users[3].pk}
-        patch(0,{"stage":"acceptance","state":"completed"},403)
+        # Skipping a stage is refused as a workflow conflict, whoever asks.
+        patch(0,{"stage":"acceptance","state":"completed"},409)
         patch(1,{"stage":"acceptance","state":"completed"},409)
         check(requests.patch(endpoint + "/annotations", headers=headers[2], params={"action":"create"},
             json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),403)
+        # Submitted labels are locked for reviewers too; corrections go back through rejection.
         check(requests.patch(endpoint + "/annotations", headers=headers[1], params={"action":"create"},
-            json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),200)
+            json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),403)
         patch(1,{"stage":"annotation","state":"rejected","hub_rejected_frames":[99]},400)
         assert not HubRejectionCount.objects.filter(dataset_id=dataset).exists()
         rejected = {"stage":"annotation","state":"rejected","hub_rejected_frames":[0,1]}
+
+        def decide(actor: int, action: str) -> None:
+            """Per-image review: a rejection needs an open issue on the image, an approval needs it resolved."""
+            for frame in (0, 1):
+                open_issues = list(job.issues.filter(frame=frame, resolved=False).values_list("id", flat=True))
+                if action == "rejected" and not open_issues:
+                    check(requests.post(f"{base}/api/issues", headers=headers[actor], json={"job": job.pk, "frame": frame,
+                        "position": [1, 1, 5, 5], "message": "Correct this page"}, timeout=20), 201)
+                if action == "accepted":
+                    for issue in open_issues:
+                        check(requests.patch(f"{base}/api/issues/{issue}", headers=headers[actor], json={"resolved": True}, timeout=20), 200)
+                review_url = f"{base}/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/{frame}/review"
+                current = check(requests.get(review_url, headers=headers[actor], timeout=20), 200).json()
+                check(requests.post(review_url, headers=headers[actor], json={"revision": current["revision"],
+                    "action": action, "reason": ""}, timeout=20), 200)
+
+        patch(1,rejected,409)
+        decide(1,"rejected")
         patch(1,rejected,200)
         assert HubRejectionCount.objects.get(dataset_id=dataset,annotator_id=users[2].pk).count == 1
         patch(1,rejected,403)
@@ -112,48 +134,66 @@ def test_review() -> None:
         occupied = Job.objects.create(segment=Segment.objects.create(task=task, start_frame=0, stop_frame=1),
             stage="annotation", state="in progress", type="annotation", assignee=users[3])
         HubWorkforceLimit.objects.filter(pk=1).update(max_active_jobs=1)
+        decide(1,"rejected")
         patch(1,rejected,200)
         job.refresh_from_db()
-        assert job.assignee_id is None, "A full eligible annotator must not exceed active capacity"
+        # users[2] reached the rejection limit. Reassignment is a manager decision, still bounded by capacity.
+        assert job.assignee_id is None
+        patch(0,{"assignee":users[3].pk},409)
         check(requests.patch(f"{base}/api/jobs/{occupied.pk}", headers=headers[3],
             json={"stage":"validation","state":"new"}, timeout=20),200)
-        deadline = time.monotonic()+30
-        while job.assignee_id is None and time.monotonic()<deadline:
-            time.sleep(0.5)
-            job.refresh_from_db()
+        patch(0,{"assignee":users[3].pk},200)
+        job.refresh_from_db()
         assert job.assignee_id == users[3].pk
         HubWorkforceLimit.objects.filter(pk=1).update(max_active_jobs=100)
         assert HubRejectionCount.objects.get(dataset_id=dataset,annotator_id=users[2].pk).count == 2
         patch(2,{"stage":"validation","state":"new"},403)
         patch(3,{"stage":"validation","state":"new"},200)
+        patch(1,{"stage":"acceptance","state":"new"},409)
+        decide(1,"accepted")
         patch(1,{"stage":"acceptance","state":"new"},200)
         assert HubJobReview.objects.get(job=job).reviewed_by == users[1].pk
         check(requests.patch(endpoint + "/annotations", headers=headers[5], params={"action":"create"},
             json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),403)
         patch(1,{"state":"completed"},403)
-        patch(0,{"state":"completed"},403)
+        # Acceptance is a Hub administrator decision: the dataset manager sees the job but cannot accept it.
         manager_jobs = check(requests.get(root.removesuffix("/planning") + "/jobs",
             headers=headers[5], params={"page":1,"mine":"false","person":0,"status":"all"}, timeout=20),200).json()
-        assert manager_jobs["manager"] and any(item["can_review"] for item in manager_jobs["items"] if item["id"] == job.pk)
+        listed_job = next(item for item in manager_jobs["items"] if item["id"] == job.pk)
+        assert manager_jobs["manager"] and not listed_job["can_review"]
         check(requests.post(root.removesuffix("/planning") + f"/jobs/{job.pk}/review",
-            headers=headers[5], json={"action":"accept","frames":None}, timeout=20),200)
-        patch(5,rejected,200)
+            headers=headers[5], json={"action":"accept","frames":None}, timeout=20),403)
+        check(requests.post(root.removesuffix("/planning") + f"/jobs/{job.pk}/review",
+            headers=headers[0], json={"action":"accept","frames":None}, timeout=20),200)
+        # After acceptance, corrections start another review round instead of a direct rejection.
+        patch(0,rejected,409)
+        patch(0,{"stage":"validation","state":"new"},200)
+        assert not HubJobReview.objects.filter(job=job).exists()
+        decide(1,"rejected")
+        patch(1,rejected,200)
         patch(3,{"stage":"validation","state":"new"},200)
+        decide(1,"rejected")
         patch(1,rejected,200)
         job.refresh_from_db()
         assert job.assignee_id is None and job.state == "rejected"
         assert HubRejectionCount.objects.get(dataset_id=dataset,annotator_id=users[3].pk).count == 2
         team = check(requests.put(root + "/team", headers=headers[0], json={**team,
             "annotator_ids":[str(identities[2]),str(identities[3]),str(identities[4])]}, timeout=20),200).json()
+        # A returned job is not reassigned by the background team-change pass; the manager's allocation run does it.
         deadline = time.monotonic()+30
-        while job.assignee_id is None and time.monotonic()<deadline:
+        while True:
+            allocated = requests.post(root + "/assign", headers=headers[0],
+                json={"team_revision": team["revision"], "quota_revision": quota["revision"]}, timeout=30)
+            if allocated.status_code != 409 or "Retry allocation" not in allocated.text or time.monotonic() > deadline:
+                break
             time.sleep(0.5)
-            job.refresh_from_db()
-        assert job.assignee_id == users[4].pk, HubAllocation.objects.get(pk=dataset).error
+        assert check(allocated, 200).json() == {"assigned": 1, "waiting": 0}
+        job.refresh_from_db()
+        assert job.assignee_id == users[4].pk, "Only users[4] is below the rejection limit with free capacity"
         patch(4,{"state":"new"},200)
         patch(0,{"assignee":users[2].pk},409)
         assert job.segment.frame_count == 2
-        print("PASS: reviewer isolation, no stage skipping, label lock, document deduplication, reject threshold, acceptance proof, queued reassignment, no quota reset")
+        print("PASS: reviewer isolation, no stage skipping, label lock, per-image review, reject threshold, capacity-bounded reassignment, acceptance proof, another review round, no quota reset")
     finally:
         HubAllocation.objects.filter(pk=dataset).delete()
         HubRejectionCount.objects.filter(dataset_id=dataset).delete()
@@ -182,4 +222,7 @@ def test_review() -> None:
 
 
 if __name__ == "__main__":
-    test_review()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=False):
+        test_review()

@@ -234,7 +234,7 @@ def _delete_registry_and_gc(
 
 @router.delete("/v1/datasets/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_dataset(dataset_id: UUID, request: Request) -> None:
-    # Delete mapped Label Studio projects and this dataset's registry state.
+    # Delete this dataset's registry state.
     # Shared blobs remain intact while another dataset still references them;
     # see _hard_delete_and_gc()/collect_orphan_blobs_among().
     #
@@ -305,7 +305,7 @@ def restore_dataset(dataset_id: UUID, request: Request) -> DatasetResponse:
 def purge_dataset(dataset_id: UUID, request: Request) -> PurgeResult:
     """Permanently delete an eligible dataset from Trash.
 
-    This uses the same Label Studio cleanup, registry deletion, and scoped
+    This uses the same registry deletion and scoped
     blob garbage collection as direct deletion, but records dataset.purged.
     The server enforces delete_at because clients can bypass or disagree with
     the UI clock.

@@ -26,10 +26,6 @@ import type {
   IngestSourceItemSelectionResponse,
   IngestSourceItemsResponse,
   IngestSourceResponse,
-  LabelStudioProjectListResponse,
-  LabelStudioProjectStatusResponse,
-  LabelStudioProvisionRequest,
-  LabelStudioProvisionResponse,
   PiiScanItemResponse,
   PiiScanRunResponse,
   PrelabelRunResponse,
@@ -807,7 +803,7 @@ export function removeDatasetLink(datasetId: string, sourceId: string): Promise<
   });
 }
 
-// Xoá các project Label Studio đã ánh xạ rồi xoá registry của dataset
+// Xoá registry của dataset
 // (annotation_sets, image_aliases, ingest_*, versions). KHÔNG xoá blobs/images
 // nếu dataset khác vẫn dùng chung nội dung content-addressed đó.
 // Không dùng request<T>() vì response là 204 No Content (không có JSON để parse),
@@ -849,7 +845,7 @@ export function restoreDataset(datasetId: string): Promise<DatasetResponse> {
   });
 }
 
-// Hoàn tất một dataset đã ở Trash: xoá project Label Studio, registry và blob
+// Hoàn tất một dataset đã ở Trash: xoá registry và blob
 // mồ côi. Server tự kiểm delete_at đã qua chưa (409 nếu chưa) — không tin
 // frontend disable nút là đủ.
 export function purgeDataset(datasetId: string): Promise<PurgeResult> {
@@ -1396,37 +1392,6 @@ export function getDatasetActivity(
   const qs = query.toString();
   return request<ActivitySearchResponse>(
     `/v1/datasets/${encodeURIComponent(datasetId)}/activity${qs ? `?${qs}` : ""}`,
-  );
-}
-
-// ── Label Studio ────────────────────────────────────────────────────────────
-// `created_by` KHÔNG có trong body nào dưới đây: server lấy người thực hiện
-// từ chính API key đã xác thực, client không tự khai mình là ai.
-export function provisionLabelStudio(
-  datasetId: string,
-  body: LabelStudioProvisionRequest,
-): Promise<LabelStudioProvisionResponse> {
-  return request<LabelStudioProvisionResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/labelstudio/provision`,
-    { method: "POST", body: JSON.stringify(body) },
-  );
-}
-
-export function listLabelStudioProjects(
-  datasetId: string,
-  task?: string,
-): Promise<LabelStudioProjectListResponse> {
-  const query = task ? `?task=${encodeURIComponent(task)}` : "";
-  return request<LabelStudioProjectListResponse>(
-    `/v1/datasets/${encodeURIComponent(datasetId)}/labelstudio/projects${query}`,
-  );
-}
-
-export function getLabelStudioProjectStatus(
-  projectId: number,
-): Promise<LabelStudioProjectStatusResponse> {
-  return request<LabelStudioProjectStatusResponse>(
-    `/v1/labelstudio/projects/${projectId}/status`,
   );
 }
 

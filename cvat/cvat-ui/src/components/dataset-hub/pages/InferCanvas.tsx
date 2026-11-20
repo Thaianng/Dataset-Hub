@@ -15,7 +15,9 @@ export type Bbox = PredictedRegion["bbox_2d"];
  * with pixels scaled to 0-1000.
  */
 export type Region = { label: string; bbox_2d: Bbox | null; text: string | null; polygons?: number[][]; geometry?:
-string; number?: number };
+string; number?: number;
+/** Stored labels only: custom CVAT attributes as [name, display value] rows. */
+attributes?: [string, string][] };
 // Who moved the selection decides what scrolls: a box click scrolls the list, a list click scrolls the image.
 export type Selection = { index: number | null; from: "canvas" | "list" | "key"; seq: number };
 export const NO_SELECTION: Selection = { index: null, from: "key", seq: 0 };

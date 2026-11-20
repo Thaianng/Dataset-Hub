@@ -1,13 +1,17 @@
 """Exercise full-dataset provisioning against real CVAT, S3 and the active quota."""
 
+import hashlib
+import io
 import os
 import secrets
 import time
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
+from PIL import Image, ImageDraw
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
@@ -104,45 +108,54 @@ def check_saved_labels(root: str, headers: dict[str, str], annotator: dict[str, 
     freeze = {"dataset_id": dataset, "dataset_name": f"batch-check-{dataset}", "dataset_version": "draft",
         "created_by": "integration", "selector": {"dataset_id": dataset}}
     frozen = check(requests.post(f"{base}/api/dataset-hub/v1/versions", headers=headers, json=freeze, timeout=120), 201).json()
-    assert frozen["member_count"] == 4 and frozen["pending_annotation_sets"] > 0, frozen
+    # Unreviewed CVAT drafts never enter a version.
+    assert frozen["member_count"] == 4 and frozen["pending_annotation_sets"] == 0, frozen
     current = check(requests.get(annotations_url, headers=annotator, timeout=30), 200).json()
     changed = dict(current["shapes"][0])
     changed["attributes"] = [{"spec_id": attribute, "value": "<table><tr><td>edited</td></tr></table>"}]
     update = {**current, "shapes": [changed]}
-    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=update, timeout=30), 403)
+    # Before submission the job's team reviewers may correct labels alongside the annotator.
+    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=update, timeout=30), 200)
     check(requests.patch(annotations_url, headers=annotator, params={"action": "update"}, json=update, timeout=30), 200)
     check(requests.patch(job_url, headers=annotator, json={"stage": "validation", "state": "new"}, timeout=30), 200)
     current = check(requests.get(annotations_url, headers=reviewer, timeout=30), 200).json()
     assert len(current["shapes"]) == 2
     assert current["shapes"][1]["attributes"][0]["value"] == shapes[1]["attributes"][0]["value"]
+    # Submitted labels are locked for everyone; the reviewer approves each image, a Hub admin accepts the job.
     check(requests.patch(annotations_url, headers=annotator, params={"action": "update"}, json=current, timeout=30), 403)
-    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=current, timeout=30), 200)
+    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=current, timeout=30), 403)
+    check(requests.patch(job_url, headers=reviewer, json={"stage": "acceptance", "state": "new"}, timeout=30), 409)
+    for frame in range(job.segment.start_frame, job.segment.stop_frame + 1):
+        review_url = f"{base}/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/{frame}/review"
+        decision = check(requests.get(review_url, headers=reviewer, timeout=30), 200).json()
+        check(requests.post(review_url, headers=reviewer, json={"revision": decision["revision"],
+            "action": "accepted", "reason": ""}, timeout=30), 200)
     check(requests.patch(job_url, headers=reviewer, json={"stage": "acceptance", "state": "new"}, timeout=30), 200)
     check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=current, timeout=30), 403)
-    check(requests.patch(job_url, headers=reviewer, json={"stage": "acceptance", "state": "completed"}, timeout=30), 200)
+    check(requests.patch(job_url, headers=reviewer, json={"stage": "acceptance", "state": "completed"}, timeout=30), 403)
+    check(requests.patch(job_url, headers=headers, json={"stage": "acceptance", "state": "completed"}, timeout=30), 200)
     checkpoint = check(requests.post(f"{base}/api/dataset-hub/v1/versions", headers=headers,
         json={**freeze, "dataset_version": "accepted"}, timeout=120), 201).json()
     assert checkpoint["member_count"] == 4
     working = check(requests.post(image_url, headers=headers, json=selection, timeout=30), 200).json()
-    snapshot = check(requests.post(image_url, headers=headers, json={**selection, "version": "draft"}, timeout=30), 200).json()
+    draft = check(requests.post(image_url, headers=headers, json={**selection, "version": "draft"}, timeout=30), 200).json()
+    accepted = check(requests.post(image_url, headers=headers, json={**selection, "version": "accepted"}, timeout=30), 200).json()
     assert working["labels"][0]["label"]["annotations"][0]["text"] == changed["attributes"][0]["value"]
-    assert snapshot["labels"][0]["label"]["annotations"][0]["text"] == shapes[0]["attributes"][0]["value"]
+    # The version frozen before review keeps no CVAT labels; the accepted one holds the reviewed text.
+    assert draft["labels"] == [], draft["labels"]
+    assert accepted["labels"][0]["label"]["annotations"][0]["text"] == changed["attributes"][0]["value"]
     assert working["labels"][0]["review_status"] == "accepted"
-    print("PASS: Save, HTML content, untouched frame, stage permissions, stale editor guard, pending version and immutable history", flush=True)
+    print("PASS: Save, HTML content, untouched frame, stage permissions, stale editor guard, review gate and accepted-only versions", flush=True)
 
 
+@pytest.mark.usefixtures("active_workforce_quota")
 def test_provision_all() -> None:
     limit = HubWorkforceLimit.objects.get(pk=1)
     database_url = load_settings().database_url
     dataset = uuid4()
     identities = [uuid4() for _ in range(5)]
     users = []
-    with psycopg.connect(database_url) as connection:
-        hashes = [bytes(row[0]) for row in connection.execute("""SELECT DISTINCT i.content_sha256
-            FROM images i JOIN image_aliases a USING(content_sha256)
-            WHERE a.discarded_at IS NULL AND a.superseded_by IS NULL
-            ORDER BY i.content_sha256 LIMIT 4""").fetchall()]
-    assert len(hashes) == 4
+    hashes: list[bytes] = []
     root = f"http://cvat-server:8080/api/dataset-hub/v1/datasets/{dataset}"
     body = {"task": "object-detection", "labels": ["object"]}
     try:
@@ -157,10 +170,22 @@ def test_provision_all() -> None:
         with psycopg.connect(database_url) as connection:
             connection.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,'Batch check',%s)",
                 (dataset, f"batch-check-{dataset}", identities[0]))
-            for index, digest in enumerate(hashes):
-                connection.execute("""INSERT INTO image_aliases(alias_id,content_sha256,dataset_id,source_system,original_name,
-                    landing_key,batch_id,attrs,ingest_date) VALUES(%s,%s,%s,'test',%s,%s,'test','{}',CURRENT_DATE)""",
-                    (uuid4(), digest, dataset, f"page-{index}.png", f"test/{dataset}/{index}"))
+        # The test brings its own pages so it never depends on, or deletes, another dataset's images.
+        hub = "http://cvat-server:8080/api/dataset-hub/v1"
+        for index in range(4):
+            page = Image.new("RGB", (400, 300), "white")
+            ImageDraw.Draw(page).text((20, 20), f"{dataset}: page {index}", fill="black")
+            output = io.BytesIO()
+            page.save(output, format="PNG")
+            content = output.getvalue()
+            hashes.append(hashlib.sha256(content).digest())
+            upload = check(requests.post(hub + "/uploads/direct", headers=headers,
+                data={"dataset_id": str(dataset), "source_system": "test", "expand_archives": "false"},
+                files={"files": (f"page-{index}.png", content, "image/png")}, timeout=30), 200).json()
+            item = upload["items"][0]
+            check(requests.post(hub + "/ingest/commit", headers=headers, json={"dataset_id": str(dataset),
+                "batch_id": str(uuid4()), "source_system": "test",
+                "items": [{"landing_key": item["landing_key"], "original_name": item["original_name"]}]}, timeout=30), 200)
         check(requests.put(root + "/workforce/planning/team", headers=headers, json={
             "revision": 0, "manager_id": str(identities[4]), "reviewer_ids": [str(identities[4])],
             "annotator_ids": [str(value) for value in identities[2:4]]}, timeout=30), 200)
@@ -256,7 +281,7 @@ def test_provision_all() -> None:
         assert len(packed) == 2 and all(task["ready"] for task in packed), packed
         packed_jobs = Job.objects.filter(segment__task_id__in=[task["task_id"] for task in packed], type="annotation")
         assert sorted(job.segment.frame_count for job in packed_jobs.select_related("segment")) == [2, 2]
-        print("PASS: manager reviewed and accepted the same job; two complete documents distributed into two jobs")
+        print("PASS: team reviewer approved every image and a Hub admin accepted the job; two complete documents distributed into two jobs")
         print(f"PASS: queued promptly; 4 images -> 2 jobs; balanced {counts}; {2 - expected} queued; interrupted task resumed without duplicates")
     finally:
         with psycopg.connect(database_url) as connection:
@@ -280,4 +305,7 @@ def test_provision_all() -> None:
 
 
 if __name__ == "__main__":
-    test_provision_all()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=True):
+        test_provision_all()

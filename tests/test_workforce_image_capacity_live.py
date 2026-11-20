@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 
@@ -34,6 +35,7 @@ def wait_assignment(job: Job, person: int | None) -> None:
         time.sleep(1)
 
 
+@pytest.mark.usefixtures("active_workforce_quota")
 def test_image_capacity() -> None:
     original_limit = list(HubWorkforceLimit.objects.values())
     assert original_limit, "Activate global workforce capacity first"
@@ -109,7 +111,19 @@ def test_image_capacity() -> None:
             json={"stage": "validation", "state": "new"}, timeout=20)
         assert submitted.status_code == 200, submitted.text
         wait_assignment(jobs[2], users[1].pk)
-        rejected = requests.patch(f"{native}/{jobs[1].pk}", headers=admin, json={"state": "rejected"}, timeout=20)
+        # Returning a job needs an open issue and a rejection on each image. The annotator is full once
+        # jobs[2] arrived, so the returned job waits unassigned instead of exceeding their quota.
+        for frame in range(jobs[1].segment.start_frame, jobs[1].segment.stop_frame + 1):
+            issue = requests.post("http://cvat-server:8080/api/issues", headers=admin, json={"job": jobs[1].pk, "frame": frame,
+                "position": [1, 1, 5, 5], "message": "Correct this page"}, timeout=20)
+            assert issue.status_code == 201, issue.text
+            review_url = f"{root}/cvat/jobs/{jobs[1].pk}/frames/{frame}/review"
+            current = requests.get(review_url, headers=admin, timeout=20)
+            assert current.status_code == 200, current.text
+            decided = requests.post(review_url, headers=admin, json={"revision": current.json()["revision"],
+                "action": "rejected", "reason": ""}, timeout=20)
+            assert decided.status_code == 200, decided.text
+        rejected = requests.patch(f"{native}/{jobs[1].pk}", headers=admin, json={"stage": "annotation", "state": "rejected"}, timeout=20)
         assert rejected.status_code == 200, rejected.text
         jobs[1].refresh_from_db()
         assert jobs[1].assignee_id is None and jobs[1].state == "rejected"
@@ -127,7 +141,7 @@ def test_image_capacity() -> None:
             statuses = list(executor.map(assign, concurrent))
         assert sorted(statuses) == [200, 409], statuses
         assert list(HubWorkforceLimit.objects.values()) == original_limit
-        print("PASS: admin-only API, validation, stale revisions, cross-dataset image capacity, exact boundary, automatic queue drain, manual guard, submit/reject, concurrent assignment, unchanged global quota")
+        print("PASS: admin-only API, validation, stale revisions, cross-dataset image capacity, exact boundary, automatic queue drain, manual guard, submit/per-image reject, concurrent assignment, unchanged global quota")
     finally:
         HubAllocation.objects.filter(dataset_id__in=datasets).delete()
         HubRejectionCount.objects.filter(dataset_id__in=datasets).delete()
@@ -149,4 +163,7 @@ def test_image_capacity() -> None:
 
 
 if __name__ == "__main__":
-    test_image_capacity()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=True):
+        test_image_capacity()

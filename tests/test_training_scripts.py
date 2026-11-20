@@ -58,6 +58,10 @@ def test_multi_image_documents_and_source_changes(tmp_path: Path) -> None:
     assert all(record[key] == value for key, value in original.items())
     assert record["images"] == references
     label.write_text(json.dumps({**original, "answer": "13"}))
+    # The fingerprint reads file metadata, not contents. This rewrite keeps the size and can land in the
+    # same filesystem timestamp tick as the first write, so date it the way a later edit would be.
+    stat = label.stat()
+    os.utime(label, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
     assert source_fingerprint(folder) != before
     (folder / "images" / "p2.png").unlink()
     with pytest.raises(ValueError, match="missing image"):

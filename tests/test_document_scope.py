@@ -10,7 +10,7 @@ import pytest
 
 from storage_api.annotation_preview import parse_coco
 from storage_api.annotation_normalize import normalize_annotation
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.coco_validation import validate_coco
 from storage_api.comparison_artifacts import coco_rows
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, annotations_to_coco, coco_to_annotations

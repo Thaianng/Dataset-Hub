@@ -4,6 +4,7 @@ import os
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 from psycopg.types.json import Jsonb
 
@@ -11,12 +12,17 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
 
 from django.contrib.auth import get_user_model
+from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
 from cvat.apps.dataset_hub.workforce_review import eligible_annotators, team_for_task, transition
-from cvat.apps.engine.models import Data, HubRejectionCount, Job, Segment, Task
+from cvat.apps.engine.models import Data, HubFrameReview, HubFrameReviewEvent, HubRejectionCount, Job, Segment, Task
+from storage_api.app import app
 from storage_api.auth import hash_api_key
+from storage_api.database import DatabaseConnector
+from storage_api.deps import StorageContext
 from storage_api.settings import load_settings
 
 
+@pytest.mark.usefixtures("active_workforce_quota")
 def test_job_rejection_limit() -> None:
     identity = uuid4()
     identities = [uuid4() for _ in range(4)]
@@ -38,6 +44,18 @@ def test_job_rejection_limit() -> None:
         connection.execute("INSERT INTO workforce_team_drafts(dataset_id,configuration,updated_by) VALUES(%s,%s,%s)",
             (identity, Jsonb({"revision": 1, "manager_id": str(identities[3]), "reviewer_ids": [str(identities[2])],
                 "annotator_ids": [str(identities[0]), str(identities[1])]}), identities[3]))
+    settings = load_settings()
+    database = DatabaseConnector(settings.database_url, 1, 2)
+    database.open()
+    # Workflow checks read accounts and frame fingerprints through the Hub app; this check needs only its database.
+    app.state.storage = StorageContext(settings, database, None, None)
+
+    def reject_every_image() -> None:
+        """A return for correction needs a rejection decision on each image, as a reviewer records in CVAT."""
+        generation = database.working_state(identity).generation
+        for frame, fingerprint in annotation_fingerprints(job).items():
+            record_decision(job, frame, fingerprint, "rejected", "Open issues: fixture", users[2].pk, generation)
+
     try:
         team = team_for_task(task.pk)
         assert team is not None
@@ -46,9 +64,11 @@ def test_job_rejection_limit() -> None:
             HubRejectionCount.objects.create(dataset_id=identity, annotator_id=users[0].pk,
                 unit_key=f"job:{job.pk}", count=initial_count)
         for expected in range(initial_count + 1, team.rejection_limit + 1):
+            reject_every_image()
             result = transition(job, {"stage": "annotation", "state": "rejected", "hub_rejected_frames": [0, 1]}, users[2].pk)
             assert HubRejectionCount.objects.get(dataset_id=identity, annotator_id=users[0].pk).count == expected
-            expected_assignee = users[0].pk if expected < team.rejection_limit else users[1].pk
+            # At the limit the job is left for the manager to reassign; it never moves automatically.
+            expected_assignee = users[0].pk if expected < team.rejection_limit else None
             assert result["assignee"] == expected_assignee
             Job.objects.filter(pk=job.pk).update(stage="validation", state="new", assignee_id=expected_assignee)
             job.refresh_from_db()
@@ -56,9 +76,12 @@ def test_job_rejection_limit() -> None:
         assert users[0].pk in eligible_annotators(other, team)
         counter = HubRejectionCount.objects.get(dataset_id=identity, annotator_id=users[0].pk)
         assert counter.unit_key == f"job:{job.pk}" and counter.count == team.rejection_limit
-        print("PASS: one count per reject; original annotator retained below the active limit and blocked at the limit only for that job")
+        print("PASS: one count per reject; original annotator retained below the limit, job unassigned at the limit, block applies only to that job")
     finally:
+        HubFrameReviewEvent.objects.filter(job__segment__task=task).delete()
+        HubFrameReview.objects.filter(job__segment__task=task).delete()
         HubRejectionCount.objects.filter(dataset_id=identity).delete()
+        database.close()
         with psycopg.connect(load_settings().database_url) as connection:
             connection.execute("DELETE FROM cvat_tasks WHERE dataset_id=%s", (identity,))
             connection.execute("DELETE FROM workforce_team_drafts WHERE dataset_id=%s", (identity,))
@@ -72,4 +95,7 @@ def test_job_rejection_limit() -> None:
 
 
 if __name__ == "__main__":
-    test_job_rejection_limit()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=True):
+        test_job_rejection_limit()

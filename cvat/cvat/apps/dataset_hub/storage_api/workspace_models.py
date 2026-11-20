@@ -35,6 +35,8 @@ class ImageRevision(BaseModel):
 class ImageLabels(ImageRevision):
     annotation_format: str
     label: JsonValue
+    # {label name: [attribute definition]} recorded when the annotation set was stored.
+    attribute_definitions: dict[str, JsonValue] | None = None
 
 
 class ImageSummary(BaseModel):

@@ -2,6 +2,7 @@
 
 import io
 import os
+import time
 from threading import Thread
 from uuid import uuid4
 from wsgiref.simple_server import make_server, WSGIRequestHandler
@@ -98,21 +99,30 @@ def verify_release(storage, dataset, task, job, engagement_id, admin, review_fra
         review_frame(extra.pk,2)
         response=client.patch(f"/api/jobs/{extra.pk}", {"stage":"acceptance","state":"new"},format="json")
         assert response.status_code == 200, response.content
-        client.force_authenticate(user=admin)
-        response=client.patch(f"/api/jobs/{extra.pk}", {"state":"completed"},format="json")
-        assert response.status_code == 200, response.content
         storage.iceberg.ensure_table()
+        # An unfinished provisioning run must block publication. Insert it before the last acceptance,
+        # because the server's background publisher releases as soon as every job is accepted. Use a
+        # failed run: the server's provisioning worker would finish a queued one within two seconds.
         from psycopg.types.json import Jsonb
         from storage_api.errors import ConflictError
         with storage.database.comparison_connection() as db:
-            db.execute("INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state) VALUES(%s,%s,%s,'test','queued')",
+            db.execute("INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state,error) VALUES(%s,%s,%s,'test','failed','test')",
                 (dataset, Jsonb({"task": "object-detection", "labels": [], "target_jobs": 2,
                     "initial_task_count": 0, "engagement_id": engagement_id}), admin.pk))
-        try:
-            release_engagement(storage, engagement_id)
-            raise AssertionError("Queued provisioning must block accepted publication")
-        except ConflictError as error:
-            assert "Job creation is queued" in str(error), error
+        client.force_authenticate(user=admin)
+        response=client.patch(f"/api/jobs/{extra.pk}", {"state":"completed"},format="json")
+        assert response.status_code == 200, response.content
+        # release_engagement returns quietly while the server's publisher holds the dataset lock; retry.
+        for _ in range(40):
+            try:
+                release_engagement(storage, engagement_id)
+            except ConflictError as error:
+                assert "Job creation is failed" in str(error), error
+                break
+            assert HubDatasetEngagement.objects.get(pk=engagement_id).released_version is None, "Unfinished provisioning must block accepted publication"
+            time.sleep(0.25)
+        else:
+            raise AssertionError("Publication never reached the provisioning check")
         with storage.database.comparison_connection() as db:
             db.execute("UPDATE cvat_provision_runs SET state='completed' WHERE dataset_id=%s", (dataset,))
         release_engagement(storage, engagement_id)

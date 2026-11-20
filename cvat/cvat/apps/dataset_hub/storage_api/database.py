@@ -36,7 +36,7 @@ from storage_api.db import db_versioning
 from storage_api.db import garbage as db_garbage
 from storage_api.db import ingest_batches as db_ingest_batches
 from storage_api.db import ingest_sources as db_ingest_sources
-from storage_api.db import labelstudio as db_labelstudio
+from storage_api.db import dataset_lock as db_dataset_lock
 from storage_api.db import pii_scan as db_pii_scan
 from storage_api.db import prelabel as db_prelabel
 from storage_api.db import publish as db_publish
@@ -552,6 +552,9 @@ class DatabaseConnector:
     def normalization_images(self, hashes: list[bytes]) -> dict[str, NormalizationImage]:
         return db_assets.normalization_images(self._pool, hashes)
 
+    def image_dimensions(self, content_hashes: list[bytes]) -> dict[str, tuple[int, int]]:
+        return db_assets.image_dimensions(self._pool, content_hashes)
+
     # ── Nguồn ingest xa (NiFi kéo) ─────────────────────────────────────────────
     def create_source(
         self,
@@ -717,11 +720,6 @@ class DatabaseConnector:
         self, annotation_set_id: UUID
     ) -> AnnotationSetRow | None:
         return db_annotations.annotation_set_metadata(self._pool, annotation_set_id)
-
-    def latest_coco_annotation_set_location(
-        self, dataset_id: UUID, task: str
-    ) -> tuple[str, str] | None:
-        return db_annotations.latest_coco_annotation_set_location(self._pool, dataset_id, task)
 
     def active_coco_annotation_set_locations(
         self, dataset_id: UUID, task: str
@@ -1021,84 +1019,12 @@ class DatabaseConnector:
             self._pool, run_id, status, annotation_set_id, dataset_version, error_msg
         )
 
-    # ── Label Studio — phân mảnh project + hàng đợi sync (db/labelstudio.py) ──
-    def create_labelstudio_project(
-        self,
-        project_id: int,
-        dataset_id: UUID,
-        task: str,
-        created_by: str,
-        shard_index: int,
-        title: str,
-    ) -> None:
-        return db_labelstudio.create_labelstudio_project(
-            self._pool, project_id, dataset_id, task, created_by, shard_index, title
-        )
-
-    def labelstudio_project(self, project_id: int) -> dict[str, Any] | None:
-        return db_labelstudio.labelstudio_project(self._pool, project_id)
-
-    def labelstudio_project_dataset_id(self, project_id: int) -> UUID | None:
-        return db_labelstudio.labelstudio_project_dataset_id(self._pool, project_id)
-
-    def list_labelstudio_projects(
-        self, dataset_id: UUID, task: str | None = None
-    ) -> list[dict[str, Any]]:
-        return db_labelstudio.list_labelstudio_projects(self._pool, dataset_id, task)
-
-    def set_labelstudio_project_webhook(self, project_id: int, webhook_id: int) -> None:
-        return db_labelstudio.set_project_webhook(self._pool, project_id, webhook_id)
-
-    def labelstudio_open_shard(self, dataset_id: UUID, task: str) -> dict[str, Any] | None:
-        return db_labelstudio.open_shard(self._pool, dataset_id, task)
-
-    def labelstudio_next_shard_index(self, dataset_id: UUID, task: str) -> int:
-        return db_labelstudio.next_shard_index(self._pool, dataset_id, task)
-
-    def labelstudio_unassigned_image_hashes(
-        self, dataset_id: UUID, task: str, limit: int
-    ) -> list[bytes]:
-        return db_labelstudio.unassigned_dataset_image_hashes(
-            self._pool, dataset_id, task, limit
-        )
-
-    def assign_labelstudio_project_assets(
-        self, project_id: int, content_hashes: list[bytes]
-    ) -> None:
-        return db_labelstudio.assign_project_assets(self._pool, project_id, content_hashes)
-
-    def labelstudio_project_asset_hashes(self, project_id: int) -> list[bytes]:
-        return db_labelstudio.project_asset_hashes(self._pool, project_id)
-
-    def image_dimensions(self, content_hashes: list[bytes]) -> dict[str, tuple[int, int]]:
-        return db_labelstudio.image_dimensions(self._pool, content_hashes)
-
-    def request_labelstudio_sync(self, project_id: int, moment: datetime) -> None:
-        return db_labelstudio.request_sync(self._pool, project_id, moment)
-
-    def finish_labelstudio_sync(
-        self,
-        project_id: int,
-        claimed_request_at: datetime,
-        moment: datetime,
-        annotation_set_id: UUID | None,
-        error: str | None,
-    ) -> None:
-        return db_labelstudio.finish_sync(
-            self._pool, project_id, claimed_request_at, moment, annotation_set_id, error
-        )
-
+    # ── Dataset version lock (db/dataset_lock.py) ──
     def try_acquire_dataset_version_lock(self, dataset_id: UUID) -> Any | None:
-        return db_labelstudio.try_acquire_checkpoint_lock(self._pool, dataset_id)
+        return db_dataset_lock.try_acquire_checkpoint_lock(self._pool, dataset_id)
 
     def release_dataset_version_lock(self, connection: Any, dataset_id: UUID) -> None:
-        return db_labelstudio.release_checkpoint_lock(self._pool, connection, dataset_id)
-
-    def set_labelstudio_project_error(self, project_id: int, error: str | None) -> None:
-        return db_labelstudio.set_project_error(self._pool, project_id, error)
-
-    def delete_labelstudio_project(self, project_id: int) -> None:
-        return db_labelstudio.delete_labelstudio_project(self._pool, project_id)
+        return db_dataset_lock.release_checkpoint_lock(self._pool, connection, dataset_id)
 
     # ── PII scan (SEC-07) ────────────────────────────────────────────────────
     def try_acquire_pii_scan_worker_lock(self) -> Any | None:

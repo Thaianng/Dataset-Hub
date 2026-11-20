@@ -8,7 +8,7 @@ from pydantic import JsonValue
 from storage_api.archive_review_models import ArchiveReview, ArchiveEntry
 from storage_api.archive_review_store import review_entries
 from storage_api.archive_review_yolo import prepare_yolo
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.coco_validation import validate_coco
 from storage_api.deps import StorageContext
 from storage_api.ingest import run_batch

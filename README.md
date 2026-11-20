@@ -15,8 +15,8 @@ mô phỏng dev. Mọi lời gọi từ code là S3 API chuẩn nên đổi sang
   ở màn chi tiết gọi thẳng `/v1/assets/search`, không cache riêng.
 - CVAT phục vụ giao diện Hub, đăng nhập username/mật khẩu và gán nhãn.
   API token vẫn dùng cho các tích hợp; chỉ admin tạo tài khoản.
-  Label Studio phục vụ project lịch sử; đăng nhập SSO qua Keycloak có thể
-  cấu hình theo [hướng dẫn triển khai](DEPLOYMENT.md).
+  Đăng nhập SSO qua Keycloak có thể cấu hình theo
+  [hướng dẫn triển khai](DEPLOYMENT.md).
 
 Cấu trúc mã và cấu hình CVAT: [cvat/hub-infra/README.md](cvat/hub-infra/README.md).
 
@@ -312,8 +312,8 @@ NiFi không giữ credential của nguồn. Đăng ký nguồn bằng
 **Kéo xong KHÔNG tự tạo version.** Trước đây, khi mọi nguồn của một bộ resolve
 xong thì hệ thống tự đóng băng `v1` để người dán link rồi rời trang không phải
 quay lại bấm. Đường đó đã bỏ: nó gọi thẳng `freeze_version` nên không giữ
-dataset-version lock, không chốt draft Label Studio và không chờ prelabel dừng —
-tức là bỏ qua đúng ba hàng rào mà `POST /v1/versions` dựng lên. Giờ mọi version
+dataset-version lock và không chờ prelabel dừng — tức là bỏ qua đúng các hàng
+rào mà `POST /v1/versions` dựng lên. Giờ mọi version
 đều do người bấm **"Đồng bộ và đóng băng"** (tab Phiên bản) hoặc gọi
 `POST /v1/versions`, và luôn đi qua checkpoint đầy đủ. Bộ vừa ingest xong sẽ ở
 trạng thái chưa có snapshot nào cho tới lúc đó — đúng như tab Phiên bản hiển thị.
@@ -613,7 +613,7 @@ Ba credential khác nhau, đừng lẫn (xem `storage_api/app.py::authenticate`)
 | `X-API-Key` | một user thật trong `users` | UI, CLI, mọi route thường |
 | `X-Service-Key` | tiến trình nội bộ, KHÔNG đại diện ai | NiFi: `/v1/ingest/sources/*` |
 | cả hai đều được | dual-auth | `/v1/ingest/commit`, `/v1/{uploads,annotations}/presign` |
-| không có | route công khai | `/health`, `/docs`, webhook + media Label Studio |
+| không có | route công khai | `/health`, `/docs`, `/openapi.json` |
 
 Dual-auth là chỗ CLI và NiFi gặp nhau trên cùng một route: gửi service key thì
 đi đường tin cậy, gửi API key thì phải qua `require_owner` như mọi user khác.

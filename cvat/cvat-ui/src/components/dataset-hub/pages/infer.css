@@ -246,6 +246,10 @@ body.infer-resizing { cursor: col-resize; user-select: none; }
 .infer-block-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--color-foreground); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .infer-block-number { display: inline-grid; min-width: 22px; height: 20px; padding: 0 5px; place-items: center; border-radius: 4px; background: var(--box-color); color: #fff; font-size: 11px; font-weight: 600; }
 .infer-block-head code { margin-left: auto; color: var(--color-muted-foreground); font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
+.infer-block-attributes { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0 12px 8px; font-size: 12px; }
+.infer-block-attributes div { display: inline-flex; max-width: 100%; min-width: 0; border: 1px solid var(--color-border); border-radius: 6px; overflow: hidden; }
+.infer-block-attributes dt { padding: 1px 6px; background: var(--color-surface-sunken); color: var(--color-muted-foreground); font-weight: 500; white-space: nowrap; }
+.infer-block-attributes dd { margin: 0; padding: 1px 6px; color: var(--color-foreground); overflow-wrap: anywhere; }
 .infer-block-content { padding: 0 12px 10px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; overflow-x: auto; cursor: pointer; }
 .infer-block-content.clipped { max-height: 5.6em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
 .infer-block-content p, .infer-block-preview p { margin: 0 0 .4em; white-space: pre-wrap; }

@@ -8,7 +8,7 @@ import pytest
 from pydantic import JsonValue, ValidationError
 
 from storage_client.custom_labels import custom_to_coco, stream_custom_to_coco
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.coco_validation import validate_coco
 from storage_api.cvat_annotations import CVATAnnotationError, CVATDataMeta, CVATFrame, annotations_to_coco, coco_to_annotations
 from storage_api.cvat_label_bundle import partition_labels

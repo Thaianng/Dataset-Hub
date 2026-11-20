@@ -10,12 +10,13 @@ import pyarrow as arrow
 from pyarrow import parquet
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from storage_api.canonical_paths import canonical_image_path
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoDocument
 from storage_api.coco_validation import validate_coco
 from storage_api.errors import AnnotationValidationError
 from storage_api.normalization_contract import COCO_TASKS
 from storage_api.normalization_models import NormalizationImage, NormalizedAnnotation
 from storage_api.task_contracts import Conversation, validate_records
+from storage_api.cvat_attributes import ATTRIBUTE_DEFINITIONS_KEY, AttributeValueError, coco_definitions, definitions_json
 
 NORMALIZATION_VERSION = 1
 NORMALIZATION_KEY = "hub_normalization"
@@ -171,6 +172,15 @@ def coco_records(content: bytes, task: str) -> list[dict[str, JsonValue]]:
             )
         if task == "image-classification":
             if labels:
+                attributes: dict[str, JsonValue] = {}
+                for label in labels:
+                    name = categories[label.category_id]
+                    if label.attributes is not None:
+                        if attributes.get(name, label.attributes) != label.attributes:
+                            raise AnnotationValidationError(
+                                f"Image has two {name!r} tags with different attributes: image_id={image.id}"
+                            )
+                        attributes[name] = label.attributes
                 rows.append(
                     {
                         "file_name": image.file_name,
@@ -179,6 +189,7 @@ def coco_records(content: bytes, task: str) -> list[dict[str, JsonValue]]:
                                 categories[label.category_id] for label in labels
                             )
                         ),
+                        **({"attributes": attributes} if attributes else {}),
                     }
                 )
         elif task == "text-recognition":
@@ -187,7 +198,8 @@ def coco_records(content: bytes, task: str) -> list[dict[str, JsonValue]]:
                     raise AnnotationValidationError(
                         f"OCR COCO requires text: annotation_id={label.id}"
                     )
-                rows.append({"file_name": image.file_name, "text": label.text})
+                rows.append({"file_name": image.file_name, "text": label.text,
+                             **({"attributes": label.attributes} if label.attributes is not None else {})})
         elif task == "visual-question-answering":
             for label in labels:
                 field = label.document_annotation
@@ -200,6 +212,7 @@ def coco_records(content: bytes, task: str) -> list[dict[str, JsonValue]]:
                         "file_name": image.file_name,
                         "question": field.key,
                         "answer": label.text,
+                        **({"attributes": label.attributes} if label.attributes is not None else {}),
                     }
                 )
         else:
@@ -222,6 +235,13 @@ def normalize_annotation(
     label_scope = "page"
     if annotation_format == "coco":
         canonical = rewrite_coco(content, resolved, images)
+        try:
+            definitions = coco_definitions(JSON_OBJECT.validate_json(canonical))
+        except AttributeValueError as error:
+            raise AnnotationValidationError(str(error)) from error
+        if definitions:
+            # Record and per-image views drop COCO categories; CVAT provisioning reads the definitions here.
+            metadata = {**metadata, ATTRIBUTE_DEFINITIONS_KEY: definitions_json(definitions)}
         annotations = CocoDocument.model_validate_json(canonical).annotations
         scoped = [annotation for annotation in annotations if annotation.document_scope is not None]
         if scoped and (len(scoped) != len(annotations) or task != "key-information-extraction"):
@@ -241,6 +261,13 @@ def normalize_annotation(
             rewrite_record(row, resolved, images)
             for row in read_records(content, annotation_format)
         ]
+        for index, row in enumerate(rows, 1):
+            if row.get("attributes") not in (None, "", {}):
+                # Records cannot declare attribute types, so CVAT could not recreate them.
+                raise AnnotationValidationError(
+                    f"Record row {index} has attributes; upload these labels as COCO with "
+                    "categories[].attributes definitions and annotations[].attributes values"
+                )
         if task in COCO_TASKS:
             raise AnnotationValidationError(
                 f"Task={task} requires COCO or its supported spatial converter, not arbitrary record JSON"

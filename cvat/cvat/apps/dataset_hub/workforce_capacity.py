@@ -96,8 +96,11 @@ def guard_job_capacity(
             from cvat.apps.dataset_hub.workforce_review import transition
             request = serializer.context.get("request")
             actor = request.user.pk if request is not None else serializer.context.get("hub_actor_id")
+            requested_assignee = "assignee" in values
             if serializer.context.get("hub_version_restore") is not True:
                 values = transition(instance, values, actor)
+            # A rejection keeps the annotator only while they have room; otherwise the job waits for allocation.
+            returned = not requested_assignee and values.get("state") == "rejected" and values.get("assignee") is not None
             if values.get("state") in {"in progress", "completed", "rejected"} or values.get("stage") in {"validation", "acceptance"}:
                 Job.objects.filter(pk=instance.pk, hub_started_at=None).update(hub_started_at=timezone.now())
             instance.refresh_from_db()
@@ -121,16 +124,21 @@ def guard_job_capacity(
                 assigned = Job.objects.filter(active_annotation_jobs(), segment__task_id__in=task_ids,
                     type="annotation", assignee_id=target.assignee_id).exclude(pk=instance.pk)
                 count = assigned.count()
+                full = None
                 if count >= limit.max_active_jobs:
-                    raise CapacityConflict(f"Cannot assign job {instance.pk}: user {target.assignee_id} already has "
+                    full = (f"Cannot assign job {instance.pk}: user {target.assignee_id} already has "
                         f"{count} active Hub jobs; limit={limit.max_active_jobs}. Choose another annotator or leave the job unassigned.")
                 image_limit = image_capacities([target.assignee_id]).get(target.assignee_id)
-                if image_limit is not None:
+                if full is None and image_limit is not None:
                     images = sum(job.segment.frame_count for job in assigned.select_related("segment__task__data"))
                     incoming = instance.segment.frame_count
                     if images + incoming > image_limit:
-                        raise CapacityConflict(f"Cannot assign job {instance.pk}: user {target.assignee_id} has "
+                        full = (f"Cannot assign job {instance.pk}: user {target.assignee_id} has "
                             f"{images} active images/pages, job requires {incoming}, limit={image_limit}. "
                             "Choose another annotator or increase their image quota in Accounts.")
+                if full is not None:
+                    if not returned:
+                        raise CapacityConflict(full)
+                    values = {**values, "assignee": None}
             return handler(serializer, instance, values)
     return guarded

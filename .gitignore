@@ -6,7 +6,6 @@ __pycache__/
 .env
 IDP-Prelabel-Pipeline/*
 IDP-Training-Pipeline/
-labelstudio/*
 eval_dataset/
 .artifact-sratch
 .claude

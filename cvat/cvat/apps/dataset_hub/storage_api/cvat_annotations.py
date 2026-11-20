@@ -10,7 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, JsonValue
 
-from storage_api.coco_to_labelstudio import CocoDocument
+from storage_api.coco_document import CocoAnnotation, CocoDocument
+from storage_api.cvat_attributes import AttributeDefinition, AttributeValueError, cvat_values, typed_values
 from storage_api.cvat_content import CVATField
 from storage_client.custom_labels import MAX_CONTENT_CHARACTERS
 from storage_client.document_labels import DocumentValue
@@ -82,9 +83,25 @@ def object_category(category: str, fields: dict[str, CVATField], annotation_id: 
     return category
 
 
+CustomSpecs = dict[str, dict[str, tuple[int, AttributeDefinition]]]  # label name → attribute name → (spec id, definition)
+
+
+def custom_cvat_attributes(category: str, annotation: CocoAnnotation, custom: CustomSpecs | None) -> list[dict[str, JsonValue]]:
+    """CVAT values for every custom attribute of the label; COCO values missing from the annotation take the default."""
+    specs = (custom or {}).get(category)
+    if not specs:
+        return []
+    try:
+        values = cvat_values([definition for _, definition in specs.values()], annotation.attributes or {})
+    except AttributeValueError as error:
+        raise CVATAnnotationError(f"COCO annotation {annotation.id}: {error}") from error
+    return [{"spec_id": spec_id, "value": values[name]} for name, (spec_id, _) in specs.items()]
+
+
 def coco_to_shapes(
     documents: list[CocoDocument], references: dict[str, str],
     frames: list[CVATFrame], labels: dict[str, int], task: str, content_attributes: dict[str, int], fields: dict[str, CVATField],
+    custom: CustomSpecs | None = None,
 ) -> list[dict[str, JsonValue]]:
     positions = {frame_hash(frame.name): index for index, frame in enumerate(frames)}
     shapes: list[dict[str, JsonValue]] = []
@@ -133,6 +150,7 @@ def coco_to_shapes(
                 attributes = [{"spec_id": content_attributes[category], "value": text}]
                 if category in fields:
                     attributes.append({"spec_id": fields[category].attribute_id, "value": fields[category].key})
+            attributes = attributes + custom_cvat_attributes(category, annotation, custom)
             if annotation.cvat_geometry is not None:
                 if not annotation.cvat_geometry:
                     raise CVATAnnotationError(f"Empty native geometry: annotation_id={annotation.id}")
@@ -170,10 +188,38 @@ def coco_to_shapes(
     return shapes
 
 
+def custom_values(
+    label_id: int, attributes: list[dict[str, JsonValue]], custom: dict[int, dict[int, AttributeDefinition]], owner: str,
+) -> tuple[dict[str, JsonValue] | None, list[dict[str, JsonValue]]]:
+    """Split native values into the label's typed custom attributes and the content/kie_key rest."""
+    definitions = custom.get(label_id, {})
+    raw: dict[str, str] = {}
+    rest: list[dict[str, JsonValue]] = []
+    for attribute in attributes:
+        spec_id = attribute.get("spec_id")
+        definition = definitions.get(spec_id) if isinstance(spec_id, int) else None
+        if definition is None:
+            rest.append(attribute)
+            continue
+        value = attribute.get("value")
+        if not isinstance(value, str) or definition.name in raw:
+            raise CVATAnnotationError(f"{owner}: attribute {definition.name!r} must have one text value")
+        raw[definition.name] = value
+    if not definitions:
+        return None, rest
+    try:
+        return typed_values(list(definitions.values()), raw), rest
+    except AttributeValueError as error:
+        raise CVATAnnotationError(f"{owner}: {error}") from error
+
+
 def annotations_to_coco(
     annotations: CVATAnnotations, meta: CVATDataMeta, labels: dict[int, str],
     active_hashes: set[str], content_attributes: dict[int, int], fields: dict[int, CVATField],
+    custom: dict[int, dict[int, AttributeDefinition]] | None = None,
 ) -> tuple[bytes, list[str]]:
+    """``custom`` maps label id → CVAT spec id → definition for attributes other than content/kie_key."""
+    custom = custom or {}
     if annotations.tracks:
         raise CVATAnnotationError("Image checkpoint does not support video tracks")
     images: list[dict[str, JsonValue]] = []
@@ -208,8 +254,11 @@ def annotations_to_coco(
         if first.label_id not in labels:
             raise CVATAnnotationError(f"Unknown CVAT label: label_id={first.label_id}")
         texts: set[str] = set()
+        values: list[dict[str, JsonValue] | None] = []
         for shape in shapes:
-            for attribute in shape.attributes:
+            shape_values, rest = custom_values(shape.label_id, shape.attributes, custom, f"shape_id={shape.id}")
+            values.append(shape_values)
+            for attribute in rest:
                 definition = fields.get(shape.label_id)
                 if definition is not None and attribute.get("spec_id") == definition.attribute_id:
                     if attribute.get("value") != definition.key:
@@ -220,6 +269,8 @@ def annotations_to_coco(
                 texts.add(attribute["value"])
         if len(texts) > 1:
             raise CVATAnnotationError("Grouped polygons have conflicting content values")
+        if any(item != values[0] for item in values):
+            raise CVATAnnotationError(f"Grouped polygons have conflicting attribute values: shape_id={first.id}")
         if labels[first.label_id] == "QA":
             raise CVATAnnotationError(f"QA must be a whole-page tag, not a shape: shape_id={first.id}")
         field: DocumentValue | None = None
@@ -247,15 +298,18 @@ def annotations_to_coco(
             "segmentation": [polygon for item in geometries for polygon in item.polygons],
             "area": sum(item.area for item in geometries), "iscrowd": 0,
             **({"text": field.value, "document_annotation": {"kind": field.kind, "key": field.key}} if field is not None else {"text": next(iter(texts))} if texts else {}),
+            **({"attributes": values[0]} if values[0] is not None else {}),
         })
     for tag in annotations.tags:
         if tag.frame not in keep:
             continue
         if tag.label_id not in labels:
             raise CVATAnnotationError(f"Unknown CVAT tag label: label_id={tag.label_id}")
+        tag_values, rest = custom_values(tag.label_id, tag.attributes, custom, f"tag_id={tag.id}")
+        typed = {"attributes": tag_values} if tag_values is not None else {}
         definition = fields.get(tag.label_id)
         if definition is not None:
-            attributes = {attribute.get("spec_id"): attribute.get("value") for attribute in tag.attributes}
+            attributes = {attribute.get("spec_id"): attribute.get("value") for attribute in rest}
             if set(attributes) - {content_attributes.get(tag.label_id), definition.attribute_id} or tag.group:
                 raise CVATAnnotationError(f"Unsupported KIE field attributes: tag_id={tag.id}")
             if definition.attribute_id in attributes and attributes[definition.attribute_id] != definition.key:
@@ -265,29 +319,32 @@ def annotations_to_coco(
                 raise CVATAnnotationError(f"KIE field requires a text content attribute: tag_id={tag.id}")
             converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
                 "text": value, "document_annotation": {"kind": "kie", "key": definition.key},
-                **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
+                **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {}), **typed})
             continue
-        if not tag.attributes and not tag.group and labels[tag.label_id] not in {"OCR", "KIE", "QA"}:
+        if not rest and not tag.group and labels[tag.label_id] not in {"OCR", "KIE", "QA"}:
             converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
-                "label_task": "image-classification", **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
+                "label_task": "image-classification", **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {}), **typed})
             continue
         content_id = content_attributes.get(tag.label_id)
-        if len(tag.attributes) != 1 or tag.attributes[0].get("spec_id") != content_id or tag.group:
+        if len(rest) != 1 or rest[0].get("spec_id") != content_id or tag.group:
             raise CVATAnnotationError(f"KIE/QA tag requires a content attribute and no group: tag_id={tag.id}")
-        value = tag.attributes[0].get("value")
+        value = rest[0].get("value")
         if not isinstance(value, str):
             raise CVATAnnotationError(f"KIE/QA tag content must be JSON text: tag_id={tag.id}")
         if labels.get(tag.label_id) == "OCR":
             converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
-                "text": value, **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
+                "text": value, **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {}), **typed})
             continue
         field = DocumentValue.model_validate_json(value)
         if labels.get(tag.label_id) != field.kind.upper():
             raise CVATAnnotationError(f"KIE/QA tag category does not match kind: tag_id={tag.id}")
         converted.append({"id": len(converted) + 1, "image_id": tag.frame, "category_id": tag.label_id,
             "text": field.value, "document_annotation": {"kind": field.kind, "key": field.key},
-            **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {})})
-    document = {"images": images, "annotations": converted, "categories": [{"id": key, "name": value} for key, value in sorted(labels.items())]}
+            **({"cvat_tag_ids": [tag.id]} if tag.id is not None else {}), **typed})
+    document = {"images": images, "annotations": converted, "categories": [
+        {"id": key, "name": value, **({"attributes": [definition.model_dump(mode="json") for definition in custom[key].values()]}
+                                      if custom.get(key) else {})}
+        for key, value in sorted(labels.items())]}
     return json.dumps(document, separators=(",", ":"), sort_keys=True).encode(), hashes
 
 
@@ -346,9 +403,10 @@ def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
 def coco_to_annotations(
     documents: list[CocoDocument], references: dict[str, str], frames: list[CVATFrame],
     labels: dict[str, int], task: str, content_attributes: dict[str, int], fields: dict[str, CVATField],
+    custom: CustomSpecs | None = None,
 ) -> CVATAnnotations:
     """Restore spatial KIE and legacy page fields through the same native Save payload."""
-    shapes = coco_to_shapes(documents, references, frames, labels, task, content_attributes, fields)
+    shapes = coco_to_shapes(documents, references, frames, labels, task, content_attributes, fields, custom)
     field_labels = {field.key: name for name, field in fields.items()}
     positions = {frame_hash(frame.name): index for index, frame in enumerate(frames)}
     tags: list[CVATTag] = []
@@ -367,7 +425,8 @@ def coco_to_annotations(
                 digest = references.get(images[annotation.image_id])
                 if digest in positions:
                     category = object_category(categories[annotation.category_id], fields, annotation.id)
-                    tags.append(CVATTag(frame=positions[digest], label_id=labels[category], attributes=[]))
+                    tags.append(CVATTag(frame=positions[digest], label_id=labels[category],
+                        attributes=custom_cvat_attributes(category, annotation, custom)))
                 continue
             if field is None and categories.get(annotation.category_id) == "OCR" and annotation.bbox is None and not annotation.segmentation and annotation.cvat_geometry is None:
                 if annotation.image_id not in images:
@@ -378,7 +437,8 @@ def coco_to_annotations(
                 if annotation.text is None or len(annotation.text) > MAX_CONTENT_CHARACTERS or "OCR" not in labels or "OCR" not in content_attributes:
                     raise CVATAnnotationError(f"OCR requires text up to {MAX_CONTENT_CHARACTERS} characters and an OCR content attribute: id={annotation.id}")
                 tags.append(CVATTag(frame=positions[digest], label_id=labels["OCR"],
-                    attributes=[{"spec_id": content_attributes["OCR"], "value": annotation.text}]))
+                    attributes=[{"spec_id": content_attributes["OCR"], "value": annotation.text}]
+                    + custom_cvat_attributes("OCR", annotation, custom)))
                 continue
             if field is None:
                 continue
@@ -403,5 +463,6 @@ def coco_to_annotations(
                 raise CVATAnnotationError(f"KIE/QA value exceeds native content limit: id={annotation.id}")
             tags.append(CVATTag(frame=positions[digest], label_id=labels[category],
                 attributes=[{"spec_id": content_attributes[category], "value": value}] +
-                ([{"spec_id": fields[category].attribute_id, "value": fields[category].key}] if category in fields else [])))
+                ([{"spec_id": fields[category].attribute_id, "value": fields[category].key}] if category in fields else [])
+                + custom_cvat_attributes(category, annotation, custom)))
     return CVATAnnotations(version=0, shapes=[CVATShape.model_validate(shape) for shape in shapes], tags=tags, tracks=[])

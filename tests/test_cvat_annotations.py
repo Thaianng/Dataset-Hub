@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from storage_api.coco_to_labelstudio import parse_coco_documents
+from storage_api.coco_document import parse_coco_documents
 from storage_api.cvat_annotations import (
     CVATAnnotationError, CVATAnnotations, CVATDataMeta, CVATFrame,
     annotations_to_coco, coco_to_shapes, frame_hash,

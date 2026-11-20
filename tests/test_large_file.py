@@ -492,7 +492,7 @@ def test_lifecycle_includes_abort_incomplete_multipart() -> None:
     import ast
     import pathlib
 
-    source = pathlib.Path("infra/viettel/apply_lifecycle.py").read_text()
+    source = (pathlib.Path(__file__).resolve().parents[1] / "infra/viettel/apply_lifecycle.py").read_text()
     assert "AbortIncompleteMultipartUpload" in source
     assert "DaysAfterInitiation" in source
     ast.parse(source)
@@ -505,7 +505,7 @@ def test_lifecycle_still_merges_other_systems_rules() -> None:
     """
     import pathlib
 
-    source = pathlib.Path("infra/viettel/apply_lifecycle.py").read_text()
+    source = (pathlib.Path(__file__).resolve().parents[1] / "infra/viettel/apply_lifecycle.py").read_text()
     assert "get_bucket_lifecycle_configuration" in source
     assert "other_rules" in source
     assert "[*other_rules, *our_rules]" in source
