@@ -6,10 +6,12 @@ existing job assignments are never changed. The previous quota draft is restored
 
 import os
 import secrets
+import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 from psycopg.types.json import Jsonb
@@ -33,6 +35,7 @@ def check(response: requests.Response, status: int) -> requests.Response:
     return response
 
 
+@pytest.mark.usefixtures("no_workforce_quota")
 def test_capacity_live() -> None:
     assert not HubWorkforceLimit.objects.exists(), "Run this fixture before activating a production quota"
     url = load_settings().database_url
@@ -59,6 +62,7 @@ def test_capacity_live() -> None:
         admin, reviewer, worker = users
         token = Token.objects.create(user=admin).key
         headers = {"Authorization": "Token " + token}
+        worker_headers = {"Authorization": "Token " + Token.objects.create(user=worker).key}
         base = "http://cvat-server:8080"
         root = f"{base}/api/dataset-hub/v1/datasets/{dataset}/workforce/planning"
         with psycopg.connect(url) as db:
@@ -107,7 +111,16 @@ def test_capacity_live() -> None:
         quota = check(requests.put(root + "/quota", headers=headers, json={"revision": lower["revision"],
             "max_active_jobs": capacity, "max_rejections_per_unit": 3}, timeout=20), 200).json()
         body = {"team_revision": team["revision"], "quota_revision": quota["revision"]}
-        allocated = check(requests.post(root + "/assign", headers=headers, json=body, timeout=30), 200).json()
+
+        def assign(payload: dict[str, object]) -> requests.Response:
+            # Background allocation holds the dataset lock briefly; the API asks callers to retry.
+            deadline = time.monotonic() + 30
+            while True:
+                response = requests.post(root + "/assign", headers=headers, json=payload, timeout=30)
+                if response.status_code != 409 or "Retry allocation" not in response.text or time.monotonic() > deadline:
+                    return response
+                time.sleep(0.5)
+        allocated = check(assign(body), 200).json()
         assert allocated == {"assigned": 0, "waiting": 2}, allocated
         unassigned = Job.objects.filter(segment__task=task, assignee_id=None).first()
         serializer = JobWriteSerializer(unassigned, data={"assignee": worker.pk}, partial=True)
@@ -120,18 +133,22 @@ def test_capacity_live() -> None:
         check(requests.put(f"{base}/api/dataset-hub/v1/datasets/{dataset}/workforce/jobs/{unassigned.pk}/assignee",
             headers=headers, json={"assignee_id": worker.pk}, timeout=20), 409)
         assigned = Job.objects.filter(segment__task=task, assignee=worker).first()
-        check(requests.patch(f"{base}/api/jobs/{assigned.pk}", headers=headers,
+        # Only the assigned annotator may submit a job for review.
+        check(requests.patch(f"{base}/api/jobs/{assigned.pk}", headers=worker_headers,
             json={"stage": "validation", "state": "new"}, timeout=20), 200)
-        allocated = check(requests.post(root + "/assign", headers=headers, json=body, timeout=30), 200).json()
+        allocated = check(assign(body), 200).json()
         assert allocated["assigned"] in {0, 1} and allocated["waiting"] == 1, allocated
         assert Job.objects.filter(segment__task=task, assignee=worker, stage="annotation").count() == capacity
         check(requests.patch(f"{base}/api/jobs/{assigned.pk}", headers=headers,
             json={"state": "rejected"}, timeout=20), 409)
         assigned.refresh_from_db()
         assert assigned.stage == "validation" and assigned.state == "new"
-        check(requests.post(root + "/assign", headers=headers, json={**body, "team_revision": 9999}, timeout=20), 409)
+        check(assign({**body, "team_revision": 9999}), 409)
         check(requests.patch(f"{base}/api/jobs/{assigned.pk}", headers=headers,
-            json={"assignee": None, "state": "rejected"}, timeout=20), 200)
+            json={"assignee": None, "state": "rejected"}, timeout=20), 400)
+        # The API keeps an assignee through review; a job can still lose it (for example its account is
+        # removed), and allocation must then leave it in review.
+        Job.objects.filter(pk=assigned.pk).update(assignee=None)
         pending = check(requests.get(root + "/preview", headers=headers, timeout=20), 200).json()
         assert assigned.pk not in {item["job_id"] for item in pending["items"]}, "Allocation must not take jobs out of the review stage"
         print("PASS: native concurrent quota enforcement, no over-allocation, capacity released on submit, actual allocation after release, rejected-job capacity, stale revision rejection")
@@ -159,4 +176,7 @@ def test_capacity_live() -> None:
 
 
 if __name__ == "__main__":
-    test_capacity_live()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=False):
+        test_capacity_live()

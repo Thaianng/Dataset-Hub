@@ -5,6 +5,7 @@ import secrets
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 
@@ -31,6 +32,7 @@ def check(response: requests.Response, status: int) -> requests.Response:
     return response
 
 
+@pytest.mark.usefixtures("active_workforce_quota")
 def test_transfer() -> None:
     base = "http://cvat-server:8080/api"
     dataset = uuid4()
@@ -159,4 +161,7 @@ def test_transfer() -> None:
 
 
 if __name__ == "__main__":
-    test_transfer()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=True):
+        test_transfer()

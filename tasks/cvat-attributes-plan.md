@@ -88,7 +88,7 @@ Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Uploa
 - [x] 3. Viewer và so sánh version
 - [x] Gỡ code Label Studio
 - [x] 4. Hợp đồng upload
-- [ ] Checkpoint B
+- [x] Checkpoint B
 - [ ] 5. (đợt sau, chờ xác nhận) Dataset mới không tự tạo nhãn OCR/KIE/QA
 
 ## Ghi chú Checkpoint A (2026-11-19)
@@ -111,3 +111,10 @@ Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Uploa
 - `metadata.attribute_definitions` do server đặt; client gửi lên → 422.
 - Cập nhật một phần giữ định nghĩa của lớp không bị đụng; khai lại một lớp với định nghĩa khác → 422.
 - Sửa lỗi có sẵn ở `merge_coco`: category gộp theo id nên lớp mới trùng id đổi nhãn của ảnh không sửa (vd. `paragraph` → `stamp`); nay gộp theo tên.
+
+## Checkpoint B (2026-11-20)
+- Round-trip thật, nay thành test live `tests/test_cvat_attribute_review_live.py`: tạo thuộc tính `quality` ngay trên nhãn CVAT → gán giá trị → version chụp trước khi duyệt không có nhãn CVAT → annotator nộp, reviewer duyệt từng ảnh, admin nghiệm thu → version có giá trị và định nghĩa (`attribute_definitions`) → gỡ phân công, dựng task mới: spec và giá trị trở lại → sửa, duyệt lại → `versions/diff` chỉ báo ảnh đã sửa, blurry → clear.
+- Toàn bộ test trên stack riêng một lượt: 593 qua, 33 bỏ qua, 7 hỏng. Cả 7 đều do môi trường: annotation_concurrency (2 test, cần `CVAT_POSTGRES_APPLICATION_NAME`), assignment_recovery (`/tmp/roles-fixture.json`), dataset_delete_admin (`CVAT_DELETE_ADMIN_FIXTURE`), catalog_filters (cần 2 task đã import), partner_frame_review (server phải chạy với `S3_KEY_PREFIX=partner-release-test/`), document_cvat (cần 3 ảnh trong storage gắn CVAT; qua sau khi nạp ảnh mẫu). Quota trả về đúng trạng thái cũ sau lượt chạy.
+- UI: `tsc --noEmit` và eslint trên các file đã đổi đều sạch.
+- Test workforce khai báo trạng thái quota cần (`no_workforce_quota` / `active_workforce_quota` trong `tests/conftest.py`, dùng `tests/workforce_quota.py`), nên chạy được cả bộ theo thứ tự bất kỳ.
+- Sửa lỗi sản phẩm: reviewer trả job về khi annotator đã đầy quota (job hoặc ảnh) bị chặn 409. Nay job trả về để trống người nhận, chờ phân bổ; gán tay cho người đã đầy vẫn 409.

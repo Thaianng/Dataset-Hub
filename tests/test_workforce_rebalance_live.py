@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 from psycopg.types.json import Jsonb
@@ -24,6 +25,7 @@ from storage_api.database import DatabaseConnector
 from storage_api.settings import load_settings
 
 
+@pytest.mark.usefixtures("no_workforce_quota")
 def test_rebalance() -> None:
     assert not HubWorkforceLimit.objects.exists(), "Use a dev environment without an activated quota"
     url = load_settings().database_url
@@ -60,13 +62,14 @@ def test_rebalance() -> None:
         assert Job.objects.filter(segment__task=task, assignee=users[2]).count() == 4
         assert Job.objects.filter(segment__task=task, assignee=None).count() == 2
         fixed = Job.objects.filter(segment__task=task, assignee=users[2]).first()
-        serializer = JobWriteSerializer(fixed, data={"state": "in progress"}, partial=True)
+        # Workflow changes need an actor; the assigned annotator starts and pauses its own job.
+        serializer = JobWriteSerializer(fixed, data={"state": "in progress"}, partial=True, context={"hub_actor_id": users[2].pk})
         serializer.is_valid(raise_exception=True)
         serializer.save()
         fixed.refresh_from_db()
         assert fixed.hub_started_at is not None
         # Returning to new must not make previously started work movable.
-        serializer = JobWriteSerializer(fixed, data={"state": "new"}, partial=True)
+        serializer = JobWriteSerializer(fixed, data={"state": "new"}, partial=True, context={"hub_actor_id": users[2].pk})
         serializer.is_valid(raise_exception=True)
         serializer.save()
         frames = list(Job.objects.filter(segment__task=task).order_by("id").values_list("id", "segment_id", "segment__start_frame", "segment__stop_frame"))
@@ -134,4 +137,7 @@ def test_rebalance() -> None:
 
 
 if __name__ == "__main__":
-    test_rebalance()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=False):
+        test_rebalance()

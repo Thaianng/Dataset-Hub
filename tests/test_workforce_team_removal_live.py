@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 import django
+import pytest
 import psycopg
 import requests
 
@@ -32,6 +33,7 @@ def wait_for_assignee(job: Job, assignee_id: int | None) -> None:
         time.sleep(1)
 
 
+@pytest.mark.usefixtures("active_workforce_quota")
 def test_team_removal() -> None:
     assert HubWorkforceLimit.objects.exists(), "Activate a workforce quota before this integration test"
     database_url = load_settings().database_url
@@ -159,5 +161,8 @@ def test_team_removal() -> None:
 
 
 if __name__ == "__main__":
-    test_team_removal()
+    from workforce_quota import workforce_quota
+
+    with workforce_quota(active=True):
+        test_team_removal()
     print("PASS: explicit handoff, untouched rebalancing, full-quota guard, waiting queue drained, task/job IDs preserved")

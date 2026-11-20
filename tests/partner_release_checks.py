@@ -98,16 +98,18 @@ def verify_release(storage, dataset, task, job, engagement_id, admin, review_fra
         review_frame(extra.pk,2)
         response=client.patch(f"/api/jobs/{extra.pk}", {"stage":"acceptance","state":"new"},format="json")
         assert response.status_code == 200, response.content
-        client.force_authenticate(user=admin)
-        response=client.patch(f"/api/jobs/{extra.pk}", {"state":"completed"},format="json")
-        assert response.status_code == 200, response.content
         storage.iceberg.ensure_table()
+        # Queue the run before the last acceptance: the server's background publisher
+        # releases the engagement as soon as every job is accepted.
         from psycopg.types.json import Jsonb
         from storage_api.errors import ConflictError
         with storage.database.comparison_connection() as db:
             db.execute("INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state) VALUES(%s,%s,%s,'test','queued')",
                 (dataset, Jsonb({"task": "object-detection", "labels": [], "target_jobs": 2,
                     "initial_task_count": 0, "engagement_id": engagement_id}), admin.pk))
+        client.force_authenticate(user=admin)
+        response=client.patch(f"/api/jobs/{extra.pk}", {"state":"completed"},format="json")
+        assert response.status_code == 200, response.content
         try:
             release_engagement(storage, engagement_id)
             raise AssertionError("Queued provisioning must block accepted publication")
