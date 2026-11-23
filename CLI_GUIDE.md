@@ -414,6 +414,40 @@ dataset-hub \
 
 ## 12. Định dạng nhãn
 
+**COCO JSON là định dạng chuẩn.** Một file COCO chứa được box, polygon, tag cho
+cả ảnh (annotation không có `bbox`) và thuộc tính tuỳ ý; vào CVAT ra đúng các nhãn
+và thuộc tính đó, sync ngược về cũng giữ nguyên. Các định dạng khác trong bảng dưới
+vẫn được nhận để không làm gãy dữ liệu và script cũ, nhưng muốn có thuộc tính thì
+phải dùng COCO.
+
+```json
+{
+  "images": [{"id": 1, "file_name": "hoa-don-001.png"}],
+  "categories": [
+    {"id": 1, "name": "paragraph", "attributes": [
+      {"name": "quality", "input_type": "select", "mutable": true, "default_value": "clear", "values": ["clear", "blurry"]}
+    ]},
+    {"id": 2, "name": "invoice"}
+  ],
+  "annotations": [
+    {"id": 1, "image_id": 1, "category_id": 1, "bbox": [20, 30, 100, 150], "attributes": {"quality": "blurry"}},
+    {"id": 2, "image_id": 1, "category_id": 2}
+  ]
+}
+```
+
+`input_type` là `select`, `radio`, `checkbox`, `number` hoặc `text`. Giá trị sai
+kiểu bị từ chối ngay lúc upload. Không dùng tên thuộc tính `content` và `kie_key`
+(Hub dành cho chữ OCR và khoá KIE).
+
+Loại nhãn chung để chọn cho dataset: `object-detection` (cả vùng chữ),
+`image-segmentation`, `image-classification`, `text-recognition`,
+`key-information-extraction`, `visual-question-answering`, `image-text-to-text`.
+Tên cũ `text-detection`, `zero-shot-object-detection` vẫn được nhận và lưu thành
+`object-detection`; `zero-shot-image-classification` lưu thành
+`image-classification`. Các loại ít dùng khác vẫn nhận qua API nhưng không hiện
+trong danh sách chọn.
+
 Hệ thống phân biệt **định dạng đầu vào** và **định dạng lưu để đồng bộ CVAT**.
 Custom và YOLO được chuyển sang COCO khi nhập. Việc API chấp nhận lưu một định
 dạng không có nghĩa định dạng đó đã có bộ chuyển đổi sang job CVAT.
@@ -425,7 +459,7 @@ dạng không có nghĩa định dạng đó đã có bộ chuyển đổi sang 
 | YOLO TXT | Mỗi ảnh một `.txt`, mỗi dòng `class_id center_x center_y width height` chuẩn hóa `0–1`; `data.yaml`/`data.yml` khai báo `names` | Archive UI với định dạng YOLO; CLI `update` chưa nhận YOLO trực tiếp | Có, qua COCO; hiện chỉ object detection |
 | Pascal VOC XML | Mỗi ảnh một `.xml` chứa bounding box | API upload nhãn tầng thấp | Chưa có chuyển đổi trực tiếp sang job CVAT |
 | Mask PNG | Mỗi ảnh một mask `.png` | API upload nhãn tầng thấp | Chưa có chuyển đổi trực tiếp sang job CVAT |
-| JSONL/NDJSON | Một file, mỗi dòng một bản ghi JSON | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| JSONL/NDJSON | Một file, mỗi dòng một bản ghi JSON; không mang được thuộc tính | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Có cho OCR, phân loại và VQA; task khác chưa |
 | CSV | Một file bảng, mỗi hàng là một bản ghi | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Chưa có chuyển đổi trực tiếp sang job CVAT |
 | Parquet | Một file bảng Parquet | API upload nhãn tầng thấp hoặc luồng ingest riêng | Chưa có chuyển đổi trực tiếp sang job CVAT |
 

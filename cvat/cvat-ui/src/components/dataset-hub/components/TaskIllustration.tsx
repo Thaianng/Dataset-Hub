@@ -7,7 +7,6 @@ import imageToImage from "../../../assets/task-illustrations/image-to-image.webp
 import videoClassification from "../../../assets/task-illustrations/video-classification.webp";
 import imageFeatureExtraction from "../../../assets/task-illustrations/image-feature-extraction.webp";
 import textRecognition from "../../../assets/task-illustrations/text-recognition.webp";
-import textDetection from "../../../assets/task-illustrations/text-detection.webp";
 import keyInformationExtraction from "../../../assets/task-illustrations/key-information-extraction.webp";
 import imageTextToText from "../../../assets/task-illustrations/image-text-to-text.webp";
 import visualQuestionAnswering from "../../../assets/task-illustrations/visual-question-answering.webp";
@@ -31,7 +30,6 @@ const TASK_ART: Readonly<Record<string, string>> = {
   "video-classification": videoClassification,
   "image-feature-extraction": imageFeatureExtraction,
   "text-recognition": textRecognition,
-  "text-detection": textDetection,
   "key-information-extraction": keyInformationExtraction,
   "image-text-to-text": imageTextToText,
   "visual-question-answering": visualQuestionAnswering,
@@ -45,8 +43,6 @@ const TASK_ART: Readonly<Record<string, string>> = {
   "text-generation": textGeneration,
   "text-to-text": textToText,
   "fill-mask": fillMask,
-  "zero-shot-object-detection": objectDetection,
-  "zero-shot-image-classification": imageClassification,
   "zero-shot-classification": textClassification,
 };
 

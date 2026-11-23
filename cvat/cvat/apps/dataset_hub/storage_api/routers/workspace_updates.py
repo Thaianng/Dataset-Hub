@@ -14,7 +14,7 @@ from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
 from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.errors import ConflictError, AnnotationValidationError, ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 from storage_api.annotation import validate_against_dataset
-from storage_api.models import Sha256Hex, AnnotationValidateRequest
+from storage_api.models import Sha256Hex, AnnotationValidateRequest, TaskName
 from storage_client.kie_schema import DatasetKieSchemas
 from storage_api.dataset_schema_update import stage_dataset_schemas
 from storage_api.revert_models import RevertLabel, WorkingState
@@ -38,7 +38,7 @@ class WorkspaceUpdateRequest(BaseModel):
 
 class WorkspacePreflightRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    task: str = Field(min_length=1)
+    task: TaskName
     annotation_references: list[str] = Field(max_length=100000)
     remove_hashes: list[Sha256Hex] = Field(max_length=10000)
 

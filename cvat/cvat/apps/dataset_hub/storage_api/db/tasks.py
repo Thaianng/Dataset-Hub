@@ -14,7 +14,7 @@ def task_catalog(pool: ConnectionPool) -> list[dict[str, Any]]:
             return cursor.execute(
                 """
                 SELECT t.task, t.label, t.category, t.modalities,
-                       t.allowed_formats, t.default_format,
+                       t.allowed_formats, t.default_format, t.selectable,
                        coalesce(
                            jsonb_agg(
                                jsonb_build_object(
@@ -31,7 +31,7 @@ def task_catalog(pool: ConnectionPool) -> list[dict[str, Any]]:
                 LEFT JOIN annotation_formats f
                        ON f.annotation_format = ANY(t.allowed_formats)
                 GROUP BY t.task, t.label, t.category, t.modalities,
-                         t.allowed_formats, t.default_format, t.sort_order
+                         t.allowed_formats, t.default_format, t.selectable, t.sort_order
                 ORDER BY t.sort_order, t.task
                 """
             ).fetchall()

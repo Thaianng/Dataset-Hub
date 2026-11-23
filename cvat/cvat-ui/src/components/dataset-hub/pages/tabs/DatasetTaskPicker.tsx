@@ -20,7 +20,7 @@ export default function DatasetTaskPicker({ selected, onChange, disabled }: {
     refetchOnReconnect: false,
   });
   const needle = search.trim().toLowerCase();
-  const visible = tasks.data?.filter((task) => `${task.label} ${task.task} ${task.annotation_contract.description}`.toLowerCase().includes(needle));
+  const visible = tasks.data?.filter((task) => (task.selectable || selected.includes(task.task)) && `${task.label} ${task.task} ${task.annotation_contract.description}`.toLowerCase().includes(needle));
   const categories = [...new Set(visible?.map((task) => task.category))];
   return <div className="metadata-task-picker" data-testid="dataset-task-picker">
     <div className="metadata-task-toolbar">

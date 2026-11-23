@@ -137,7 +137,7 @@ class TaskContract(BaseModel):
 # independent UI examples that drift away from server requirements.
 RECORD_MODELS: dict[str, type[Record]] = {
     "text-recognition": ImageText, "image-classification": Classification,
-    "zero-shot-image-classification": Classification, "video-classification": Classification,
+    "video-classification": Classification,
     "image-text-to-text": ImageText, "visual-question-answering": VisualQA,
     "visual-document-retrieval": Retrieval, "image-to-image": ImagePair,
     "image-feature-extraction": Feature, "depth-estimation": DepthMap, "text-classification": TextClassification,
@@ -148,8 +148,7 @@ RECORD_MODELS: dict[str, type[Record]] = {
 }
 
 CVAT_FORMATS: dict[str, list[str]] = {
-    "object-detection": ["coco"], "zero-shot-object-detection": ["coco"],
-    "image-segmentation": ["coco"], "text-detection": ["coco"],
+    "object-detection": ["coco"], "image-segmentation": ["coco"],
     "key-information-extraction": ["coco"], "visual-question-answering": ["coco", "jsonl"],
     "text-recognition": ["coco", "jsonl"], "image-classification": ["coco", "jsonl", "csv"],
 }
@@ -160,6 +159,9 @@ ATTRIBUTE_RULE = ('Thuộc tính tuỳ ý chỉ nhận qua COCO: khai ở catego
     'annotations[].attributes={"quality":"blurry"}. Checkbox là true/false, number là số, còn lại là chuỗi; thiếu '
     'thì lấy default_value. Không dùng tên content và kie_key. Bản ghi JSONL/CSV/Parquet có attributes bị từ chối.')
 
+COCO_RULE = ("Định dạng khuyến nghị là COCO: annotation không có bbox là tag cho cả ảnh, chữ và câu trả lời đặt trong "
+    "thuộc tính. Mẫu dưới đây vẫn được nhận nhưng không mang được thuộc tính.")
+
 TEXT_TASKS = frozenset({"text-classification", "token-classification", "table-question-answering",
     "question-answering", "zero-shot-classification", "translation", "summarization",
     "text-generation", "text-to-text", "fill-mask"})
@@ -167,7 +169,6 @@ TEXT_TASKS = frozenset({"text-classification", "token-classification", "table-qu
 EXAMPLES: dict[str, tuple[str, dict[str, JsonValue]]] = {
     "text-recognition": ("Đọc text trên toàn ảnh line hoặc paragraph đã cắt.", {"file_name": "line.png", "text": "Tiếng Việt có dấu\nGiữ nguyên xuống dòng."}),
     "image-classification": ("Gán một hoặc nhiều lớp cho toàn ảnh.", {"file_name": "image.jpg", "labels": ["cat"]}),
-    "zero-shot-image-classification": ("Phân loại toàn ảnh theo tên lớp mô tả.", {"file_name": "image.jpg", "labels": ["a red car"]}),
     "video-classification": ("Gán lớp cho một video.", {"file_name": "video.mp4", "labels": ["walking"]}),
     "image-text-to-text": ("Mô tả ảnh bằng text hoặc hội thoại ảnh–text.", {"file_name": "image.jpg", "text": "Một con mèo ngồi bên cửa sổ."}),
     "visual-question-answering": ("Câu hỏi và câu trả lời dựa trên ảnh.", {"file_name": "page.png", "question": "Tổng tiền là bao nhiêu?", "answer": "150.000 VND"}),
@@ -212,7 +213,7 @@ def task_contract(task: str) -> TaskContract:
         example_format = "mask-png"
         rules.append("PNG nhãn cùng kích thước và cùng stem với ảnh; khai đơn vị và giá trị invalid trong metadata.")
     else:
-        category = "KIE" if task == "key-information-extraction" else "Text" if task == "text-detection" else "object"
+        category = "KIE" if task == "key-information-extraction" else "object"
         annotation: dict[str, JsonValue] = {"id": 1, "image_id": 1, "category_id": 1}
         if task == "key-information-extraction":
             annotation.update({"bbox": [10, 20, 100, 40], "text": "Nguyễn An", "document_annotation": {"kind": "kie", "key": "customer_name"}})
@@ -225,9 +226,7 @@ def task_contract(task: str) -> TaskContract:
             description = "Tô vùng đối tượng bằng polygon hoặc mask COCO RLE."
         else:
             annotation["bbox"] = [10, 20, 100, 40]
-            if task == "text-detection":
-                annotation["text"] = "Tiếng Việt"
-            description = "Khoanh vùng chữ và ghi nội dung." if task == "text-detection" else "Khoanh vùng đối tượng bằng bounding box."
+            description = "Khoanh vùng đối tượng hoặc vùng chữ bằng bounding box; loại vùng nằm ở tên nhãn và thuộc tính."
         example = {"images": [{"id": 1, "file_name": "image.jpg", "width": 160, "height": 100}],
                    "categories": [{"id": 1, "name": category}], "annotations": [annotation]}
         from storage_api.coco_document import CocoDocument
@@ -236,6 +235,8 @@ def task_contract(task: str) -> TaskContract:
         rules.extend(["COCO bbox = [x, y, width, height] theo pixel; gốc ở góc trên trái.",
                       "ID duy nhất; image_id và category_id phải tồn tại; polygon có ít nhất 3 điểm."])
     if task in CVAT_FORMATS:
+        if example_format != "coco" and "coco" in CVAT_FORMATS[task]:
+            rules.insert(0, COCO_RULE)
         rules.append(ATTRIBUTE_RULE)
     limitations = "Chỉnh sửa, Save và version trong CVAT với định dạng: " + ", ".join(cvat_formats) if cvat_formats else "Nhận file và xem record; chưa có editor và luồng kiểm duyệt cho task này."
     if task == "video-classification":

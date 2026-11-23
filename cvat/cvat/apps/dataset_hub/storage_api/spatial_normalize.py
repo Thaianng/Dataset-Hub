@@ -203,10 +203,7 @@ def normalize_spatial(
         output = io.BytesIO()
         parquet.write_table(arrow.Table.from_pylist(rows), output)
         return output.getvalue(), "parquet"
-    if annotation_format == "yolo" and task in {
-        "object-detection",
-        "zero-shot-object-detection",
-    }:
+    if annotation_format == "yolo" and task == "object-detection":
         names = label_classes(metadata)
         try:
             annotations = yolo_annotations(

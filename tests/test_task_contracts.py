@@ -19,8 +19,7 @@ from storage_api.workspace_models import ImageLabels
 
 
 def test_recommended_templates_match_upload_validation() -> None:
-    tasks = [*EXAMPLES, 'depth-estimation', 'object-detection', 'zero-shot-object-detection',
-        'image-segmentation', 'key-information-extraction', 'text-detection']
+    tasks = [*EXAMPLES, 'depth-estimation', 'object-detection', 'image-segmentation', 'key-information-extraction']
     for task in tasks:
         contract = task_contract(task)
         content, _filename, _media_type = template_bytes(task)
@@ -71,3 +70,17 @@ def test_cvat_tasks_document_custom_attributes_and_text_tasks_do_not() -> None:
 
     assert all(ATTRIBUTE_RULE in task_contract(task).rules for task in CVAT_FORMATS)
     assert ATTRIBUTE_RULE not in task_contract("translation").rules
+
+
+def test_merged_task_names_are_stored_under_the_general_name() -> None:
+    from storage_api.models import AnnotationValidateRequest, DatasetCreateRequest
+    from storage_api.task_aliases import TASK_ALIASES
+    from uuid import uuid4
+
+    created = DatasetCreateRequest(dataset_id=uuid4(), slug="merged-tasks", pretty_name="Merged tasks",
+        task_categories=["text-detection", "object-detection", "zero-shot-image-classification"])
+    assert created.task_categories == ["object-detection", "image-classification"]
+    request = AnnotationValidateRequest(dataset_id=uuid4(), task="zero-shot-object-detection",
+        annotation_format="coco", landing_key="raw/labels.json", original_name="labels.json")
+    assert request.task == "object-detection"
+    assert not set(TASK_ALIASES) & set(EXAMPLES)
