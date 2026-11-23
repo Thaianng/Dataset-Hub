@@ -89,7 +89,7 @@ Hợp đồng upload COCO (`task_contracts.py:227`) mô tả `attributes`. Uploa
 - [x] Gỡ code Label Studio
 - [x] 4. Hợp đồng upload
 - [x] Checkpoint B
-- [ ] 5. (đợt sau, chờ xác nhận) Dataset mới không tự tạo nhãn OCR/KIE/QA
+- [x] 5. Dataset mới không tự tạo nhãn OCR/KIE/QA (xem tasks/reserved-labels-plan.md)
 
 ## Ghi chú Checkpoint A (2026-11-19)
 - Test live `tests/test_cvat_attributes_live.py` qua trên stack riêng: upload COCO có định nghĩa → provision → giá trị trong CVAT đúng → sync ra đúng nhãn cũ → sửa trong CVAT → khôi phục version ghi lại giá trị cũ; dựng lại không tạo spec trùng.

@@ -37,7 +37,8 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
                     closed_at=None, released_version=None).exists():
                 raise ConflictError("The partner engagement ended; job creation cannot continue")
             from storage_api.cvat_projects import ensure_project
-            ensure_project(storage, dataset_id, row[3], plan.labels)
+            from storage_api.cvat_provision_labels import kie_field_names
+            ensure_project(storage, dataset_id, row[3], plan.labels, kie_field_names(plan.task, plan.labels))
         tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)
         processed = False

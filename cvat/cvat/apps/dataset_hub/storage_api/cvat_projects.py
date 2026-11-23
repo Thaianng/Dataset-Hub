@@ -22,26 +22,40 @@ def reconcile_missing_tasks(storage: StorageContext, dataset_id: UUID) -> None:
             storage.database.delete_cvat_task_mapping(row.task_id)
 
 
-def ensure_provision_project(storage: StorageContext, dataset_id: UUID, name: str, labels: list[str]) -> CVATProjectRow:
-    """Extend a reconciled project without re-reading every task for every new batch."""
+def label_payload(name: str, fields: frozenset[str]) -> dict[str, object]:
+    """A KIE field is a label whose fixed kie_key names the field and whose content holds the value."""
+    if name not in fields:
+        return {"name": name}
+    return {"name": name, "type": "any", "attributes": [
+        {"name": "kie_key", "mutable": False, "input_type": "text", "default_value": name, "values": []},
+        {"name": "content", "mutable": True, "input_type": "text", "default_value": "", "values": []},
+    ]}
+
+
+def ensure_provision_project(storage: StorageContext, dataset_id: UUID, name: str, labels: list[str],
+                             fields: frozenset[str] = frozenset()) -> CVATProjectRow:
+    """Extend a reconciled project without re-reading every task for every new batch.
+
+An existing label keeps its definition: an ordinary class is never promoted to a KIE field."""
     project = storage.database.cvat_project(dataset_id)
     if project is None:
-        return ensure_project(storage, dataset_id, name, labels)
+        return ensure_project(storage, dataset_id, name, labels, fields)
     client = configured_cvat()
     try:
         client.project(project.project_id)
     except CVATRequestError as error:
         if error.status_code != 404:
             raise
-        return ensure_project(storage, dataset_id, name, labels)
+        return ensure_project(storage, dataset_id, name, labels, fields)
     existing = {label.name for label in client.project_labels(project.project_id)}
     missing = sorted(set(labels) - existing)
     if missing:
-        client.request("PATCH", f"projects/{project.project_id}", {"labels": [{"name": label} for label in missing]})
+        client.request("PATCH", f"projects/{project.project_id}", {"labels": [label_payload(label, fields) for label in missing]})
     return project
 
 
-def ensure_project(storage: StorageContext, dataset_id: UUID, name: str, labels: list[str]) -> CVATProjectRow:
+def ensure_project(storage: StorageContext, dataset_id: UUID, name: str, labels: list[str],
+                   fields: frozenset[str] = frozenset()) -> CVATProjectRow:
     """Group existing tasks without replacing their data or annotations."""
     client = configured_cvat()
     if storage.database.cvat_assignment_deletion(dataset_id) is not None:
@@ -88,7 +102,7 @@ def ensure_project(storage: StorageContext, dataset_id: UUID, name: str, labels:
     if missing:
         client.request("PATCH", f"projects/{project.project_id}", {"labels": [
             legacy_labels[label].model_dump(mode="json", exclude={"id", "sublabels"})
-            if label in legacy_labels else {"name": label}
+            if label in legacy_labels else label_payload(label, fields)
             for label in missing
         ]})
     for row in rows:

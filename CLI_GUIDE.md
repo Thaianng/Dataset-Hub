@@ -612,3 +612,8 @@ dataset-hub --api-url "$DATASET_HUB_URL" --api-key "$DATASET_HUB_API_KEY" \
 Để dùng task QA, thay `--task key-information-extraction` bằng
 `--task visual-question-answering`. Trên CVAT, trường KIE nằm trong **Objects**,
 câu hỏi nằm trong **QA**. Nhấn **Save** để lưu job và đồng bộ Hub.
+
+Khi tạo job KIE cho ảnh chưa có nhãn, ô **Trường KIE** nhận tên các trường (ví dụ
+`so_tien`, `ngay_cap`). Mỗi trường thành một nhãn CVAT có ô nhập giá trị; Hub không tự
+tạo nhãn chung `KIE` nữa. Nhãn `OCR` chỉ được tạo cho task text-recognition, nhãn `QA`
+chỉ cho task visual-question-answering.

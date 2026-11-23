@@ -36,17 +36,24 @@ test('partner declares classes for unlabeled images before job creation', async 
     expect(submissions[0]).toMatchObject({ task: 'object-detection', labels: ['Table', 'Paragraph'] });
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    for (const [index, task] of [[1, 'object-detection'], [2, 'key-information-extraction']] as const) {
+    // A KIE dataset has no reserved KIE label any more: each entered class is a field.
+    for (const [index, task, fields] of [[1, 'object-detection', []], [2, 'key-information-extraction', ['so_tien']]] as const) {
         const select = page.getByTestId('partner-engagement-select');
         await select.click();
         await select.locator('input').press('ArrowDown');
         await select.locator('input').press('Enter');
         await expect(open).toBeEnabled();
         await open.click();
+        if (fields.length) {
+            await submit.click();
+            await expect(page.getByTestId('partner-provision-labels-field').locator('.ant-form-item-explain-error')).toBeVisible();
+            await input.fill(fields[0]);
+            await input.press('Enter');
+        }
         queued = page.waitForResponse((response) => response.url().endsWith(`/engagements/${fixture.engagements[index].id}/provision`));
         await submit.click();
         expect((await queued).status()).toBe(202);
-        expect(submissions[index]).toMatchObject({ task, labels: [] });
+        expect(submissions[index]).toMatchObject({ task, labels: [...fields] });
         await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     expect(errors).toEqual([]);

@@ -22,7 +22,7 @@ from storage_api.cvat_projects import ensure_project
 from storage_api.cvat_assignment_delete import delete_saved_assignment
 from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner
 from storage_api.errors import ConflictError
-from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels
+from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels, kie_field_names
 
 router = APIRouter(route_class=NativeDatabaseRoute)
 
@@ -199,7 +199,7 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
         from storage_api.cvat_projects import reconcile_missing_tasks
         reconcile_missing_tasks(storage, dataset_id)
         validate_label_names(storage, dataset_id, body.task, body.labels)
-        ensure_project(storage, dataset_id, dataset["slug"], body.labels)
+        ensure_project(storage, dataset_id, dataset["slug"], body.labels, kie_field_names(body.task, body.labels))
         hashes = storage.database.cvat_pending_assets(dataset_id, body.task, body.capacity)
         provision_batch(storage, dataset_id, dataset["slug"], body.task, body.labels, hashes, cvat_user_id, actor_name(request))
         return storage.database.cvat_tasks(dataset_id)
@@ -218,8 +218,9 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
     from storage_api.cvat_projects import ensure_provision_project
     rows = storage.database.cvat_tasks(dataset_id)
     unfinished = [row for row in rows if not row.ready]
+    fields = kie_field_names(task_type, labels_requested)
     if unfinished:
-        ensure_provision_project(storage, dataset_id, slug, labels_requested)
+        ensure_provision_project(storage, dataset_id, slug, labels_requested, fields)
         for row in unfinished:
             finish_task(storage, row)
     else:
@@ -239,7 +240,7 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
                 {label: index for index, label in enumerate(labels)}, {},
                 {name: {item.name: (index, item) for index, item in enumerate(items)} for name, items in definitions.items()})
             title = f"{slug} / {task_type} / {len(rows) + 1}"
-            project = ensure_provision_project(storage, dataset_id, slug, labels)
+            project = ensure_provision_project(storage, dataset_id, slug, labels, fields)
             task = configured_cvat().create_task(title, project.project_id, cvat_user_id)
             storage.database.create_cvat_task(task.id, dataset_id, task_type, title, actor, hashes, label_tasks)
             row = next(row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task.id)
