@@ -5,6 +5,7 @@ per-frame times of a job add up to the job's send:working_time total for the sam
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -50,12 +51,15 @@ def frame_number(value: JsonValue) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
-def attribute_frames(events: list[ClientEvent]) -> dict[FrameKey, FrameWork]:
+def attribute_frames(events: list[ClientEvent], opening_frames: Mapping[int, int] | None = None) -> dict[FrameKey, FrameWork]:
     """Events must be ordered by (user_id, timestamp).
 
 A job visit starts at load:job or at a change of job. Time before the visit's first change:frame
-belongs to that event's `from` frame; afterwards it belongs to the latest `to` frame.
+belongs to that event's `from` frame; afterwards it belongs to the latest `to` frame. A visit without
+any frame change stayed on the frame CVAT opened the job at, which is the job's first frame
+(`opening_frames`, job -> frame); without it the frame is unknown (None).
 """
+    opening = opening_frames or {}
     result: dict[FrameKey, FrameWork] = {}
     visit: list[tuple[int, int | None, int, datetime]] = []  # (user, job, ms, at) waiting for a frame
 
@@ -66,7 +70,7 @@ belongs to that event's `from` frame; afterwards it belongs to the latest `to` f
 
     def close_visit(frame: int | None) -> None:
         for user, job, milliseconds, at in visit:
-            credit(user, job, frame, milliseconds, at)
+            credit(user, job, frame if frame is not None or job is None else opening.get(job), milliseconds, at)
         visit.clear()
 
     previous: ClientEvent | None = None

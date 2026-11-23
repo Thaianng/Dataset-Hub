@@ -46,4 +46,4 @@
 .workforce-performance .ant-table-thead > tr > th, .workforce-performance .ant-table-tbody > tr > td { white-space: nowrap; }
 .workforce-performance .workforce-performance-image, .workforce-performance .workforce-performance-wrap { white-space: normal; }
 .workforce-performance-totals dd { white-space: nowrap; }
-.workforce-performance-image > span:last-child { min-width: 150px; }
+.workforce-performance .workforce-performance-name { display: block; min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

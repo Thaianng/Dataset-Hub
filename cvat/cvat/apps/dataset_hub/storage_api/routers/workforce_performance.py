@@ -107,8 +107,9 @@ def build(dataset_id: UUID, request: Request, days: int, person: int | None) -> 
         return report
     since = datetime.now(timezone.utc) - timedelta(days=days)
     job_ids = list(report.tasks)
+    opening = {job.id: job.segment.start_frame for job in jobs}
     for (user, job, frame), work in attribute_frames(client_events(sorted(set(report.tasks.values())), job_ids, days, person,
-            dataset_id)).items():
+            dataset_id), opening).items():
         row = report.rows.setdefault((user, job, frame), Row())
         row.working_ms, row.first_seen, row.last_seen = work.working_ms, work.first_seen, work.last_seen
     edits = HubFrameProgress.objects.filter(job_id__in=job_ids, edited_at__gte=since, edited_by__isnull=False)
