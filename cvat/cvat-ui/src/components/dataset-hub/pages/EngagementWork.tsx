@@ -71,11 +71,12 @@ export default function EngagementWork({
         <FileDoneOutlined aria-hidden="true" />{translate("Hiệu suất")}</span>,
       children: <PartnerAnnotatorStatistics partnerName={item.partner_name}
         items={[item]} members={item.members} renderActions={null} />,
-    }, {
+    }] : []), ...(!admin && canManage ? [{
+      // Hub admins see this time in the per-image tab; partner managers cannot open that tab.
       key: "activity",
       label: <span className="partner-tab-label"><ClockCircleOutlined aria-hidden="true" />{translate("Thời gian")}</span>,
       children: <EngagementActivity item={item} />,
-    }] : []), ...(!admin && canManage ? [{
+    }, {
       key: "quota",
       label: <span className="partner-tab-label" data-testid="engagement-quota-tab">
         <SettingOutlined aria-hidden="true" />{translate("Hạn mức")}</span>,
