@@ -425,3 +425,5 @@
   .audit-filters .ant-select, .audit-filters .ant-picker, .audit-filters .ant-input-number { min-height: 44px; }
   .audit-page { padding: 12px; }
 }
+.partner-directory-table .ant-table-expanded-row > td { padding: 16px 20px 20px; background: var(--color-background); }
+.partner-inline-engagement { display: flex; flex-direction: column; gap: 14px; min-width: 0; }

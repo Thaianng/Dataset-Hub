@@ -11,3 +11,7 @@
 - [x] 2. API `GET /v1/datasets/{id}/workforce/performance?days=` (tổng theo annotator) và `GET .../performance/{person}/frames?days=` (từng ảnh: job, frame, tên ảnh, thời gian, lúc sửa, kết quả duyệt, lý do, người duyệt). Live test với sự kiện giả trong ClickHouse của stack riêng.
 - [x] 3. UI: sub-tab "Hiệu suất": bộ lọc ngày + annotator + kết quả, dải tổng, bảng annotator mở rộng ra bảng từng ảnh (link mở đúng frame trong CVAT, thumbnail).
 - [x] 4. Kiểm: unit + live test, tsc/eslint, chạy giao diện trên stack riêng và chụp màn hình.
+
+## Follow-up (2026-11-23)
+
+- [x] 5. Show the same view in Partners: a "Theo dõi từng ảnh" tab in each engagement (Hub admins), and engagements open inline under their row in the "Đợt giao" list instead of a side drawer.
