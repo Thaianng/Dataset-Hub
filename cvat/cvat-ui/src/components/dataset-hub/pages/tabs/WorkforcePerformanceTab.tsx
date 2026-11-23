@@ -62,8 +62,13 @@ function PersonFrames({
     locale={{ emptyText: translate("Không có ảnh nào khớp bộ lọc") }} columns={[
       {
         title: translate("Ảnh"),
-        render: (_, row) => <span className="workforce-performance-image"><Thumbnail sha={row.content_sha256} />
-          <span>{row.frame === null ? translate("Chưa xác định ảnh") : row.image ?? formatMessage("Frame {0}", [String(row.frame)])}</span></span>,
+        width: 280,
+        render: (_, row) => {
+          const label = row.frame === null ? translate("Chưa xác định ảnh") :
+            row.image ?? formatMessage("Frame {0}", [String(row.frame)]);
+          return <span className="workforce-performance-image" title={label}><Thumbnail sha={row.content_sha256} />
+            <span className="workforce-performance-name">{label.split(/[\\/]/).pop()}</span></span>;
+        },
       },
       {
         title: translate("Job / frame"),

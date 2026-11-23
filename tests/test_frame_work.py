@@ -37,3 +37,10 @@ def test_only_frame_playback_carries_its_own_duration_and_jobs_and_people_stay_a
 def test_reopening_a_job_starts_a_new_visit() -> None:
     assert frames([event(0, "change:frame", **{"from": 0, "to": 4}), event(10), event(20, "load:job"), event(30),
                    event(40, "change:frame", **{"from": 2, "to": 3})]) == {(1, 7, 4): 10_000, (1, 7, 2): 20_000}
+
+
+def test_a_visit_without_frame_changes_stays_on_the_frame_the_job_opened_at() -> None:
+    events = [event(0, "load:job"), event(10), event(20), event(30, "load:job", job=8), event(40, job=8)]
+    assert frames(events) == {(1, 7, None): 20_000, (1, 8, None): 10_000}
+    assert {key: work.working_ms for key, work in attribute_frames(events, {7: 40, 8: 0}).items()} == {
+        (1, 7, 40): 20_000, (1, 8, 0): 10_000}
