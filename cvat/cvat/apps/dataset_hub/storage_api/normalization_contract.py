@@ -3,8 +3,6 @@
 COCO_TASKS = frozenset(
     {
         "object-detection",
-        "zero-shot-object-detection",
-        "text-detection",
         "image-segmentation",
         "key-information-extraction",
     }

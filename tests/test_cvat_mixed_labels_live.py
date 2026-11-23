@@ -132,7 +132,9 @@ def test_mixed_labels() -> None:
         documents, _, scopes, _ = load_documents(storage, datasets[0], 'object-detection', [digest])
         assert sum(len(document.annotations) for document in documents) == 7
         assert 'FOREIGN' not in str(documents)
-        assert len(scopes) == 7
+        # The text-region file was uploaded as text-detection and is stored as object-detection.
+        assert sorted(scopes) == ['image-classification', 'image-segmentation', 'key-information-extraction',
+            'object-detection', 'text-recognition', 'visual-question-answering']
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
         original_content = label_content(read_labels(storage, assets, descriptors, None)[digest])
         provision_batch(storage, datasets[0], 'mixed-' + datasets[0].hex, 'object-detection', [], [image[0]], native_id, owner[1])
@@ -147,7 +149,7 @@ def test_mixed_labels() -> None:
         sync_task(storage, row, owner[1])
         assets, descriptors = selected_assets(storage, datasets[0], WorkspaceSelection(hashes=[digest], version=None))
         saved = read_labels(storage, assets, descriptors, None)[digest]
-        assert len(saved) == 7 and len(label_content(saved)) == 7
+        assert len(saved) == 6 and len(label_content(saved)) == 7  # one synced set per task
         assert label_content(saved) == original_content
         bundle = database.cvat_job_sync(row.task_id)[0].annotation_set_id
         historical = client.request('GET', f'dataset-hub/v1/cvat/tasks/{row.task_id}/history-shapes?name={digest}&revision={bundle}', None).json()

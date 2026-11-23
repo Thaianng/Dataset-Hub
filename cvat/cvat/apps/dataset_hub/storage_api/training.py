@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
+from storage_api.task_aliases import optional_canonical_task
 
 Percent = Annotated[int, Field(ge=0, le=100, strict=True)]
 
@@ -34,7 +35,7 @@ class TrainingDraft(BaseModel):
     # Free text typed by the user (e.g. "KIE hóa đơn"); it labels the run and does not select a converter.
     recipe: str = Field(min_length=1, max_length=80, pattern=r"\S")
     # Older saved plans did not declare a catalog task.
-    task: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    task: Annotated[str | None, AfterValidator(optional_canonical_task)] = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     seed: int = Field(ge=0, le=2147483647, strict=True)
     # Number of whole cards; which cards are free is only known when the run is launched.
     gpu_count: int = Field(default=1, ge=1, le=8, strict=True)

@@ -206,8 +206,8 @@ def _publish_prelabel_results(
             if len(done_items) != run["n_done"]:
                 raise ValueError(f"Prelabel successful result count changed: run_id={run_id}, "
                                  f"expected={run['n_done']}, found={len(done_items)}")
-            batch_ids = commit_prelabel_batches(database, s3, run_id, run, done_items,
-                "text-detection" if endpoint_config.task == "text-detection" else "object-detection",
+            # Text-detection models label regions too; their labels are stored as object-detection.
+            batch_ids = commit_prelabel_batches(database, s3, run_id, run, done_items, "object-detection",
                 settings.max_annotation_bytes)
             database.save_prelabel_annotation_batches(run_id, batch_ids)
             committed_annotation_set_id = batch_ids[0]

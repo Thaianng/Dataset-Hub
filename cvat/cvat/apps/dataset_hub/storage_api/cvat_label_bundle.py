@@ -35,7 +35,7 @@ def partition_labels(content: bytes, scopes: list[str], spatial_task: str) -> di
         elif annotation.segmentation:
             task = "image-segmentation"
         else:
-            task = spatial_task if spatial_task in {"object-detection", "zero-shot-object-detection", "text-detection"} else "object-detection"
+            task = "object-detection"
         groups.setdefault(task, []).append(raw)
     return {task: json.dumps({**payload, "annotations": annotations}, ensure_ascii=False).encode()
             for task, annotations in sorted(groups.items())}

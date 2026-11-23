@@ -1,6 +1,7 @@
 """Durable full-dataset provisioning using the existing batch and allocation paths."""
 
 from typing import Literal
+from storage_api.models import TaskName
 from storage_api.task_contracts import CVAT_FORMATS
 from uuid import UUID
 
@@ -27,7 +28,7 @@ class ProvisionStatus(BaseModel):
 
 class ProvisionAllRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    task: str
+    task: TaskName
     labels: list[str]
 
 

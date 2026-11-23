@@ -124,12 +124,13 @@ export default function NewDatasetPage(): React.JSX.Element {
   const taskGroups = useMemo(() => {
     const groups = new Map<string, TaskInfo[]>();
     for (const task of tasks) {
+      if (!task.selectable && !selectedTasks.includes(task.task)) continue;
       const list = groups.get(task.category) ?? [];
       list.push(task);
       groups.set(task.category, list);
     }
     return [...groups.entries()];
-  }, [tasks]);
+  }, [tasks, selectedTasks]);
 
   const activeTask = tasks.find((task) => task.task === labelTask);
   const activeFormat = activeTask?.formats.find(

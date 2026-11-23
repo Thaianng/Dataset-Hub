@@ -42,8 +42,6 @@ export function availableAnnotationTasks(
     const configured: Record<string, AnnotationTask> = {
         'key-information-extraction': 'kie',
         'object-detection': 'detection',
-        'zero-shot-object-detection': 'detection',
-        'text-detection': 'detection',
         'text-recognition': 'ocr',
         'visual-question-answering': 'qa',
         'image-segmentation': 'segmentation',

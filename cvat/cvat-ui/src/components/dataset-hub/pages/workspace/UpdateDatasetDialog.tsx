@@ -154,7 +154,8 @@ export default function UpdateDatasetDialog({
               setTask(value); setLabels(null); const selected = tasks.find((entry) => entry.task === value);
               if (selected) setFormat(selected.default_format);
             }} options={
-              tasks.map((entry) => ({ value: entry.task, label: entry.label }))} /></label>
+              tasks.filter((entry) => entry.selectable || entry.task === task)
+                .map((entry) => ({ value: entry.task, label: entry.label }))} /></label>
           <label>{translate("Định dạng")}<Select data-testid="workspace-update-format" value={format} disabled={busy || !!pending}
             onChange={(value) => { setFormat(value); setLabels(null); }}
             options={activeTask?.formats.map((entry) => ({

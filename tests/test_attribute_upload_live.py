@@ -100,6 +100,16 @@ def test_attribute_upload_rules() -> None:
         with pytest.raises(AnnotationValidationError, match="'invoice' has different attribute definitions"):
             commit('image-classification', coco({"id": 1, "name": "invoice", "attributes": [widened]},
                 [(1, {"attributes": {"language": "fr"}})], ['page2.png']), 'classes.json', images[1:], partial)
+
+        # Clients pass the id they uploaded; it names the COCO source of the JSONL labels in Live.
+        row = database.annotation_set(partial)
+        assert row is not None
+        source = UUID(row.metadata["hub_normalization"]["source_annotation_set_id"])
+        replaced = database.annotation_set(commit('image-classification', coco({"id": 1, "name": "receipt"},
+            [(1, {}), (2, {})], both), 'classes.json', images, source))
+        assert replaced is not None and replaced.annotation_format == 'jsonl'
+        uploaded = database.annotation_set(replaced.supersedes)
+        assert uploaded is not None and uploaded.supersedes == partial
     finally:
         with database.comparison_connection() as connection:
             connection.execute('DELETE FROM annotation_sets WHERE dataset_id=%s', (dataset,))

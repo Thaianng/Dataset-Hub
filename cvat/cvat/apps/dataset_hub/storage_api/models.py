@@ -1,9 +1,11 @@
 from datetime import date, datetime
+from storage_api.task_aliases import canonical_task, canonical_tasks
 from storage_api.task_contracts import TaskContract
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -37,6 +39,9 @@ DatasetRole = Literal["viewer", "editor"]
 Readiness = Literal["empty", "unlabeled", "partial_labels", "ready"]
 SizeBucket = Literal["<1K", "1K-100K", "100K-1M", ">1M"]
 Vocabulary = Annotated[list[Identifier], Field(max_length=64)]
+# Task names given by callers; merged names (task_aliases.py) are stored under their general name.
+TaskName = Annotated[Identifier, AfterValidator(canonical_task)]
+TaskVocabulary = Annotated[Vocabulary, AfterValidator(canonical_tasks)]
 # Người thực hiện một hành động để lại vết trong dữ liệu (nộp nhãn, đóng băng
 # version, đăng ký nguồn...). Mọi route HTTP user-facing GHI ĐÈ field này bằng
 # display_name của API key đã xác thực (deps.py::stamp_creator) — client không
@@ -73,7 +78,7 @@ class DatasetCreateRequest(BaseModel):
     gated: Gated = "none"
     is_synthetic: bool = False
     license: Identifier | None = None
-    task_categories: Vocabulary = []
+    task_categories: TaskVocabulary = []
     languages: Vocabulary = []
     tags: Vocabulary = []
     annotations_creators: Vocabulary = []
@@ -98,7 +103,7 @@ class DatasetUpdateRequest(BaseModel):
     gated: Gated | None = None
     is_synthetic: bool | None = None
     license: Identifier | None = None
-    task_categories: Vocabulary | None = None
+    task_categories: TaskVocabulary | None = None
     languages: Vocabulary | None = None
     tags: Vocabulary | None = None
     annotations_creators: Vocabulary | None = None
@@ -158,7 +163,7 @@ class DatasetSearchRequest(BaseModel):
     # ['unlabeled','partial_labels'] = thiếu nhãn.
     readiness: Annotated[list[Readiness], Field(min_length=1, max_length=4)] | None = None
     tags: Vocabulary | None = None
-    task_categories: Vocabulary | None = None
+    task_categories: TaskVocabulary | None = None
     languages: Vocabulary | None = None
     modalities: Vocabulary | None = None
     formats: Vocabulary | None = None
@@ -301,6 +306,8 @@ class TaskInfo(BaseModel):
     modalities: list[str]
     allowed_formats: list[str]
     default_format: str
+    # Offered when tagging a dataset; other tasks stay valid for existing data and scripts.
+    selectable: bool
     formats: list[AnnotationFormatInfo]
     annotation_contract: TaskContract
 
@@ -543,7 +550,7 @@ class AnnotationCommitRequest(BaseModel):
 
     annotation_set_id: UUID
     dataset_id: UUID
-    task: Identifier
+    task: TaskName
     annotation_format: Identifier
     media_type: Annotated[str, Field(min_length=1, max_length=255)]
     source_system: Identifier
@@ -923,7 +930,7 @@ class AnnotationValidateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     dataset_id: UUID
-    task: Identifier
+    task: TaskName
     annotation_format: Identifier
     landing_key: ObjectKey
     original_name: FileName
@@ -991,7 +998,7 @@ class AnnotationSetSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     dataset_id: UUID
-    task: Identifier | None = None
+    task: TaskName | None = None
     annotation_format: Identifier | None = None
     source_system: Identifier | None = None
     asset_sha256: Sha256Hex | None = None
@@ -1016,7 +1023,7 @@ class AnnotationRowsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     dataset_id: UUID
-    task: Identifier
+    task: TaskName
     annotation_format: Identifier
     limit: Annotated[int, Field(ge=1, le=200)]
 
@@ -1024,7 +1031,7 @@ class AnnotationRowsRequest(BaseModel):
 class VersionAnnotationRowsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    task: Identifier
+    task: TaskName
     annotation_format: Identifier
     split: Literal["train", "val", "test"] | None
     limit: Annotated[int, Field(ge=1, le=200)]

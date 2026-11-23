@@ -1,5 +1,6 @@
 """Dataset-owned CVAT tasks; serialize provisioning with version checkpoints."""
 
+from storage_api.models import TaskName
 from storage_api.task_contracts import CVAT_FORMATS
 from uuid import UUID
 
@@ -46,7 +47,7 @@ def task_access(request: Request) -> list[CVATTaskAccess]:
 
 class ProvisionCVATRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    task: str
+    task: TaskName
     labels: list[str]
     capacity: int = Field(gt=0, le=1000)
 

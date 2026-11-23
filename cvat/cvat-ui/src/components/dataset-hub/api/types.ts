@@ -19,6 +19,8 @@ export interface TaskInfo {
   modalities: string[];
   allowed_formats: string[];
   default_format: string;
+  /** Offered when tagging a dataset; other tasks remain valid for existing data. */
+  selectable: boolean;
   formats: AnnotationFormatInfo[];
   annotation_contract: {
     description: string;

@@ -349,14 +349,11 @@ VALUES
     -- Computer Vision
     ('object-detection',          'Object Detection',          'Computer Vision', '{image}', '{coco,yolo,voc-xml}',    'coco',    20),
     ('text-recognition',          'Nhận dạng chữ (OCR)',         'Computer Vision', '{image,text}', '{jsonl,coco}',          'jsonl',   29),
-    ('text-detection',            'Phát hiện vùng chữ',          'Computer Vision', '{image,text}', '{coco}',                'coco',    30),
     ('image-classification',      'Image Classification',      'Computer Vision', '{image}', '{coco,jsonl,csv}',       'jsonl',   21),
     ('image-segmentation',        'Image Segmentation',        'Computer Vision', '{image}', '{coco,mask-png}',        'coco',    22),
     ('depth-estimation',          'Depth Estimation',          'Computer Vision', '{image}', '{mask-png,parquet}',     'mask-png',23),
     ('image-to-image',            'Image-to-Image',            'Computer Vision', '{image}', '{jsonl,parquet}',        'jsonl',   24),
     ('video-classification',      'Video Classification',      'Computer Vision', '{video}', '{jsonl,csv}',            'jsonl',   25),
-    ('zero-shot-image-classification','Zero-Shot Image Classification','Computer Vision','{image}','{jsonl,csv}',      'jsonl',   26),
-    ('zero-shot-object-detection','Zero-Shot Object Detection', 'Computer Vision', '{image}', '{coco,jsonl}',          'coco',    27),
     ('image-feature-extraction',  'Image Feature Extraction',  'Computer Vision', '{image}', '{parquet}',              'parquet', 28),
     -- NLP
     ('text-classification',       'Text Classification',       'Natural Language Processing', '{text}', '{jsonl,csv,parquet}', 'jsonl', 40),
@@ -382,6 +379,14 @@ WHERE (task_definitions.label, task_definitions.category, task_definitions.modal
    IS DISTINCT FROM
       (EXCLUDED.label, EXCLUDED.category, EXCLUDED.modalities,
        EXCLUDED.allowed_formats, EXCLUDED.default_format, EXCLUDED.sort_order);
+
+-- Chỉ các loại nhãn chính hiện trong danh sách chọn của UI; loại khác API vẫn nhận.
+ALTER TABLE task_definitions ADD COLUMN IF NOT EXISTS selectable BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE task_definitions
+SET selectable = task = ANY(ARRAY['object-detection', 'image-segmentation', 'image-classification',
+    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text'])
+WHERE selectable IS DISTINCT FROM (task = ANY(ARRAY['object-detection', 'image-segmentation', 'image-classification',
+    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text']));
 
 -- ═══════════════ 1. BLOBS — một dòng cho mỗi nội dung duy nhất ═══════════════
 -- content_sha256 là bytea 32B chứ không phải hex 64 ký tự: index nhỏ đi một nửa
@@ -1688,6 +1693,23 @@ CREATE TABLE IF NOT EXISTS cvat_tasks (
     ready BOOLEAN NOT NULL DEFAULT FALSE,
     last_annotation_set_id UUID REFERENCES annotation_sets(annotation_set_id) ON DELETE SET NULL
 );
+
+-- Gộp loại nhãn trùng (2026-11-23, xem storage_api/task_aliases.py): text-detection và
+-- zero-shot-object-detection thành object-detection, zero-shot-image-classification thành
+-- image-classification. Đổi tag đã lưu (giữ thứ tự, bỏ trùng) rồi xoá các dòng từ vựng cũ.
+UPDATE datasets d SET task_categories = ARRAY(
+    SELECT merged.task FROM (
+        SELECT CASE tag WHEN 'text-detection' THEN 'object-detection'
+                        WHEN 'zero-shot-object-detection' THEN 'object-detection'
+                        WHEN 'zero-shot-image-classification' THEN 'image-classification'
+                        ELSE tag END AS task, min(position) AS position
+        FROM unnest(d.task_categories) WITH ORDINALITY AS listed(tag, position)
+        GROUP BY 1) merged
+    ORDER BY merged.position)
+WHERE d.task_categories && ARRAY['text-detection', 'zero-shot-object-detection', 'zero-shot-image-classification'];
+UPDATE cvat_tasks SET task = CASE task WHEN 'zero-shot-image-classification' THEN 'image-classification' ELSE 'object-detection' END
+WHERE task IN ('text-detection', 'zero-shot-object-detection', 'zero-shot-image-classification');
+DELETE FROM task_definitions WHERE task IN ('text-detection', 'zero-shot-object-detection', 'zero-shot-image-classification');
 CREATE INDEX IF NOT EXISTS cvat_tasks_dataset_idx ON cvat_tasks(dataset_id);
 CREATE TABLE IF NOT EXISTS cvat_task_assets (
     task_id BIGINT NOT NULL REFERENCES cvat_tasks(task_id) ON DELETE CASCADE,

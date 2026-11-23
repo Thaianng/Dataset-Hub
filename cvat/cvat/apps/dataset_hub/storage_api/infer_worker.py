@@ -39,7 +39,7 @@ IDLE_SECONDS = 2.0
 ERROR_BACKOFF_SECONDS = 10.0
 MAX_DATA_URL_IMAGE_BYTES = 10 * 1024 * 1024
 # Annotation task each inference task is stored under; question answering has no boxes to save.
-ANNOTATION_TASK = {"document-layout": "object-detection", "object-detection": "object-detection", "text-detection": "text-detection"}
+ANNOTATION_TASK = {"document-layout": "object-detection", "object-detection": "object-detection", "text-detection": "object-detection"}
 
 
 def start_worker_threads(database: DatabaseConnector, s3: S3Connector, settings: Settings) -> list[threading.Thread]:

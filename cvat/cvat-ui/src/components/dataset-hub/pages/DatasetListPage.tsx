@@ -40,7 +40,6 @@ const TASK_ICON: Record<string, IconName> = {
   "key-information-extraction": "doc",
   "text-recognition": "text",
   "object-detection": "bbox",
-  "zero-shot-object-detection": "bbox",
   "image-segmentation": "image",
   "image-classification": "image",
   "image-to-image": "image",
@@ -54,7 +53,6 @@ const TASK_ICON: Record<string, IconName> = {
   summarization: "doc",
   "token-classification": "bbox",
   "zero-shot-classification": "spark",
-  "zero-shot-image-classification": "bbox",
   "fill-mask": "bbox",
 };
 
@@ -151,7 +149,7 @@ export default function DatasetListPage(): React.JSX.Element {
   });
   const datasets = datasetsQuery.data?.items ?? [];
   const total = datasetsQuery.data?.total ?? 0;
-  const tasks = tasksQuery.data ?? [];
+  const tasks = (tasksQuery.data ?? []).filter((entry) => entry.selectable || filters.tasks.includes(entry.task));
   const primaryTasks = Object.keys(PRIMARY_TASK_LABELS);
   const sortedTasks = [
     ...primaryTasks.flatMap((task) => tasks.filter((entry) => entry.task === task)),
