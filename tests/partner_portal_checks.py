@@ -71,7 +71,8 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         options = first.get(url + "/label-options")
         assert options.status_code == 200, options.content
         assert options.data["configured_labels"] == [] and not options.data["has_annotation_sources"]
-        assert options.data["builtin_labels"]["key-information-extraction"] == ["KIE", "QA"]
+        assert options.data["builtin_labels"]["key-information-extraction"] == [] and options.data["kie_fields"] == []
+        assert options.data["builtin_labels"]["visual-question-answering"] == ["QA"]
         assert second.get(url + "/label-options").status_code == 403
         assert annotator.get(url + "/label-options").status_code == 403
         missing = first.post(url + "/provision", {"task": "object-detection", "labels": [], "target_jobs": 2}, format="json")

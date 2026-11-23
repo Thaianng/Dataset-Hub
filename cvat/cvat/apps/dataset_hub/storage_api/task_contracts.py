@@ -213,7 +213,7 @@ def task_contract(task: str) -> TaskContract:
         example_format = "mask-png"
         rules.append("PNG nhãn cùng kích thước và cùng stem với ảnh; khai đơn vị và giá trị invalid trong metadata.")
     else:
-        category = "KIE" if task == "key-information-extraction" else "object"
+        category = "customer_name" if task == "key-information-extraction" else "object"
         annotation: dict[str, JsonValue] = {"id": 1, "image_id": 1, "category_id": 1}
         if task == "key-information-extraction":
             annotation.update({"bbox": [10, 20, 100, 40], "text": "Nguyễn An", "document_annotation": {"kind": "kie", "key": "customer_name"}})

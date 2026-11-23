@@ -16043,10 +16043,6 @@
         "vi": "Phản hồi duyệt ảnh không có danh sách issue hợp lệ: công việc={0}, frame={1}. Cập nhật backend và Giao diện cùng phiên bản.",
         "en": "Image review response has no valid issue list: job={0}, frame={1}. Update backend and UI to matching versions."
     },
-    "Invalid CVAT label options: expected task categories, class names, source status and built-in classes": {
-        "vi": "Lựa chọn nhãn CVAT không hợp lệ: cần loại tác vụ, tên lớp, trạng thái nguồn và lớp có sẵn",
-        "en": "Invalid CVAT label options: expected task categories, class names, source status and built-in classes"
-    },
     "Invalid activity response for engagement #{0}": {
         "vi": "Phản hồi hoạt động không hợp lệ cho đợt giao #{0}",
         "en": "Invalid activity response for engagement #{0}"
@@ -20630,5 +20626,17 @@
     "Chạy lại gán nhãn sơ bộ": {
         "vi": "Chạy lại gán nhãn sơ bộ",
         "en": "Retry prelabeling"
+    },
+    "Nhập tên trường rồi nhấn Enter hoặc dấu phẩy; mỗi trường có ô nhập giá trị.": {
+        "vi": "Nhập tên trường rồi nhấn Enter hoặc dấu phẩy; mỗi trường có ô nhập giá trị.",
+        "en": "Enter a field name, then press Enter or comma; each field has a value box."
+    },
+    "Ví dụ: so_tien, ngay_cap": {
+        "vi": "Ví dụ: so_tien, ngay_cap",
+        "en": "Example: so_tien, ngay_cap"
+    },
+    "Invalid CVAT label options: expected task categories, class names, KIE fields, source status and built-in classes": {
+        "vi": "Lựa chọn nhãn CVAT không hợp lệ: cần loại tác vụ, tên lớp, trường KIE, trạng thái nguồn và lớp có sẵn",
+        "en": "Invalid CVAT label options: expected task categories, class names, KIE fields, source status and built-in classes"
     }
 }

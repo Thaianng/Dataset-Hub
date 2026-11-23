@@ -77,8 +77,9 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
         if storage.database.cvat_assignment_deletion(dataset_id) is not None:
             raise HTTPException(409, "Hoàn tất xóa phân công trước khi tạo job.")
         from storage_api.cvat_projects import ensure_project
+        from storage_api.cvat_provision_labels import kie_field_names
         try:
-            ensure_project(storage, dataset_id, dataset["slug"], body.labels)
+            ensure_project(storage, dataset_id, dataset["slug"], body.labels, kie_field_names(body.task, body.labels))
         except CVATError as error:
             raise HTTPException(502, str(error)) from error
         with storage.database.comparison_connection() as connection:
