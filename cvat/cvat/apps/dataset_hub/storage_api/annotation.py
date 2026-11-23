@@ -160,6 +160,9 @@ def commit_annotation(
         )
     database.assert_task_accepts_format(request.task, request.annotation_format)
     inferred = request.supersedes
+    if inferred is not None and database.annotation_set(normalized_identifier(inferred)) is not None:
+        # Clients only know the id they uploaded; the Live labels are its normalized copy.
+        inferred = normalized_identifier(inferred)
     if inferred is None:
         inferred = database.active_sibling_annotation_set(
             request.dataset_id, request.task, request.original_name
