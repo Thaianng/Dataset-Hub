@@ -20638,5 +20638,93 @@
     "Invalid CVAT label options: expected task categories, class names, KIE fields, source status and built-in classes": {
         "vi": "Lựa chọn nhãn CVAT không hợp lệ: cần loại tác vụ, tên lớp, trường KIE, trạng thái nguồn và lớp có sẵn",
         "en": "Invalid CVAT label options: expected task categories, class names, KIE fields, source status and built-in classes"
+    },
+    "90 ngày qua": {
+        "vi": "90 ngày qua",
+        "en": "Last 90 days"
+    },
+    "Bị trả": {
+        "vi": "Bị trả",
+        "en": "Returned"
+    },
+    "Chưa có hoạt động gán nhãn trong khoảng đã chọn": {
+        "vi": "Chưa có hoạt động gán nhãn trong khoảng đã chọn",
+        "en": "No annotation activity in the selected period"
+    },
+    "Chưa tải được hiệu suất": {
+        "vi": "Chưa tải được hiệu suất",
+        "en": "Could not load performance"
+    },
+    "Chưa xác định ảnh": {
+        "vi": "Chưa xác định ảnh",
+        "en": "Unknown image"
+    },
+    "Hoạt động cuối": {
+        "vi": "Hoạt động cuối",
+        "en": "Last active"
+    },
+    "Job / frame": {
+        "vi": "Job / frame",
+        "en": "Job / frame"
+    },
+    "Không có ảnh nào khớp bộ lọc": {
+        "vi": "Không có ảnh nào khớp bộ lọc",
+        "en": "No images match the filter"
+    },
+    "Làm lúc": {
+        "vi": "Làm lúc",
+        "en": "Worked at"
+    },
+    "Mọi kết quả": {
+        "vi": "Mọi kết quả",
+        "en": "All results"
+    },
+    "Sai": {
+        "vi": "Sai",
+        "en": "Rejected"
+    },
+    "Số lần ảnh bị trả về để sửa": {
+        "vi": "Số lần ảnh bị trả về để sửa",
+        "en": "Times the image was sent back for fixes"
+    },
+    "TB / ảnh": {
+        "vi": "TB / ảnh",
+        "en": "Avg / image"
+    },
+    "Thời gian tính từ thao tác trong CVAT khi tab đang mở, gán cho ảnh đang xem; khoảng nghỉ từ 100 giây không tính. Đúng/Sai là kết quả duyệt hiện tại của từng ảnh. Nhấn vào một annotator để xem từng ảnh.": {
+        "vi": "Thời gian tính từ thao tác trong CVAT khi tab đang mở, gán cho ảnh đang xem; khoảng nghỉ từ 100 giây không tính. Đúng/Sai là kết quả duyệt hiện tại của từng ảnh. Nhấn vào một annotator để xem từng ảnh.",
+        "en": "Time comes from CVAT actions while the tab is focused and is credited to the open image; pauses of 100 seconds or more are not counted. Accepted/Rejected is the current review result of each image. Click an annotator to see each image."
+    },
+    "Trung bình mỗi ảnh": {
+        "vi": "Trung bình mỗi ảnh",
+        "en": "Average per image"
+    },
+    "Tổng thời gian": {
+        "vi": "Tổng thời gian",
+        "en": "Total time"
+    },
+    "Tỷ lệ đúng": {
+        "vi": "Tỷ lệ đúng",
+        "en": "Accuracy"
+    },
+    "{0} giây": {
+        "vi": "{0} giây",
+        "en": "{0} s"
+    },
+    "{0} phút {1} giây": {
+        "vi": "{0} phút {1} giây",
+        "en": "{0} min {1} s"
+    },
+    "Đúng": {
+        "vi": "Đúng",
+        "en": "Accepted"
+    },
+    "Đúng / (Đúng + Sai); ảnh chờ duyệt không tính": {
+        "vi": "Đúng / (Đúng + Sai); ảnh chờ duyệt không tính",
+        "en": "Accepted / (Accepted + Rejected); pending images are not counted"
+    },
+    "Ảnh đã làm": {
+        "vi": "Ảnh đã làm",
+        "en": "Images worked"
     }
 }

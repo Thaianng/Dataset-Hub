@@ -27,3 +27,22 @@
 .workforce-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 1100px) { .workforce-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 500px) { .workforce-metrics { grid-template-columns: 1fr; } .workforce-toolbar .ant-select { width: 100%; } }
+.workforce-performance { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.workforce-performance-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.workforce-performance-filters .ant-select { min-width: 160px; }
+.workforce-performance-filters .workforce-performance-people { min-width: 240px; flex: 0 1 360px; }
+.workforce-performance-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
+.workforce-performance-totals > div { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); min-width: 0; }
+.workforce-performance-totals dt { color: var(--color-muted-foreground); font-size: 13px; }
+.workforce-performance-totals dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.workforce-performance-totals dd.is-good { color: #15803d; }
+.workforce-performance-totals dd.is-bad { color: #b91c1c; }
+.workforce-performance .ant-table { font-variant-numeric: tabular-nums; }
+.workforce-performance .ant-progress { min-width: 96px; margin: 0; }
+.workforce-performance-image { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.workforce-performance-thumb { flex: none; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--color-border); }
+.workforce-performance-note { margin: 0; color: var(--color-muted-foreground); font-size: 13px; line-height: 1.6; }
+@media (max-width: 500px) { .workforce-performance-filters .ant-select, .workforce-performance-filters .workforce-performance-people { width: 100%; flex: 1 1 100%; } }
+.workforce-performance .ant-table-thead > tr > th, .workforce-performance .ant-table-tbody > tr > td { white-space: nowrap; }
+.workforce-performance .workforce-performance-image, .workforce-performance .workforce-performance-wrap { white-space: normal; }
+.workforce-performance-totals dd { white-space: nowrap; }

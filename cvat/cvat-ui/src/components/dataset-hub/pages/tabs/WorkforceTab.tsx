@@ -17,6 +17,7 @@ import type { WorkforceJob } from "../../api/client";
 import MembersTab from "./MembersTab";
 import WorkforcePlanningTab from "./WorkforcePlanningTab";
 import LabelingTab from "./LabelingTab";
+import WorkforcePerformanceTab from "./WorkforcePerformanceTab";
 import UntouchedTransferModal from "./UntouchedTransferModal";
 import type { DatasetResponse } from "../../api/types";
 import "./workforce.css";
@@ -36,7 +37,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const selected = params.get("tab") === "labeling" ? "tasks" : params.get("personnel");
-  const tab = selected && ["jobs", "planning", "tasks", "members"].includes(selected) ? selected : "jobs";
+  const tab = selected && ["jobs", "planning", "tasks", "members", "performance"].includes(selected) ? selected : "jobs";
   function setTab(next: string): void {
     const search = new URLSearchParams(location.search);
     search.set("tab", "members");
@@ -130,7 +131,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
       <span><CheckCircleOutlined />{` ${translate("Phụ trách nghiệm thu")}`}</span>
     </div>
     {jobsQuery.error && <Alert type="error" showIcon message={jobsQuery.error.message} />}
-    <Tabs activeKey={!manager && tab !== "jobs" ? "jobs" : tab} onChange={setTab}>
+    <Tabs activeKey={!manager && !["jobs", "performance"].includes(tab) ? "jobs" : tab} onChange={setTab}>
       <Tabs.TabPane key="jobs" tab={<span data-testid="workforce-jobs-tab"><UserOutlined />{` ${translate("Công việc")}`}</span>}>
         <div className="workforce-metrics">
           {[{ label: translate("Job"), value: data?.total, icon: <TeamOutlined /> }, {
@@ -236,6 +237,8 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
             },
           ]} />
       </Tabs.TabPane>
+      <Tabs.TabPane key="performance" tab={<span data-testid="workforce-performance-tab"><ClockCircleOutlined />{
+        ` ${translate("Hiệu suất")}`}</span>}>{tab === "performance" && <WorkforcePerformanceTab datasetId={datasetId} />}</Tabs.TabPane>
       {manager && !data?.partner_managed && <Tabs.TabPane key="planning" tab={<span data-testid=
         "workforce-planning-tab"><TeamOutlined />{` ${translate("Đội ngũ & quota")}`}</span>}><WorkforcePlanningTab datasetId={
           datasetId} onShowJobs={() => setTab("jobs")} /></Tabs.TabPane>}

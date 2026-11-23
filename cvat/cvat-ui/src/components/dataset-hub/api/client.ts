@@ -450,6 +450,25 @@ Promise<WorkforcePage> {
 export function getWorkforceActivity(dataset: string, days: number): Promise<{items: WorkforceActivity[]}> {
   return request(`/v1/datasets/${dataset}/workforce/activity?days=${days}`);
 }
+export interface PerformancePerson {
+  user_id: number; name: string; working_ms: number; images: number; jobs: number; accepted: number; rejected: number;
+  pending: number; returned: number; accuracy: number | null; ms_per_image: number | null; last_seen: string | null;
+}
+export interface WorkforcePerformance { days: number; people: PerformancePerson[]; total: PerformancePerson }
+export interface PerformanceFrame {
+  job_id: number; task_id: number; frame: number | null; image: string | null; content_sha256: string | null;
+  working_ms: number; first_seen: string | null; last_seen: string | null; edited_at: string | null;
+  result: "accepted" | "rejected" | "pending"; reason: string; reviewer: string | null; reviewed_at: string | null; returned: number;
+}
+export function getWorkforcePerformance(
+  dataset: string, days: number, signal: AbortSignal,
+): Promise<WorkforcePerformance> {
+  return request(`/v1/datasets/${dataset}/workforce/performance?days=${days}`, { signal });
+}
+export function getWorkforcePerformanceFrames(dataset: string, person: number, days: number, signal: AbortSignal):
+Promise<PerformanceFrame[]> {
+  return request(`/v1/datasets/${dataset}/workforce/performance/${person}/frames?days=${days}`, { signal });
+}
 export function getAnnotatorPerformance(days: number): Promise<{items: WorkforceActivity[]}> {
   return request(`/v1/admin/annotators/performance?days=${days}`);
 }
