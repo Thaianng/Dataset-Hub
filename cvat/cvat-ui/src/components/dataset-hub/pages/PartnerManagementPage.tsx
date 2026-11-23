@@ -11,7 +11,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   ArrowRightOutlined, CalendarOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
-  SearchOutlined,
+  DownOutlined, RightOutlined, SearchOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import {
@@ -45,6 +45,7 @@ export default function PartnerManagementPage(): JSX.Element {
   const [administratorFor, setAdministratorFor] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedPartner, setSelectedPartner] = useState<number | null>(null);
+  const [mainTab, setMainTab] = useState("work");
   const [dialog, setDialog] = useState<"partner" | "dataset" | null>(null);
   const [engagementSearch, setEngagementSearch] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
@@ -69,7 +70,6 @@ export default function PartnerManagementPage(): JSX.Element {
       setDialog(null); form.resetFields(); await refresh();
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
-  const item = query.data?.items.find((row) => row.id === selected);
   const partner = partners.data?.find((row) => row.id === selectedPartner);
   const partnerItems = (id: number): DatasetEngagement[] => (
     query.data?.items.filter((row) => row.partner_id === id) ?? []
@@ -82,13 +82,15 @@ export default function PartnerManagementPage(): JSX.Element {
 
   function openEngagement(id: number): void {
     setSelectedPartner(null);
-    setSelected(id);
+    setMainTab("work");
+    setSelected((current) => (current === id ? null : id));
   }
 
   function datasetIdentity(row: DatasetEngagement, testId: string): JSX.Element {
     return <div className="partner-directory-identity">
-      <Button type="link" title={row.dataset_name} data-testid={testId} onClick={() => openEngagement(row.id)}>
-        {row.dataset_name}<ArrowRightOutlined /></Button>
+      <Button type="link" title={row.dataset_name} data-testid={testId} aria-expanded={selected === row.id}
+        onClick={() => openEngagement(row.id)}>
+        {row.dataset_name}{selected === row.id ? <DownOutlined /> : <RightOutlined />}</Button>
       <small>{translate("Đợt #")}{row.id}
         <span aria-hidden="true">·</span>{formatMessage("{0} job", [String(row.jobs.length)])}</small>
     </div>;
@@ -167,7 +169,7 @@ export default function PartnerManagementPage(): JSX.Element {
       <Button type="primary" icon={<PlusOutlined />} data-testid="engagement-create" onClick={() => { setError(null); setDialog("dataset"); }}>{translate("Giao dataset")}</Button></Space>
     </header>
     {(query.error || partners.error) && <Alert type="error" showIcon message={String(query.error ?? partners.error)} />}
-    <Tabs className="partner-main-tabs" items={[{
+    <Tabs className="partner-main-tabs" activeKey={mainTab} onChange={setMainTab} items={[{
       key: "work",
       label: <span className="partner-tab-label"><FolderOpenOutlined />{translate("Đợt giao")}{query.data && <span>{query.data.items.length}</span>}</span>,
       children: <>
@@ -179,6 +181,16 @@ export default function PartnerManagementPage(): JSX.Element {
         <Table<DatasetEngagement> className="partner-directory-table" rowKey="id" loading={query.isLoading}
           dataSource={matchingWork} columns={workColumns} scroll={compact ? undefined : { x: 860 }}
           pagination={{ pageSize: 12, hideOnSinglePage: true, showSizeChanger: false }}
+          expandable={{
+            expandedRowKeys: selected === null ? [] : [selected],
+            showExpandColumn: false,
+            expandedRowRender: (row) => <div className="partner-inline-engagement">
+              <div className="partner-detail-context"><Tag>{row.partner_name}</Tag><span>{translate("Đợt #")}{row.id}</span>
+                <EngagementStatus item={row} />
+                <Link to={`/datasets/${row.dataset_id}`}>{`${translate("Mở dataset")} `}<ArrowRightOutlined /></Link></div>
+              <EngagementWork item={row} refresh={refresh} admin canManage={false} />
+            </div>,
+          }}
           locale={{
             emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={translate(workTerm ? "Không có kết quả" : "Chưa giao dataset cho đối tác")} />,
@@ -209,14 +221,6 @@ export default function PartnerManagementPage(): JSX.Element {
           }} />
       </>,
     }]} />
-    <Drawer rootClassName="dataset-hub-page" className="partner-detail-drawer" width="min(1100px, 100vw)" open={!!item}
-      title={item?.dataset_name} onClose={() => setSelected(null)} destroyOnClose>
-      {item && <>
-        <div className="partner-detail-context"><Tag>{item.partner_name}</Tag><span>{translate("Đợt #")}{item.id}</span><EngagementStatus item={item} />
-          <Link to={`/datasets/${item.dataset_id}`}>{`${translate("Mở dataset")} `}<ArrowRightOutlined /></Link></div>
-        <EngagementWork item={item} refresh={refresh} admin canManage={false} />
-      </>}
-    </Drawer>
     <Drawer rootClassName="dataset-hub-page" className="partner-detail-drawer" width="min(1100px, 100vw)" open={!!partner} title={partner?.name}
       onClose={() => setSelectedPartner(null)} destroyOnClose>
       {partner && query.data && <div className="partner-statistics-detail" data-testid="partner-statistics-detail">

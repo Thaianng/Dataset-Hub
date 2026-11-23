@@ -33,8 +33,8 @@ test('partner image counts and annotator outcomes agree across Hub and partner p
     await expect(page.getByTestId(`partner-image-${fixture.annotator}-accepted_images`)).toHaveText('1');
     await expect(page.getByTestId(`partner-image-${fixture.annotator}-returned_images`)).toHaveText('1');
     await expect(page.getByTestId(`partner-image-${fixture.reviewer}-rejected_images`)).toHaveText('1');
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByTestId(`engagement-open-${fixture.engagement}`).click();
+    await expect(page.getByTestId(`engagement-work-${fixture.engagement}`)).toBeHidden();
     await page.locator('[role="tab"][id$="-tab-partners"]').click();
     await page.getByTestId(`partner-performance-${fixture.partner}`).click();
     await expect(page.getByTestId('partner-statistics-detail')).toBeVisible();

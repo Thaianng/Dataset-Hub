@@ -4,7 +4,7 @@ import {
   Alert, Button, Modal, Tabs,
 } from "antd";
 import {
-  ClockCircleOutlined, FileDoneOutlined, SettingOutlined, UnorderedListOutlined,
+  ClockCircleOutlined, FileDoneOutlined, FileSearchOutlined, SettingOutlined, UnorderedListOutlined,
 } from "@ant-design/icons";
 import {
   closeEngagement, type DatasetEngagement,
@@ -14,6 +14,7 @@ import RedistributeJobsDialog from "./RedistributeJobsDialog";
 import EngagementActivity from "./EngagementActivity";
 import EngagementJobs from "./EngagementJobs";
 import EngagementQuota from "./EngagementQuota";
+import WorkforcePerformanceTab from "./tabs/WorkforcePerformanceTab";
 
 type EngagementProps = { item: DatasetEngagement; refresh: () => Promise<void>; admin: boolean; canManage: boolean };
 
@@ -59,7 +60,12 @@ export default function EngagementWork({
         {translate("Công việc")}<span>{item.jobs.length}</span></span>,
       children: <EngagementJobs item={item} canManage={canManage} busy={busy} perform={perform}
         openRedistribution={() => setRedistribute(true)} />,
-    }, ...((admin || canManage) ? [{
+    }, ...(admin ? [{
+      key: "images",
+      label: <span className="partner-tab-label" data-testid={`engagement-image-performance-tab-${item.id}`}>
+        <FileSearchOutlined aria-hidden="true" />{translate("Theo dõi từng ảnh")}</span>,
+      children: <WorkforcePerformanceTab datasetId={item.dataset_id} />,
+    }] : []), ...((admin || canManage) ? [{
       key: "performance",
       label: <span className="partner-tab-label" data-testid={`engagement-performance-tab-${item.id}`}>
         <FileDoneOutlined aria-hidden="true" />{translate("Hiệu suất")}</span>,

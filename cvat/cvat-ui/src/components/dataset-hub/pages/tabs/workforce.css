@@ -31,7 +31,7 @@
 .workforce-performance-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .workforce-performance-filters .ant-select { min-width: 160px; }
 .workforce-performance-filters .workforce-performance-people { min-width: 240px; flex: 0 1 360px; }
-.workforce-performance-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
+.workforce-performance-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin: 0; }
 .workforce-performance-totals > div { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); min-width: 0; }
 .workforce-performance-totals dt { color: var(--color-muted-foreground); font-size: 13px; }
 .workforce-performance-totals dd { margin: 4px 0 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -46,3 +46,4 @@
 .workforce-performance .ant-table-thead > tr > th, .workforce-performance .ant-table-tbody > tr > td { white-space: nowrap; }
 .workforce-performance .workforce-performance-image, .workforce-performance .workforce-performance-wrap { white-space: normal; }
 .workforce-performance-totals dd { white-space: nowrap; }
+.workforce-performance-image > span:last-child { min-width: 150px; }

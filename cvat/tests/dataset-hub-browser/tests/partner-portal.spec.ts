@@ -16,8 +16,9 @@ test('internal partner management and external work portal remain separate', asy
     await expect(page.getByTestId('partner-management')).toBeVisible();
     await expect(page.getByTestId('partner-create')).toBeVisible();
     await page.getByTestId(`engagement-open-${fixture.engagement_id}`).click();
-    await expect(page.locator('.ant-drawer-body')).toBeVisible();
-    await expect(page.locator('.ant-drawer-body [data-testid^="engagement-assignee-"] input').first()).toBeDisabled();
+    const engagement = page.getByTestId(`engagement-work-${fixture.engagement_id}`);
+    await expect(engagement).toBeVisible();
+    await expect(engagement.locator('[data-testid^="engagement-assignee-"] input').first()).toBeDisabled();
     await page.screenshot({ path: fileURLToPath(new URL('../../../../.state/partner-portal/internal.png', import.meta.url)), fullPage: true, animations: 'disabled' });
     expect(errors).toEqual([]);
     await admin.close();
