@@ -1,6 +1,7 @@
 """Create work notifications in the same transaction as the job or issue event."""
 
 from django.contrib.auth import get_user_model
+from cvat.apps.dataset_hub.workforce_metadata import metadata_connection
 from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.engine.models import HubWorkNotification, Issue, Job
 
@@ -12,6 +13,13 @@ def notify_people(job: Job, actor: int, recipients: set[int], kind: str,
         kind=kind, frame=frame, issue=issue, message=message[:500]) for person in people])
 
 
+def hub_administrators() -> set[int]:
+    """CVAT ids of enabled Hub administrators; annotator accounts never administer."""
+    with metadata_connection() as db:
+        return {row[0] for row in db.execute("""SELECT cvat_user_id FROM users WHERE is_admin AND NOT is_annotator
+            AND disabled_at IS NULL AND cvat_user_id IS NOT NULL""").fetchall()}
+
+
 def notify_issue(issue: Issue, actor: int, kind: str, message: str) -> None:
     job = issue.job
     team = team_for_job(job)
@@ -21,6 +29,9 @@ def notify_issue(issue: Issue, actor: int, kind: str, message: str) -> None:
         if person is not None and person in {*team.reviewers, *team.annotators}}
     event_kind = HubWorkNotification.Kind.HELP_REQUESTED if (
         kind == HubWorkNotification.Kind.ISSUE_OPENED and actor == job.assignee_id and actor not in team.reviewers) else kind
+    # Hub administrators follow new issues and help requests, not every later comment or status change.
+    if kind == HubWorkNotification.Kind.ISSUE_OPENED:
+        recipients |= hub_administrators()
     notify_people(job, actor, recipients, event_kind, issue.frame, issue, message)
 
 
