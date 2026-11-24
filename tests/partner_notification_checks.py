@@ -53,10 +53,14 @@ def verify_notifications(storage, dataset, source_task, users) -> None:
         help_entry = entries(1)[0]
         assert help_entry["kind"] == "help_requested" and help_entry["frame"] == 1
         assert help_entry["issue_id"] == help_issue["id"] and not help_entry["issue_resolved"]
+        # The Hub administrator outside the partner team learns where help is needed and can open it.
+        admin_help = entries(0)[0]
+        assert (admin_help["kind"], admin_help["frame"], admin_help["issue_id"]) == ("help_requested", 1, help_issue["id"])
         call(1, "post", "/api/comments", {"issue": help_issue["id"], "message": "Use the printed table headers"}, 201)
         assert entries(2)[0]["kind"] == "issue_commented"
         call(2, "patch", f"/api/issues/{help_issue['id']}", {"resolved": True}, 200)
         assert entries(1)[0]["kind"] == "issue_resolved"
+        assert [item["kind"] for item in entries(0)] == ["help_requested"], "Administrators skip comments and status changes"
         update(2, {"stage": "validation", "state": "new"})
         assert entries(1)[0]["kind"] == "submitted"
         count = HubWorkNotification.objects.filter(job=job).count()
@@ -67,6 +71,8 @@ def verify_notifications(storage, dataset, source_task, users) -> None:
         entry = entries(2)[0]
         assert entry["kind"] == "issue_opened" and entry["frame"] == 0 and entry["message"] == "<b>Wrong text</b>"
         assert entry["dataset_name"] == "Partner fixture"
+        admin_issue = entries(0)[0]
+        assert (admin_issue["kind"], admin_issue["frame"], admin_issue["issue_id"]) == ("issue_opened", 0, issue["id"])
         call(3, "put", f"{path}/{entry['id']}/read", {}, 404)
         assert not call(3, "get", path, {}, 200)["items"]
         call(2, "put", f"{path}/{entry['id']}/read", {}, 200)
