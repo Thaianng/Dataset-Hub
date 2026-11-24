@@ -1,5 +1,7 @@
 """Run against disposable PostgreSQL databases; exercise actual DRF and native job serializers."""
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import uuid4
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,7 +18,34 @@ from storage_api.app import app, DatabaseConnector, StorageContext, S3Connector,
 from storage_api.settings import load_settings
 
 
+HUB_BINDING = "Dataset Hub Viettel S3"
+
+
+@contextmanager
+def isolated_cloud_binding() -> Iterator[None]:
+    """The server keeps one Hub cloud binding and refuses a different prefix, so park the stack's own
+    binding while this test binds its isolated prefix, then put the stack's binding back."""
+    from cvat.apps.engine.models import CloudStorage
+    parked = list(CloudStorage.objects.filter(display_name=HUB_BINDING).values_list("pk", flat=True))
+    CloudStorage.objects.filter(pk__in=parked).update(display_name=f"{HUB_BINDING} (parked by test)")
+    try:
+        yield
+    finally:
+        for binding in CloudStorage.objects.filter(display_name=HUB_BINDING).exclude(pk__in=parked):
+            if Data.objects.filter(cloud_storage=binding).exists():
+                binding.display_name = f"Dataset Hub test binding {binding.pk}"
+                binding.save(update_fields=["display_name"])
+            else:
+                binding.delete()
+        CloudStorage.objects.filter(pk__in=parked).update(display_name=HUB_BINDING)
+
+
 def test_workflow():
+    with isolated_cloud_binding():
+        run_workflow()
+
+
+def run_workflow():
     os.environ["S3_KEY_PREFIX"] = "partner-release-test/" + uuid4().hex
     settings = load_settings()
     assert "partner_review_metadata_test" in settings.database_url
