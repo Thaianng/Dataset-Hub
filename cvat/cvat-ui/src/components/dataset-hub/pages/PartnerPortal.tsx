@@ -1,7 +1,8 @@
 import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
-  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, HistoryOutlined, PlusOutlined, ReloadOutlined,
+  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, HistoryOutlined, KeyOutlined, PlusOutlined,
+  ReloadOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import type { ButtonProps } from "antd";
@@ -21,6 +22,7 @@ import PartnerSprints from "./PartnerSprints";
 import AuditLogView from "./AuditLogView";
 import PartnerAccountFields from "./PartnerAccountFields";
 import DeletePartnerMemberDialog from "./DeletePartnerMemberDialog";
+import ResetPartnerPasswordDialog from "./ResetPartnerPasswordDialog";
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
 import { EngagementStatus } from "./PartnerStatus";
 import "../styles/theme.css";
@@ -44,6 +46,7 @@ function Portal(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PartnerMember | null>(null);
+  const [passwordTarget, setPasswordTarget] = useState<PartnerMember | null>(null);
   const [accountForm] = Form.useForm<AccountForm>();
   const [provisionForm] = Form.useForm<ProvisionForm>();
   const provisionTask: string | undefined = Form.useWatch("task", provisionForm);
@@ -167,16 +170,22 @@ function Portal(): JSX.Element {
           {work.data && team.data && <>
             <PartnerImageOverview items={work.data.items} />
             <PartnerAnnotatorStatistics partnerName={team.data.name} items={work.data.items} members={team.data.members}
-              renderActions={team.data.role === "administrator" ? (member) => (member.administrator ? null :
+              renderActions={team.data.role === "administrator" ? (member) => (member.administrator ? null : <span
+                className="partner-member-actions">
+                <Tooltip title={translate("Đặt lại mật khẩu")}><Button type="text" icon={<KeyOutlined />}
+                  aria-label={formatMessage("Đặt lại mật khẩu {0}", [member.name])}
+                  data-testid={`partner-reset-password-${member.id}`} onClick={() => setPasswordTarget(member)} /></Tooltip>
                 <Tooltip title={translate("Xóa tài khoản")}><Button type="text" danger icon={<DeleteOutlined />}
                   aria-label={formatMessage("Xóa tài khoản {0}", [member.name])} data-testid={`partner-delete-member-${member.id}`}
-                  onClick={() => setDeleteTarget(member)} /></Tooltip>) : null} />
+                  onClick={() => setDeleteTarget(member)} /></Tooltip></span>) : null} />
           </>}
         </>,
       }] : []),
     ]} />
     <DeletePartnerMemberDialog key={deleteTarget?.id ?? "closed"} member={deleteTarget}
       onClose={() => setDeleteTarget(null)} refresh={refresh} />
+    <ResetPartnerPasswordDialog key={`password-${passwordTarget?.id ?? "closed"}`} member={passwordTarget}
+      onClose={() => setPasswordTarget(null)} />
     <Modal rootClassName="dataset-hub-page" open={dialog === "member"} title={translate("Tạo tài khoản")}
       okText={translate("Tạo tài khoản")} cancelText={translate("Hủy")} onCancel={() => { setDialog(null); accountForm.resetFields(); }}
       onOk={() => accountForm.submit()} okButtonProps={memberSubmit} confirmLoading={busy} destroyOnClose>

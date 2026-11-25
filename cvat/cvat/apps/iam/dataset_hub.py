@@ -166,7 +166,12 @@ def update_account_password(request: Request, user_id: int) -> Response:
     serializer = HubAccountPasswordSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     user = get_object_or_404(User, pk=user_id, is_active=True)
-    password = serializer.validated_data["password"]
+    set_account_password(user, serializer.validated_data["password"])
+    return Response(status=204)
+
+
+def set_account_password(user: User, password: str) -> None:
+    """Set a login password on CVAT and the linked Keycloak identity, then end the account's open sessions."""
     try:
         validate_password(password, user)
     except DjangoValidationError as error:
@@ -180,8 +185,7 @@ def update_account_password(request: Request, user_id: int) -> Response:
                 raise serializers.ValidationError({"keycloak": str(error)}) from error
     user.set_password(password)
     user.save(update_fields=["password"])
-    revoke_sessions(user_id)
-    return Response(status=204)
+    revoke_sessions(user.pk)
 
 
 def revoke_sessions(user_id: int) -> None:

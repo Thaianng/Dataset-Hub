@@ -6752,8 +6752,8 @@
         "en": "— submission is allowed, but membership in this dataset could not be verified."
     },
     "Xong": {
-        "vi": "Done",
-        "en": "Xong"
+        "vi": "Xong",
+        "en": "Done"
     },
     "Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành “Sẵn sàng train” khi mọi ảnh đều đã có nhãn.": {
         "vi": "Tình trạng của bộ này được tính lại từ dữ liệu thật mỗi lần đọc — nếu còn ảnh chưa có nhãn thì nó sẽ hiện “Thiếu nhãn” cho tới khi đủ, và chỉ thành “Sẵn sàng huấn luyện” khi mọi ảnh đều đã có nhãn.",
@@ -20754,5 +20754,49 @@
     "Không thuộc đối tác": {
         "vi": "Không thuộc đối tác",
         "en": "Not in a partner"
+    },
+    "Đặt lại mật khẩu {0}": {
+        "vi": "Đặt lại mật khẩu {0}",
+        "en": "Reset password for {0}"
+    },
+    "Đặt lại mật khẩu thành viên đối tác": {
+        "vi": "Đặt lại mật khẩu thành viên đối tác",
+        "en": "Partner member password reset"
+    },
+    "Đặt mật khẩu": {
+        "vi": "Đặt mật khẩu",
+        "en": "Set password"
+    },
+    "Đã đặt mật khẩu mới": {
+        "vi": "Đã đặt mật khẩu mới",
+        "en": "New password set"
+    },
+    "Gửi mật khẩu này cho thành viên. Phiên đăng nhập cũ của họ đã bị đăng xuất.": {
+        "vi": "Gửi mật khẩu này cho thành viên. Phiên đăng nhập cũ của họ đã bị đăng xuất.",
+        "en": "Send this password to the member. Their previous sessions were signed out."
+    },
+    "Mật khẩu cũ sẽ hết hiệu lực ngay và thành viên bị đăng xuất khỏi mọi phiên đang mở. Nhãn và công việc được giữ nguyên.": {
+        "vi": "Mật khẩu cũ sẽ hết hiệu lực ngay và thành viên bị đăng xuất khỏi mọi phiên đang mở. Nhãn và công việc được giữ nguyên.",
+        "en": "The old password stops working immediately and the member is signed out of every open session. Labels and jobs are kept."
+    },
+    "Tạo mật khẩu khác": {
+        "vi": "Tạo mật khẩu khác",
+        "en": "Generate another password"
+    },
+    "Đã chép": {
+        "vi": "Đã chép",
+        "en": "Copied"
+    },
+    "Chép": {
+        "vi": "Chép",
+        "en": "Copy"
+    },
+    "Mật khẩu cần ít nhất 8 ký tự.": {
+        "vi": "Mật khẩu cần ít nhất 8 ký tự.",
+        "en": "The password needs at least 8 characters."
+    },
+    "Chưa đặt được mật khẩu": {
+        "vi": "Chưa đặt được mật khẩu",
+        "en": "Could not set the password"
     }
 }
