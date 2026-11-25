@@ -20843,10 +20843,6 @@
         "vi": "Lưu {0} thay đổi",
         "en": "Save {0} changes"
     },
-    "Kéo thẻ job sang cột nhóm. Bấm vào thẻ để chọn nhiều job rồi kéo một lần. Job đang review hoặc nghiệm thu không chuyển được.": {
-        "vi": "Kéo thẻ job sang cột nhóm. Bấm vào thẻ để chọn nhiều job rồi kéo một lần. Job đang review hoặc nghiệm thu không chuyển được.",
-        "en": "Drag job cards onto a group column. Click cards to select several and drag them together. Jobs in review or acceptance cannot move."
-    },
     "Số job": {
         "vi": "Số job",
         "en": "Jobs"
@@ -20863,12 +20859,56 @@
         "vi": "Job đang review hoặc nghiệm thu",
         "en": "Job is in review or acceptance"
     },
-    "Đưa {0} job đã chọn vào đây": {
-        "vi": "Đưa {0} job đã chọn vào đây",
-        "en": "Move {0} selected jobs here"
-    },
     "Phân job cho nhóm": {
         "vi": "Phân job cho nhóm",
         "en": "Assign jobs to groups"
+    },
+    "Chọn job ở danh sách bên trái (Shift+click để chọn một dải), rồi kéo thả hoặc bấm \"Đưa vào\" ở ô nhóm bên phải. Bấm tên một nhóm để xem job của nhóm đó.": {
+        "vi": "Chọn job ở danh sách bên trái (Shift+click để chọn một dải), rồi kéo thả hoặc bấm \"Đưa vào\" ở ô nhóm bên phải. Bấm tên một nhóm để xem job của nhóm đó.",
+        "en": "Select jobs on the left (Shift+click selects a range), then drag them or press \"Move\" on a group on the right. Click a group name to see its jobs."
+    },
+    "← Chưa có nhóm": {
+        "vi": "← Chưa có nhóm",
+        "en": "← No group"
+    },
+    "Số job đầu danh sách cần chọn": {
+        "vi": "Số job đầu danh sách cần chọn",
+        "en": "Number of jobs to select from the top"
+    },
+    "Chọn N job đầu": {
+        "vi": "Chọn N job đầu",
+        "en": "Select first N"
+    },
+    "Chọn tất cả": {
+        "vi": "Chọn tất cả",
+        "en": "Select all"
+    },
+    "Bỏ chọn ({0})": {
+        "vi": "Bỏ chọn ({0})",
+        "en": "Clear ({0})"
+    },
+    "Không có job": {
+        "vi": "Không có job",
+        "en": "No jobs"
+    },
+    "Các nhóm": {
+        "vi": "Các nhóm",
+        "en": "Groups"
+    },
+    "Xem job của nhóm này": {
+        "vi": "Xem job của nhóm này",
+        "en": "Show this group's jobs"
+    },
+    " · +{0} chưa lưu": {
+        "vi": " · +{0} chưa lưu",
+        "en": " · +{0} unsaved"
+    },
+    "Đưa {0} vào": {
+        "vi": "Đưa {0} vào",
+        "en": "Move {0} here"
+    },
+    "Đưa vào": {
+        "vi": "Đưa vào",
+        "en": "Move here"
     }
 }

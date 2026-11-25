@@ -435,13 +435,24 @@
 .partner-provision-pending { margin-bottom: 16px; }
 .partner-job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .group-job-board-help { margin: 0 0 12px; color: var(--color-muted-foreground, #6b665c); font-size: 13px; }
-.group-job-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; margin-top: 12px; }
-.group-job-column { display: flex; flex-direction: column; gap: 8px; min-height: 320px; max-height: 62vh; padding: 10px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 10px; background: var(--color-muted, #f6f2ea); transition: border-color .15s, background-color .15s; }
-.group-job-column.over { border-color: #e60028; background: #fff1f3; }
-.group-job-column > header { display: flex; flex-direction: column; gap: 2px; }
-.group-job-column > header span { font-size: 12px; color: var(--color-muted-foreground, #6b665c); }
+.group-job-board { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(320px, 3fr); gap: 14px; margin-top: 12px; align-items: start; }
+.group-job-source { display: flex; flex-direction: column; gap: 8px; height: 62vh; padding: 10px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 10px; background: var(--color-muted, #f6f2ea); transition: border-color .15s, background-color .15s; }
+.group-job-source.over, .group-job-target.over { border-color: #e60028; background: #fff1f3; }
+.group-job-source > header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.group-job-source > header span, .group-job-target-name span { font-size: 12px; color: var(--color-muted-foreground, #6b665c); }
+.group-job-source-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.group-job-source-tools .ant-input-number { width: 80px; }
+.group-job-empty { color: var(--color-muted-foreground, #6b665c); font-size: 13px; margin: 8px 0; }
+.group-job-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; max-height: 62vh; overflow-y: auto; }
+.group-job-target { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 10px; background: var(--color-surface, #fffdf8); transition: border-color .15s, background-color .15s; }
+.group-job-target.ungrouped { background: var(--color-muted, #f6f2ea); }
+.group-job-target-name { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.group-job-target-name:hover strong { text-decoration: underline; }
+.group-job-target-name:focus-visible { outline: 2px solid #e60028; outline-offset: 2px; border-radius: 4px; }
+.group-job-target-name em { font-style: normal; color: #b45309; }
+@media (max-width: 760px) { .group-job-board { grid-template-columns: 1fr; } .group-job-source { height: 44vh; } }
 .group-job-take { width: 100%; }
-.group-job-take .ant-input-number { width: 84px; }
+.group-job-take .ant-input-number { width: 64px; }
 .group-job-cards { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow-y: auto; flex: 1; }
 .group-job-card { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 76px; padding: 5px 8px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 6px; background: var(--color-surface, #fffdf8); color: inherit; font-size: 12px; line-height: 1.3; cursor: grab; text-align: left; }
 .group-job-card small { color: var(--color-muted-foreground, #6b665c); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -449,4 +460,4 @@
 .group-job-card.changed { background: #fff6e0; }
 .group-job-card.locked { cursor: not-allowed; opacity: .55; }
 .group-job-card:focus-visible { outline: 2px solid #e60028; outline-offset: 1px; }
-@media (prefers-reduced-motion: reduce) { .group-job-column { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .group-job-source, .group-job-target { transition: none; } }
