@@ -432,3 +432,4 @@
 .partner-inline-engagement { display: flex; flex-direction: column; gap: 14px; min-width: 0; contain: inline-size; }
 .partner-member-actions { display: inline-flex; gap: 2px; }
 .partner-reset-password-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.partner-provision-pending { margin-bottom: 16px; }

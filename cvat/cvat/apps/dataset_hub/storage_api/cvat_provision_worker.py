@@ -48,7 +48,8 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
             processed = True
         elif remaining_jobs > 0:
             stage = "Chia ảnh và giữ nguyên nhóm trang của từng tài liệu"
-            hashes = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs)
+            hashes = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs) \
+                if plan.images_per_job is None else database.cvat_pending_assets(dataset_id, plan.task, plan.images_per_job)
             if hashes:
                 stage = "Tạo task CVAT, tải ảnh và nhập nhãn"
                 provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, hashes, row[1], row[2])
@@ -59,7 +60,8 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
         if remaining_jobs > 0:
             state = "queued" if processed else "completed"
         else:
-            if database.cvat_pending_assets(dataset_id, plan.task, 1):
+            # A fixed job size leaves the remaining images pending on purpose; they are split by a later run.
+            if plan.images_per_job is None and database.cvat_pending_assets(dataset_id, plan.task, 1):
                 raise ConflictError("New images arrived while jobs were being created. Retry job creation for the remaining images.")
             state = "completed"
         with database.comparison_connection() as connection:

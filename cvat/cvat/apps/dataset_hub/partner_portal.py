@@ -44,6 +44,7 @@ class ProvisionDraft(serializers.Serializer):
     task = serializers.ChoiceField(choices=sorted(CVAT_FORMATS))
     labels = serializers.ListField(child=serializers.CharField(max_length=200), max_length=500)
     target_jobs = serializers.IntegerField(min_value=1, max_value=1000)
+    images_per_job = serializers.IntegerField(min_value=1, max_value=10000, required=False, allow_null=True, default=None)
 
 
 def create_external_account(display_name: str, username: str, password: str, email: str) -> int:
@@ -252,7 +253,8 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
                 plan = ProvisionRunConfig(**values, initial_task_count=len(storage.database.cvat_tasks(engagement.dataset_id)), engagement_id=engagement.pk)
                 if previous and previous[0] == "failed":
                     failed = ProvisionRunConfig.model_validate(previous[1])
-                    if failed.engagement_id == engagement.pk and failed.task == plan.task and failed.labels == plan.labels and failed.target_jobs == plan.target_jobs:
+                    if failed.engagement_id == engagement.pk and failed.task == plan.task and failed.labels == plan.labels and failed.target_jobs == plan.target_jobs \
+                            and failed.images_per_job == plan.images_per_job:
                         plan = failed
                 db.execute("""INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state,error)
                     VALUES(%s,%s,%s,%s,'queued',NULL) ON CONFLICT(dataset_id) DO UPDATE SET
@@ -261,7 +263,7 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
                     (engagement.dataset_id, Jsonb(plan.model_dump()), engagement.created_by, f"partner:{engagement.partner_id}:user:{request.user.pk}"))
             audit.record(request, "workflow", "engagement.jobs_requested", partner_id=engagement.partner_id,
                 target=f"engagement #{engagement.pk}", detail={"task": plan.task, "labels": plan.labels,
-                    "target_jobs": plan.target_jobs})
+                    "target_jobs": plan.target_jobs, "images_per_job": plan.images_per_job})
         return Response({"state": "queued"}, status=202)
     finally:
         storage.database.release_dataset_version_lock(lock, engagement.dataset_id)

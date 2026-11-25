@@ -36,6 +36,9 @@ class ProvisionRunConfig(ProvisionAllRequest):
     engagement_id: int | None = None
     target_jobs: int = Field(ge=1)
     initial_task_count: int = Field(ge=0)
+    # None splits every pending image evenly over target_jobs (the original behaviour). A number fills each
+    # new job with that many images and leaves the rest pending for a later run, e.g. a 100 x 10 trial batch.
+    images_per_job: int | None = Field(default=None, ge=1, le=10000)
 
 
 @router.get("", response_model=ProvisionStatus | None)
