@@ -1905,7 +1905,7 @@ export async function getAuditPeople(signal: AbortSignal): Promise<{ id: number;
 }
 export type DatasetEngagement = {
   provision: { state: string; error: string | null;
-    configuration: { task: string; labels: string[]; target_jobs: number } } | null;
+    configuration: { task: string; labels: string[]; target_jobs: number; images_per_job?: number | null } } | null;
   released_version: string | null; release_error: string; groups: PartnerGroup[]; can_manage_quota: boolean;
   id: number; dataset_id: string; dataset_name: string; partner_id: number; partner_name: string;
   image_stats: EngagementImageStatistics | null;
@@ -2004,9 +2004,14 @@ export async function deletePartnerMember(id: number): Promise<void> {
   }
 }
 export function provisionEngagement(
-  id: number, task: string, labels: string[], target_jobs: number,
+  id: number, task: string, labels: string[], target_jobs: number, images_per_job: number | null = null,
 ): Promise<{ state: string }> {
-  return request(`/v1/engagements/${id}/provision`, { method: "POST", body: JSON.stringify({ task, labels, target_jobs }) });
+  return request(`/v1/engagements/${id}/provision`, {
+    method: "POST",
+    body: JSON.stringify({
+      task, labels, target_jobs, images_per_job,
+    }),
+  });
 }
 
 export function createPartnerAdministrator(id: number, account: PartnerAccount): Promise<AnnotationPartner> {

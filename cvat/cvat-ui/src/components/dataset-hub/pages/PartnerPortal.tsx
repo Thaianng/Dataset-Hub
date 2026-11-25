@@ -8,7 +8,8 @@ import {
 import type { ButtonProps } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Select, Skeleton, Tabs, Tooltip,
+  Alert, Button, ConfigProvider, Empty, Form, InputNumber, Modal, Radio, Select, Skeleton, Space, Tabs, Tooltip,
+  Typography,
 } from "antd";
 import HubQueryProvider from "../api/HubQueryProvider";
 import {
@@ -30,7 +31,9 @@ import "../index.css";
 import "./partner-portal.css";
 
 type AccountForm = PartnerAccount & { role: "annotator" | "reviewer" };
-type ProvisionForm = { task: string; labels: string[]; target_jobs: number };
+type ProvisionForm = {
+  task: string; labels: string[]; target_jobs: number; split: "even" | "fixed"; images_per_job: number | null;
+};
 const provisionSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "partner-provision-submit" };
 const memberSubmit: ButtonProps & { "data-testid": string } = { "data-testid": "partner-member-submit" };
 
@@ -53,6 +56,10 @@ function Portal(): JSX.Element {
   const activeItems = work.data?.items.filter((entry) => !entry.closed) ?? [];
   const firstAssigned = team.data?.role === "annotator" ? activeItems.find((entry) => entry.jobs.length > 0) : undefined;
   const item = activeItems.find((entry) => entry.id === selected) ?? firstAssigned ?? activeItems[0];
+  const provisionSplit: ProvisionForm["split"] | undefined = Form.useWatch("split", provisionForm);
+  const provisionJobs: number | null | undefined = Form.useWatch("target_jobs", provisionForm);
+  const provisionSize: number | null | undefined = Form.useWatch("images_per_job", provisionForm);
+  const pendingImages = item?.image_stats ? Math.max(0, item.image_stats.delivered - item.image_stats.assigned) : null;
   const jobCount = activeItems.reduce((count, entry) => count + entry.jobs.length, 0);
   const activeMembers = team.data?.members.filter((member) => member.active).length;
   const manage = !!team.data && team.data.role !== "annotator";
@@ -75,7 +82,7 @@ function Portal(): JSX.Element {
     if (!item) return;
     setBusy(true); setError(null);
     try {
-      await provisionEngagement(item.id, values.task, values.labels, values.target_jobs);
+      await provisionEngagement(item.id, values.task, values.labels, values.target_jobs, values.split === "fixed" ? values.images_per_job : null);
       setDialog(null); await refresh();
     } catch (failure) { setError(String(failure)); } finally { setBusy(false); }
   }
@@ -126,10 +133,17 @@ function Portal(): JSX.Element {
                 loading={labels.isFetching} disabled={item.provision?.state === "queued" || !labels.data || labels.isError}
                 onClick={() => {
                   setError(null); provisionForm.resetFields();
-                  provisionForm.setFieldsValue(item.provision?.configuration ?? {
+                  const previous = item.provision?.configuration;
+                  provisionForm.setFieldsValue(previous ? {
+                    ...previous,
+                    split: previous.images_per_job ? "fixed" : "even",
+                    images_per_job: previous.images_per_job ?? 10,
+                  } : {
                     task: labels.data?.task_categories.find((task) => team.data?.tasks.includes(task)),
                     target_jobs: Math.max(1, item.members.length),
                     labels: [],
+                    split: "even",
+                    images_per_job: 10,
                   }); setDialog("provision");
                 }}>{translate("Chia job")}</Button>}
             </div>
@@ -205,8 +219,30 @@ function Portal(): JSX.Element {
         <Form.Item name="task" label={translate("Bài toán")} rules={[{ required: true }]}><Select data-testid="partner-provision-task"
           options={team.data?.tasks.map((task) => ({ value: task, label: taskNames[task] ?? task }))} /></Form.Item>
         {labels.data && <ProvisionLabelField task={provisionTask} options={labels.data} testId="partner-provision-labels" />}
-        <Form.Item name="target_jobs" label={translate("Số job mới")} rules={[{ required: true }]} extra={translate("Các trang cùng tài liệu được giữ chung một job.")}>
-          <InputNumber data-testid="partner-provision-count" min={1} max={1000} /></Form.Item>
+        {pendingImages !== null && <Alert className="partner-provision-pending" type="info" showIcon
+          data-testid="partner-provision-pending" message={formatMessage("Còn {0} ảnh chưa chia vào job", [
+            pendingImages.toLocaleString("vi-VN")])} />}
+        <Form.Item name="split" label={translate("Cách chia")}>
+          <Radio.Group data-testid="partner-provision-split" options={[
+            { value: "fixed", label: translate("Cố định số ảnh mỗi job") },
+            { value: "even", label: translate("Chia đều toàn bộ ảnh còn lại") },
+          ]} />
+        </Form.Item>
+        <Space align="start" wrap>
+          <Form.Item name="target_jobs" label={translate("Số job mới")} rules={[{ required: true }]}>
+            <InputNumber data-testid="partner-provision-count" min={1} max={1000} /></Form.Item>
+          {provisionSplit === "fixed" && <Form.Item name="images_per_job" label={translate("Số ảnh mỗi job")}
+            rules={[{ required: true }]}>
+            <InputNumber data-testid="partner-provision-size" min={1} max={10000} /></Form.Item>}
+        </Space>
+        <Typography.Paragraph type="secondary" data-testid="partner-provision-summary">
+          {provisionSplit === "fixed" ? formatMessage(
+            "Tạo {0} job × {1} ảnh = {2} ảnh. Phần còn lại giữ nguyên để chia ở lần sau.",
+            [String(provisionJobs ?? 0), String(provisionSize ?? 0),
+              String((provisionJobs ?? 0) * (provisionSize ?? 0))],
+          ) : translate("Toàn bộ ảnh còn lại được chia đều vào các job mới.")}
+          {` ${translate("Các trang cùng tài liệu được giữ chung một job.")}`}
+        </Typography.Paragraph>
       </Form>
     </Modal>
   </main>;

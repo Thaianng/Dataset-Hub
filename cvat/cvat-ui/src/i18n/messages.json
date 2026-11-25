@@ -20798,5 +20798,33 @@
     "Chưa đặt được mật khẩu": {
         "vi": "Chưa đặt được mật khẩu",
         "en": "Could not set the password"
+    },
+    "Còn {0} ảnh chưa chia vào job": {
+        "vi": "Còn {0} ảnh chưa chia vào công việc",
+        "en": "{0} images are not in a job yet"
+    },
+    "Cách chia": {
+        "vi": "Cách chia",
+        "en": "Split"
+    },
+    "Cố định số ảnh mỗi job": {
+        "vi": "Cố định số ảnh mỗi công việc",
+        "en": "Fixed images per job"
+    },
+    "Chia đều toàn bộ ảnh còn lại": {
+        "vi": "Chia đều toàn bộ ảnh còn lại",
+        "en": "Split all remaining images evenly"
+    },
+    "Số ảnh mỗi job": {
+        "vi": "Số ảnh mỗi công việc",
+        "en": "Images per job"
+    },
+    "Tạo {0} job × {1} ảnh = {2} ảnh. Phần còn lại giữ nguyên để chia ở lần sau.": {
+        "vi": "Tạo {0} công việc × {1} ảnh = {2} ảnh. Phần còn lại giữ nguyên để chia ở lần sau.",
+        "en": "Creates {0} jobs × {1} images = {2} images. The rest stays unsplit for a later run."
+    },
+    "Toàn bộ ảnh còn lại được chia đều vào các job mới.": {
+        "vi": "Toàn bộ ảnh còn lại được chia đều vào các công việc mới.",
+        "en": "All remaining images are split evenly into the new jobs."
     }
 }
