@@ -307,3 +307,9 @@
   .hf-scope .annotator-assignment-job { grid-template-columns: 1fr auto; gap: 8px; }
   .hf-scope .annotator-assignment-job > div { grid-column: 1 / -1; }
 }
+.hf-scope .hub-management-page .user-directory-toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--color-border); }
+.hf-scope .hub-management-page .user-directory-toolbar .ant-input-affix-wrapper { max-width: 320px; }
+.hf-scope .hub-management-page .user-directory-toolbar [role="status"] { font-size: 13px; color: var(--color-muted-foreground); white-space: nowrap; }
+.hf-scope .hub-management-page .user-directory-toggle { display: flex; width: 100%; justify-content: center; gap: 6px; padding: 10px; border: 0; border-top: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-primary, #1677ff); font-size: 13px; font-weight: 500; cursor: pointer; border-radius: 0 0 12px 12px; }
+.hf-scope .hub-management-page .user-directory-toggle:hover { background: var(--color-muted, rgba(0,0,0,.03)); }
+.hf-scope .hub-management-page .user-directory-toggle:focus-visible { outline: 2px solid var(--color-primary, #1677ff); outline-offset: -2px; }
