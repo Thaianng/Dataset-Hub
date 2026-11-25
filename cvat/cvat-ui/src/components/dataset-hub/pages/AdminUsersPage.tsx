@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import {
   Alert, Button, Input, Modal, Tabs, Tag, Typography,
 } from "antd";
+import { DownOutlined, SearchOutlined, UpOutlined } from "@ant-design/icons";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import "../components/hf/hf-list.css";
@@ -88,9 +89,13 @@ async function grantDatasetAccess(
  * Creates a user and displays the returned API key exactly once. Authorization
  * remains enforced by POST /v1/admin/users; this page only presents the admin UI.
  */
+const COLLAPSED_ROWS = 20;
+
 export default function AdminUsersPage(): React.JSX.Element {
   const currentUser = useCurrentUser();
   const [accountSection, setAccountSection] = useState("annotators");
+  const [directoryQuery, setDirectoryQuery] = useState("");
+  const [directoryExpanded, setDirectoryExpanded] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -322,6 +327,13 @@ export default function AdminUsersPage(): React.JSX.Element {
   const annotatorUsers = visibleUsers.filter((user) => user.is_annotator);
   const hubUsers = visibleUsers.filter((user) => !user.is_annotator);
   const sectionUsers = accountSection === "annotators" ? annotatorUsers : hubUsers;
+  const normalizedDirectoryQuery = directoryQuery.trim().toLocaleLowerCase("vi");
+  const matchingUsers = normalizedDirectoryQuery === "" ? sectionUsers : sectionUsers.filter((user) => user.display_name.toLocaleLowerCase("vi").includes(normalizedDirectoryQuery) ||
+    user.user_id.toLocaleLowerCase("vi").includes(normalizedDirectoryQuery));
+  // Large partner teams (hundreds of accounts) would push everything below the list off screen,
+  // so the list starts collapsed to its first rows; searching always shows every match.
+  const collapsible = normalizedDirectoryQuery === "" && matchingUsers.length > COLLAPSED_ROWS;
+  const shownUsers = collapsible && !directoryExpanded ? matchingUsers.slice(0, COLLAPSED_ROWS) : matchingUsers;
   const adminUsers = hubUsers.filter((user) => user.is_admin && user.is_active).length;
   const datasetGrants = hubUsers.reduce((total, user) => total + user.datasets.length, 0);
   const normalizedDatasetQuery = datasetQuery.trim().toLocaleLowerCase("vi");
@@ -342,20 +354,22 @@ export default function AdminUsersPage(): React.JSX.Element {
           <button type="button" className="btn primary" data-testid="account-create-open" onClick={openCreateUser}
           >{translate("+ Tạo tài khoản")}</button></>} />
 
-        <Tabs className="account-type-tabs" activeKey={accountSection} onChange={setAccountSection}
-          items={[
-            {
-              key: "annotators",
-              label: <span>{`${translate("Annotator")} `}<strong>{annotatorUsers.length}</strong></span>,
-              children:
+        <Tabs className="account-type-tabs" activeKey={accountSection} onChange={(key) => {
+          setAccountSection(key); setDirectoryQuery(""); setDirectoryExpanded(false);
+        }}
+        items={[
+          {
+            key: "annotators",
+            label: <span>{`${translate("Annotator")} `}<strong>{annotatorUsers.length}</strong></span>,
+            children:
                null,
-            },
-            {
-              key: "hub-users",
-              label: <span>{`${translate("Người dùng Dataset Hub")} `}<strong>{hubUsers.length}</strong></span>,
-              children: null,
-            },
-          ]} />
+          },
+          {
+            key: "hub-users",
+            label: <span>{`${translate("Người dùng Dataset Hub")} `}<strong>{hubUsers.length}</strong></span>,
+            children: null,
+          },
+        ]} />
 
         <section className="user-directory-card">
           <header className="user-directory-header">
@@ -380,14 +394,22 @@ export default function AdminUsersPage(): React.JSX.Element {
 
           {usersError && <div className="user-form-error user-directory-error" role="alert">{usersError}</div>}
 
+          {!usersLoading && sectionUsers.length > COLLAPSED_ROWS && <div className="user-directory-toolbar">
+            <Input prefix={<SearchOutlined />} allowClear value={directoryQuery} data-testid="account-directory-search"
+              aria-label={translate("Tìm tài khoản")} placeholder={translate("Tìm theo tên hoặc ID")}
+              onChange={(event) => setDirectoryQuery(event.target.value)} />
+            <span role="status">{formatMessage("{0}/{1} tài khoản", [String(shownUsers.length), String(sectionUsers.length)])}</span>
+          </div>}
+
           {usersLoading ? (
             <ListSkeleton rows={5} height={52} label={translate("Đang tải danh sách người dùng")} />
-          ) : sectionUsers.length === 0 ? (
-            <div className="user-directory-empty">{accountSection === "annotators" ? translate("Chưa có annotator nào.") :
-              translate("Chưa có người dùng Dataset Hub nào.")}</div>
+          ) : sectionUsers.length === 0 || matchingUsers.length === 0 ? (
+            <div className="user-directory-empty">{matchingUsers.length === 0 && sectionUsers.length > 0 ?
+              translate("Không có kết quả") : <>{accountSection === "annotators" ? translate("Chưa có annotator nào.") :
+                translate("Chưa có người dùng Dataset Hub nào.")}</>}</div>
           ) : (
-            <div className="user-directory-list">
-              {sectionUsers.map((user) => {
+            <><div className="user-directory-list" id="account-directory-list">
+              {shownUsers.map((user) => {
                 const editing = editingUserId === user.user_id;
                 const deleting = deleteTargetId === user.user_id;
                 const isCurrentUser = currentUser?.user_id === user.user_id;
@@ -526,6 +548,12 @@ export default function AdminUsersPage(): React.JSX.Element {
                 );
               })}
             </div>
+            {collapsible && <button type="button" className="user-directory-toggle" data-testid="account-directory-toggle"
+              aria-expanded={directoryExpanded} aria-controls="account-directory-list"
+              onClick={() => setDirectoryExpanded(!directoryExpanded)}>
+              {directoryExpanded ? <><UpOutlined aria-hidden="true" />{` ${translate("Thu gọn")}`}</> :
+                <><DownOutlined aria-hidden="true" />{` ${formatMessage("Hiện tất cả ({0})", [String(matchingUsers.length)])}`}</>}
+            </button>}</>
           )}
         </section>
 

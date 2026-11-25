@@ -20730,5 +20730,21 @@
     "Theo dõi từng ảnh": {
         "vi": "Theo dõi từng ảnh",
         "en": "Per-image tracking"
+    },
+    "Tìm tài khoản": {
+        "vi": "Tìm tài khoản",
+        "en": "Search accounts"
+    },
+    "Tìm theo tên hoặc ID": {
+        "vi": "Tìm theo tên hoặc ID",
+        "en": "Search by name or ID"
+    },
+    "{0}/{1} tài khoản": {
+        "vi": "{0}/{1} tài khoản",
+        "en": "{0}/{1} accounts"
+    },
+    "Hiện tất cả ({0})": {
+        "vi": "Hiện tất cả ({0})",
+        "en": "Show all ({0})"
     }
 }
