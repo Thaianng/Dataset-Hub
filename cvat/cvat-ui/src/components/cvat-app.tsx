@@ -5,6 +5,7 @@
 
 import { formatMessage, translate } from 'i18n';
 import PartnerPortal from 'components/dataset-hub/pages/PartnerPortal';
+import ExampleLibraryPage from 'components/dataset-hub/pages/ExampleLibraryPage';
 import React from 'react';
 import DatasetHub from 'components/dataset-hub/App';
 import { Redirect, Route, Switch } from 'react-router';
@@ -557,7 +558,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                 <Layout.Content style={{ height: '100%', position: 'relative' }}>
                                     <ShortcutsDialog />
                                     <Switch>
-                                        {user.partner && !/^\/(partner|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) && <Redirect to='/partner' />}
+                                        {user.partner && !/^\/(partner|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$|^\/examples\/[0-9a-f-]+$/.test(location.pathname) && <Redirect to='/partner' />}
                                         {user.accountType === 'annotator' && !user.partner && !/^\/(jobs|profile|auth\/logout)$|^\/tasks\/\d+\/jobs\/\d+$/.test(location.pathname) &&
                                             <Redirect to='/jobs' />}
                                         <Route path={['/datasets', '/admin/users', '/admin/audit', '/admin/partners', '/docs/data-dictionary', '/docs/guide', '/training', '/infer']} component={DatasetHub} />
@@ -580,6 +581,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Route exact path='/tasks/:tid/jobs/:jid' component={AnnotationPageContainer} />
                                         <Route exact path='/tasks/:tid/jobs/:jid/analytics' component={AnalyticsReportPage} />
                                         <Route exact path='/partner' component={PartnerPortal} />
+                                        <Route exact path='/examples/:datasetId' component={ExampleLibraryPage} />
                                         <Route exact path='/jobs' component={JobsPageComponent} />
                                         <Route
                                             exact

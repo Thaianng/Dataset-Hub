@@ -22,6 +22,7 @@ import { Workspace } from 'reducers';
 
 import MDEditor from '@uiw/react-md-editor';
 import rehypeSanitize from 'rehype-sanitize';
+import ExampleLibraryButton from './example-library-button';
 
 interface Props {
     showStatistics(): void;
@@ -131,6 +132,7 @@ function RightGroup(props: Props): JSX.Element {
                 >
                     <Icon component={GuideIcon} />{translate('Guide')}</Button>
             )}
+            <ExampleLibraryButton />
             <Button
                 type='link'
                 className='cvat-annotation-header-info-button cvat-annotation-header-button'

@@ -2128,3 +2128,13 @@ class HubAuditEvent(models.Model):
             models.Index(fields=["subject_id", "-at"], name="hub_audit_subject_idx"),
             models.Index(fields=["job_id", "-at"], name="hub_audit_job_idx"),
         ]
+
+
+
+class HubDatasetExampleLink(models.Model):
+    """Points a dataset at another Hub dataset whose labelled pages serve as its annotators' example library."""
+
+    dataset_id = models.UUIDField(unique=True)
+    example_dataset_id = models.UUIDField()
+    updated_by = models.PositiveIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)

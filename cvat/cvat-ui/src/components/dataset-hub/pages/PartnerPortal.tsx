@@ -1,7 +1,8 @@
 import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import {
-  AppstoreOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, HistoryOutlined, KeyOutlined, PlusOutlined,
+  AppstoreOutlined, BookOutlined, CalendarOutlined, DeleteOutlined, FolderOpenOutlined, HistoryOutlined, KeyOutlined,
+  PlusOutlined,
   ReloadOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
@@ -129,23 +130,27 @@ function Portal(): JSX.Element {
                   }))} />
                 <EngagementStatus item={item} />
               </div>
-              {manage && !item.released_version && <Button type="primary" icon={<PlusOutlined />} data-testid="partner-provision"
-                loading={labels.isFetching} disabled={item.provision?.state === "queued" || !labels.data || labels.isError}
-                onClick={() => {
-                  setError(null); provisionForm.resetFields();
-                  const previous = item.provision?.configuration;
-                  provisionForm.setFieldsValue(previous ? {
-                    ...previous,
-                    split: previous.images_per_job ? "fixed" : "even",
-                    images_per_job: previous.images_per_job ?? 10,
-                  } : {
-                    task: labels.data?.task_categories.find((task) => team.data?.tasks.includes(task)),
-                    target_jobs: Math.max(1, item.members.length),
-                    labels: [],
-                    split: "even",
-                    images_per_job: 10,
-                  }); setDialog("provision");
-                }}>{translate("Chia job")}</Button>}
+              <div className="partner-work-actions">
+                <Button icon={<BookOutlined />} href={`/examples/${item.dataset_id}`} target="_blank" rel="noopener"
+                  data-testid="partner-example-library">{translate("Thư viện mẫu")}</Button>
+                {manage && !item.released_version && <Button type="primary" icon={<PlusOutlined />} data-testid="partner-provision"
+                  loading={labels.isFetching} disabled={item.provision?.state === "queued" || !labels.data || labels.isError}
+                  onClick={() => {
+                    setError(null); provisionForm.resetFields();
+                    const previous = item.provision?.configuration;
+                    provisionForm.setFieldsValue(previous ? {
+                      ...previous,
+                      split: previous.images_per_job ? "fixed" : "even",
+                      images_per_job: previous.images_per_job ?? 10,
+                    } : {
+                      task: labels.data?.task_categories.find((task) => team.data?.tasks.includes(task)),
+                      target_jobs: Math.max(1, item.members.length),
+                      labels: [],
+                      split: "even",
+                      images_per_job: 10,
+                    }); setDialog("provision");
+                  }}>{translate("Chia job")}</Button>}
+              </div>
             </div>
             {labels.error && <Alert type="error" showIcon message={String(labels.error)} />}
             <EngagementWork key={item.id} item={item} refresh={refresh} admin={false} canManage={manage} />

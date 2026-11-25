@@ -213,6 +213,8 @@ def run_workflow():
     verify_image_statistics(app.state.storage, users[0])
     from partner_group_checks import verify_groups
     verify_groups(app.state.storage, users[0])
+    from dataset_example_checks import verify_examples
+    verify_examples(app.state.storage, users[0])
     database.close()
 
 

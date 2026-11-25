@@ -478,3 +478,5 @@
   .group-job-count b.pulse-up, .group-job-count b.pulse-down { animation: none; }
   .group-job-count-delta { animation: none; opacity: 0; }
 }
+
+.partner-work-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
