@@ -20826,5 +20826,49 @@
     "Toàn bộ ảnh còn lại được chia đều vào các job mới.": {
         "vi": "Toàn bộ ảnh còn lại được chia đều vào các công việc mới.",
         "en": "All remaining images are split evenly into the new jobs."
+    },
+    "Không chuyển được {0}: người đang làm không thuộc nhóm đích, hoặc job đã có nhóm thì không đưa về \"Chưa có nhóm\".": {
+        "vi": "Không chuyển được {0}: người đang làm không thuộc nhóm đích, hoặc job đã có nhóm thì không đưa về \"Chưa có nhóm\".",
+        "en": "Could not move {0}: the annotator is outside the target group, or a grouped job cannot go back to \"No group\"."
+    },
+    "{0} annotator": {
+        "vi": "{0} annotator",
+        "en": "{0} annotators"
+    },
+    "Phân job cho nhóm · {0}": {
+        "vi": "Phân job cho nhóm · {0}",
+        "en": "Assign jobs to groups · {0}"
+    },
+    "Lưu {0} thay đổi": {
+        "vi": "Lưu {0} thay đổi",
+        "en": "Save {0} changes"
+    },
+    "Kéo thẻ job sang cột nhóm. Bấm vào thẻ để chọn nhiều job rồi kéo một lần. Job đang review hoặc nghiệm thu không chuyển được.": {
+        "vi": "Kéo thẻ job sang cột nhóm. Bấm vào thẻ để chọn nhiều job rồi kéo một lần. Job đang review hoặc nghiệm thu không chuyển được.",
+        "en": "Drag job cards onto a group column. Click cards to select several and drag them together. Jobs in review or acceptance cannot move."
+    },
+    "Số job": {
+        "vi": "Số job",
+        "en": "Jobs"
+    },
+    "Số job chưa có nhóm đưa vào {0}": {
+        "vi": "Số job chưa có nhóm đưa vào {0}",
+        "en": "Number of ungrouped jobs to move into {0}"
+    },
+    "Lấy từ chưa có nhóm": {
+        "vi": "Lấy từ chưa có nhóm",
+        "en": "Take ungrouped"
+    },
+    "Job đang review hoặc nghiệm thu": {
+        "vi": "Job đang review hoặc nghiệm thu",
+        "en": "Job is in review or acceptance"
+    },
+    "Đưa {0} job đã chọn vào đây": {
+        "vi": "Đưa {0} job đã chọn vào đây",
+        "en": "Move {0} selected jobs here"
+    },
+    "Phân job cho nhóm": {
+        "vi": "Phân job cho nhóm",
+        "en": "Assign jobs to groups"
     }
 }

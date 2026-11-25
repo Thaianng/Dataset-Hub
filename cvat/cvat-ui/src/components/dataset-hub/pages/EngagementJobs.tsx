@@ -4,12 +4,13 @@ import { useState, type Key } from "react";
 import {
   Button, Empty, Grid, Select, Table, type TableColumnsType,
 } from "antd";
-import { ArrowRightOutlined, RetweetOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, ArrowRightOutlined, RetweetOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import {
   assignEngagementJob, bindPartnerGroup, type DatasetEngagement, type EngagementJob,
 } from "../api/client";
 import { JobStatus } from "./PartnerStatus";
+import GroupJobBoard from "./GroupJobBoard";
 
 type Props = {
   item: DatasetEngagement;
@@ -32,6 +33,7 @@ export default function EngagementJobs({
   const [groupId, setGroupId] = useState<number | null>(null);
   const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
   const [filter, setFilter] = useState("all");
+  const [board, setBoard] = useState(false);
   const canAllocate = canManage && !item.closed && !item.released_version;
   const groups = item.groups.map((group) => ({ value: group.id, label: group.name }));
   const groupRows = item.jobs.filter((job) => groupFilter === "all" ||
@@ -107,9 +109,15 @@ export default function EngagementJobs({
             ]} />
         </div>}
       </div>
-      {canAllocate && item.jobs.length > 0 && <Button icon={<RetweetOutlined />} data-testid="engagement-redistribute"
-        onClick={openRedistribution}>{translate("Chia lại ảnh")}</Button>}
+      {canAllocate && item.jobs.length > 0 && <div className="partner-job-actions">
+        {groups.length > 0 && <Button icon={<AppstoreAddOutlined />} data-testid="engagement-group-board"
+          onClick={() => setBoard(true)}>{translate("Phân job cho nhóm")}</Button>}
+        <Button icon={<RetweetOutlined />} data-testid="engagement-redistribute"
+          onClick={openRedistribution}>{translate("Chia lại ảnh")}</Button>
+      </div>}
     </div>
+    {canAllocate && groups.length > 0 && <GroupJobBoard key={board ? "open" : "closed"} item={item} open={board}
+      onClose={() => setBoard(false)} perform={perform} />}
 
     {canAllocate && visibleSelection.length > 0 && <div className="partner-allocation-toolbar">
       <span className="partner-allocation-selected" role="status">

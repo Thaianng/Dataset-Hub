@@ -433,3 +433,20 @@
 .partner-member-actions { display: inline-flex; gap: 2px; }
 .partner-reset-password-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
 .partner-provision-pending { margin-bottom: 16px; }
+.partner-job-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-job-board-help { margin: 0 0 12px; color: var(--color-muted-foreground, #6b665c); font-size: 13px; }
+.group-job-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; margin-top: 12px; }
+.group-job-column { display: flex; flex-direction: column; gap: 8px; min-height: 320px; max-height: 62vh; padding: 10px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 10px; background: var(--color-muted, #f6f2ea); transition: border-color .15s, background-color .15s; }
+.group-job-column.over { border-color: #e60028; background: #fff1f3; }
+.group-job-column > header { display: flex; flex-direction: column; gap: 2px; }
+.group-job-column > header span { font-size: 12px; color: var(--color-muted-foreground, #6b665c); }
+.group-job-take { width: 100%; }
+.group-job-take .ant-input-number { width: 84px; }
+.group-job-cards { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow-y: auto; flex: 1; }
+.group-job-card { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 76px; padding: 5px 8px; border: 1px solid var(--color-border, #e5dfd3); border-radius: 6px; background: var(--color-surface, #fffdf8); color: inherit; font-size: 12px; line-height: 1.3; cursor: grab; text-align: left; }
+.group-job-card small { color: var(--color-muted-foreground, #6b665c); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-job-card.selected { border-color: #e60028; box-shadow: 0 0 0 2px rgba(230, 0, 40, .18); }
+.group-job-card.changed { background: #fff6e0; }
+.group-job-card.locked { cursor: not-allowed; opacity: .55; }
+.group-job-card:focus-visible { outline: 2px solid #e60028; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .group-job-column { transition: none; } }
