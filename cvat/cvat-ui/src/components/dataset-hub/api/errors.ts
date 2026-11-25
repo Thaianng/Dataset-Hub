@@ -4,6 +4,12 @@ type ErrorValue = string | number | boolean | null | ErrorValue[] | { [key: stri
 
 type ErrorHelp = { title: string; action: string };
 
+// Cloudflare answers 52x when the Hub origin is unreachable or slow; the request itself was fine.
+const gateway = (): ErrorHelp => ({
+  title: translate("Máy chủ Hub không phản hồi kịp"),
+  action: translate("Đợi một lát rồi tải lại. Nếu kéo dài quá vài phút, báo admin kèm thời điểm: lỗi nằm ở máy chủ hoặc mạng, không phải ở thao tác của bạn."),
+});
+
 /** Keep upstream causes visible while explaining how the user can unblock the operation. */
 export function errorHelp(detail: string, status: number | null): ErrorHelp {
   if (/CSRF/i.test(detail)) {
@@ -139,6 +145,11 @@ export function errorHelp(detail: string, status: number | null): ErrorHelp {
     502: { title: translate("Dịch vụ liên kết không hoàn tất được yêu cầu"), action: translate("Kiểm tra phản hồi của dịch vụ trong chi tiết. Nhờ admin kiểm tra kết nối và trạng thái xử lý trước khi thử lại.") },
     503: { title: translate("Dịch vụ hiện chưa sẵn sàng"), action: translate("Chờ dịch vụ hoạt động lại; nếu kéo dài, gửi chi tiết cho admin để kiểm tra health và worker.") },
     504: { title: translate("Hết thời gian chờ phản hồi"), action: translate("Kiểm tra tiến trình trước khi gửi lại vì server có thể vẫn đang xử lý yêu cầu.") },
+    520: gateway(),
+    521: gateway(),
+    522: gateway(),
+    523: gateway(),
+    524: gateway(),
   };
   return (status === null ? undefined : help[status]) ?? {
     title: translate("Thao tác chưa hoàn tất"),
@@ -168,6 +179,11 @@ export function responseErrorDetail(body: string, statusText: string): string {
     value = JSON.parse(body);
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
+    // Gateways (Cloudflare, nginx) answer with a whole HTML page; its title is the useful part.
+    if (/^\s*(<!doctype html|<html)/i.test(body)) {
+      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(body)?.[1]?.trim();
+      return title || statusText || translate("Máy chủ trả về trang lỗi HTML.");
+    }
     return body;
   }
   return detailLines(value, []).join("\n") || body;

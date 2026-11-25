@@ -20918,5 +20918,77 @@
     "Đã tự giao {0} job cho annotator": {
         "vi": "Đã tự giao {0} công việc cho annotator",
         "en": "Auto-assigned {0} jobs to annotators"
+    },
+    "Thư viện mẫu": {
+        "vi": "Thư viện mẫu",
+        "en": "Example library"
+    },
+    "Dataset này chưa có thư viện mẫu.": {
+        "vi": "Dataset này chưa có thư viện mẫu.",
+        "en": "This dataset has no example library yet."
+    },
+    "Tất cả trang": {
+        "vi": "Tất cả trang",
+        "en": "All pages"
+    },
+    "ngoài bộ nhãn": {
+        "vi": "ngoài bộ nhãn",
+        "en": "not in label set"
+    },
+    "Tìm theo tên trang": {
+        "vi": "Tìm theo tên trang",
+        "en": "Search by page name"
+    },
+    "{0} vùng": {
+        "vi": "{0} vùng",
+        "en": "{0} regions"
+    },
+    "{0} mẫu trên {1} trang": {
+        "vi": "{0} mẫu trên {1} trang",
+        "en": "{0} examples on {1} pages"
+    },
+    "Trang mẫu": {
+        "vi": "Trang mẫu",
+        "en": "Example page"
+    },
+    "Ảnh xem nhanh": {
+        "vi": "Ảnh xem nhanh",
+        "en": "Quick preview"
+    },
+    "Ảnh gốc độ nét cao": {
+        "vi": "Ảnh gốc độ nét cao",
+        "en": "Full-resolution image"
+    },
+    "Dataset mẫu": {
+        "vi": "Dataset mẫu",
+        "en": "Example dataset"
+    },
+    "Chọn dataset làm thư viện mẫu": {
+        "vi": "Chọn dataset làm thư viện mẫu",
+        "en": "Choose a dataset as the example library"
+    },
+    "Chưa có thư viện mẫu. Chọn một dataset đã gán nhãn ở ô \"Dataset mẫu\" phía trên.": {
+        "vi": "Chưa có thư viện mẫu. Chọn một dataset đã gán nhãn ở ô \"Dataset mẫu\" phía trên.",
+        "en": "No example library yet. Choose a labelled dataset in \"Example dataset\" above."
+    },
+    "Dataset mẫu chưa có ảnh nào.": {
+        "vi": "Dataset mẫu chưa có ảnh nào.",
+        "en": "The example dataset has no images yet."
+    },
+    "Mẫu lấy từ dataset \"{0}\" · {1} trang · {2} vùng nhãn": {
+        "vi": "Mẫu lấy từ dataset \"{0}\" · {1} trang · {2} vùng nhãn",
+        "en": "Examples from dataset \"{0}\" · {1} pages · {2} labelled regions"
+    },
+    "Máy chủ Hub không phản hồi kịp": {
+        "vi": "Máy chủ Hub không phản hồi kịp",
+        "en": "The Hub server did not respond in time"
+    },
+    "Đợi một lát rồi tải lại. Nếu kéo dài quá vài phút, báo admin kèm thời điểm: lỗi nằm ở máy chủ hoặc mạng, không phải ở thao tác của bạn.": {
+        "vi": "Đợi một lát rồi tải lại. Nếu kéo dài quá vài phút, báo admin kèm thời điểm: lỗi nằm ở máy chủ hoặc mạng, không phải ở thao tác của bạn.",
+        "en": "Wait a moment and reload. If it lasts more than a few minutes, tell an admin the time: the fault is in the server or network, not in what you did."
+    },
+    "Máy chủ trả về trang lỗi HTML.": {
+        "vi": "Máy chủ trả về trang lỗi HTML.",
+        "en": "The server returned an HTML error page."
     }
 }

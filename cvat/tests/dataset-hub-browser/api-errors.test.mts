@@ -16,6 +16,12 @@ test('API failures preserve causes and identify invalid fields without echoing r
     assert.equal(responseErrorDetail('{"detail":"Dataset is busy"}', ''), 'Dataset is busy');
     assert.equal(responseErrorDetail('upstream unavailable', ''), 'upstream unavailable');
     assert.equal(responseErrorDetail('', 'Bad Gateway'), 'Bad Gateway');
+    const cloudflare = '<!DOCTYPE html>\n<html class="no-js" lang="en-US"><head><title>vts-ai.space | 524: A timeout occurred</title>'
+        + '<link rel="stylesheet" href="/cdn-cgi/styles/main.css" /></head><body><div id="cf-wrapper">…</div></body></html>';
+    assert.equal(responseErrorDetail(cloudflare, ''), 'vts-ai.space | 524: A timeout occurred');
+    const timeout = new ApiError(524, responseErrorDetail(cloudflare, ''));
+    assert.match(timeout.message, /không phản hồi kịp/);
+    assert.doesNotMatch(timeout.message, /DOCTYPE|cf-wrapper/);
 });
 
 test('upstream CVAT permissions are distinct from the current Hub login and keep diagnostics', () => {

@@ -2093,3 +2093,30 @@ export async function redistributePartnerJobs(
   }
   return result;
 }
+
+export interface ExampleBox { label: string; box: [number, number, number, number]; content?: string }
+export interface ExamplePage { id: string; stem: string; width: number; height: number; boxes: ExampleBox[] }
+export interface ExampleLibrary {
+  can_edit: boolean; dataset_name: string; example: { id: string; name: string } | null;
+  labels: { name: string; count: number; in_dataset: boolean }[];
+  pages: ExamplePage[];
+}
+
+const examplesPath = (datasetId: string): string => `/v1/datasets/${encodeURIComponent(datasetId)}/examples`;
+
+export function getExampleLibrary(datasetId: string, signal?: AbortSignal): Promise<ExampleLibrary> {
+  return request(examplesPath(datasetId), { signal });
+}
+export function getExamplePage(datasetId: string, id: string, signal?: AbortSignal): Promise<ExamplePage> {
+  return request(`${examplesPath(datasetId)}/${id}`, { signal });
+}
+/** Same-origin image URL; the session cookie authorises it, so it works in <img>. */
+export function exampleImageUrl(datasetId: string, id: string, original = false): string {
+  return `/api/dataset-hub${examplesPath(datasetId)}/${id}/image${original ? "?variant=original" : ""}`;
+}
+/** Hub administrators only: choose another dataset as this dataset's example library, or none. */
+export function setExampleDataset(datasetId: string, exampleDatasetId: string | null): Promise<ExampleLibrary> {
+  return request(examplesPath(datasetId), {
+    method: "PUT", body: JSON.stringify({ example_dataset_id: exampleDatasetId }),
+  });
+}

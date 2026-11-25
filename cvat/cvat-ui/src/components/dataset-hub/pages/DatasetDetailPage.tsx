@@ -289,6 +289,8 @@ export default function DatasetDetailPage(): React.JSX.Element {
                 {DATASET_STATUS_BY_KEY.get(dataset.status)?.label ?? dataset.status}
               </span>
               <span className="detail-facet">{dataset.visibility}</span>
+              <Link to={`/examples/${dataset.dataset_id}`} className="detail-facet detail-facet-link"
+                data-testid="dataset-example-library">{translate("Thư viện mẫu")}</Link>
               {sensitivity && (
                 <span
                   className="detail-facet"
