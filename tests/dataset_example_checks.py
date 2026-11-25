@@ -131,6 +131,22 @@ def verify_examples(storage: StorageContext, admin) -> None:
         # The library is read-only for partners: their access stops at these endpoints.
         assert clients["annotator"].get(f"/api/dataset-hub/v1/datasets/{library}").status_code in (401, 403, 404)
 
+        # Removing a page from the example dataset (a workspace update) reaches readers past the page cache.
+        assert len(clients["annotator"].get(base).data["pages"]) == 2
+        hub = f"/api/dataset-hub/v1/datasets/{library}/workspace"
+        preflight = clients["admin"].post(f"{hub}/preflight", {"task": "object-detection", "annotation_references": [],
+            "remove_hashes": [hashes[1]]}, format="json")
+        assert preflight.status_code == 200, preflight.content
+        removed = clients["admin"].post(f"{hub}/updates", {"update_id": str(uuid4()),
+            "expected_generation": json.loads(preflight.content)["generation"], "remove_hashes": [hashes[1]],
+            "annotation_set_ids": []}, format="json")
+        assert removed.status_code == 200, removed.content
+        remaining = clients["annotator"].get(base).data
+        assert [page["id"] for page in remaining["pages"]] == [hashes[0]], remaining["pages"]
+        assert remaining["labels"] == [{"name": "QR Code", "count": 1, "in_dataset": False},
+            {"name": "Title", "count": 1, "in_dataset": True}], remaining["labels"]
+        assert clients["annotator"].get(f"{base}/{hashes[1]}").status_code == 404
+
         unlinked = clients["admin"].put(base, {"example_dataset_id": None}, format="json")
         assert unlinked.status_code == 200 and unlinked.data["example"] is None, unlinked.data
         assert clients["annotator"].get(f"{base}/{hashes[0]}").status_code == 404

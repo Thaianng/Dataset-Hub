@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 def advance(storage: StorageContext, dataset_id: UUID) -> None:
     database = storage.database
+    # The synchronizer leaves datasets with a queued run alone, so a try-lock is enough here.
     lock = database.try_acquire_dataset_version_lock(dataset_id)
     if lock is None:
         return

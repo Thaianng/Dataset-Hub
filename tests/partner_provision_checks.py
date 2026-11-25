@@ -2,6 +2,7 @@
 
 import io
 import os
+import time
 from uuid import uuid4
 from PIL import Image
 from rest_framework.test import APIClient
@@ -11,6 +12,20 @@ from storage_api.deps import StorageContext
 from storage_api.ingest import run_batch
 from storage_api.models import CommitItem, IngestCommitRequest
 from storage_api.cvat_client import configured_cvat
+
+
+def settle(storage: StorageContext, dataset) -> tuple[str, str | None]:
+    """Advance the provision run until it leaves the queue. advance() skips while the server's synchronizer
+    holds the dataset lock (one task at a time), so retry at once: the server's own provisioner, which polls
+    every 2 s with another S3 prefix, must not take the run first."""
+    deadline = time.monotonic() + 60
+    while True:
+        advance(storage, dataset)
+        with storage.database.comparison_connection() as db:
+            state, error = db.execute("SELECT state,error FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone()
+        if state not in ("queued", "running") or time.monotonic() > deadline:
+            return state, error
+        time.sleep(0.02)
 
 
 def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, engagement_id: int, annotator_id: int) -> None:
@@ -29,10 +44,7 @@ def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, enga
     original_prefix = os.environ["S3_KEY_PREFIX"]
     os.environ["S3_KEY_PREFIX"] = "partner-release-test/"
     try:
-        for _ in range(2):
-            advance(storage, dataset)
-        with storage.database.comparison_connection() as db:
-            state, error = db.execute("SELECT state,error FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone()
+        state, error = settle(storage, dataset)
         assert state == "completed", (state, error)
         tasks = storage.database.cvat_tasks(dataset)
         assert len(tasks) == 2 and all(task.ready for task in tasks), tasks
@@ -58,7 +70,7 @@ def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, enga
         response = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
             {"task": "object-detection", "labels": [], "target_jobs": 1}, format="json")
         assert response.status_code == 202, response.content
-        advance(storage, dataset)
+        assert settle(storage, dataset)[0] == "completed"
         tasks = storage.database.cvat_tasks(dataset)
         assert len(tasks) == 3 and all(task.ready for task in tasks), tasks
         for task in tasks:
@@ -82,10 +94,7 @@ def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, enga
             response = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
                 {"task": "object-detection", "labels": [], "target_jobs": jobs, "images_per_job": size}, format="json")
             assert response.status_code == 202, response.content
-            for _ in range(jobs + 1):
-                advance(storage, dataset)
-            with storage.database.comparison_connection() as db:
-                state, error = db.execute("SELECT state,error FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone()
+            state, error = settle(storage, dataset)
             assert state == "completed", (state, error)
             return storage.database.cvat_tasks(dataset)
 

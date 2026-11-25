@@ -132,6 +132,10 @@ def verify_audit(engagement_id: int, job: Job, users: list[User]) -> None:
     with production_events() as events:
         # Rows from all four stores at one instant exercise the cross-source tie-break.
         tie = datetime.now(timezone.utc).replace(microsecond=123000) - timedelta(minutes=30)
+        # The window is counted whole, so start from a quiet instant: earlier runs leave real events behind.
+        while feed(manager, start=(tie - timedelta(seconds=1)).isoformat(), end=(tie + timedelta(seconds=1)).isoformat(),
+                limit=1)["items"]:
+            tie -= timedelta(seconds=5)
         seeded = [
             HubAuditEvent.objects.create(at=tie, category="workflow", action="quota.person_changed", actor_id=reviewer.pk,
                 subject_id=annotator.pk, partner_id=member.partner_id, target="tie", ip="10.0.0.1"),

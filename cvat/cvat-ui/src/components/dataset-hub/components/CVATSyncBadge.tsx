@@ -16,8 +16,9 @@ export default function CVATSyncBadge({ taskId, saving }: { taskId: number; savi
     queryFn: ({ signal }) => getCVATSyncStatus(taskId, signal),
     enabled: userId !== undefined,
     staleTime: 3000,
-    refetchInterval: (query) => (saving || query.state.status === "error" ||
-      (query.state.data && query.state.data.state !== "synced") ? 3000 : 30_000),
+    // Every open annotation page polls this; only the save in progress here needs the fast pace.
+    refetchInterval: (query) => (saving ? 3000 : query.state.status === "error" ||
+      (query.state.data && query.state.data.state !== "synced") ? 10_000 : 30_000),
   });
   const status = statusQuery.data;
   const error = statusQuery.error?.message;

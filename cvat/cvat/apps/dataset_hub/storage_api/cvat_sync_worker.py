@@ -1,9 +1,11 @@
 """Resume CVAT synchronization from persisted revisions, including after restarts."""
 
 import logging
+import time
 from threading import Event, Thread
+from uuid import UUID
 
-from storage_api.cvat_sync import sync_task, task_revision
+from storage_api.cvat_sync import native_task_revision, sync_task
 from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import StorageContext
 from storage_api.native_database import close_native_connections
@@ -38,53 +40,115 @@ def remove_missing_remote_task(storage: StorageContext, task_id: int, error: CVA
     return True
 
 
+WORKER_LOCK = "dataset-hub:cvat-sync-worker"
+FAILURE_RETRY_SECONDS = 30
+FAILURE_RETRY_MAX_SECONDS = 300
+# task_id -> (next attempt, current delay, CVAT revision that failed). Only the poller thread touches it.
+_failures: dict[int, tuple[float, float, str]] = {}
+
+
+def changed_tasks(storage: StorageContext, dataset_id: UUID) -> set[int] | None:
+    """Ready tasks of the dataset whose CVAT revision moved past the last synchronized one, read from the CVAT
+    tables of this process. Missing tasks go through the REST reconciliation. None: the dataset changed shape."""
+    from cvat.apps.engine.models import Task
+    changed: set[int] = set()
+    for row in storage.database.cvat_tasks(dataset_id):
+        try:
+            if not row.ready:
+                if not Task.objects.filter(pk=row.task_id).exists():
+                    raise Task.DoesNotExist
+                continue
+            revision = native_task_revision(row.task_id)
+            failed = _failures.get(row.task_id)
+            # A task that keeps failing on the same revision waits; a new save (new revision) retries at once.
+            if row.sync_error is not None and failed is not None and failed[2] == revision and time.monotonic() < failed[0]:
+                continue
+            if row.sync_error is not None or row.sync_revision != revision:
+                changed.add(row.task_id)
+        except Task.DoesNotExist:
+            try:
+                configured_cvat().task(row.task_id)
+            except CVATError as error:
+                if remove_missing_remote_task(storage, row.task_id, error):
+                    return None
+                storage.database.fail_cvat_sync(row.task_id, str(error))
+                logger.warning("CVAT revision check failed; retrying", extra={"task_id": row.task_id, "error": str(error)})
+            changed.add(row.task_id)
+    return changed
+
+
+def provisioning(storage: StorageContext, dataset_id: UUID) -> bool:
+    with storage.database.comparison_connection() as connection:
+        return connection.execute("SELECT 1 FROM cvat_provision_runs WHERE dataset_id=%s AND state='queued'",
+            (dataset_id,)).fetchone() is not None
+
+
+def synchronize_dataset(storage: StorageContext, dataset_id: UUID) -> None:
+    if storage.database.cvat_assignment_deletion(dataset_id) is not None:
+        return
+    # Job creation advances step by step under the same lock; yield to it rather than starve it while
+    # annotators keep saving. Saved work stays in CVAT and synchronizes once the run finishes.
+    if provisioning(storage, dataset_id):
+        return
+    changed = changed_tasks(storage, dataset_id)
+    if not changed:
+        return
+    for row in storage.database.cvat_tasks(dataset_id):
+        if not row.ready or row.task_id not in changed:
+            continue
+        # One task per lock hold: users queued for the lock (provisioning, publishing) get it between tasks,
+        # and this try-lock yields to them instead of starting the next task.
+        lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
+        if lock is None:
+            return
+        try:
+            if storage.database.working_state(dataset_id).reverting_to is not None or storage.database.cvat_assignment_deletion(dataset_id) is not None:
+                return
+            # Read again under the lock: a version checkpoint may have synchronized it meanwhile.
+            fresh = next((entry for entry in storage.database.cvat_tasks(dataset_id) if entry.task_id == row.task_id), None)
+            if fresh is not None and fresh.ready:
+                sync_task(storage, fresh, "system:cvat-sync")
+            _failures.pop(row.task_id, None)
+        except Exception as error:
+            # Keep the error visible and retry this persisted task, backing off while its revision stays put.
+            storage.database.fail_cvat_sync(row.task_id, str(error))
+            logger.exception("CVAT synchronization failed; retrying", extra={"task_id": row.task_id})
+            delay = min(FAILURE_RETRY_MAX_SECONDS, max(FAILURE_RETRY_SECONDS, _failures.get(row.task_id, (0.0, 0.0, ""))[1] * 2))
+            try:
+                _failures[row.task_id] = (time.monotonic() + delay, delay, native_task_revision(row.task_id))
+            except Exception:
+                logger.warning("CVAT revision unavailable; retrying the task on the next poll", extra={"task_id": row.task_id})
+        finally:
+            storage.database.release_dataset_version_lock(lock, dataset_id)
+
+
 def synchronize(storage: StorageContext, stopped: Event) -> None:
+    """One poller across all server processes: the others wait for the session lock of the one running."""
+    lock = None
     while not stopped.wait(3):
         try:
-            close_native_connections()
-            for dataset_id in storage.database.cvat_sync_datasets():
-                if storage.database.cvat_assignment_deletion(dataset_id) is not None:
-                    continue
-                client = configured_cvat()
-                rows = storage.database.cvat_tasks(dataset_id)
-                pending = False
-                for row in rows:
-                    try:
-                        task = client.task(row.task_id)
-                        if not row.ready:
-                            continue
-                        revision = task_revision(task, client.jobs(row.task_id))
-                        pending = pending or row.sync_error is not None or row.sync_revision != revision
-                    except CVATError as error:
-                        if remove_missing_remote_task(storage, row.task_id, error):
-                            continue
-                        storage.database.fail_cvat_sync(row.task_id, str(error))
-                        logger.warning("CVAT revision check failed; retrying", extra={"task_id": row.task_id, "error": str(error)})
-                        pending = True
-                if not pending:
-                    continue
-                lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
+            if lock is not None:
+                try:
+                    lock.execute("SELECT 1")
+                    lock.commit()
+                except Exception:
+                    # The connection dropped with its lock; another process may take over.
+                    storage.database.discard_worker_lock(lock)
+                    lock = None
+            if lock is None:
+                lock = storage.database.try_acquire_worker_lock(WORKER_LOCK)
                 if lock is None:
                     continue
-                try:
-                    if storage.database.working_state(dataset_id).reverting_to is not None or storage.database.cvat_assignment_deletion(dataset_id) is not None:
-                        continue
-                    for row in storage.database.cvat_tasks(dataset_id):
-                        if not row.ready:
-                            continue
-                        try:
-                            sync_task(storage, row, "system:cvat-sync")
-                        except Exception as error:
-                            # Keep the error visible and retry this persisted task on the next poll.
-                            storage.database.fail_cvat_sync(row.task_id, str(error))
-                            logger.exception("CVAT synchronization failed; retrying", extra={"task_id": row.task_id})
-                finally:
-                    storage.database.release_dataset_version_lock(lock, dataset_id)
+            close_native_connections()
+            for dataset_id in storage.database.cvat_sync_datasets():
+                synchronize_dataset(storage, dataset_id)
         except Exception:
             # A database outage must not permanently stop the synchronization service.
             logger.exception("CVAT synchronization poll failed; retrying")
         finally:
             close_native_connections()
+    if lock is not None:
+        storage.database.release_worker_lock(lock, WORKER_LOCK)
 
 
 def start_sync_worker(storage: StorageContext, stopped: Event) -> Thread:

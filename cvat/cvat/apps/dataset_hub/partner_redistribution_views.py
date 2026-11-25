@@ -13,6 +13,7 @@ from cvat.apps.dataset_hub.partner_redistribution import RedistributionDraft, pl
 from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction, CapacityConflict
 from cvat.apps.engine.models import HubDatasetEngagement, HubRedistribution, Task
 from storage_api.app import app as hub_application
+from storage_api.db.dataset_lock import LOCK_WAIT_SECONDS
 
 
 class Draft(serializers.Serializer):
@@ -47,7 +48,7 @@ def execute(request: Request, engagement_id: int) -> Response:
     engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
     require_reviewer(request, engagement)
     database = hub_application.state.storage.database
-    lock = database.try_acquire_dataset_version_lock(engagement.dataset_id)
+    lock = database.acquire_dataset_version_lock(engagement.dataset_id, LOCK_WAIT_SECONDS)
     if lock is None:
         raise CapacityConflict("Dataset is synchronizing or publishing; wait for that operation before redistributing")
     try:

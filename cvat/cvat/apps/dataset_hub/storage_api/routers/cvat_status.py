@@ -9,7 +9,7 @@ from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from storage_api.cvat_client import CVATError, configured_cvat
-from storage_api.cvat_sync import task_revision
+from storage_api.cvat_sync import native_task_revision
 from storage_api.db.cvat import CVATTaskRow
 from storage_api.deps import actor_name, context, current_user, require_owner
 from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
@@ -179,15 +179,17 @@ class ReviewSummary(BaseModel):
 
 
 def status(row: CVATTaskRow) -> SyncStatus:
-    client = configured_cvat()
+    """Read from the CVAT tables of this process: every open annotation page polls this, so no self-HTTP."""
+    from cvat.apps.engine.models import Job, Task
     try:
-        task = client.task(row.task_id)
-        jobs = client.jobs(row.task_id)
-        state = "error" if row.sync_error else "synced" if row.sync_revision == task_revision(task, jobs) else "pending"
-        return SyncStatus(task_id=row.task_id, state=state, error=row.sync_error,
-            approved_jobs=sum(job.stage == "acceptance" and job.state == "completed" for job in jobs), total_jobs=len(jobs))
-    except CVATError as error:
-        return SyncStatus(task_id=row.task_id, state="error", error=str(error), approved_jobs=0, total_jobs=0)
+        revision = native_task_revision(row.task_id)
+    except Task.DoesNotExist:
+        return SyncStatus(task_id=row.task_id, state="error", error=f"CVAT task {row.task_id} not found",
+            approved_jobs=0, total_jobs=0)
+    jobs = Job.objects.filter(segment__task_id=row.task_id, type="annotation", hub_retired=False)
+    state = "error" if row.sync_error else "synced" if row.sync_revision == revision else "pending"
+    return SyncStatus(task_id=row.task_id, state=state, error=row.sync_error,
+        approved_jobs=jobs.filter(stage="acceptance", state="completed").count(), total_jobs=jobs.count())
 
 
 @router.get("/v1/cvat/tasks/{task_id}/sync", response_model=SyncStatus | None)

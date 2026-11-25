@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from storage_api.cvat_client import CVATError, CVATRequestError
 from storage_api.errors import ConflictError
+from storage_api.db.dataset_lock import LOCK_WAIT_SECONDS
 from storage_api.task_contracts import CVAT_FORMATS
 from storage_api.routers.cvat_provision import ProvisionRunConfig
 from storage_api.cvat_provision_labels import label_options, validate_label_names
@@ -227,7 +228,7 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
     storage = hub_application.state.storage
     engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
     require_reviewer(request, engagement)
-    lock = storage.database.try_acquire_dataset_version_lock(engagement.dataset_id)
+    lock = storage.database.acquire_dataset_version_lock(engagement.dataset_id, LOCK_WAIT_SECONDS)
     if lock is None:
         raise CapacityConflict("Dataset is synchronizing or publishing a version. Retry when it finishes.")
     try:
