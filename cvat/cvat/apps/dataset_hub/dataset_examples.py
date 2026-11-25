@@ -29,7 +29,7 @@ MAX_PAGES = 2_000
 MAX_IMAGE_BYTES = 64 * 1024 * 1024
 PREVIEW_SIDE = 1600
 HASH = re.compile(r"[0-9a-f]{64}")
-_cache: "OrderedDict[tuple[str, int], dict[str, dict[str, object]]]" = OrderedDict()
+_cache: "OrderedDict[tuple[str, int, int], dict[str, dict[str, object]]]" = OrderedDict()
 _cache_lock = threading.Lock()
 
 
@@ -108,7 +108,14 @@ def page_boxes(document: object) -> dict[str, list[dict[str, object]]]:
 def library(example_id: UUID) -> dict[str, dict[str, object]]:
     """Current pages of the example dataset, cached until its working content changes."""
     database = storage().database
-    key = (str(example_id), database.workspace_content_revision(example_id))
+    # Workspace updates (removing images) run with the revision trigger suspended and bump the generation
+    # instead; both must be in the key or a removed page stays in the cache.
+    with database.comparison_connection() as db:
+        row = db.execute("SELECT working_content_revision, working_generation FROM datasets WHERE dataset_id=%s",
+            (example_id,)).fetchone()
+    if row is None:
+        raise NotFound("Example dataset not found")
+    key = (str(example_id), int(row[0]), int(row[1]))
     with _cache_lock:
         if key in _cache:
             _cache.move_to_end(key)

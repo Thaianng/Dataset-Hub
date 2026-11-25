@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs, capacity_transaction, image_capacities
 from storage_api.db import workforce_planning as store
+from storage_api.db.dataset_lock import WORKER_LOCK_WAIT_SECONDS
 from storage_api.errors import ConflictError
 from storage_api.workforce_planning import AllocationJob, AllocationResult, WorkerLoad, plan_eligible_assignments
 
@@ -25,7 +26,7 @@ def allocate_pending(database: "DatabaseConnector", dataset_id: UUID) -> Allocat
     from cvat.apps.engine.models import HubAllocation, HubWorkforceLimit, Job
     from cvat.apps.engine.serializers import JobWriteSerializer
 
-    lock = database.try_acquire_dataset_version_lock(dataset_id)
+    lock = database.acquire_dataset_version_lock(dataset_id, WORKER_LOCK_WAIT_SECONDS)
     if lock is None:
         raise ConflictError("Allocation waits for the dataset update or version operation to finish")
     try:

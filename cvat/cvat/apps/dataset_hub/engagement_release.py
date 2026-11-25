@@ -16,6 +16,7 @@ from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
 from cvat.apps.engine.models import HubDatasetEngagement, Job
 from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
 from storage_api.deps import StorageContext
+from storage_api.db.dataset_lock import WORKER_LOCK_WAIT_SECONDS
 from storage_api.errors import ConflictError
 from storage_api.models import FreezeVersionRequest, VersionSelector, SplitRatio, VersionReviewRequest
 from storage_api.versioning import freeze_version
@@ -44,7 +45,7 @@ def release_engagement(storage: StorageContext, engagement_id: int) -> None:
     jobs = engagement_jobs(storage, engagement.dataset_id)
     if not jobs or any((job.stage, job.state) != ("acceptance", "completed") for job in jobs):
         return
-    lock = storage.database.try_acquire_dataset_version_lock(engagement.dataset_id)
+    lock = storage.database.acquire_dataset_version_lock(engagement.dataset_id, WORKER_LOCK_WAIT_SECONDS)
     if lock is None:
         return
     try:

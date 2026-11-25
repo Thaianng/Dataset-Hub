@@ -305,13 +305,14 @@ class DatabaseConnector:
     def cvat_task_datasets(self, task_ids: list[int]) -> dict[int, db_cvat.CVATTaskDataset]:
         return db_cvat.task_datasets(self._pool, task_ids)
 
+    def acquire_dataset_version_lock(self, dataset_id: UUID, timeout_seconds: float) -> Any | None:
+        """None after the timeout (or a deadlock); see db_dataset_lock.acquire_checkpoint_lock."""
+        return db_dataset_lock.acquire_checkpoint_lock(self._pool, dataset_id, timeout_seconds)
+
     def wait_for_dataset_version_lock(self, dataset_id: UUID, timeout_seconds: float) -> Connection:
-        deadline = time.monotonic() + timeout_seconds
-        while time.monotonic() < deadline:
-            lock = self.try_acquire_dataset_version_lock(dataset_id)
-            if lock is not None:
-                return lock
-            time.sleep(0.2)
+        lock = self.acquire_dataset_version_lock(dataset_id, timeout_seconds)
+        if lock is not None:
+            return lock
         raise ConflictError(f"Dataset {dataset_id} is still synchronizing or creating a version after {timeout_seconds}s; retry when it finishes")
 
     def cvat_sync_datasets(self) -> list[UUID]:
@@ -597,6 +598,27 @@ class DatabaseConnector:
 
     def claim_source_items(self, limit: int) -> list[dict[str, Any]]:
         return db_ingest_sources.claim_source_items(self._pool, limit)
+
+    # ── Singleton workers: a session advisory lock on a connection kept out of any open transaction ──
+    def try_acquire_worker_lock(self, key: str) -> Any | None:
+        connection = self._pool.getconn()
+        row = connection.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (key,)).fetchone()
+        connection.commit()
+        if row and row[0]:
+            return connection
+        self._pool.putconn(connection)
+        return None
+
+    def release_worker_lock(self, connection: Any, key: str) -> None:
+        try:
+            connection.execute("SELECT pg_advisory_unlock(hashtext(%s))", (key,))
+            connection.commit()
+        finally:
+            self._pool.putconn(connection)
+
+    def discard_worker_lock(self, connection: Any) -> None:
+        """Return a broken lock connection; the pool sees its state and replaces it."""
+        self._pool.putconn(connection)
 
     # ── Đường file lớn (large_file_worker, không đi qua NiFi) ────────────────
     def try_acquire_large_file_worker_lock(self) -> Any | None:

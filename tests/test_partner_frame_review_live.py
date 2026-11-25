@@ -207,6 +207,8 @@ def run_workflow():
     assert next(item for item in call(engagements,0,"get",{},200)["items"] if item["id"]==engagement["id"]) == closed
     assert not call(engagements,3,"get",{},200)["items"]
     print("PASS: partner isolation, assignment, review gates, per-image reasons, stale decision, self-review, manual reassignment, admin acceptance, audit invalidation")
+    from dataset_lock_checks import verify_lock_queue
+    verify_lock_queue(app.state.storage)
     from partner_portal_checks import verify_portal
     verify_portal(app.state.storage, users[0], users[1], task)
     from partner_statistics_checks import verify_image_statistics

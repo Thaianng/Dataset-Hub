@@ -65,6 +65,9 @@ def run_worker(storage: StorageContext, stopped: Event) -> None:
         acquired = lock_connection.execute(
             "SELECT pg_try_advisory_lock(hashtext(%s))", (WORKER_LOCK,)
         ).fetchone()
+        # The session lock outlives the transaction; an open transaction here would pin the vacuum horizon
+        # of the whole database for as long as the process lives.
+        lock_connection.commit()
         if acquired is None or not bool(acquired[0]):
             logger.info("upload batch worker lock is held by another process")
             return
@@ -97,6 +100,7 @@ def run_worker(storage: StorageContext, stopped: Event) -> None:
                     )
         finally:
             lock_connection.execute("SELECT pg_advisory_unlock(hashtext(%s))", (WORKER_LOCK,))
+            lock_connection.commit()
 
 
 def start_upload_batch_worker(storage: StorageContext, stopped: Event) -> Thread:

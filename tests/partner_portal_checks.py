@@ -15,7 +15,6 @@ from cvat.apps.engine.models import (
     HubAuditEvent, HubPartnerMember, Task, Job, Segment, Data, Label, Issue, Comment,
 )
 from cvat.apps.dataset_hub.partner_views import engagement_summary
-from storage_api.cvat_provision_worker import advance
 from partner_release_checks import QuietRequests
 
 
@@ -112,10 +111,9 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         closed.save(update_fields=["summary", "closed_at"])
         with storage.database.comparison_connection() as db:
             db.execute("UPDATE cvat_provision_runs SET state='queued' WHERE dataset_id=%s", (dataset,))
-        advance(storage, dataset)
-        with storage.database.comparison_connection() as db:
-            status, error = db.execute("SELECT state,error FROM cvat_provision_runs WHERE dataset_id=%s", (dataset,)).fetchone()
-        assert status == "failed" and "engagement ended" in error
+        from partner_provision_checks import settle
+        status, error = settle(storage, dataset)
+        assert status == "failed" and "engagement ended" in error, (status, error)
         removal = f"/api/dataset-hub/v1/partner-portal/team/{native.pk}"
         assert first.delete(f"/api/dataset-hub/v1/partner-portal/team/{accounts[0][1].pk}").status_code == 409
         assert second.delete(removal).status_code == 404
