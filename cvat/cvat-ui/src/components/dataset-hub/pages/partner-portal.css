@@ -426,4 +426,7 @@
   .audit-page { padding: 12px; }
 }
 .partner-directory-table .ant-table-expanded-row > td { padding: 16px 20px 20px; background: var(--color-background); }
-.partner-inline-engagement { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* The inline engagement sits in a table cell sized by its content. Nested antd tables size their empty
+   placeholder from their own measured width, so without containment the cell and the placeholder keep
+   widening each other. contain: inline-size lets the outer table alone decide the width. */
+.partner-inline-engagement { display: flex; flex-direction: column; gap: 14px; min-width: 0; contain: inline-size; }
