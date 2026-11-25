@@ -1767,7 +1767,7 @@ export async function getEngagementLabelOptions(
   return validateProvisionLabels(await request(`/v1/engagements/${engagement}/label-options`, { signal }));
 }
 
-export type AnnotationPartner = { id: number; name: string; members: PartnerMember[] };
+export type AnnotationPartner = { id: number; name: string; members: PartnerMember[]; groups?: PartnerGroup[] };
 export type EngagementImageStatistics = {
   delivered: number; assigned: number; accepted: number; rejected: number; unlabeled: number; unattributed: number;
 };

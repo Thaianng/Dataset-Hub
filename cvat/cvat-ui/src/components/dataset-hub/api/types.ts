@@ -452,6 +452,8 @@ export interface AdminUserResponse {
   cvat_lockout_pending: boolean;
   has_api_key: boolean;
   has_password_login: boolean;
+  /** CVAT account id; places partner accounts in their partner groups. */
+  cvat_user_id?: number | null;
   created_at: string;
   datasets: UserDatasetAccessResponse[];
 }

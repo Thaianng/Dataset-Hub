@@ -20746,5 +20746,13 @@
     "Hiện tất cả ({0})": {
         "vi": "Hiện tất cả ({0})",
         "en": "Show all ({0})"
+    },
+    "Reviewer và quản trị": {
+        "vi": "Reviewer và quản trị",
+        "en": "Reviewers and administrators"
+    },
+    "Không thuộc đối tác": {
+        "vi": "Không thuộc đối tác",
+        "en": "Not in a partner"
     }
 }
