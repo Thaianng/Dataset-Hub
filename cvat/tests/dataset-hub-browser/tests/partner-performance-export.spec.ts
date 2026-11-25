@@ -2,7 +2,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
 
-test('partner reviewers download a complete performance PDF on desktop and mobile', async ({ browser }) => {
+test('partner reviewers download a complete performance workbook on desktop and mobile', async ({ browser }) => {
     const path = process.env.CVAT_PARTNER_REPORT_FIXTURE;
     test.skip(!path, 'Requires isolated Hub/CVAT partner accounts and real activity events');
     test.setTimeout(120_000);
@@ -10,7 +10,7 @@ test('partner reviewers download a complete performance PDF on desktop and mobil
         JSON.parse(readFileSync(path!, 'utf8'));
     const baseURL = process.env.CVAT_BROWSER_URL;
     if (!baseURL || new URL(baseURL).hostname !== '127.0.0.1') throw new Error('Use the isolated local partner preview');
-    const folder = resolve('../../../.state/partner-performance-pdf-browser');
+    const folder = resolve('../../../.state/partner-performance-export-browser');
     mkdirSync(folder, { recursive: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const headers = { Authorization: `Token ${fixture.tokens.reviewer}` };
@@ -35,12 +35,13 @@ test('partner reviewers download a complete performance PDF on desktop and mobil
         const firstPage: { total: number } = await log.json();
         const downloaded = page.waitForEvent('download');
         await page.getByTestId('partner-performance-export').click();
-        const pdf = await downloaded;
-        expect(pdf.suggestedFilename()).toMatch(/^hieu-suat-.+\.pdf$/);
-        await pdf.saveAs(resolve(folder, 'performance.pdf'));
-        const bytes = readFileSync(resolve(folder, 'performance.pdf'));
-        expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
-        expect(bytes.length).toBeGreaterThan(10000);
+        const workbook = await downloaded;
+        expect(workbook.suggestedFilename()).toMatch(/^hieu-suat-.+\.xlsx$/);
+        await workbook.saveAs(resolve(folder, 'performance.xlsx'));
+        const bytes = readFileSync(resolve(folder, 'performance.xlsx'));
+        // An xlsx is a zip archive.
+        expect(bytes.subarray(0, 2).toString()).toBe('PK');
+        expect(bytes.length).toBeGreaterThan(5000);
         expect(activity.some((url) => new URL(url).searchParams.get('days') === '7')).toBe(true);
         for (let index = 1; index <= Math.ceil(firstPage.total / 20); index++) {
             expect(activity.some((url) => new URL(url).searchParams.get('page') === String(index))).toBe(true);
@@ -54,7 +55,7 @@ test('partner reviewers download a complete performance PDF on desktop and mobil
         await page.keyboard.press('Enter');
         const mobileDownload = page.waitForEvent('download');
         await page.getByTestId('partner-performance-export').click();
-        await (await mobileDownload).saveAs(resolve(folder, 'performance-mobile.pdf'));
+        await (await mobileDownload).saveAs(resolve(folder, 'performance-mobile.xlsx'));
         expect(activity.some((url) => new URL(url).searchParams.get('days') === '30')).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.getByTestId('partner-performance-export').scrollIntoViewIfNeeded();
@@ -65,7 +66,7 @@ test('partner reviewers download a complete performance PDF on desktop and mobil
         await page.getByTestId(`engagement-performance-tab-${fixture.engagement}`).click();
         const scoped = page.waitForEvent('download');
         await page.getByTestId(`engagement-work-${fixture.engagement}`).getByTestId('partner-performance-export').click();
-        await (await scoped).saveAs(resolve(folder, 'performance-engagement.pdf'));
+        await (await scoped).saveAs(resolve(folder, 'performance-engagement.xlsx'));
         expect(errors).toEqual([]);
     } finally { await context.close(); }
 
