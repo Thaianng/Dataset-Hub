@@ -20899,9 +20899,9 @@
         "vi": "Xem job của nhóm này",
         "en": "Show this group's jobs"
     },
-    " · +{0} chưa lưu": {
-        "vi": " · +{0} chưa lưu",
-        "en": " · +{0} unsaved"
+    "+{0} chưa lưu": {
+        "vi": "+{0} chưa lưu",
+        "en": "+{0} unsaved"
     },
     "Đưa {0} vào": {
         "vi": "Đưa {0} vào",
@@ -20910,5 +20910,13 @@
     "Đưa vào": {
         "vi": "Đưa vào",
         "en": "Move here"
+    },
+    "Tự giao job chưa có người cho annotator trong nhóm (ai ít job hơn nhận trước, không vượt hạn mức)": {
+        "vi": "Tự giao công việc chưa có người cho annotator trong nhóm (ai ít việc hơn nhận trước, không vượt hạn mức)",
+        "en": "Auto-assign unassigned jobs to the group's annotators (least busy first, within quotas)"
+    },
+    "Đã tự giao {0} job cho annotator": {
+        "vi": "Đã tự giao {0} công việc cho annotator",
+        "en": "Auto-assigned {0} jobs to annotators"
     }
 }
