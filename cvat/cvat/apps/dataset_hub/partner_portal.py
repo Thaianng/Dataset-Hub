@@ -129,6 +129,34 @@ def portal_team(request: Request) -> Response:
         "members": member_rows(member.partner) if member.reviewer else [], "tasks": sorted(CVAT_FORMATS)})
 
 
+class MemberPasswordDraft(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=256)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reset_portal_member_password(request: Request, user_id: int) -> Response:
+    """Let a partner administrator set a new password for an ordinary member of their own team."""
+    from cvat.apps.iam.dataset_hub import set_account_password
+
+    actor = partner_membership(request.user.pk)
+    if actor is None or not actor.administrator:
+        raise PermissionDenied("Chỉ quản trị đối tác được đặt lại mật khẩu cho thành viên trong đội ngũ của mình.")
+    body = MemberPasswordDraft(data=request.data)
+    body.is_valid(raise_exception=True)
+    target = get_object_or_404(HubPartnerMember.objects.select_related("user"), partner_id=actor.partner_id, user_id=user_id,
+        user__is_active=True)
+    if target.administrator or target.user.is_staff or target.user.is_superuser or user_id == request.user.pk:
+        raise PermissionDenied("Không thể đặt lại mật khẩu cho quản trị đối tác hoặc quản trị hệ thống. "
+            "Đổi mật khẩu của chính bạn trong Hồ sơ.")
+    if HubPartnerMember.objects.filter(user_id=user_id).exclude(pk=target.pk).exists():
+        raise PermissionDenied("Tài khoản thuộc nhiều đối tác. Nhờ quản trị Hub đặt lại mật khẩu.")
+    set_account_password(target.user, body.validated_data["password"])
+    audit.record(request, "access", "partner.member_password_reset", partner_id=actor.partner_id, subject_id=user_id,
+        target=target.user.username, detail={"reviewer": target.reviewer})
+    return Response(status=204)
+
+
 @api_view(["DELETE"])
 @permission_classes([IsAuthenticated])
 def delete_portal_member(request: Request, user_id: int) -> Response:

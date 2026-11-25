@@ -192,6 +192,26 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
                 (reviewer_id,)).fetchone()
             assert profile[0].startswith("deleted-account:") and profile[1:] == (None, None)
 
+        reset = f"/api/dataset-hub/v1/partner-portal/team/{native.pk}/password"
+        fresh = {"password": secrets.token_urlsafe(18) + "!9"}
+        old_session = APIClient()
+        assert old_session.login(username=name, password=body["password"])
+        assert annotator.post(reset, fresh, format="json").status_code == 403
+        assert second.post(reset, fresh, format="json").status_code == 404
+        own = f"/api/dataset-hub/v1/partner-portal/team/{accounts[0][1].pk}/password"
+        assert first.post(own, fresh, format="json").status_code == 403
+        assert first.post(reset, {"password": "short"}, format="json").status_code == 400
+        assert APIClient().login(username=name, password=body["password"])
+        result = first.post(reset, fresh, format="json")
+        assert result.status_code == 204, result.content
+        assert not APIClient().login(username=name, password=body["password"])
+        assert APIClient().login(username=name, password=fresh["password"])
+        assert old_session.get("/api/users/self").status_code == 401
+        event = HubAuditEvent.objects.get(action="partner.member_password_reset", subject_id=native.pk)
+        assert (event.partner_id, event.target) == (accounts[0][0], name), event
+        assert fresh["password"] not in str(event.detail)
+        body["password"] = fresh["password"]
+
         native_id = native.pk
         historical = list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "stage", "state"))
         anno_token = APIClient()

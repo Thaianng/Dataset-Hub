@@ -19,6 +19,7 @@ const actionLabels: Record<string, Message> = {
   "partner.created": "Tạo đối tác",
   "partner.member_added": "Thêm thành viên đối tác",
   "partner.member_removed": "Xóa thành viên đối tác",
+  "partner.member_password_reset": "Đặt lại mật khẩu thành viên đối tác",
   "engagement.created": "Giao dataset cho đối tác",
   "engagement.quota_changed": "Đổi hạn mức đợt giao",
   "engagement.closed": "Đóng đợt giao",
