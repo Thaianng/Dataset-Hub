@@ -8,13 +8,17 @@ import { Link } from "react-router-dom";
 import {
   Alert, Button, Input, Modal, Tabs, Tag, Typography,
 } from "antd";
-import { DownOutlined, SearchOutlined, UpOutlined } from "@ant-design/icons";
+import {
+  DownOutlined, MinusOutlined, PlusOutlined, SearchOutlined, UpOutlined,
+} from "@ant-design/icons";
 import DatasetTabHeader from "../components/DatasetTabHeader";
 import "../components/management-pages.css";
 import "../components/hf/hf-list.css";
 import {
   ApiError,
+  type AnnotationPartner,
   createUser,
+  getAnnotationPartners,
   deleteUser,
   listUsers,
   rotateUserApiKey,
@@ -91,11 +95,60 @@ async function grantDatasetAccess(
  */
 const COLLAPSED_ROWS = 20;
 
+type AccountGroup = { key: string; title: string; partner: string | null; users: AdminUserResponse[] };
+
+/**
+ * Places each annotator-side account in exactly one collapsible group: a partner's annotators under their
+ * group, the partner's reviewers and administrators together (they review several groups), partner members
+ * not yet in a group, then accounts outside any partner. Empty groups are dropped.
+ */
+function partnerAccountGroups(users: AdminUserResponse[], partners: AnnotationPartner[]): AccountGroup[] {
+  const placed = new Set<string>();
+  const byCvatId = new Map(users.filter((user) => user.cvat_user_id != null)
+    .map((user) => [user.cvat_user_id as number, user]));
+  const take = (ids: Iterable<number>): AdminUserResponse[] => {
+    const found: AdminUserResponse[] = [];
+    for (const id of ids) {
+      const user = byCvatId.get(id);
+      if (user && !placed.has(user.user_id)) { placed.add(user.user_id); found.push(user); }
+    }
+    return found.sort((a, b) => a.display_name.localeCompare(b.display_name, "vi", { numeric: true }));
+  };
+  const groups: AccountGroup[] = [];
+  for (const partner of partners) {
+    const reviewers = take(partner.members.filter((member) => member.reviewer || member.administrator)
+      .map((member) => member.id));
+    for (const group of partner.groups ?? []) {
+      groups.push({
+        key: `group-${group.id}`, title: group.name, partner: partner.name, users: take(group.annotator_ids),
+      });
+    }
+    groups.push({
+      key: `partner-${partner.id}-reviewers`, title: translate("Reviewer và quản trị"), partner: partner.name, users: reviewers,
+    });
+    groups.push({
+      key: `partner-${partner.id}-ungrouped`,
+      title: translate("Chưa vào nhóm"),
+      partner: partner.name,
+      users: take(partner.members.map((member) => member.id)),
+    });
+  }
+  groups.push({
+    key: "no-partner",
+    title: translate("Không thuộc đối tác"),
+    partner: null,
+    users: users.filter((user) => !placed.has(user.user_id)),
+  });
+  return groups.filter((group) => group.users.length > 0);
+}
+
 export default function AdminUsersPage(): React.JSX.Element {
   const currentUser = useCurrentUser();
   const [accountSection, setAccountSection] = useState("annotators");
   const [directoryQuery, setDirectoryQuery] = useState("");
   const [directoryExpanded, setDirectoryExpanded] = useState(false);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  const partnersQuery = useQuery({ queryKey: ["annotation-partners"], queryFn: ({ signal }) => getAnnotationPartners(signal) });
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -332,8 +385,10 @@ export default function AdminUsersPage(): React.JSX.Element {
     user.user_id.toLocaleLowerCase("vi").includes(normalizedDirectoryQuery));
   // Large partner teams (hundreds of accounts) would push everything below the list off screen,
   // so the list starts collapsed to its first rows; searching always shows every match.
-  const collapsible = normalizedDirectoryQuery === "" && matchingUsers.length > COLLAPSED_ROWS;
+  const collapsible = accountSection !== "annotators" && normalizedDirectoryQuery === "" && matchingUsers.length > COLLAPSED_ROWS;
   const shownUsers = collapsible && !directoryExpanded ? matchingUsers.slice(0, COLLAPSED_ROWS) : matchingUsers;
+  const accountGroups = accountSection === "annotators" && partnersQuery.data ?
+    partnerAccountGroups(matchingUsers, partnersQuery.data) : null;
   const adminUsers = hubUsers.filter((user) => user.is_admin && user.is_active).length;
   const datasetGrants = hubUsers.reduce((total, user) => total + user.datasets.length, 0);
   const normalizedDatasetQuery = datasetQuery.trim().toLocaleLowerCase("vi");
@@ -343,6 +398,145 @@ export default function AdminUsersPage(): React.JSX.Element {
         dataset.pretty_name.toLocaleLowerCase("vi").includes(normalizedDatasetQuery) ||
         dataset.slug.toLocaleLowerCase("vi").includes(normalizedDatasetQuery)),
   );
+
+  function renderUser(user: AdminUserResponse): React.JSX.Element {
+    const editing = editingUserId === user.user_id;
+    const deleting = deleteTargetId === user.user_id;
+    const isCurrentUser = currentUser?.user_id === user.user_id;
+    return (
+      <article className={`user-directory-row${!user.is_active ? " disabled" :
+        ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
+        <div className={`user-directory-main${editing ? " editing" : ""}`}>
+          <span className="user-avatar" aria-hidden="true">
+            {user.display_name.slice(0, 1).toUpperCase()}
+          </span>
+
+          <div className="user-directory-identity">
+            <div>
+              <strong>{user.display_name}</strong>
+              {isCurrentUser && <span className="user-you-badge">{translate("Bạn")}</span>}
+              <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ?
+                "Admin Hub" : "User Hub"}</span>
+              {!user.is_active && <span className="user-disabled-badge">{translate("Đã vô hiệu hoá")}</span>}
+            </div>
+            <code>{user.user_id}</code>
+            <small>{`${translate("Tạo")} `}{formatCreatedAt(user.created_at)}</small>
+            <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
+              translate("Tài khoản CVAT") : translate("Chỉ có API token")}</Tag>
+          </div>
+
+          <div className="user-key-status">
+            <span>{user.is_annotator ? translate("Đăng nhập CVAT") : "API key"}</span>
+            <strong className={user.is_active && (user.is_annotator ? user.has_password_login :
+              user.has_api_key) ? "active" : "revoked"}>
+              <i />{user.is_annotator ?
+                user.has_password_login ? translate("Sẵn sàng") : "Chưa thiết lập" :
+                user.is_active && user.has_api_key ? translate("Đang hiệu lực") : translate("Đã thu hồi")}
+            </strong>
+          </div>
+
+          <div className="user-dataset-count">
+            <span>{user.is_annotator ? "Phạm vi" : translate("Dataset có quyền")}</span>
+            <strong>{user.is_annotator ? translate("Chỉ CVAT") : user.is_admin ? "Tất cả" : user.datasets.length}</
+              strong>
+          </div>
+
+          {!editing && <div className="user-row-actions">
+            <button type="button" className="user-text-button" data-testid={
+              `account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={
+              !user.is_active}>{translate("Sửa")}</button>
+            {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={
+              !user.is_active} onClick={() => {
+              setKeyTarget(user); setNewKey(null); setKeyError(null);
+            }}>{translate("Cấp lại API key")}</Button>}
+            {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={
+              `setup-login-${user.user_id}`}>{user.has_password_login ? translate("Đặt lại mật khẩu") :
+                translate("Thiết lập đăng nhập")}</Button>}
+            <button type="button" className="user-text-button danger" onClick={() => {
+              setDeleteTargetId(user.user_id); setEditingUserId(null);
+            }} disabled={(!user.is_active &&
+                           !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ?
+                translate("Khoá nốt CVAT") : "Xoá"}</button>
+          </div>}
+        </div>
+
+        {editing && <div className="user-edit-panel" data-testid={`account-edit-panel-${user.user_id}`}>
+          <div className="user-inline-editor">
+            <label>
+              <span>{translate("Tên hiển thị")}</span>
+              <input data-testid="account-edit-display-name" value={editDisplayName} onChange={
+                (event) => setEditDisplayName(event.target.value)} ref={editNameInput} />
+            </label>
+            <label>
+              <span>{translate("Quyền hệ thống")}</span>
+              <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(
+                event.target.value)}>
+                <option value="annotator">{translate("Annotator")}</option><option value="user_hub">{translate("User Hub")}</
+                  option><option value="admin_hub">{translate("Admin Hub")}</option>
+              </select>
+            </label>
+          </div>
+          <div className="user-edit-actions">
+            <button type="button" className="user-text-button" data-testid="account-edit-cancel"
+              onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>{translate("Huỷ")}</button>
+            <button type="button" className="user-text-button primary" data-testid="account-edit-save"
+              onClick={() => { void saveUser(user.user_id); }} disabled={
+                savingUserId === user.user_id || editDisplayName.trim() === ""}>
+              {savingUserId === user.user_id ? "Đang lưu…" : "Lưu thay đổi"}
+            </button>
+          </div>
+        </div>}
+
+        {!editing && !user.is_annotator && (
+          <details className="user-dataset-access">
+            <summary>
+              <span><Icon name="stack" />{` ${translate("Dataset có thể truy cập")}`}</span>
+              <small>{user.is_admin ? translate("Quyền admin áp dụng toàn hệ thống") :
+                `${user.datasets.length} dataset`}</small>
+            </summary>
+            <div className="user-dataset-access-list">
+              {user.is_admin && <div className="user-global-access"><Icon name="globe" /
+              ><span><strong>{translate("Toàn bộ Dataset Hub")}</
+                strong><small>{translate("Có quyền đọc, sửa và quản trị mọi dataset.")}</small></span></div>}
+              {user.datasets.map((dataset) => (
+                <Link to={`/datasets/${encodeURIComponent(dataset.dataset_id)}`} key={dataset.dataset_id}>
+                  <span><strong>{dataset.pretty_name}</strong><small>{dataset.slug}</small></span>
+                  <em>{dataset.access_role === "owner" ? "Chủ sở hữu" :
+                    dataset.access_role === "editor" ? "Có thể sửa" : "Chỉ xem"}</em>
+                </Link>
+              ))}
+              {!user.is_admin && user.datasets.length === 0 &&
+                             <p>{translate("Chưa sở hữu hoặc được chia sẻ dataset nào.")}</p>}
+            </div>
+          </details>
+        )}
+
+        {user.cvat_lockout_pending && !deleting && (
+          <p className="user-lockout-pending" role="status">{translate("Quyền ở Hub đã thu hồi, nhưng chưa khoá được tài khoản CVAT. Bấm “Khoá nốt CVAT” để chạy lại.")}</p>
+        )}
+
+        {deleting && (
+          <div className="user-delete-confirm" role="alert">
+            <div>{user.cvat_lockout_pending ? (
+              <><strong>{`${translate("Khoá nốt")} `}{user.display_name}{` ${translate("bên CVAT?")}`}</
+                strong><span>{translate("Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và chuyển công việc đang phụ trách.")}</span></>
+            ) : (
+              <><strong>{`${translate("Vô hiệu hoá")} `}{user.display_name}?</
+                strong><span>{translate("API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về tài khoản admin của bạn.")}</span></>
+            )}</div>
+            <button type="button" onClick={() => setDeleteTargetId(null)} disabled={
+              savingUserId === user.user_id}>{translate("Huỷ")}</button>
+            <button type="button" className="danger" onClick={() => {
+              void confirmDelete(user.user_id);
+            }} disabled={savingUserId === user.user_id}>
+              {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ?
+                translate("Khoá nốt CVAT") : translate("Xác nhận xoá")}
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  }
 
   return (
     <div className="admin-users-page hub-management-page" data-testid="AdminUsersPage">
@@ -355,7 +549,7 @@ export default function AdminUsersPage(): React.JSX.Element {
           >{translate("+ Tạo tài khoản")}</button></>} />
 
         <Tabs className="account-type-tabs" activeKey={accountSection} onChange={(key) => {
-          setAccountSection(key); setDirectoryQuery(""); setDirectoryExpanded(false);
+          setAccountSection(key); setDirectoryQuery(""); setDirectoryExpanded(false); setOpenGroups(new Set());
         }}
         items={[
           {
@@ -408,146 +602,29 @@ export default function AdminUsersPage(): React.JSX.Element {
               translate("Không có kết quả") : <>{accountSection === "annotators" ? translate("Chưa có annotator nào.") :
                 translate("Chưa có người dùng Dataset Hub nào.")}</>}</div>
           ) : (
-            <><div className="user-directory-list" id="account-directory-list">
-              {shownUsers.map((user) => {
-                const editing = editingUserId === user.user_id;
-                const deleting = deleteTargetId === user.user_id;
-                const isCurrentUser = currentUser?.user_id === user.user_id;
-                return (
-                  <article className={`user-directory-row${!user.is_active ? " disabled" :
-                    ""}${user.cvat_lockout_pending ? " lockout-pending" : ""}`} key={user.user_id}>
-                    <div className={`user-directory-main${editing ? " editing" : ""}`}>
-                      <span className="user-avatar" aria-hidden="true">
-                        {user.display_name.slice(0, 1).toUpperCase()}
-                      </span>
-
-                      <div className="user-directory-identity">
-                        <div>
-                          <strong>{user.display_name}</strong>
-                          {isCurrentUser && <span className="user-you-badge">{translate("Bạn")}</span>}
-                          <span className="user-admin-badge">{user.is_annotator ? "Annotator" : user.is_admin ?
-                            "Admin Hub" : "User Hub"}</span>
-                          {!user.is_active && <span className="user-disabled-badge">{translate("Đã vô hiệu hoá")}</span>}
-                        </div>
-                        <code>{user.user_id}</code>
-                        <small>{`${translate("Tạo")} `}{formatCreatedAt(user.created_at)}</small>
-                        <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
-                          translate("Tài khoản CVAT") : translate("Chỉ có API token")}</Tag>
-                      </div>
-
-                      <div className="user-key-status">
-                        <span>{user.is_annotator ? translate("Đăng nhập CVAT") : "API key"}</span>
-                        <strong className={user.is_active && (user.is_annotator ? user.has_password_login :
-                          user.has_api_key) ? "active" : "revoked"}>
-                          <i />{user.is_annotator ?
-                            user.has_password_login ? translate("Sẵn sàng") : "Chưa thiết lập" :
-                            user.is_active && user.has_api_key ? translate("Đang hiệu lực") : translate("Đã thu hồi")}
-                        </strong>
-                      </div>
-
-                      <div className="user-dataset-count">
-                        <span>{user.is_annotator ? "Phạm vi" : translate("Dataset có quyền")}</span>
-                        <strong>{user.is_annotator ? translate("Chỉ CVAT") : user.is_admin ? "Tất cả" : user.datasets.length}</
-                          strong>
-                      </div>
-
-                      {!editing && <div className="user-row-actions">
-                        <button type="button" className="user-text-button" data-testid={
-                          `account-edit-${user.user_id}`} onClick={() => beginEditing(user)} disabled={
-                          !user.is_active}>{translate("Sửa")}</button>
-                        {!user.is_annotator && <Button data-testid={`account-api-key-${user.user_id}`} disabled={
-                          !user.is_active} onClick={() => {
-                          setKeyTarget(user); setNewKey(null); setKeyError(null);
-                        }}>{translate("Cấp lại API key")}</Button>}
-                        {user.is_active && <Button onClick={() => setLoginTarget(user)} data-testid={
-                          `setup-login-${user.user_id}`}>{user.has_password_login ? translate("Đặt lại mật khẩu") :
-                            translate("Thiết lập đăng nhập")}</Button>}
-                        <button type="button" className="user-text-button danger" onClick={() => {
-                          setDeleteTargetId(user.user_id); setEditingUserId(null);
-                        }} disabled={(!user.is_active &&
-                           !user.cvat_lockout_pending) || isCurrentUser}>{user.cvat_lockout_pending ?
-                            translate("Khoá nốt CVAT") : "Xoá"}</button>
-                      </div>}
-                    </div>
-
-                    {editing && <div className="user-edit-panel" data-testid={`account-edit-panel-${user.user_id}`}>
-                      <div className="user-inline-editor">
-                        <label>
-                          <span>{translate("Tên hiển thị")}</span>
-                          <input data-testid="account-edit-display-name" value={editDisplayName} onChange={
-                            (event) => setEditDisplayName(event.target.value)} ref={editNameInput} />
-                        </label>
-                        <label>
-                          <span>{translate("Quyền hệ thống")}</span>
-                          <select data-testid="account-edit-role" value={editRole} onChange={(event) => setEditRole(
-                            event.target.value)}>
-                            <option value="annotator">{translate("Annotator")}</option><option value="user_hub">{translate("User Hub")}</
-                              option><option value="admin_hub">{translate("Admin Hub")}</option>
-                          </select>
-                        </label>
-                      </div>
-                      <div className="user-edit-actions">
-                        <button type="button" className="user-text-button" data-testid="account-edit-cancel"
-                          onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>{translate("Huỷ")}</button>
-                        <button type="button" className="user-text-button primary" data-testid="account-edit-save"
-                          onClick={() => { void saveUser(user.user_id); }} disabled={
-                            savingUserId === user.user_id || editDisplayName.trim() === ""}>
-                          {savingUserId === user.user_id ? "Đang lưu…" : "Lưu thay đổi"}
-                        </button>
-                      </div>
-                    </div>}
-
-                    {!editing && !user.is_annotator && (
-                      <details className="user-dataset-access">
-                        <summary>
-                          <span><Icon name="stack" />{` ${translate("Dataset có thể truy cập")}`}</span>
-                          <small>{user.is_admin ? translate("Quyền admin áp dụng toàn hệ thống") :
-                            `${user.datasets.length} dataset`}</small>
-                        </summary>
-                        <div className="user-dataset-access-list">
-                          {user.is_admin && <div className="user-global-access"><Icon name="globe" /
-                          ><span><strong>{translate("Toàn bộ Dataset Hub")}</
-                            strong><small>{translate("Có quyền đọc, sửa và quản trị mọi dataset.")}</small></span></div>}
-                          {user.datasets.map((dataset) => (
-                            <Link to={`/datasets/${encodeURIComponent(dataset.dataset_id)}`} key={dataset.dataset_id}>
-                              <span><strong>{dataset.pretty_name}</strong><small>{dataset.slug}</small></span>
-                              <em>{dataset.access_role === "owner" ? "Chủ sở hữu" :
-                                dataset.access_role === "editor" ? "Có thể sửa" : "Chỉ xem"}</em>
-                            </Link>
-                          ))}
-                          {!user.is_admin && user.datasets.length === 0 &&
-                             <p>{translate("Chưa sở hữu hoặc được chia sẻ dataset nào.")}</p>}
-                        </div>
-                      </details>
-                    )}
-
-                    {user.cvat_lockout_pending && !deleting && (
-                      <p className="user-lockout-pending" role="status">{translate("Quyền ở Hub đã thu hồi, nhưng chưa khoá được tài khoản CVAT. Bấm “Khoá nốt CVAT” để chạy lại.")}</p>
-                    )}
-
-                    {deleting && (
-                      <div className="user-delete-confirm" role="alert">
-                        <div>{user.cvat_lockout_pending ? (
-                          <><strong>{`${translate("Khoá nốt")} `}{user.display_name}{` ${translate("bên CVAT?")}`}</
-                            strong><span>{translate("Quyền ở Hub đã bị thu hồi từ lần trước; chỉ còn khoá tài khoản CVAT và chuyển công việc đang phụ trách.")}</span></>
-                        ) : (
-                          <><strong>{`${translate("Vô hiệu hoá")} `}{user.display_name}?</
-                            strong><span>{translate("API key sẽ bị thu hồi. Dataset và công việc đang phụ trách sẽ chuyển về tài khoản admin của bạn.")}</span></>
-                        )}</div>
-                        <button type="button" onClick={() => setDeleteTargetId(null)} disabled={
-                          savingUserId === user.user_id}>{translate("Huỷ")}</button>
-                        <button type="button" className="danger" onClick={() => {
-                          void confirmDelete(user.user_id);
-                        }} disabled={savingUserId === user.user_id}>
-                          {savingUserId === user.user_id ? "Đang xử lý…" : user.cvat_lockout_pending ?
-                            translate("Khoá nốt CVAT") : translate("Xác nhận xoá")}
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                );
+            <>{accountGroups ? <div className="user-directory-list user-directory-groups" data-testid="account-groups">
+              {accountGroups.map((group) => {
+                // A search opens every group that still has a match, so results are never hidden.
+                const open = normalizedDirectoryQuery !== "" || openGroups.has(group.key);
+                return <section key={group.key} className="user-group" data-testid={`account-group-${group.key}`}>
+                  <button type="button" className="user-group-header" aria-expanded={open}
+                    aria-controls={`account-group-list-${group.key}`} disabled={normalizedDirectoryQuery !== ""}
+                    onClick={() => setOpenGroups((current) => {
+                      const next = new Set(current);
+                      if (!next.delete(group.key)) next.add(group.key);
+                      return next;
+                    })}>
+                    <span className="user-group-toggle" aria-hidden="true">{open ? <MinusOutlined /> : <PlusOutlined />}</span>
+                    <strong>{group.title}</strong>
+                    {group.partner && <span className="user-group-partner">{group.partner}</span>}
+                    <span className="user-group-count">{formatMessage("{0} người", [String(group.users.length)])}</span>
+                  </button>
+                  {open && <div id={`account-group-list-${group.key}`}>{group.users.map(renderUser)}</div>}
+                </section>;
               })}
-            </div>
+            </div> : <div className="user-directory-list" id="account-directory-list">
+              {shownUsers.map(renderUser)}
+            </div>}
             {collapsible && <button type="button" className="user-directory-toggle" data-testid="account-directory-toggle"
               aria-expanded={directoryExpanded} aria-controls="account-directory-list"
               onClick={() => setDirectoryExpanded(!directoryExpanded)}>

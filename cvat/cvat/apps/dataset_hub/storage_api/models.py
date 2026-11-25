@@ -386,6 +386,8 @@ class AdminUserResponse(BaseModel):
     cvat_lockout_pending: bool
     has_api_key: bool
     has_password_login: bool
+    # Lets the accounts page place partner accounts in their partner groups (CVAT-side ids).
+    cvat_user_id: int | None = None
     created_at: datetime
     datasets: list[UserDatasetAccessResponse]
 

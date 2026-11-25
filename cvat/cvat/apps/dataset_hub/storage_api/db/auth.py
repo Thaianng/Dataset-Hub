@@ -63,6 +63,7 @@ class AdminUserRow(TypedDict):
     cvat_lockout_pending: bool
     has_api_key: bool
     has_password_login: bool
+    cvat_user_id: int | None
     created_at: datetime
     datasets: list[UserDatasetAccessRow]
 
@@ -176,6 +177,7 @@ def list_users(pool: ConnectionPool) -> list[AdminUserRow]:
                         AS cvat_lockout_pending,
                     (u.api_key_hash IS NOT NULL AND NOT u.is_annotator) AS has_api_key,
                     u.cvat_user_id IS NOT NULL AS has_password_login,
+                    u.cvat_user_id,
                     u.created_at,
                     COALESCE(
                         jsonb_agg(

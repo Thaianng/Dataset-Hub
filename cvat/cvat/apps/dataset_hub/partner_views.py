@@ -113,7 +113,8 @@ def partners(request: Request) -> Response:
             HubPartnerMember.objects.bulk_create([HubPartnerMember(partner=partner, **member) for member in values["members"]])
             audit.record(request, "access", "partner.created", partner_id=partner.pk, target=partner.name,
                 detail={"members": [dict(member) for member in values["members"]]})
-    return Response([{ "id": partner.pk, "name": partner.name,
+    from cvat.apps.dataset_hub.partner_group_views import group_rows  # partner_group_views imports this module
+    return Response([{ "id": partner.pk, "name": partner.name, "groups": group_rows(partner.pk),
         "members": [{"id": member.user_id, "name": member.user.username, "reviewer": member.reviewer, "administrator": member.administrator}
             for member in partner.hubpartnermember_set.select_related("user").all()]}
         for partner in HubAnnotationPartner.objects.order_by("name")])
