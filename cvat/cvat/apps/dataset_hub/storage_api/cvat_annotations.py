@@ -66,6 +66,10 @@ class CVATAnnotations(BaseModel):
     tracks: list[dict[str, JsonValue]]
 
 
+# Pixel slack for coordinates that only leave the frame through floating point rounding.
+BOUNDS_TOLERANCE = 1e-3
+
+
 def frame_hash(name: str) -> str:
     value = PurePosixPath(name).stem
     if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
@@ -182,8 +186,12 @@ def coco_to_shapes(
             for points in points_list:
                 if len(points) % 2 or (shape_type == "polygon" and len(points) < 6):
                     raise CVATAnnotationError(f"COCO polygon is invalid: id={annotation.id}")
-                if any(x < 0 or x > frames[frame].width for x in points[::2]) or any(y < 0 or y > frames[frame].height for y in points[1::2]):
+                width, height = frames[frame].width, frames[frame].height
+                if any(x < -BOUNDS_TOLERANCE or x > width + BOUNDS_TOLERANCE for x in points[::2]) or \
+                        any(y < -BOUNDS_TOLERANCE or y > height + BOUNDS_TOLERANCE for y in points[1::2]):
                     raise CVATAnnotationError(f"COCO geometry exceeds frame bounds: id={annotation.id}")
+                # Float noise such as 1543.0000000000002 on a 1543 px frame lands exactly on the edge.
+                points = [min(max(value, 0), width if index % 2 == 0 else height) for index, value in enumerate(points)]
                 shapes.append({"type": shape_type, "frame": frame, "label_id": labels[category], "points": points, "group": group if len(points_list) > 1 else 0, "occluded": False, "outside": False, "z_order": 0, "attributes": attributes, "source": "auto"})
     return shapes
 

@@ -58,6 +58,27 @@ def test_multipart_polygon_roundtrip_keeps_one_object() -> None:
     assert objects[0]["area"] == 20
 
 
+@pytest.mark.parametrize(("bbox", "accepted"), [
+    ([10, 20, 30, 1523.0000000000002], True),
+    ([-0.0000001, 20, 30, 40], True),
+    ([10, 20, 30, 1524], False),
+])
+def test_float_noise_on_frame_edge_is_clamped(bbox: list[float], accepted: bool) -> None:
+    documents = parse_coco_documents([json.dumps({
+        "images": [{"id": 1, "file_name": "page.png"}],
+        "categories": [{"id": 1, "name": "table"}],
+        "annotations": [{"id": 11232, "image_id": 1, "category_id": 1, "bbox": bbox}],
+    }).encode()])
+    frames = [CVATFrame(name=f"{HASH}.png", width=2286, height=1543)]
+    convert = lambda: coco_to_shapes(documents, {"page.png": HASH}, frames, {"table": 1}, "object-detection", {}, {})
+    if not accepted:
+        with pytest.raises(CVATAnnotationError, match="exceeds frame bounds: id=11232"):
+            convert()
+        return
+    points = convert()[0]["points"]
+    assert all(0 <= x <= 2286 for x in points[::2]) and all(0 <= y <= 1543 for y in points[1::2]), points
+
+
 @pytest.mark.parametrize("name", ["page.png", "../page.jpg", "f" * 63, "z" * 64])
 def test_foreign_frame_identity_is_rejected(name: str) -> None:
     with pytest.raises(CVATAnnotationError, match="content identity"):
