@@ -6911,9 +6911,9 @@
         "vi": "Kỳ hoạt động",
         "en": "Activity period"
     },
-    "Kỳ hoạt động trong báo cáo PDF": {
-        "vi": "Kỳ hoạt động trong báo cáo PDF",
-        "en": "Activity period for PDF report"
+    "Kỳ hoạt động trong báo cáo Excel": {
+        "vi": "Kỳ hoạt động trong báo cáo Excel",
+        "en": "Activity period for Excel report"
     },
     "24 giờ": {
         "vi": "24 giờ",
@@ -6931,13 +6931,13 @@
         "vi": "90 ngày",
         "en": "90 days"
     },
-    "Xuất PDF": {
-        "vi": "Xuất PDF",
-        "en": "Export PDF"
+    "Xuất Excel": {
+        "vi": "Xuất Excel",
+        "en": "Export Excel"
     },
-    "Chưa xuất được PDF": {
-        "vi": "Chưa xuất được PDF",
-        "en": "Could not export PDF"
+    "Chưa xuất được Excel": {
+        "vi": "Chưa xuất được Excel",
+        "en": "Could not export Excel"
     },
     "CỔNG GÁN NHÃN": {
         "vi": "CỔNG GÁN NHÃN",
@@ -16307,14 +16307,6 @@
         "vi": "Đợt #{0} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.",
         "en": "Engagement #{0} is no longer accessible. Refresh before exporting."
     },
-    "Không tải được phông chữ PDF: HTTP {0} · {1}": {
-        "vi": "Không tải được phông chữ PDF: HTTP {0} · {1}",
-        "en": "Could not load PDF font: HTTP {0} · {1}"
-    },
-    "Không xác định được vị trí kết thúc bảng PDF.": {
-        "vi": "Không xác định được vị trí kết thúc bảng PDF.",
-        "en": "Could not determine the end of the PDF table."
-    },
     "Trình duyệt chưa cấp quyền clipboard; chọn và sao chép lệnh bên dưới.": {
         "vi": "Trình duyệt chưa cấp quyền clipboard; chọn và sao chép lệnh bên dưới.",
         "en": "The browser has not granted clipboard access; select and copy the command below."
@@ -18423,10 +18415,6 @@
         "vi": "Đang khôi phục…",
         "en": "Restoring…"
     },
-    "Kết quả review ảnh và thời gian hoạt động ước tính": {
-        "vi": "Kết quả duyệt ảnh và thời gian hoạt động ước tính",
-        "en": "Image review results and estimated active time"
-    },
     "Hiệu suất gán nhãn": {
         "vi": "Hiệu suất gán nhãn",
         "en": "Annotation performance"
@@ -18446,10 +18434,6 @@
     "Kết quả theo người thực hiện": {
         "vi": "Kết quả theo người thực hiện",
         "en": "Results by person"
-    },
-    "Kết quả review tại thời điểm xuất, tổng hợp theo đợt giao.": {
-        "vi": "Kết quả duyệt tại thời điểm xuất, tổng hợp theo đợt giao.",
-        "en": "Review results at export time, aggregated by engagement."
     },
     "Ảnh giao": {
         "vi": "Ảnh giao",
@@ -18495,17 +18479,9 @@
         "vi": "Bàn giao",
         "en": "Delivery"
     },
-    "Tổng ảnh tính theo lượt bàn giao; một ảnh có thể xuất hiện ở nhiều đợt. Dấu — biểu thị dữ liệu cũ chưa có thống kê.": {
-        "vi": "Tổng ảnh tính theo lượt bàn giao; một ảnh có thể xuất hiện ở nhiều đợt. Dấu — biểu thị dữ liệu cũ chưa có thống kê.",
-        "en": "Image totals count deliveries; one image may appear in multiple engagements. A dash indicates older data without statistics."
-    },
-    "BÁO CÁO ĐỐI TÁC": {
-        "vi": "BÁO CÁO ĐỐI TÁC",
-        "en": "PARTNER REPORT"
-    },
-    "Hiệu suất gán nhãn · GMT+7": {
-        "vi": "Hiệu suất gán nhãn · GMT+7",
-        "en": "Annotation performance · GMT+7"
+    "Tổng ảnh tính theo lượt bàn giao; một ảnh có thể xuất hiện ở nhiều đợt. Ô trống là dữ liệu cũ chưa có thống kê.": {
+        "vi": "Tổng ảnh tính theo lượt bàn giao; một ảnh có thể xuất hiện ở nhiều đợt. Ô trống là dữ liệu cũ chưa có thống kê.",
+        "en": "Image totals count deliveries; one image may appear in multiple engagements. An empty cell marks older data without statistics."
     },
     "{0} đã thêm {1} ảnh mới{2}{3}": {
         "vi": "{0} đã thêm {1} ảnh mới{2}{3}",
