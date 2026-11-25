@@ -77,7 +77,9 @@ export default function ReviewNotifications({ administrator }: { administrator: 
       } finally { running = false; }
     }
     void load();
-    const timer = window.setInterval(() => { void load(); }, 15000);
+    // Every open tab polls, and each poll scopes the inbox by permission: closed, a minute is enough since
+    // returning to the tab or opening the bell reloads at once.
+    const timer = window.setInterval(() => { void load(); }, open ? 15000 : 60000);
     const reload = (): void => { void load(); };
     window.addEventListener("focus", reload);
     document.addEventListener("visibilitychange", reload);
