@@ -1,7 +1,9 @@
 import { formatMessage, translate } from "i18n";
-import { useMemo, useState, type DragEvent } from "react";
 import {
-  Alert, Button, InputNumber, Modal, Space,
+  useEffect, useMemo, useRef, useState, type DragEvent,
+} from "react";
+import {
+  Alert, Button, Checkbox, InputNumber, Modal, Space, message,
 } from "antd";
 import type { ButtonProps } from "antd";
 import { bindPartnerGroup, type DatasetEngagement, type EngagementJob } from "../api/client";
@@ -29,6 +31,7 @@ export default function GroupJobBoard({
   const [source, setSource] = useState<Column>("none");
   const [anchor, setAnchor] = useState<number | null>(null);
   const [pick, setPick] = useState<number | null>(null);
+  const [autoAssign, setAutoAssign] = useState(true);
   const jobs = useMemo(() => [...item.jobs].sort((a, b) => a.id - b.id), [item.jobs]);
   const names = useMemo(() => new Map(item.members.map((member) => [member.id, member.name])), [item.members]);
   const placement = (job: EngagementJob): Column => moves.get(job.id) ?? job.group_id ?? "none";
@@ -79,15 +82,17 @@ export default function GroupJobBoard({
     const byGroup = new Map<number, number[]>();
     moves.forEach((group, job) => byGroup.set(group, [...(byGroup.get(group) ?? []), job]));
     setSaving(true);
+    let assigned = 0;
     try {
       await perform(async () => {
         for (const [group, ids] of byGroup) {
           for (let start = 0; start < ids.length; start += 1000) {
-            await bindPartnerGroup(item.id, group, ids.slice(start, start + 1000));
+            assigned += (await bindPartnerGroup(item.id, group, ids.slice(start, start + 1000), autoAssign)).assigned;
           }
         }
         return { ok: true };
       });
+      if (autoAssign) void message.info(formatMessage("Đã tự giao {0} job cho annotator", [String(assigned)]));
       setMoves(new Map());
       onClose();
     } finally { setSaving(false); }
@@ -130,6 +135,10 @@ export default function GroupJobBoard({
     okButtonProps={{ disabled: moves.size === 0, "data-testid": "group-board-save" } as ButtonProps}
     confirmLoading={saving} onOk={() => { void save(); }}>
     <p className="group-job-board-help">{translate("Chọn job ở danh sách bên trái (Shift+click để chọn một dải), rồi kéo thả hoặc bấm \"Đưa vào\" ở ô nhóm bên phải. Bấm tên một nhóm để xem job của nhóm đó.")}</p>
+    <Checkbox className="group-job-auto-assign" checked={autoAssign} data-testid="group-board-auto-assign"
+      onChange={(event) => setAutoAssign(event.target.checked)}>
+      {translate("Tự giao job chưa có người cho annotator trong nhóm (ai ít job hơn nhận trước, không vượt hạn mức)")}
+    </Checkbox>
     {warning && <Alert type="warning" showIcon closable message={warning} onClose={() => setWarning(null)} />}
     <div className="group-job-board" data-testid="group-job-board">
       <section className={`group-job-source${over === source ? " over" : ""}`} data-testid={`group-board-column-${source}`}
@@ -185,8 +194,9 @@ export default function GroupJobBoard({
             <button type="button" className="group-job-target-name" data-testid={`group-board-open-${key}`}
               title={translate("Xem job của nhóm này")} onClick={() => { setSource(key); setSelected(new Set()); }}>
               <strong>{groupName(key)}</strong>
-              <span>{formatMessage("{0} job", [String(count)])}{group ? ` · ${formatMessage("{0} annotator", [String(group.annotator_ids.length)])}` : ""}
-                {pending > 0 && <em>{formatMessage(" · +{0} chưa lưu", [String(pending)])}</em>}</span>
+              <JobCount value={count} testId={`group-board-count-${key}`} />
+              <span>{group ? formatMessage("{0} annotator", [String(group.annotator_ids.length)]) : ""}
+                {pending > 0 && <em>{formatMessage("+{0} chưa lưu", [String(pending)])}</em>}</span>
             </button>
             <Button size="small" type={selected.size ? "primary" : "default"} disabled={!selected.size}
               data-testid={`group-board-move-here-${key}`} onClick={() => moveTo([...selected], key)}>
@@ -205,4 +215,24 @@ export default function GroupJobBoard({
       </div>
     </div>
   </Modal>;
+}
+
+/** Job total of a group tile; replays a short pulse, green when it grew and amber when it shrank. */
+function JobCount({ value, testId }: { value: number; testId: string }): JSX.Element {
+  const previous = useRef(value);
+  const [change, setChange] = useState<{ direction: "up" | "down"; delta: number; run: number } | null>(null);
+  useEffect(() => {
+    if (value !== previous.current) {
+      const delta = value - previous.current;
+      setChange((current) => ({ direction: delta > 0 ? "up" : "down", delta, run: (current?.run ?? 0) + 1 }));
+      previous.current = value;
+    }
+  }, [value]);
+  return <span className="group-job-count" data-testid={testId}>
+    <b key={change?.run ?? 0} className={[change ? `pulse-${change.direction}` : "", value ? "" : "zero"].join(" ").trim() || undefined}>
+      {value}</b>
+    <small>{translate("job")}</small>
+    {change && <i key={`delta-${change.run}`} className={`group-job-count-delta ${change.direction}`} aria-hidden>
+      {change.delta > 0 ? `+${change.delta}` : change.delta}</i>}
+  </span>;
 }

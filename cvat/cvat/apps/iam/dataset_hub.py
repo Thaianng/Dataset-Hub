@@ -177,7 +177,7 @@ def set_account_password(user: User, password: str) -> None:
     except DjangoValidationError as error:
         raise serializers.ValidationError({"password": error.messages}) from error
     if settings.KEYCLOAK_ENABLED:
-        social_account = SocialAccount.objects.filter(user_id=user_id, provider="keycloak").first()
+        social_account = SocialAccount.objects.filter(user_id=user.pk, provider="keycloak").first()
         if social_account is not None:
             try:
                 set_identity_password(UUID(social_account.uid), password)

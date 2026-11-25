@@ -115,9 +115,43 @@ def verify_group_boundaries(storage: StorageContext, users: list[User], clients:
         "annotator_ids": [target.pk]}, format="json").status_code == 409
     models.Issue.objects.filter(pk=issue_id).delete()
     models.HubEngagementQuota.objects.filter(engagement=engagement, user=second_annotator).delete()
+    verify_auto_assign(storage, other, base, second_group, second_annotator, source, engagement)
     pending.hub_group_id = group_id
     pending.assignee = annotator
     pending.save(update_fields=["hub_group", "assignee"])
     source.refresh_from_db()
     pending.refresh_from_db()
     print("PASS: same-task group isolation, shared reviewer assistance and HTML Save, scoped issues/comments/quotas, open-issue approval gates, role revocation and invalid rosters")
+
+
+def verify_auto_assign(storage: StorageContext, manager: APIClient, base: str, group: models.HubPartnerGroup,
+    annotator: User, source: models.Job, engagement: models.HubDatasetEngagement) -> None:
+    """Binding with auto_assign spreads unassigned jobs over the group, least busy first, within quotas."""
+    third = get_user_model().objects.create_user(username="group-auto-" + uuid4().hex)
+    member = models.HubPartnerMember.objects.create(partner=engagement.partner, user=third, reviewer=False, administrator=False)
+    models.HubPartnerGroupMember.objects.create(group=group, member=member)
+    with storage.database.comparison_connection() as db:
+        db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator) VALUES(%s,%s,%s,false,true)",
+            (uuid4(), third.username, third.pk))
+    models.HubEngagementQuota.objects.create(engagement=engagement, user=annotator, max_active_jobs=1, max_rejections=3)
+    jobs = [models.Job.objects.create(segment=models.Segment.objects.create(task=source.segment.task,
+        start_frame=frame, stop_frame=frame), type="annotation", stage="annotation", state="new") for frame in range(3)]
+    try:
+        plain = manager.post(base + "/groups", {"group_id": group.pk, "job_ids": [jobs[0].pk]}, format="json")
+        assert plain.status_code == 200 and plain.data["assigned"] == 0, plain.content
+        assert models.Job.objects.get(pk=jobs[0].pk).assignee_id is None
+        bound = manager.post(base + "/groups", {"group_id": group.pk, "job_ids": [job.pk for job in jobs],
+            "auto_assign": True}, format="json")
+        assert bound.status_code == 200 and bound.data["assigned"] == 3, bound.content
+        saved = {job.pk: job for job in models.Job.objects.filter(pk__in=[job.pk for job in jobs])}
+        assert all(job.hub_group_id == group.pk for job in saved.values()), saved
+        assignees = [saved[job.pk].assignee_id for job in jobs]
+        assert assignees == [annotator.pk, third.pk, third.pk], assignees
+        audited = models.HubAuditEvent.objects.filter(action="job.assigned", job_id__in=[job.pk for job in jobs]).count()
+        assert audited == 3, audited
+    finally:
+        for job in jobs:
+            job.segment.delete()
+        models.HubEngagementQuota.objects.filter(engagement=engagement, user=annotator).delete()
+        member.delete()
+    print("PASS: binding jobs with auto_assign fills the group least busy first, honours quotas, keeps the group and audits")

@@ -2055,8 +2055,12 @@ export async function savePartnerGroup(
 export function deletePartnerGroup(id: number): Promise<{ items: PartnerGroup[] }> {
   return request(`/v1/partner-portal/groups/${id}`, { method: "DELETE" });
 }
-export function bindPartnerGroup(id: number, group_id: number, job_ids: number[]): Promise<{ ok: boolean }> {
-  return request(`/v1/engagements/${id}/groups`, { method: "POST", body: JSON.stringify({ group_id, job_ids }) });
+export function bindPartnerGroup(
+  id: number, group_id: number, job_ids: number[], auto_assign = false,
+): Promise<{ ok: boolean; assigned: number }> {
+  return request(`/v1/engagements/${id}/groups`, {
+    method: "POST", body: JSON.stringify({ group_id, job_ids, auto_assign }),
+  });
 }
 export async function previewRedistribution(id: number, draft: RedistributionDraft): Promise<RedistributionPlan> {
   const plan = await request<RedistributionPlan>(`/v1/engagements/${id}/redistribution/preview`, {

@@ -286,19 +286,25 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
             draft.is_valid(raise_exception=True)
             values = draft.validated_data
             job = get_object_or_404(engagement_jobs(engagement), pk=values["job_id"])
-            from cvat.apps.dataset_hub.partner_groups import require_job_manager, require_target_manager
+            from cvat.apps.dataset_hub.partner_groups import require_job_manager
             require_job_manager(job, request.user.pk)
-            require_target_manager(engagement.partner_id, values["user_id"], request.user.pk)
-            enforce_partner_capacity(engagement.dataset_id, job, values["user_id"])
-            previous = job.assignee_id
-            serializer = JobWriteSerializer(job, data={"assignee": values["user_id"]}, partial=True,
-                context={"hub_actor_id": request.user.pk})
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            audit.record(request, "workflow", "job.assigned", partner_id=engagement.partner_id, job_id=job.pk,
-                subject_id=values["user_id"], target=f"job #{job.pk}",
-                detail={"assignee": {"before": previous, "after": values["user_id"]}})
+            assign_job(request, engagement, job, values["user_id"])
         return Response({"ok": True})
+
+
+def assign_job(request: Request, engagement: HubDatasetEngagement, job: Job, user_id: int) -> None:
+    """Give one job to an annotator with every partner, quota and audit rule of a manual assignment."""
+    from cvat.apps.dataset_hub.partner_groups import require_target_manager
+    require_target_manager(engagement.partner_id, user_id, request.user.pk)
+    enforce_partner_capacity(engagement.dataset_id, job, user_id)
+    previous = job.assignee_id
+    serializer = JobWriteSerializer(job, data={"assignee": user_id}, partial=True,
+        context={"hub_actor_id": request.user.pk})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    audit.record(request, "workflow", "job.assigned", partner_id=engagement.partner_id, job_id=job.pk,
+        subject_id=user_id, target=f"job #{job.pk}",
+        detail={"assignee": {"before": previous, "after": user_id}})
 
 
 @api_view(["PUT"])

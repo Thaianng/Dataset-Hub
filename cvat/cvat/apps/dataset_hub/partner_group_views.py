@@ -26,6 +26,7 @@ class GroupDraft(serializers.Serializer):
 class GroupJobs(serializers.Serializer):
     group_id = serializers.IntegerField(min_value=1)
     job_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False, max_length=1000)
+    auto_assign = serializers.BooleanField(default=False)
 
 
 def group_rows(partner_id: int) -> list[dict[str, object]]:
@@ -145,4 +146,38 @@ def bind_jobs(request: Request, engagement_id: int) -> Response:
         audit.record(request, "workflow", "group.jobs_bound", partner_id=engagement.partner_id, target=group.name,
             detail={"group_id": group.pk, "engagement_id": engagement.pk,
                 "jobs": [{"job_id": job.pk, "before": job.hub_group_id} for job in jobs]})
-    return Response({"ok": True})
+        # Reload: the bulk update above changed the group, and an assignment saves the whole job row.
+        assigned = auto_assign(request, engagement, group, list(engagement_jobs(engagement)
+            .filter(pk__in=[job.pk for job in jobs], assignee=None).order_by("pk"))) if values["auto_assign"] else 0
+    return Response({"ok": True, "assigned": assigned})
+
+
+def auto_assign(request: Request, engagement: HubDatasetEngagement, group: HubPartnerGroup, jobs: list[Job]) -> int:
+    """Hand unassigned jobs to the group's annotators, least busy first, without exceeding anyone's quota.
+
+    Each assignment goes through the manual path, so partner membership, quota and audit rules still apply;
+    an annotator who is refused is skipped and jobs nobody can take stay unassigned.
+    """
+    from cvat.apps.dataset_hub.partner_views import assign_job
+    from cvat.apps.dataset_hub.workforce_capacity import active_annotation_jobs
+    from cvat.apps.engine.models import HubEngagementQuota
+    people = sorted(group.memberships.filter(member__user__is_active=True).values_list("member__user_id", flat=True))
+    active = dict.fromkeys(people, 0)
+    for user_id, count in engagement_jobs(engagement).filter(active_annotation_jobs(), assignee_id__in=people) \
+            .order_by().values_list("assignee_id").annotate(count=Count("pk")):
+        active[user_id] = count
+    limits = dict(HubEngagementQuota.objects.filter(engagement=engagement, user_id__in=people)
+        .values_list("user_id", "max_active_jobs"))
+    assigned = 0
+    for job in jobs:
+        for user_id in sorted((user for user in active if active[user] < limits.get(user, engagement.max_active_jobs)),
+                key=lambda user: (active[user], user)):
+            try:
+                assign_job(request, engagement, job, user_id)
+            except (PermissionDenied, ValidationError, CapacityConflict):
+                del active[user_id]
+                continue
+            active[user_id] += 1
+            assigned += 1
+            break
+    return assigned
