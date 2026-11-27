@@ -13,6 +13,7 @@ from storage_api.prelabel_endpoint import (
 )
 from storage_api.openai_infer import HTML_LAYOUT_PROMPT, InferError
 from storage_api.deps import (
+    require_image_dataset,
     StorageContext,
     context,
     current_user,
@@ -76,6 +77,7 @@ def endpoint_prelabel_preview_status(dataset_id: UUID, preview_id: UUID, request
 def start_endpoint_prelabel(dataset_id: UUID, body: EndpointPrelabelStart, request: Request) -> PrelabelRunResponse:
     storage = context(request)
     require_owner(storage, request, dataset_id)
+    require_image_dataset(storage, dataset_id, "Prelabel")
     user = current_user(request)
     if user is None or not user.is_admin:
         raise HTTPException(403, "Custom endpoint prelabel requires a Hub admin, as in Infer")

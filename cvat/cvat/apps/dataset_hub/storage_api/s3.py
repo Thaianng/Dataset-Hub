@@ -78,7 +78,7 @@ def split_uri(uri: str, bucket: str) -> str:
 
 # Segment CAS theo loại nội dung. Ảnh giữ nguyên `img` nên mọi object đã nằm
 # trên bucket không phải di chuyển. Đây là bảng duy nhất định nghĩa ánh xạ này.
-CAS_SEGMENTS = {"image": "img", "annotation": "ann"}
+CAS_SEGMENTS = {"image": "img", "audio": "aud", "annotation": "ann"}
 
 
 def cas_key(blobs_root: str, kind: str, content_hash_hex: str) -> str:

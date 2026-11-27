@@ -97,6 +97,10 @@ def build_dataset_state(
                     "phash64": alias.phash64,
                     "attrs_json": json.dumps(alias.attrs, sort_keys=True),
                     "ingested_at": alias.ingested_at.isoformat(),
+                    "kind": alias.kind,
+                    "duration_ms": alias.duration_ms,
+                    "sample_rate": alias.sample_rate,
+                    "channels": alias.channels,
                 }
             )
         state_batches.extend(

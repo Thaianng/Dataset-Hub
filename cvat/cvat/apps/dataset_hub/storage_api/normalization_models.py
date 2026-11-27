@@ -10,8 +10,9 @@ from storage_api.models import AnnotationCommitRequest, Sha256Hex
 class NormalizationImage(BaseModel):
     model_config = ConfigDict(frozen=True)
     content_sha256: Sha256Hex
-    width: int = Field(gt=0)
-    height: int = Field(gt=0)
+    # None với audio: chỉ nhãn không gian (COCO) mới cần kích thước.
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
     mime: str
 
 

@@ -69,7 +69,8 @@ def live_files(storage: StorageContext, dataset_id: UUID) -> list[ExportFile]:
                     encode(a.content_sha256,'hex') AS content_sha256, a.original_name, a.original_path,
                     b.size_bytes, b.s3_bucket, b.s3_key, NULL::uuid AS annotation_set_id,
                     NULL::text AS task, NULL::text AS annotation_format, '[]'::jsonb AS references,
-                    'images/' || coalesce(a.original_path,a.original_name) AS path, b.mime
+                    CASE b.kind WHEN 'audio' THEN 'audio/' ELSE 'images/' END
+                        || coalesce(a.original_path,a.original_name) AS path, b.mime
                 FROM image_aliases a JOIN blobs b USING(content_sha256)
                 WHERE a.dataset_id=%s AND a.discarded_at IS NULL AND a.superseded_by IS NULL AND b.status='active'
                 ORDER BY a.content_sha256,a.ingested_at DESC,a.alias_id DESC
@@ -110,7 +111,8 @@ def frozen_files(storage: StorageContext, dataset_id: UUID, version: str) -> lis
         for value in batch.to_pylist():
             member = WorkspaceMember.model_validate(value)
             annotation_ids.update(member.annotation_set_ids)
-            files.append(ExportFile(path=f"images/{member.original_path or member.original_name}",
+            folder = "audio" if member.mime.startswith("audio/") else "images"
+            files.append(ExportFile(path=f"{folder}/{member.original_path or member.original_name}",
                 original_name=member.original_name, original_path=member.original_path,
                 content_sha256=member.content_sha256.hex(), size_bytes=member.size_bytes,
                 s3_bucket=member.s3_bucket,s3_key=member.s3_key, annotation_set_id=None,

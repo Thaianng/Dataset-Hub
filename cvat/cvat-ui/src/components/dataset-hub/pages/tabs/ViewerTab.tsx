@@ -20,6 +20,8 @@ import type { AliasItem, ImageSummary } from "../../api/types";
 import { useAuthenticatedThumbnail } from "../../api/useAuthenticatedThumbnail";
 import type { VersionContext } from "../versionContext";
 import ImageInspector from "../workspace/ImageInspector";
+import AudioInspector from "../workspace/AudioInspector";
+import { formatDuration, formatSampleRate } from "../workspace/audioFormat";
 import UpdateDatasetDialog from "../workspace/UpdateDatasetDialog";
 import DatasetSchemaDialog from "../workspace/DatasetSchemaDialog";
 import CompareVersionsDialog from "./CompareVersionsDialog";
@@ -60,7 +62,38 @@ function uniqueAssets(items: AliasItem[]): AliasItem[] {
   });
 }
 
+/** Recordings have no picture: a fixed tile with the duration, and no thumbnail request. */
+function AudioTile({ item, onOpen }: { item: AliasItem; onOpen: () => void }): React.JSX.Element {
+  return (
+    <button type="button" className="dataset-image-preview hub-audio-tile" onClick={onOpen}
+      title={formatMessage("Nghe {0}", [String(item.original_name)])}
+      aria-label={formatMessage("Nghe {0}", [String(item.original_name)])} data-testid={`audio-tile-${item.content_sha256}`}>
+      <svg viewBox="0 0 48 24" aria-hidden focusable="false">
+        {[4, 10, 16, 22, 28, 34, 40].map((x, index) => {
+          const height = [8, 16, 22, 12, 18, 10, 6][index];
+          return <rect key={x} x={x} y={12 - height / 2} width="3" height={height} rx="1.5" />;
+        })}
+      </svg>
+      {item.duration_ms ? <span>{formatDuration(item.duration_ms)}</span> : null}
+    </button>
+  );
+}
+
+/** "0:02 · 16 kHz" for recordings, "640 × 480" for images. */
+function mediaSize(item: AliasItem): string {
+  if (item.kind === "audio") {
+    return [item.duration_ms ? formatDuration(item.duration_ms) : null,
+      item.sample_rate ? formatSampleRate(item.sample_rate) : null].filter(Boolean).join(" · ");
+  }
+  return `${item.width} × ${item.height}`;
+}
+
 function LazyThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }): React.JSX.Element {
+  if (item.kind === "audio") return <AudioTile item={item} onOpen={onOpen} />;
+  return <ImageThumbnail item={item} onOpen={onOpen} />;
+}
+
+function ImageThumbnail({ item, onOpen }: { item: AliasItem; onOpen: () => void }): React.JSX.Element {
   const container = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const thumbnail = useAuthenticatedThumbnail(visible ? item.content_sha256 : null);
@@ -248,6 +281,8 @@ export default function ViewerTab({
     frozenQuery.data?.pages.flatMap((page) => page.items) ?? []),
   [isLive, liveQuery.data, frozenQuery.data]);
   const activeQuery = isLive ? liveQuery : frozenQuery;
+  // An audio dataset holds only recordings (the server enforces one media kind per dataset).
+  const audioView = items.length > 0 && items.every((item) => item.kind === "audio");
   const loading = activeQuery.isFetching;
   const searched = activeQuery.isSuccess;
   const error = activeQuery.error?.message ?? workingQuery.error?.message;
@@ -627,11 +662,11 @@ export default function ViewerTab({
                 <tr>
                   {canSelect && <th className="hub-image-selection-column" aria-label={translate("Chọn ảnh")} />}
                   <th className="row-number">#</th>
-                  <th>{translate("Ảnh")}</th>
+                  <th>{audioView ? translate("File") : translate("Ảnh")}</th>
                   <th>{translate("Tên file")}</th>
                   <th>{translate("Nhãn")}</th>
                   <th>{translate("Trạng thái")}</th>
-                  <th>{translate("Kích thước")}</th>
+                  <th>{audioView ? translate("Thời lượng") : translate("Kích thước")}</th>
                   <th>{translate("Định dạng")}</th>
                   <th>{translate("Nguồn")}</th>
                   {synthetic && <th>{translate("Synthetic")}</th>}
@@ -656,9 +691,7 @@ export default function ViewerTab({
                     </td>
                     <td>{summaries[item.content_sha256]?.label_count ?? "—"}</td>
                     <td><ImageStatus summary={summaries[item.content_sha256]} /></td>
-                    <td className="dataset-nowrap">
-                      {item.width} × {item.height}
-                    </td>
+                    <td className="dataset-nowrap">{mediaSize(item)}</td>
                     <td><span className="dataset-value-pill">{item.mime}</span></td>
                     <td><span className="dataset-value-pill">{item.source_system}</span></td>
                     {synthetic && <td><SyntheticCaption item={item} /></td>}
@@ -696,13 +729,21 @@ export default function ViewerTab({
           </div>
         </div>}
 
-        {lightboxIndex !== null && filteredItems[lightboxIndex] && <ImageInspector
+        {lightboxIndex !== null && filteredItems[lightboxIndex]?.kind === "audio" && <AudioInspector
           key={`${filteredItems[lightboxIndex].content_sha256}:${versionName}`}
           datasetId={datasetId} item={filteredItems[lightboxIndex]} version={versionName} versions={versions}
           onClose={() => setLightboxIndex(null)} onPrevious={lightboxIndex > 0 ? () => setLightboxIndex(
             lightboxIndex - 1) : null}
           onNext={lightboxIndex < filteredItems.length - 1 ? () => setLightboxIndex(lightboxIndex + 1) : null}
-          onAssignment={onAssignment} onUpdated={() => { refreshAssets(); onUpdated(); }} />}
+          onUpdated={() => { refreshAssets(); onUpdated(); }} />}
+        {lightboxIndex !== null && filteredItems[lightboxIndex] && filteredItems[lightboxIndex].kind !== "audio" &&
+          <ImageInspector
+            key={`${filteredItems[lightboxIndex].content_sha256}:${versionName}`}
+            datasetId={datasetId} item={filteredItems[lightboxIndex]} version={versionName} versions={versions}
+            onClose={() => setLightboxIndex(null)} onPrevious={lightboxIndex > 0 ? () => setLightboxIndex(
+              lightboxIndex - 1) : null}
+            onNext={lightboxIndex < filteredItems.length - 1 ? () => setLightboxIndex(lightboxIndex + 1) : null}
+            onAssignment={onAssignment} onUpdated={() => { refreshAssets(); onUpdated(); }} />}
 
       </>}
     </section>

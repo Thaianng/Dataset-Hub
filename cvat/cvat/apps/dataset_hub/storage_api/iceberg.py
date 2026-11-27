@@ -88,11 +88,27 @@ DATASET_STATE_SCHEMA = Schema(
     NestedField(12, "s3_key", StringType(), required=True),
     NestedField(13, "mime", StringType(), required=True),
     NestedField(14, "size_bytes", LongType(), required=True),
-    NestedField(15, "width", LongType(), required=True),
-    NestedField(16, "height", LongType(), required=True),
-    NestedField(17, "phash64", LongType(), required=True),
+    # Thuộc tính ảnh — null với audio (xem AUDIO_STATE_FIELDS).
+    NestedField(15, "width", LongType(), required=False),
+    NestedField(16, "height", LongType(), required=False),
+    NestedField(17, "phash64", LongType(), required=False),
     NestedField(18, "attrs_json", StringType(), required=True),
     NestedField(19, "ingested_at", StringType(), required=True),
+    NestedField(20, "kind", StringType(), required=False),
+    NestedField(21, "duration_ms", LongType(), required=False),
+    NestedField(22, "sample_rate", LongType(), required=False),
+    NestedField(23, "channels", LongType(), required=False),
+)
+
+# Bảng tạo trước khi có audio: ba cột ảnh từng là required, bốn cột cuối chưa
+# có. ensure_table() nâng schema tại chỗ; data file cũ vẫn đọc được (cột mới
+# đọc ra null, nới required -> optional là thay đổi an toàn của Iceberg).
+IMAGE_STATE_FIELDS = ("width", "height", "phash64")
+AUDIO_STATE_FIELDS = (
+    ("kind", StringType()),
+    ("duration_ms", LongType()),
+    ("sample_rate", LongType()),
+    ("channels", LongType()),
 )
 
 DATASET_STATE_PARTITION_SPEC = PartitionSpec(
@@ -120,11 +136,15 @@ DATASET_STATE_ARROW_SCHEMA = pa.schema(
         pa.field("s3_key", pa.string(), nullable=False),
         pa.field("mime", pa.string(), nullable=False),
         pa.field("size_bytes", pa.int64(), nullable=False),
-        pa.field("width", pa.int64(), nullable=False),
-        pa.field("height", pa.int64(), nullable=False),
-        pa.field("phash64", pa.int64(), nullable=False),
+        pa.field("width", pa.int64(), nullable=True),
+        pa.field("height", pa.int64(), nullable=True),
+        pa.field("phash64", pa.int64(), nullable=True),
         pa.field("attrs_json", pa.string(), nullable=False),
         pa.field("ingested_at", pa.string(), nullable=False),
+        pa.field("kind", pa.string(), nullable=True),
+        pa.field("duration_ms", pa.int64(), nullable=True),
+        pa.field("sample_rate", pa.int64(), nullable=True),
+        pa.field("channels", pa.int64(), nullable=True),
     ]
 )
 
@@ -194,6 +214,38 @@ class IcebergConnector:
             properties=TABLE_PROPERTIES,
         )
         self._backfill_properties(state_table, DATASET_STATE_TABLE)
+        self._evolve_schema(state_table, DATASET_STATE_TABLE)
+
+    @staticmethod
+    def _schema_gaps(table: Table) -> tuple[list[str], list[tuple[str, object]]]:
+        fields = {field.name: field for field in table.schema().fields}
+        required = [name for name in IMAGE_STATE_FIELDS if name in fields and fields[name].required]
+        missing = [(name, kind) for name, kind in AUDIO_STATE_FIELDS if name not in fields]
+        return required, missing
+
+    def _evolve_schema(self, table: Table, identifier: str) -> None:
+        """Nâng bảng cũ lên schema có audio. Cùng kiểu đua với
+        _backfill_properties: hai worker khởi động cùng lúc, bên thua nạp lại
+        và chấp nhận nếu bên kia đã nâng giúp. Khác ở chỗ lỗi ở đây KHÔNG được
+        nuốt: ghi state với schema cũ sẽ hỏng ở lần freeze đầu tiên, nên báo
+        sớm lúc khởi động thì dễ hiểu hơn."""
+        required, missing = self._schema_gaps(table)
+        if not required and not missing:
+            return
+        logger.info("evolving Iceberg dataset state schema",
+                    extra={"make_optional": required, "add_columns": [name for name, _ in missing]})
+        try:
+            with table.update_schema() as update:
+                for name in required:
+                    update.make_column_optional(name)
+                for name, kind in missing:
+                    update.add_column(name, kind)
+        except Exception:
+            reloaded = self._catalog.load_table(identifier)
+            if self._schema_gaps(reloaded) == ([], []):
+                logger.info("Iceberg dataset state schema already evolved by another process")
+                return
+            raise
 
     def _stale_properties(self, table: Table) -> dict[str, str]:
         return {
@@ -243,10 +295,17 @@ class IcebergConnector:
 
     def dataset_state_table(self) -> Table:
         try:
-            return self._catalog.load_table(DATASET_STATE_TABLE)
+            table = self._catalog.load_table(DATASET_STATE_TABLE)
         except NoSuchTableError:
             self.ensure_table()
             return self._catalog.load_table(DATASET_STATE_TABLE)
+        # Không có bước khởi động nào gọi ensure_table() cho bảng đã tồn tại,
+        # nên bảng cũ được nâng ở lần nạp đầu tiên. So schema chỉ là đọc
+        # metadata đã nạp; commit chỉ xảy ra đúng một lần.
+        if self._schema_gaps(table) != ([], []):
+            self._evolve_schema(table, DATASET_STATE_TABLE)
+            table = self._catalog.load_table(DATASET_STATE_TABLE)
+        return table
 
     def _dataset_state_filter(self, dataset_id: str) -> EqualTo:
         return EqualTo("dataset_id", dataset_id)

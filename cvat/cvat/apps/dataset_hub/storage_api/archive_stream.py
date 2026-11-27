@@ -52,6 +52,7 @@ from storage_api.ingest import run_batch
 from storage_api.models import CommitItem, IngestCommitRequest
 from storage_api.parquet_split import _S3RangeFile
 from storage_api.s3 import S3Connector, landing_key
+from storage_api.audio_probe import AUDIO_SUFFIXES
 from storage_api.sources import IMAGE_SUFFIXES, detect_split_from_path
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,9 @@ def _open_tar_stream(reader: io.RawIOBase, key: str) -> tarfile.TarFile:
         raise ArchiveStreamError(f"could not open tar stream: {error}") from error
 
 
-def _iter_image_entries(tar: tarfile.TarFile) -> Iterator[tuple[str, bytes]]:
+def _iter_image_entries(
+    tar: tarfile.TarFile, suffixes: tuple[str, ...] = IMAGE_SUFFIXES
+) -> Iterator[tuple[str, bytes]]:
     """Yield (đường dẫn trong archive, byte) cho từng entry LÀ ẢNH.
 
     Lọc theo đuôi ở đây — khác nguyên tắc "để server quyết bằng probe" của
@@ -157,7 +160,7 @@ def _iter_image_entries(tar: tarfile.TarFile) -> Iterator[tuple[str, bytes]]:
         tar.members.clear()
         if not member.isfile():
             continue
-        if not member.name.lower().endswith(IMAGE_SUFFIXES):
+        if not member.name.lower().endswith(suffixes):
             continue
         if member.size > MAX_ENTRY_BYTES:
             logger.warning(
@@ -174,7 +177,7 @@ def _iter_image_entries(tar: tarfile.TarFile) -> Iterator[tuple[str, bytes]]:
 
 
 def _iter_zip_image_entries(
-    s3: S3Connector, archive_key: str, archive_size: int
+    s3: S3Connector, archive_key: str, archive_size: int, suffixes: tuple[str, ...] = IMAGE_SUFFIXES
 ) -> Iterator[tuple[str, bytes]]:
     handle = _S3RangeFile(s3, s3.bucket, archive_key, archive_size)
     try:
@@ -200,7 +203,7 @@ def _iter_zip_image_entries(
             )
         for info in infos:
             name = safe_entry_name(info.filename)
-            if name is None or not name.lower().endswith(IMAGE_SUFFIXES):
+            if name is None or not name.lower().endswith(suffixes):
                 continue
             if info.file_size > MAX_ENTRY_BYTES:
                 raise ArchiveStreamError(
@@ -351,16 +354,18 @@ def unpack_archive_to_dataset(
     NỐI LẠI KHI ĐỨT: gọi lại đúng hàm này với cùng `archive_key` sẽ bỏ qua mọi
     lô đã commit xong và chỉ làm phần còn thiếu. Xem _completed_batch().
     """
-    database.require_dataset(dataset_id)
+    # Bộ audio lấy file ghi âm trong archive, bộ ảnh lấy ảnh: entry khác loại
+    # bị bỏ qua ngay ở đây thay vì đọc ra RAM rồi mới bị ingest từ chối.
+    suffixes = tuple(sorted(AUDIO_SUFFIXES)) if database.dataset_media_kind(dataset_id) == "audio" else IMAGE_SUFFIXES
     size = s3.object_size(s3.bucket, archive_key)
     reader: _S3SequentialReader | None = None
     tar: tarfile.TarFile | None = None
     if archive_key.lower().endswith(".zip"):
-        entries = _iter_zip_image_entries(s3, archive_key, size)
+        entries = _iter_zip_image_entries(s3, archive_key, size, suffixes)
     else:
         reader = _S3SequentialReader(s3, s3.bucket, archive_key, size)
         tar = _open_tar_stream(reader, archive_key)
-        entries = _iter_image_entries(tar)
+        entries = _iter_image_entries(tar, suffixes)
     # moment TẤT ĐỊNH theo archive, không phải now(): landing_key nhúng
     # dt=<ngày> vào đường dẫn, nên bung lại vào hôm sau sẽ sinh key khác
     # và lại rơi vào đúng ConflictError mà _entry_token() vừa chữa.

@@ -20,7 +20,7 @@ from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.cvat import CVATProjectRow, CVATTaskAccess, CVATTaskRow
 from storage_api.cvat_projects import ensure_project
 from storage_api.cvat_assignment_delete import delete_saved_assignment
-from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner
+from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner, require_image_dataset
 from storage_api.errors import ConflictError
 from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels, kie_field_names
 
@@ -176,6 +176,7 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id)
     from cvat.apps.engine.models import HubDatasetEngagement
+    require_image_dataset(storage, dataset_id, "Giao việc gán nhãn CVAT")
     if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).exists():
         raise HTTPException(409, "Create jobs from the partner portal for this active engagement")
     user = current_user(request)

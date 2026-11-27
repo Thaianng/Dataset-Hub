@@ -133,6 +133,9 @@ export default function NewDatasetPage(): React.JSX.Element {
   }, [tasks, selectedTasks]);
 
   const activeTask = tasks.find((task) => task.task === labelTask);
+  // A speech task makes this an audio dataset: the server then accepts only recordings (and the reverse).
+  const audioTask = (name: string): boolean => tasks.find((task) => task.task === name)?.modalities.includes("audio") ?? false;
+  const isAudio = selectedTasks.some(audioTask);
   const activeFormat = activeTask?.formats.find(
     (format) => format.annotation_format === labelFormat,
   );
@@ -180,7 +183,9 @@ export default function NewDatasetPage(): React.JSX.Element {
     owner.trim() === "" && translate("danh tính người dùng (đang tải /v1/me)"),
   ].filter((value): value is string => typeof value === "string");
   const metaValid = missing.length === 0;
-  const activeSteps = STEPS;
+  const activeSteps = isAudio ? STEPS.map((item) => (item.key === "images" ? {
+    ...item, label: translate("Dữ liệu âm thanh"), description: translate("Chọn file ghi âm hoặc file .zip"),
+  } : item)) : STEPS;
   const currentStepIndex =
     step === "done" ? activeSteps.length : activeSteps.findIndex((item) => item.key === step);
   const progress = Math.round((currentStepIndex / activeSteps.length) * 100);
@@ -205,13 +210,14 @@ export default function NewDatasetPage(): React.JSX.Element {
         status,
         visibility,
         is_synthetic: isSynthetic,
+        media_kind: isAudio ? "audio" : "image",
         languages,
         tags,
         task_categories: selectedTasks,
       });
       setDatasetId(id);
       push(formatMessage("Đã đăng ký dataset {0}", [String(effectiveSlug)]));
-      setStep(activeTask && !activeTask.modalities.includes("image") ? "labels" : "images");
+      setStep(activeTask && !activeTask.modalities.includes("image") && !isAudio ? "labels" : "images");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.status}: ${err.message}` : String(err));
     } finally {
@@ -278,7 +284,8 @@ export default function NewDatasetPage(): React.JSX.Element {
     try {
       // Chia lô để một lần upload không dựng một request khổng lồ.
       const hashes: string[] = [];
-      const CHUNK = 25;
+      // Recordings are far larger than images; smaller batches keep each request under the direct-upload cap.
+      const CHUNK = isAudio ? 5 : 25;
       for (let offset = 0; offset < imageFiles.length; offset += CHUNK) {
         const chunk = imageFiles.slice(offset, offset + CHUNK);
         const landed = await uploadDirect(
@@ -582,10 +589,12 @@ export default function NewDatasetPage(): React.JSX.Element {
                           data-testid={`task-card-${task.task}`}
                           aria-pressed={selectedTasks.includes(task.task)}
                           onClick={() => {
-                            const next = toggle(selectedTasks, task.task);
+                            // One dataset holds one media kind, so audio and image tasks do not mix.
+                            const next = toggle(selectedTasks, task.task)
+                              .filter((name) => audioTask(name) === audioTask(task.task));
                             setSelectedTasks(next);
                             if (next.includes(task.task) && !labelTask) setLabelTask(task.task);
-                            if (!next.includes(task.task) && labelTask === task.task) setLabelTask(next[0] ?? "");
+                            if (!next.includes(labelTask)) setLabelTask(next[0] ?? "");
                           }}
                         >
                           <TaskIllustration task={task.task} />
@@ -670,7 +679,8 @@ export default function NewDatasetPage(): React.JSX.Element {
 
             {step === "images" && (
               <section className="wizard-panel">
-                <h2>{translate("Upload ảnh")}</h2>
+                <h2>{isAudio ? translate("Upload file ghi âm") : translate("Upload ảnh")}</h2>
+                {isAudio && <p className="empty-hint" data-testid="dataset-audio-hint">{translate("Nhận WAV, MP3, FLAC, M4A, OGG/Opus, AAC. Mỗi file được kiểm tra phát được, đo thời lượng và tần số lấy mẫu; file hỏng hoặc không phải âm thanh bị cách ly.")}</p>}
                 <div className="task-grid">
                   {(
                     [
@@ -679,7 +689,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                       ["zip", translate("Nộp file .zip")],
                       ["link", translate("Kéo từ link nguồn")],
                     ] as const
-                  ).map(([key, label]) => (
+                  ).filter(([key]) => !isAudio || key !== "link").map(([key, label]) => (
                     <button
                       type="button"
                       key={key}
@@ -735,7 +745,7 @@ export default function NewDatasetPage(): React.JSX.Element {
                         key={pickMode}
                         type={"file"}
                         multiple
-                        accept={pickMode === "zip" ? ".zip" : "image/*"}
+                        accept={pickMode === "zip" ? ".zip" : isAudio ? "audio/*,.opus,.m4a" : "image/*"}
                         // webkitdirectory không có trong kiểu của React nên phải spread.
                         {...(pickMode === "folder" ?
                           ({ webkitdirectory: "", directory: "" } as Record<string, string>) :
@@ -754,8 +764,10 @@ export default function NewDatasetPage(): React.JSX.Element {
                         {pickMode === "folder" ?
                           translate("Chọn một thư mục, cấu trúc đường dẫn sẽ được giữ nguyên") :
                           pickMode === "zip" ?
-                            translate("Chọn một hoặc nhiều file .zip chứa ảnh") :
-                            translate("Chọn một hoặc nhiều file ảnh từ máy của bạn")}
+                            (isAudio ? translate("Chọn một hoặc nhiều file .zip chứa file ghi âm") :
+                              translate("Chọn một hoặc nhiều file .zip chứa ảnh")) :
+                            (isAudio ? translate("Chọn một hoặc nhiều file ghi âm từ máy của bạn") :
+                              translate("Chọn một hoặc nhiều file ảnh từ máy của bạn"))}
                       </span>
                       <em>{translate("Duyệt file")}</em>
                     </label>

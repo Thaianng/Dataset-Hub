@@ -13,6 +13,23 @@ from psycopg_pool import ConnectionPool
 
 
 @dataclass(frozen=True)
+class AudioRow:
+    """Một bản ghi âm mới: ghi thành `blobs` (byte) + `audio` (thuộc tính âm thanh)."""
+
+    content_sha256: bytes
+    s3_bucket: str
+    s3_key: str
+    size_bytes: int
+    mime: str
+    duration_ms: int
+    sample_rate: int
+    channels: int
+    codec: str
+    bit_rate: int | None
+    ingest_date: date
+
+
+@dataclass(frozen=True)
 class ImageRow:
     """Một ảnh mới: ghi thành hai dòng, `blobs` (byte) + `images` (thuộc tính ảnh)."""
 
@@ -243,6 +260,7 @@ def commit_batch_on_connection(
     batch_items: list[IngestBatchItemRow],
     counters: BatchCounters,
     supersede_pairs: list[tuple[UUID, UUID]] | None = None,
+    audio: list[AudioRow] | None = None,
 ) -> None:
     """Một transaction duy nhất: nội dung mới, alias, quarantine, sổ lô.
 
@@ -292,6 +310,32 @@ def commit_batch_on_connection(
                         image.capture_ts,
                     )
                     for image in images
+                ],
+            )
+        if audio:
+            cursor.executemany(
+                """
+                INSERT INTO blobs (
+                    content_sha256, kind, s3_bucket, s3_key,
+                    size_bytes, mime, status, ingest_date
+                ) VALUES (%s, 'audio', %s, %s, %s, %s, 'active', %s)
+                ON CONFLICT (content_sha256) DO NOTHING
+                """,
+                [
+                    (row.content_sha256, row.s3_bucket, row.s3_key, row.size_bytes, row.mime, row.ingest_date)
+                    for row in audio
+                ],
+            )
+            cursor.executemany(
+                """
+                INSERT INTO audio (
+                    content_sha256, duration_ms, sample_rate, channels, codec, bit_rate
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (content_sha256) DO NOTHING
+                """,
+                [
+                    (row.content_sha256, row.duration_ms, row.sample_rate, row.channels, row.codec, row.bit_rate)
+                    for row in audio
                 ],
             )
         # image_aliases có trigger readiness FOR EACH STATEMENT quét lại cả

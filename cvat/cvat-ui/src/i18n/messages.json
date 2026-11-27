@@ -20966,5 +20966,69 @@
     "Máy chủ trả về trang lỗi HTML.": {
         "vi": "Máy chủ trả về trang lỗi HTML.",
         "en": "The server returned an HTML error page."
+    },
+    "Âm thanh": {
+        "vi": "Âm thanh",
+        "en": "Audio"
+    },
+    "{0} kênh": {
+        "vi": "{0} kênh",
+        "en": "{0} channels"
+    },
+    "Xóa file": {
+        "vi": "Xóa file",
+        "en": "Remove file"
+    },
+    "Trình duyệt không phát được định dạng này": {
+        "vi": "Trình duyệt không phát được định dạng này",
+        "en": "This browser cannot play this format"
+    },
+    "Tải file về để nghe bằng ứng dụng khác ({0}).": {
+        "vi": "Tải file về để nghe bằng ứng dụng khác ({0}).",
+        "en": "Download the file to play it in another application ({0})."
+    },
+    "Transcript": {
+        "vi": "Transcript",
+        "en": "Transcript"
+    },
+    "File này chưa có transcript.": {
+        "vi": "File này chưa có transcript.",
+        "en": "This file has no transcript yet."
+    },
+    "(không có lời)": {
+        "vi": "(không có lời)",
+        "en": "(no speech)"
+    },
+    "Nghe {0}": {
+        "vi": "Nghe {0}",
+        "en": "Play {0}"
+    },
+    "Thời lượng": {
+        "vi": "Thời lượng",
+        "en": "Duration"
+    },
+    "Dữ liệu âm thanh": {
+        "vi": "Dữ liệu âm thanh",
+        "en": "Audio data"
+    },
+    "Chọn file ghi âm hoặc file .zip": {
+        "vi": "Chọn file ghi âm hoặc file .zip",
+        "en": "Choose recordings or a .zip file"
+    },
+    "Upload file ghi âm": {
+        "vi": "Upload file ghi âm",
+        "en": "Upload recordings"
+    },
+    "Nhận WAV, MP3, FLAC, M4A, OGG/Opus, AAC. Mỗi file được kiểm tra phát được, đo thời lượng và tần số lấy mẫu; file hỏng hoặc không phải âm thanh bị cách ly.": {
+        "vi": "Nhận WAV, MP3, FLAC, M4A, OGG/Opus, AAC. Mỗi file được kiểm tra phát được, đo thời lượng và tần số lấy mẫu; file hỏng hoặc không phải âm thanh bị cách ly.",
+        "en": "Accepts WAV, MP3, FLAC, M4A, OGG/Opus and AAC. Each file is checked for playback and measured for duration and sample rate; broken or non-audio files are quarantined."
+    },
+    "Chọn một hoặc nhiều file .zip chứa file ghi âm": {
+        "vi": "Chọn một hoặc nhiều file .zip chứa file ghi âm",
+        "en": "Choose one or more .zip files containing recordings"
+    },
+    "Chọn một hoặc nhiều file ghi âm từ máy của bạn": {
+        "vi": "Chọn một hoặc nhiều file ghi âm từ máy của bạn",
+        "en": "Choose one or more recordings from your computer"
     }
 }

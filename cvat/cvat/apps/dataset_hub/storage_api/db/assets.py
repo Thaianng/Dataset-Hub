@@ -19,7 +19,11 @@ def normalization_images(pool: ConnectionPool, hashes: list[bytes]) -> dict[str,
             SELECT encode(i.content_sha256,'hex') AS content_sha256,i.width,i.height,b.mime
             FROM display_images i JOIN blobs b USING(content_sha256)
             WHERE i.content_sha256=ANY(%s) AND b.kind='image'
-        """, (hashes,)).fetchall()
+            UNION ALL
+            SELECT encode(b.content_sha256,'hex'),NULL,NULL,b.mime
+            FROM audio au JOIN blobs b USING(content_sha256)
+            WHERE b.content_sha256=ANY(%s) AND b.kind='audio'
+        """, (hashes, hashes)).fetchall()
     images = TypeAdapter(list[NormalizationImage]).validate_python(rows)
     return {image.content_sha256:image for image in images}
 
@@ -99,14 +103,13 @@ def active_dataset_image_hashes(
             chunk = content_hashes[offset : offset + chunk_size]
             rows = connection.execute(
                 """
-                SELECT i.content_sha256
-                FROM images i
-                JOIN blobs b USING (content_sha256)
-                WHERE b.kind = 'image' AND b.status = 'active'
-                  AND i.content_sha256 = ANY(%s)
+                SELECT b.content_sha256
+                FROM blobs b
+                WHERE b.kind IN ('image', 'audio') AND b.status = 'active'
+                  AND b.content_sha256 = ANY(%s)
                   AND EXISTS (
                       SELECT 1 FROM image_aliases a
-                      WHERE a.content_sha256 = i.content_sha256
+                      WHERE a.content_sha256 = b.content_sha256
                         AND a.dataset_id = %s
                         AND a.superseded_by IS NULL AND a.discarded_at IS NULL
                   )

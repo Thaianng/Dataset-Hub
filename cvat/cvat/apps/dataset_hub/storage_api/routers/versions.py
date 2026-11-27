@@ -341,6 +341,11 @@ def _version_members(
             attrs=json.loads(item["attrs_json"]),
             ingested_at=item["ingested_at"],
             url=storage.s3.presign_preview_get(item["s3_bucket"], item["s3_key"]),
+            # Snapshot ghi trước khi có audio không có các cột này.
+            kind=item.get("kind") or "image",
+            duration_ms=item.get("duration_ms"),
+            sample_rate=item.get("sample_rate"),
+            channels=item.get("channels"),
         )
         for item in rows
     ]

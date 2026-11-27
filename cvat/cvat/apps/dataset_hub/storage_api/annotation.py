@@ -131,6 +131,22 @@ def resolved_references(
     return resolved
 
 
+AUDIO_TASKS = frozenset({"automatic-speech-recognition"})
+
+
+def assert_task_matches_media(media_kind: str, task: str) -> None:
+    """Dataset audio chỉ nhận nhãn audio và ngược lại: nhãn COCO trên file ghi
+    âm (hay transcript trên ảnh) không có nghĩa và làm hỏng bước chuẩn hoá."""
+    if media_kind == "audio" and task not in AUDIO_TASKS:
+        raise AnnotationValidationError(
+            f"Audio datasets accept only speech labels: task={task}, allowed={sorted(AUDIO_TASKS)}"
+        )
+    if media_kind != "audio" and task in AUDIO_TASKS:
+        raise AnnotationValidationError(
+            f"Speech labels need an audio dataset: task={task}, dataset media_kind={media_kind}"
+        )
+
+
 def commit_annotation(
     s3: S3Connector,
     database: DatabaseConnector,
@@ -159,6 +175,7 @@ def commit_annotation(
             f"metadata.{ATTRIBUTE_DEFINITIONS_KEY} is set by the server from COCO categories[].attributes"
         )
     database.assert_task_accepts_format(request.task, request.annotation_format)
+    assert_task_matches_media(database.dataset_media_kind(request.dataset_id), request.task)
     inferred = request.supersedes
     if inferred is not None and database.annotation_set(normalized_identifier(inferred)) is not None:
         # Clients only know the id they uploaded; the Live labels are its normalized copy.

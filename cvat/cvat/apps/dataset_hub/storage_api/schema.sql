@@ -354,6 +354,8 @@ VALUES
     ('depth-estimation',          'Depth Estimation',          'Computer Vision', '{image}', '{mask-png,parquet}',     'mask-png',23),
     ('image-to-image',            'Image-to-Image',            'Computer Vision', '{image}', '{jsonl,parquet}',        'jsonl',   24),
     ('video-classification',      'Video Classification',      'Computer Vision', '{video}', '{jsonl,csv}',            'jsonl',   25),
+    -- Audio
+    ('automatic-speech-recognition', 'Nhận dạng giọng nói (ASR)', 'Audio', '{audio,text}', '{jsonl,csv}',          'jsonl',   30),
     ('image-feature-extraction',  'Image Feature Extraction',  'Computer Vision', '{image}', '{parquet}',              'parquet', 28),
     -- NLP
     ('text-classification',       'Text Classification',       'Natural Language Processing', '{text}', '{jsonl,csv,parquet}', 'jsonl', 40),
@@ -384,9 +386,11 @@ WHERE (task_definitions.label, task_definitions.category, task_definitions.modal
 ALTER TABLE task_definitions ADD COLUMN IF NOT EXISTS selectable BOOLEAN NOT NULL DEFAULT FALSE;
 UPDATE task_definitions
 SET selectable = task = ANY(ARRAY['object-detection', 'image-segmentation', 'image-classification',
-    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text'])
+    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text',
+    'automatic-speech-recognition'])
 WHERE selectable IS DISTINCT FROM (task = ANY(ARRAY['object-detection', 'image-segmentation', 'image-classification',
-    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text']));
+    'text-recognition', 'key-information-extraction', 'visual-question-answering', 'image-text-to-text',
+    'automatic-speech-recognition']));
 
 -- ═══════════════ 1. BLOBS — một dòng cho mỗi nội dung duy nhất ═══════════════
 -- content_sha256 là bytea 32B chứ không phải hex 64 ký tự: index nhỏ đi một nửa
@@ -395,9 +399,9 @@ CREATE TABLE IF NOT EXISTS blobs (
     content_sha256 BYTEA PRIMARY KEY CHECK (octet_length(content_sha256) = 32),
     seq            BIGSERIAL NOT NULL UNIQUE,
     -- `kind` quyết định probe nào chạy và blob nằm dưới segment CAS nào
-    -- (image -> img/, annotation -> ann/). s3_key mới là nguồn chân lý về vị
-    -- trí thật; không chỗ nào được tính lại key từ hash.
-    kind           TEXT NOT NULL CHECK (kind IN ('image', 'annotation')),
+    -- (image -> img/, audio -> aud/, annotation -> ann/). s3_key mới là nguồn
+    -- chân lý về vị trí thật; không chỗ nào được tính lại key từ hash.
+    kind           TEXT NOT NULL CHECK (kind IN ('image', 'audio', 'annotation')),
     s3_bucket      TEXT NOT NULL,
     s3_key         TEXT NOT NULL,
     size_bytes     BIGINT NOT NULL CHECK (size_bytes >= 0),
@@ -414,6 +418,10 @@ CREATE INDEX IF NOT EXISTS blobs_kind_seq_idx
 
 CREATE INDEX IF NOT EXISTS blobs_ingest_date_idx
     ON blobs (ingest_date);
+
+ALTER TABLE blobs DROP CONSTRAINT IF EXISTS blobs_kind_check;
+ALTER TABLE blobs ADD CONSTRAINT blobs_kind_check
+    CHECK (kind IN ('image', 'audio', 'annotation'));
 
 ALTER TABLE blobs DROP CONSTRAINT IF EXISTS blobs_size_bytes_check;
 ALTER TABLE blobs ADD CONSTRAINT blobs_size_bytes_check CHECK (size_bytes >= 0);
@@ -494,7 +502,7 @@ ALTER TABLE datasets ADD COLUMN IF NOT EXISTS working_generation BIGINT NOT NULL
 
 CREATE TABLE IF NOT EXISTS image_aliases (
     alias_id       UUID PRIMARY KEY,
-    content_sha256 BYTEA NOT NULL REFERENCES images (content_sha256),
+    content_sha256 BYTEA NOT NULL REFERENCES blobs (content_sha256),
     dataset_id     UUID NOT NULL,
     source_system  TEXT NOT NULL,
     original_name  TEXT NOT NULL,
@@ -667,7 +675,7 @@ CREATE TABLE IF NOT EXISTS annotation_set_assets (
     annotation_set_id UUID NOT NULL REFERENCES annotation_sets (annotation_set_id)
         ON DELETE CASCADE,
     asset_index       INTEGER NOT NULL CHECK (asset_index >= 0),
-    content_sha256    BYTEA NOT NULL REFERENCES images (content_sha256),
+    content_sha256    BYTEA NOT NULL REFERENCES blobs (content_sha256),
     PRIMARY KEY (annotation_set_id, asset_index)
 );
 
@@ -676,7 +684,7 @@ CREATE TABLE IF NOT EXISTS annotation_reference_aliases (
     annotation_set_id UUID NOT NULL REFERENCES annotation_sets(annotation_set_id) ON DELETE CASCADE,
     original_path TEXT,
     original_name TEXT NOT NULL,
-    content_sha256 BYTEA NOT NULL REFERENCES images(content_sha256)
+    content_sha256 BYTEA NOT NULL REFERENCES blobs(content_sha256)
 );
 CREATE INDEX IF NOT EXISTS annotation_reference_aliases_set_idx ON annotation_reference_aliases(annotation_set_id);
 
@@ -1355,7 +1363,7 @@ BEGIN
         FROM image_aliases a
         JOIN blobs b ON b.content_sha256 = a.content_sha256
         WHERE a.dataset_id = target
-          AND b.status = 'active' AND b.kind = 'image'
+          AND b.status = 'active' AND b.kind IN ('image', 'audio')
           AND a.superseded_by IS NULL AND a.discarded_at IS NULL
         UNION
         SELECT DISTINCT unnest(t.modalities)
@@ -2149,3 +2157,42 @@ ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS sync_claimed_at TIMESTAMPTZ;
 ALTER TABLE infer_runs ADD COLUMN IF NOT EXISTS sync_error TEXT;
 CREATE INDEX IF NOT EXISTS infer_run_items_unsaved_idx ON infer_run_items(run_id)
     WHERE review_status = 'verified' AND (saved_at IS NULL OR saved_at < reviewed_at);
+
+-- ═══════════════ AUDIO — bản ghi giọng nói, cùng đường ống với ảnh ═══════════
+-- Một dataset chứa đúng một loại media. Ingest từ chối file khác loại, còn
+-- CVAT/prelabel/training chỉ nhận dataset 'image' — các luồng đó đọc
+-- image_aliases mà không join images, nên ranh giới phải nằm ở mức dataset.
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS media_kind TEXT NOT NULL DEFAULT 'image';
+ALTER TABLE datasets DROP CONSTRAINT IF EXISTS datasets_media_kind_check;
+ALTER TABLE datasets ADD CONSTRAINT datasets_media_kind_check CHECK (media_kind IN ('image', 'audio'));
+
+-- Bảng mở rộng cho audio, cùng vai trò với `images` (xem đầu file).
+CREATE TABLE IF NOT EXISTS audio (
+    content_sha256 BYTEA PRIMARY KEY REFERENCES blobs (content_sha256),
+    duration_ms    BIGINT NOT NULL CHECK (duration_ms > 0),
+    sample_rate    INTEGER NOT NULL CHECK (sample_rate > 0),
+    channels       INTEGER NOT NULL CHECK (channels > 0),
+    codec          TEXT NOT NULL,
+    bit_rate       BIGINT CHECK (bit_rate IS NULL OR bit_rate > 0)
+);
+
+-- Alias và liên kết nhãn trỏ vào `blobs` thay vì `images` để nhận cả audio.
+-- NOT VALID: mọi dòng cũ trỏ vào images, mà images ⊂ blobs, nên không cần quét
+-- lại bảng lớn lúc khởi động; dòng mới vẫn được kiểm đầy đủ. cvat_task_assets
+-- vẫn trỏ vào images — audio không bao giờ được vào task CVAT.
+DO $$
+DECLARE
+    link RECORD;
+BEGIN
+    FOR link IN
+        SELECT c.conrelid::regclass AS tbl, c.conname
+        FROM pg_constraint c
+        WHERE c.contype = 'f' AND c.confrelid = 'images'::regclass
+          AND c.conrelid IN ('image_aliases'::regclass, 'annotation_set_assets'::regclass,
+                             'annotation_reference_aliases'::regclass)
+    LOOP
+        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', link.tbl, link.conname);
+        EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I FOREIGN KEY (content_sha256) '
+                       'REFERENCES blobs (content_sha256) NOT VALID', link.tbl, link.conname);
+    END LOOP;
+END $$;

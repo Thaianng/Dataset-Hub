@@ -60,6 +60,9 @@ export interface UploadSessionResponse {
   updated_at: string;
 }
 
+// Loại media duy nhất một dataset nhận; chọn lúc tạo (theo task) và không đổi.
+export type MediaKind = "image" | "audio";
+
 export interface DatasetResponse {
   dataset_id: string;
   slug: string;
@@ -69,6 +72,7 @@ export interface DatasetResponse {
   visibility: Visibility;
   gated: Gated;
   is_synthetic: boolean;
+  media_kind?: MediaKind;
   license: string | null;
   task_categories: string[];
   languages: string[];
@@ -178,6 +182,7 @@ export interface DatasetCreateRequest {
   visibility?: Visibility;
   gated?: Gated;
   is_synthetic?: boolean;
+  media_kind?: MediaKind;
   license?: string | null;
   task_categories?: string[];
   languages?: string[];
@@ -524,12 +529,17 @@ export interface AliasItem {
   s3_key: string;
   mime: string;
   size_bytes: number;
-  width: number;
-  height: number;
-  phash64: number;
+  // null với file ghi âm; các trường âm thanh null với ảnh.
+  width: number | null;
+  height: number | null;
+  phash64: number | null;
   attrs: Record<string, unknown>;
   ingested_at: string;
   url: string;
+  kind?: MediaKind;
+  duration_ms?: number | null;
+  sample_rate?: number | null;
+  channels?: number | null;
 }
 
 export interface SearchResponse {
@@ -670,12 +680,17 @@ export interface VersionMemberItem {
   s3_key: string;
   mime: string;
   size_bytes: number;
-  width: number;
-  height: number;
-  phash64: number;
+  // null với file ghi âm; các trường âm thanh null với ảnh.
+  width: number | null;
+  height: number | null;
+  phash64: number | null;
   attrs: Record<string, unknown>;
   ingested_at: string;
   url: string;
+  kind?: MediaKind;
+  duration_ms?: number | null;
+  sample_rate?: number | null;
+  channels?: number | null;
 }
 
 export interface VersionMembersResponse {
