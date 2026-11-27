@@ -2,6 +2,10 @@ class ImageProbeError(RuntimeError):
     """Raised when landed bytes are not a usable image. Message is the quarantine reason."""
 
 
+class AudioProbeError(RuntimeError):
+    """Raised when landed bytes are not playable audio. Message is the quarantine reason."""
+
+
 class ObjectTooLargeError(RuntimeError):
     """Raised when a landed object exceeds its configured byte limit."""
 

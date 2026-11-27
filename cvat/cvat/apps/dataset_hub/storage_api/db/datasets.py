@@ -39,7 +39,7 @@ from storage_api.synthetic import ensure_synthetic_metadata
 # "forbid") nên thêm cột ở đây không phá response contract.
 _DATASET_COLUMNS = """
     d.dataset_id, d.slug, d.pretty_name, u.display_name AS owner, d.owner_id,
-    d.status, d.visibility, d.gated, d.is_synthetic, d.license, d.task_categories,
+    d.status, d.visibility, d.gated, d.is_synthetic, d.media_kind, d.license, d.task_categories,
     d.languages, d.tags, d.annotations_creators, d.description,
     d.card_markdown, d.metadata, d.created_at, d.updated_at,
     d.deleted_at, d.delete_at,
@@ -64,9 +64,9 @@ def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id
                 """
                 INSERT INTO datasets (
                     dataset_id, slug, pretty_name, owner_id, status, visibility,
-                    gated, is_synthetic, license, task_categories, languages, tags,
+                    gated, is_synthetic, media_kind, license, task_categories, languages, tags,
                     annotations_creators, description, card_markdown, metadata
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     request.dataset_id,
@@ -77,6 +77,7 @@ def create_dataset(pool: ConnectionPool, request: DatasetCreateRequest, owner_id
                     request.visibility,
                     request.gated,
                     request.is_synthetic,
+                    request.media_kind,
                     request.license,
                     list(request.task_categories),
                     list(request.languages),

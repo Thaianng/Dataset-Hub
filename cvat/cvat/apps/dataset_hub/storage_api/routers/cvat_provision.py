@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
-from storage_api.deps import actor_name, context, current_user, require_owner
+from storage_api.deps import actor_name, context, current_user, require_owner, require_image_dataset
 from storage_api.routers.workforce_planning import apply_allocation, settings
 from storage_api.workforce_planning import AllocationApply
 from storage_api.cvat_provision_labels import validate_label_names
@@ -55,6 +55,7 @@ def enqueue(dataset_id: UUID, body: ProvisionAllRequest, request: Request) -> Pr
     storage = context(request)
     dataset = require_owner(storage, request, dataset_id, min_role="viewer")
     planning = settings(dataset_id, request)
+    require_image_dataset(storage, dataset_id, "Giao việc gán nhãn CVAT")
     if body.task not in CVAT_FORMATS:
         raise HTTPException(422, f"Unsupported annotation task: {body.task}")
     if planning.team is None or planning.quota is None:

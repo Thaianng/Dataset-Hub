@@ -64,6 +64,7 @@ def commit_ingested_batch(body: IngestCommitRequest, request: Request) -> Ingest
             body,
             storage.settings.ingest_workers,
             storage.settings.max_image_bytes,
+            storage.settings.max_audio_bytes,
         )
     except NotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error

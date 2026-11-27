@@ -18,9 +18,10 @@ class WorkspaceMember(RevertMember):
     s3_key: str
     mime: str
     size_bytes: int
-    width: int
-    height: int
-    phash64: int
+    # None với dataset audio.
+    width: int | None = None
+    height: int | None = None
+    phash64: int | None = None
 
 
 def working_members(storage: StorageContext, dataset_id: UUID) -> list[WorkspaceMember]:

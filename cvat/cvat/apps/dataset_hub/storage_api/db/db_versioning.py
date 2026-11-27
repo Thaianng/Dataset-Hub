@@ -22,7 +22,7 @@ from storage_api.models import VersionSelector, VersionReviewRequest, PendingVer
 def sequence_watermark(pool: ConnectionPool) -> int:
     with pool.connection() as connection:
         row = connection.execute(
-            "SELECT coalesce(max(seq), 0) FROM blobs WHERE kind = 'image'"
+            "SELECT coalesce(max(seq), 0) FROM blobs WHERE kind IN ('image', 'audio')"
         ).fetchone()
     return int(row[0]) if row is not None else 0
 
@@ -59,7 +59,7 @@ def review_version(
 def _member_statement(
     selector: VersionSelector, watermark: int
 ) -> tuple[str, list[object]]:
-    conditions = ["b.kind = 'image'", "b.status = 'active'", "b.seq <= %s"]
+    conditions = ["b.kind IN ('image', 'audio')", "b.status = 'active'", "b.seq <= %s"]
     parameters: list[object] = [watermark]
     if selector.cvat_reviewed_only:
         conditions.append("""EXISTS (
@@ -138,7 +138,7 @@ def _member_statement(
                ) AS annotation_set_ids,
                {original_split_select}
         FROM blobs b
-        JOIN display_images i ON i.content_sha256 = b.content_sha256
+        LEFT JOIN display_images i ON i.content_sha256 = b.content_sha256
         WHERE {' AND '.join(conditions)}
         ORDER BY b.seq
     """
@@ -176,7 +176,7 @@ def stream_members_for_annotation_sets(
     chunk_size: int,
 ) -> Iterator[list[tuple[int, bytes, list[UUID], str | None]]]:
     """Stream dataset members while pinning exactly one prelabel revision."""
-    conditions = ["b.kind = 'image'", "b.status = 'active'", "b.seq <= %s"]
+    conditions = ["b.kind IN ('image', 'audio')", "b.status = 'active'", "b.seq <= %s"]
     where_parameters: list[object] = [watermark]
     if selector.cvat_reviewed_only:
         conditions.append("""EXISTS (
@@ -230,7 +230,7 @@ def stream_members_for_annotation_sets(
                    LIMIT 1
                ) AS original_split
         FROM blobs b
-        JOIN display_images i ON i.content_sha256 = b.content_sha256
+        LEFT JOIN display_images i ON i.content_sha256 = b.content_sha256
         WHERE {' AND '.join(conditions)}
         ORDER BY b.seq
     """

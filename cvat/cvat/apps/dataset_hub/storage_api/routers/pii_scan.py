@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Request, status
 from storage_api.native_database import NativeDatabaseRoute
 
-from storage_api.deps import StorageContext, context, current_user, require_owner
+from storage_api.deps import StorageContext, context, current_user, require_owner, require_image_dataset
 from storage_api.models import PiiScanItemResponse, PiiScanRunResponse, SearchRequest
 
 router = APIRouter(route_class=NativeDatabaseRoute)
@@ -38,6 +38,7 @@ def start_pii_scan_run(dataset_id: UUID, request: Request) -> PiiScanRunResponse
     LLM song song (concurrency cấu hình ở Settings.pii_scan_concurrency)."""
     storage = context(request)
     require_owner(storage, request, dataset_id)
+    require_image_dataset(storage, dataset_id, "Quét PII")
     user = current_user(request)
     if user is None:
         raise HTTPException(

@@ -235,3 +235,19 @@
 .hub-attribute-changes li { overflow-wrap: anywhere; }
 .hub-attribute-changes del { color: var(--color-destructive); }
 .hub-attribute-changes ins { color: var(--color-success); text-decoration: none; font-weight: 600; }
+
+/* Audio datasets: a waveform tile instead of a thumbnail, and a player + transcript inspector. */
+.detail-page .hub-audio-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--color-primary); }
+.detail-page .hub-audio-tile svg { width: 56%; max-width: 72px; height: auto; fill: currentColor; }
+.detail-page .hub-audio-tile span { color: var(--color-muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hub-audio-player { display: grid; gap: 10px; padding: 16px 24px; border-bottom: 1px solid var(--color-border); }
+.hub-audio-player audio { width: 100%; }
+.hub-audio-transcripts { display: grid; gap: 12px; padding: 16px 24px 24px; min-height: 160px; }
+.hub-audio-transcript { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px 14px; }
+.hub-audio-transcript header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; color: var(--color-muted-foreground); font-size: 12px; }
+.hub-audio-transcript p { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-audio-transcript pre { margin: 0; font-size: 12px; white-space: pre-wrap; }
+.hub-audio-transcript .hub-audio-silence { color: var(--color-muted-foreground); font-style: italic; }
+@media (max-width: 640px) {
+  .hub-audio-player, .hub-audio-transcripts { padding-left: 16px; padding-right: 16px; }
+}

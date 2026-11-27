@@ -35,6 +35,12 @@ class ImageText(Record):
     text: str = Field(max_length=60000)
 
 
+class Transcript(Record):
+    """Một bản ghi âm, một transcript cho cả file. Chuỗi rỗng = đoạn im lặng/không lời."""
+    file_name: Text
+    text: str = Field(max_length=60000)
+
+
 class Classification(Record):
     file_name: Text
     labels: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(min_length=1)
@@ -138,6 +144,7 @@ class TaskContract(BaseModel):
 RECORD_MODELS: dict[str, type[Record]] = {
     "text-recognition": ImageText, "image-classification": Classification,
     "video-classification": Classification,
+    "automatic-speech-recognition": Transcript,
     "image-text-to-text": ImageText, "visual-question-answering": VisualQA,
     "visual-document-retrieval": Retrieval, "image-to-image": ImagePair,
     "image-feature-extraction": Feature, "depth-estimation": DepthMap, "text-classification": TextClassification,
@@ -168,6 +175,7 @@ TEXT_TASKS = frozenset({"text-classification", "token-classification", "table-qu
 
 EXAMPLES: dict[str, tuple[str, dict[str, JsonValue]]] = {
     "text-recognition": ("Đọc text trên toàn ảnh line hoặc paragraph đã cắt.", {"file_name": "line.png", "text": "Tiếng Việt có dấu\nGiữ nguyên xuống dòng."}),
+    "automatic-speech-recognition": ("Transcript cho toàn bộ một file ghi âm (WAV, MP3, FLAC, M4A, OGG...).", {"file_name": "calls/0001.wav", "text": "Xin chào, tôi cần hỗ trợ về hoá đơn tháng này."}),
     "image-classification": ("Gán một hoặc nhiều lớp cho toàn ảnh.", {"file_name": "image.jpg", "labels": ["cat"]}),
     "video-classification": ("Gán lớp cho một video.", {"file_name": "video.mp4", "labels": ["walking"]}),
     "image-text-to-text": ("Mô tả ảnh bằng text hoặc hội thoại ảnh–text.", {"file_name": "image.jpg", "text": "Một con mèo ngồi bên cửa sổ."}),
@@ -241,6 +249,11 @@ def task_contract(task: str) -> TaskContract:
     limitations = "Chỉnh sửa, Save và version trong CVAT với định dạng: " + ", ".join(cvat_formats) if cvat_formats else "Nhận file và xem record; chưa có editor và luồng kiểm duyệt cho task này."
     if task == "video-classification":
         limitations = "Catalog có task này; ingest video và editor video chưa được hỗ trợ trên Hub."
+    if task == "automatic-speech-recognition":
+        rules[1] = "file_name phải khớp tên hoặc đường dẫn file ghi âm trong dataset audio; dùng đường dẫn đầy đủ khi trùng tên."
+        rules[2] = "Hub giữ file transcript gốc và chuẩn hoá thành JSONL file_name/text."
+        rules.append("CSV cần hai cột file_name và text. text rỗng nghĩa là file không có lời.")
+        limitations = "Nghe file và xem transcript trên Hub; chưa có editor transcript và chưa gửi sang CVAT."
     if task in TEXT_TASKS:
         limitations = "Nhập và xem record text; chưa có editor, kiểm duyệt và version dành cho dataset chỉ có text."
     if task == "depth-estimation":

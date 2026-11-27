@@ -20,6 +20,7 @@ import summarization from "../../../assets/task-illustrations/summarization.webp
 import textGeneration from "../../../assets/task-illustrations/text-generation.webp";
 import textToText from "../../../assets/task-illustrations/text-to-text.webp";
 import fillMask from "../../../assets/task-illustrations/fill-mask.webp";
+import speechRecognition from "../../../assets/task-illustrations/automatic-speech-recognition.webp";
 
 const TASK_ART: Readonly<Record<string, string>> = {
   "object-detection": objectDetection,
@@ -44,6 +45,7 @@ const TASK_ART: Readonly<Record<string, string>> = {
   "text-to-text": textToText,
   "fill-mask": fillMask,
   "zero-shot-classification": textClassification,
+  "automatic-speech-recognition": speechRecognition,
 };
 
 /** Decorative task examples shared by dataset creation and metadata editing. */

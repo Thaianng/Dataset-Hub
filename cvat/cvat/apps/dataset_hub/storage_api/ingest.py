@@ -22,8 +22,10 @@ from uuid import UUID, uuid4, uuid5
 
 from psycopg import Connection
 
+from storage_api.audio_probe import AudioProbe, is_audio_name, probe_audio
 from storage_api.database import (
     AliasRow,
+    AudioRow,
     BatchCounters,
     BatchState,
     DatabaseConnector,
@@ -32,6 +34,7 @@ from storage_api.database import (
     QuarantineRow,
 )
 from storage_api.errors import (
+    AudioProbeError,
     ConflictError,
     ImageProbeError,
     ObjectMissingError,
@@ -46,6 +49,7 @@ from storage_api.models import (
 from storage_api.probe import ImageProbe, probe_image
 from storage_api.s3 import S3Connector
 from storage_api.sources import (
+    IMAGE_SUFFIXES,
     detect_split_from_path,
     list_huggingface_label_source,
     parse_huggingface_dataset_url,
@@ -60,7 +64,11 @@ class PreparedItem:
     item: CommitItem
     content_sha256: bytes
     size_bytes: int
-    probe: ImageProbe
+    probe: ImageProbe | AudioProbe
+
+
+# Trần mặc định cho bản ghi âm khi caller không truyền settings.max_audio_bytes.
+DEFAULT_MAX_AUDIO_BYTES = 512 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -71,18 +79,36 @@ class RejectedItem:
 
 
 def prepare_item(
-    s3: S3Connector, item_index: int, item: CommitItem, max_bytes: int
+    s3: S3Connector,
+    item_index: int,
+    item: CommitItem,
+    max_bytes: int,
+    media_kind: str = "image",
+    max_audio_bytes: int = DEFAULT_MAX_AUDIO_BYTES,
 ) -> PreparedItem | RejectedItem:
+    """Đọc, băm và probe một item theo loại media của dataset.
+
+    Dataset chỉ nhận đúng một loại: file ghi âm gửi vào bộ ảnh (và ngược lại)
+    bị quarantine với lý do rõ ràng thay vì "corrupt" khó hiểu.
+    """
+    if media_kind == "image" and is_audio_name(item.original_name):
+        return RejectedItem(item_index=item_index, item=item, reason="unsupported:audio_in_image_dataset")
+    if media_kind == "audio" and item.original_name.lower().endswith(IMAGE_SUFFIXES):
+        return RejectedItem(item_index=item_index, item=item, reason="unsupported:image_in_audio_dataset")
+    audio = media_kind == "audio"
     try:
-        content = s3.read_landing(item.landing_key, max_bytes, "MAX_IMAGE_BYTES")
+        if audio:
+            content = s3.read_landing(item.landing_key, max_audio_bytes, "MAX_AUDIO_BYTES")
+        else:
+            content = s3.read_landing(item.landing_key, max_bytes, "MAX_IMAGE_BYTES")
     except ObjectTooLargeError:
         return RejectedItem(item_index=item_index, item=item, reason="corrupt:too_large")
     except ObjectMissingError:
         return RejectedItem(item_index=item_index, item=item, reason="missing:landing_object")
     content_sha256 = hashlib.sha256(content).digest()
     try:
-        probe = probe_image(content)
-    except ImageProbeError as error:
+        probe = probe_audio(content) if audio else probe_image(content)
+    except (ImageProbeError, AudioProbeError) as error:
         return RejectedItem(item_index=item_index, item=item, reason=str(error))
     return PreparedItem(
         item_index=item_index,
@@ -94,7 +120,7 @@ def prepare_item(
 
 
 def copy_new_content(
-    s3: S3Connector, entries: list[PreparedItem], workers: int
+    s3: S3Connector, entries: list[PreparedItem], workers: int, kind: str = "image"
 ) -> tuple[dict[bytes, str], dict[bytes, str]]:
     copied: dict[bytes, str] = {}
     failed: dict[bytes, str] = {}
@@ -105,7 +131,7 @@ def copy_new_content(
                 entry.item.landing_key,
                 entry.content_sha256.hex(),
                 entry.probe.mime,
-                kind="image",
+                kind=kind,
             )
         except Exception as error:  # noqa: BLE001 — lỗi copy là dữ liệu, không phải crash
             return entry, None, f"copy_failed:{type(error).__name__}"
@@ -347,8 +373,9 @@ def run_batch(
     request: IngestCommitRequest,
     workers: int,
     max_bytes: int,
+    max_audio_bytes: int = DEFAULT_MAX_AUDIO_BYTES,
 ) -> IngestBatchReport:
-    database.require_dataset(request.dataset_id)
+    media_kind = database.dataset_media_kind(request.dataset_id)
 
     # Fast path KHÔNG khoá: batch đã xong từ trước là trường hợp phổ biến
     # nhất (mọi lần gọi lại idempotent của NiFi/client sau khi đã thành
@@ -384,7 +411,9 @@ def run_batch(
         replay = _replay_if_successful(database, request, state)
         if replay is not None:
             return replay
-        return _run_batch_locked(s3, database, connection, request, workers, max_bytes)
+        return _run_batch_locked(
+            s3, database, connection, request, workers, max_bytes, media_kind, max_audio_bytes
+        )
 
 
 def _replay_if_successful(
@@ -451,6 +480,8 @@ def _run_batch_locked(
     request: IngestCommitRequest,
     workers: int,
     max_bytes: int,
+    media_kind: str = "image",
+    max_audio_bytes: int = DEFAULT_MAX_AUDIO_BYTES,
 ) -> IngestBatchReport:
     database.begin_batch_on_connection(
         connection, request.batch_id, request.dataset_id, request.source_system
@@ -468,7 +499,9 @@ def _run_batch_locked(
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="probe") as executor:
             outcomes = list(
                 executor.map(
-                    lambda pair: prepare_item(s3, pair[0], pair[1], max_bytes),
+                    lambda pair: prepare_item(
+                        s3, pair[0], pair[1], max_bytes, media_kind, max_audio_bytes
+                    ),
                     enumerate(request.items),
                 )
             )
@@ -489,14 +522,14 @@ def _run_batch_locked(
         kind_conflicts = {
             content_hash
             for content_hash, kind in existing_kinds.items()
-            if kind != "image"
+            if kind != media_kind
         }
         if kind_conflicts:
             rejected.extend(
                 RejectedItem(
                     item_index=entry.item_index,
                     item=entry.item,
-                    reason="conflict:blob_kind_annotation",
+                    reason=f"conflict:blob_kind_{existing_kinds[entry.content_sha256]}",
                 )
                 for entry in prepared
                 if entry.content_sha256 in kind_conflicts
@@ -507,12 +540,12 @@ def _run_batch_locked(
         already_in_lake = {
             content_hash
             for content_hash, kind in existing_kinds.items()
-            if kind == "image"
+            if kind == media_kind
         }
         new_entries = [
             entry for entry in eligible_unique if entry.content_sha256 not in already_in_lake
         ]
-        copied, copy_failures = copy_new_content(s3, new_entries, workers)
+        copied, copy_failures = copy_new_content(s3, new_entries, workers, media_kind)
 
         if copy_failures:
             rejected.extend(
@@ -542,7 +575,24 @@ def _run_batch_locked(
                 ingest_date=ingest_date,
             )
             for entry in new_entries
-            if entry.content_sha256 in copied
+            if entry.content_sha256 in copied and isinstance(entry.probe, ImageProbe)
+        ]
+        audio_rows = [
+            AudioRow(
+                content_sha256=entry.content_sha256,
+                s3_bucket=s3.bucket,
+                s3_key=copied[entry.content_sha256],
+                size_bytes=entry.size_bytes,
+                mime=entry.probe.mime,
+                duration_ms=entry.probe.duration_ms,
+                sample_rate=entry.probe.sample_rate,
+                channels=entry.probe.channels,
+                codec=entry.probe.codec,
+                bit_rate=entry.probe.bit_rate,
+                ingest_date=ingest_date,
+            )
+            for entry in new_entries
+            if entry.content_sha256 in copied and isinstance(entry.probe, AudioProbe)
         ]
         accepted = [
             entry
@@ -589,7 +639,7 @@ def _run_batch_locked(
         ]
         counters = BatchCounters(
             n_scanned=len(request.items),
-            n_new=len(images),
+            n_new=len(images) + len(audio_rows),
             n_dup_in_batch=n_dup_in_batch,
             n_dup_in_lake=len(already_in_lake),
             n_corrupt=len(rejected),
@@ -603,6 +653,7 @@ def _run_batch_locked(
             batch_items,
             counters,
             supersede_pairs,
+            audio_rows,
         )
     except Exception as error:
         # rollback THỦ CÔNG bắt buộc trước khi ghi 'failed': nếu lỗi xảy ra

@@ -25,6 +25,9 @@ class Settings(BaseModel):
     presigned_url_ttl_seconds: int = Field(gt=0, le=3600)
     ingest_workers: int = Field(gt=0, le=128)
     max_image_bytes: int = Field(gt=0)
+    # Một file ghi âm, đọc trọn vào RAM để probe. 512 MiB ≈ 2,5 giờ WAV 16 kHz
+    # stereo; bản ghi dài hơn nên cắt đoạn trước khi nạp.
+    max_audio_bytes: int = Field(default=512 * 1024 * 1024, gt=0)
     max_annotation_bytes: int = Field(gt=0)
     # File PDF land nguyên vẹn rồi mở lại toàn bộ vào RAM để render từng
     # trang (pdf_split.py) — không range-read được như Parquet vì PDFium cần
@@ -151,6 +154,7 @@ def load_settings() -> Settings:
         presigned_url_ttl_seconds=parse_positive_integer("S3_PRESIGNED_URL_TTL_SECONDS"),
         ingest_workers=parse_positive_integer("INGEST_WORKERS"),
         max_image_bytes=parse_positive_integer("MAX_IMAGE_BYTES"),
+        max_audio_bytes=parse_positive_integer_or("MAX_AUDIO_BYTES", 512 * 1024 * 1024),
         max_annotation_bytes=parse_positive_integer("MAX_ANNOTATION_BYTES"),
         max_pdf_bytes=parse_positive_integer("MAX_PDF_BYTES"),
         large_file_workers=int(os.environ.get("LARGE_FILE_WORKERS", "4")),

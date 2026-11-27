@@ -8,6 +8,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from storage_api.archive import ArchiveError, expand_zip
+from storage_api.audio_probe import is_audio_name
 from storage_api.deps import context, require_owner
 from storage_api.errors import TooManyUploadsError
 from storage_api.models import (
@@ -187,7 +188,12 @@ async def upload_direct(request: Request) -> PresignBatchResponse:
             # nó land nguyên file, chỉ trở thành ảnh sau khi /v1/ingest/pdf-split
             # render từng trang (xem storage_api/pdf_split.py). Giới hạn theo
             # đuôi file, không theo content-type (trình duyệt có thể gửi sai).
-            file_limit = storage.settings.max_pdf_bytes if name.lower().endswith(".pdf") else limit
+            if name.lower().endswith(".pdf"):
+                file_limit = storage.settings.max_pdf_bytes
+            elif is_audio_name(name):
+                file_limit = storage.settings.max_audio_bytes
+            else:
+                file_limit = limit
             if len(content) > file_limit:
                 raise HTTPException(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,

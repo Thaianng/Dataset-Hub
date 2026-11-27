@@ -89,6 +89,7 @@ def run_worker(storage: StorageContext, stopped: Event) -> None:
                         body,
                         storage.settings.ingest_workers,
                         storage.settings.max_image_bytes,
+                        storage.settings.max_audio_bytes,
                     )
                     finish_batch(storage, row, result.model_dump(mode="json"), None)
                 except Exception as error:

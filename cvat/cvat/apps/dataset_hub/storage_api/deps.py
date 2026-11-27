@@ -98,6 +98,17 @@ def stamp_creator(request: Request, body: CreatorStamped) -> CreatorStamped:
     return body.model_copy(update={"created_by": actor_name(request)})
 
 
+def require_image_dataset(storage: StorageContext, dataset_id: UUID, action: str) -> None:
+    """409 cho dataset audio ở những luồng chỉ hiểu ảnh (CVAT, prelabel, PII,
+    training). Các luồng đó đọc image_aliases mà không join `images`, nên
+    phải chặn ở cửa thay vì để chúng gặp file ghi âm giữa chừng."""
+    if storage.database.dataset_media_kind(dataset_id) != "image":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{action} chỉ hỗ trợ dataset ảnh; dataset này chứa audio: dataset_id={dataset_id}",
+        )
+
+
 def require_owner(
     storage: StorageContext,
     request: Request,

@@ -47,9 +47,11 @@ from storage_api.db import (
 )
 from storage_api.db.annotations import AnnotationSetPage, AnnotationSetRow
 from storage_api.db.assets import BlobRow
+from storage_api.db.core import dataset_media_kind as _dataset_media_kind
 from storage_api.db.core import require_dataset as _require_dataset
 from storage_api.db.ingest_batches import (
     AliasRow,
+    AudioRow,
     BatchCounters,
     BatchState,
     ImageRow,
@@ -79,6 +81,7 @@ __all__ = [
     "AliasRow",
     "AnnotationSetPage",
     "AnnotationSetRow",
+    "AudioRow",
     "BatchCounters",
     "BatchState",
     "BlobRow",
@@ -291,6 +294,9 @@ class DatabaseConnector:
 
     def require_dataset(self, dataset_id: UUID) -> None:
         return _require_dataset(self._pool, dataset_id)
+
+    def dataset_media_kind(self, dataset_id: UUID) -> str:
+        return _dataset_media_kind(self._pool, dataset_id)
 
     # ── Danh tính gọi API ────────────────────────────────────────────────────
     def cvat_revert_tasks(self, dataset_id: UUID) -> list[db_cvat.CVATTaskRow]:
@@ -828,6 +834,7 @@ class DatabaseConnector:
         batch_items: list[IngestBatchItemRow],
         counters: BatchCounters,
         supersede_pairs: list[tuple[UUID, UUID]] | None = None,
+        audio: list[AudioRow] | None = None,
     ) -> None:
         return db_ingest_batches.commit_batch_on_connection(
             connection,
@@ -838,6 +845,7 @@ class DatabaseConnector:
             batch_items,
             counters,
             supersede_pairs,
+            audio,
         )
 
     def batch_state(self, batch_id: str) -> BatchState | None:

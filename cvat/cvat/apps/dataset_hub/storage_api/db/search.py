@@ -27,11 +27,16 @@ class SearchRow:
     s3_key: str
     mime: str
     size_bytes: int
-    width: int
-    height: int
-    phash64: int
+    # NULL cho audio — dataset audio không có thuộc tính ảnh.
+    width: int | None
+    height: int | None
+    phash64: int | None
     attrs: dict[str, Any]
     ingested_at: datetime
+    kind: str = "image"
+    duration_ms: int | None = None
+    sample_rate: int | None = None
+    channels: int | None = None
 
 
 @dataclass(frozen=True)
@@ -75,11 +80,14 @@ def search(pool: ConnectionPool, request: SearchRequest) -> SearchPage:
     statement = f"""
         SELECT a.alias_id, a.dataset_id, encode(a.content_sha256, 'hex') AS content_sha256,
                a.source_system, a.original_name, a.original_path, a.attrs, a.ingested_at,
-               b.s3_bucket, b.s3_key, b.mime, b.size_bytes, i.width, i.height, i.phash64
+               b.s3_bucket, b.s3_key, b.mime, b.size_bytes, i.width, i.height, i.phash64,
+               b.kind, au.duration_ms, au.sample_rate, au.channels
         FROM image_aliases a
         JOIN blobs b ON b.content_sha256 = a.content_sha256
-        JOIN display_images i ON i.content_sha256 = a.content_sha256
+        LEFT JOIN display_images i ON i.content_sha256 = a.content_sha256
+        LEFT JOIN audio au ON au.content_sha256 = a.content_sha256
         WHERE {' AND '.join(conditions)} AND a.superseded_by IS NULL AND a.discarded_at IS NULL
+          AND (i.content_sha256 IS NOT NULL OR au.content_sha256 IS NOT NULL)
         ORDER BY a.ingested_at DESC, a.alias_id DESC
         LIMIT %s
     """
@@ -130,11 +138,14 @@ def aliases_by_content(
                        a.source_system, a.original_name, a.original_path,
                        a.attrs, a.ingested_at,
                        b.s3_bucket, b.s3_key, b.mime, b.size_bytes,
-                       i.width, i.height, i.phash64
+                       i.width, i.height, i.phash64,
+                       b.kind, au.duration_ms, au.sample_rate, au.channels
                 FROM image_aliases a
                 JOIN blobs b ON b.content_sha256 = a.content_sha256
-                JOIN display_images i ON i.content_sha256 = a.content_sha256
+                LEFT JOIN display_images i ON i.content_sha256 = a.content_sha256
+                LEFT JOIN audio au ON au.content_sha256 = a.content_sha256
                 WHERE a.dataset_id = %s AND a.content_sha256 = ANY(%s)
+                  AND (i.content_sha256 IS NOT NULL OR au.content_sha256 IS NOT NULL)
                 ORDER BY a.content_sha256, (a.superseded_by IS NULL AND a.discarded_at IS NULL) DESC, a.ingested_at DESC
                 """,
                 (dataset_id, content_hashes),

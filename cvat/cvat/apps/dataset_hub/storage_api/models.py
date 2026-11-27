@@ -32,6 +32,8 @@ DatasetStatus = Literal["draft", "published", "deprecated", "disabled"]
 # báo trên UI — chưa gắn logic enforce access riêng theo mức này.
 Visibility = Literal["private", "internal", "public", "restricted", "confidential"]
 Gated = Literal["none", "auto", "manual"]
+# Loại media duy nhất một dataset nhận; chọn lúc tạo, không đổi về sau.
+MediaKind = Literal["image", "audio"]
 # editor = mọi thao tác như owner trừ xoá dataset và quản lý dataset_members
 # (xem deps.py::require_owner, routers/datasets.py). viewer = chỉ đọc.
 DatasetRole = Literal["viewer", "editor"]
@@ -77,6 +79,7 @@ class DatasetCreateRequest(BaseModel):
     visibility: Visibility = "private"
     gated: Gated = "none"
     is_synthetic: bool = False
+    media_kind: MediaKind = "image"
     license: Identifier | None = None
     task_categories: TaskVocabulary = []
     languages: Vocabulary = []
@@ -123,6 +126,7 @@ class DatasetResponse(BaseModel):
     visibility: Visibility
     gated: Gated
     is_synthetic: bool
+    media_kind: MediaKind = "image"
     license: str | None
     task_categories: list[str]
     languages: list[str]
@@ -498,12 +502,17 @@ class AliasItem(BaseModel):
     s3_key: str
     mime: str
     size_bytes: int
-    width: int
-    height: int
-    phash64: int
+    # Thuộc tính ảnh: None với audio. Thuộc tính âm thanh: None với ảnh.
+    width: int | None
+    height: int | None
+    phash64: int | None
     attrs: dict[str, JsonValue]
     ingested_at: datetime
     url: str
+    kind: Literal["image", "audio"] = "image"
+    duration_ms: int | None = None
+    sample_rate: int | None = None
+    channels: int | None = None
 
 
 class SearchResponse(BaseModel):
@@ -1168,12 +1177,16 @@ class VersionMemberItem(BaseModel):
     s3_key: str
     mime: str
     size_bytes: int
-    width: int
-    height: int
-    phash64: int
+    width: int | None
+    height: int | None
+    phash64: int | None
     attrs: dict[str, JsonValue]
     ingested_at: datetime
     url: str
+    kind: Literal["image", "audio"] = "image"
+    duration_ms: int | None = None
+    sample_rate: int | None = None
+    channels: int | None = None
 
 
 class VersionMembersResponse(BaseModel):
