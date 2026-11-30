@@ -386,6 +386,9 @@ class DatabaseConnector:
     def set_cvat_request(self, task_id: int, request_id: str) -> None:
         db_cvat.set_request(self._pool, task_id, request_id)
 
+    def clear_cvat_request(self, task_id: int) -> None:
+        db_cvat.clear_request(self._pool, task_id)
+
     def finish_cvat_upload(self, task_id: int) -> None:
         db_cvat.finish_upload(self._pool, task_id)
 

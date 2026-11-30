@@ -362,6 +362,11 @@ def set_request(pool: ConnectionPool, task_id: int, request_id: str) -> None:
         connection.execute("UPDATE cvat_tasks SET request_id = %s WHERE task_id = %s", (request_id, task_id))
 
 
+def clear_request(pool: ConnectionPool, task_id: int) -> None:
+    with pool.connection() as connection:
+        connection.execute("UPDATE cvat_tasks SET request_id = NULL WHERE task_id = %s AND NOT ready", (task_id,))
+
+
 def finish_upload(pool: ConnectionPool, task_id: int) -> None:
     with pool.connection() as connection:
         connection.execute("UPDATE cvat_tasks SET ready = TRUE WHERE task_id = %s", (task_id,))

@@ -2,6 +2,7 @@
 
 from storage_api.models import TaskName
 from storage_api.task_contracts import CVAT_FORMATS
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -80,9 +81,46 @@ def load_documents(
     return documents, {digest: digest for digest in hashes}, sorted(scopes), entry_definitions(chosen)
 
 
+logger = logging.getLogger(__name__)
+
+
+def discard_failed_upload(task_id: int) -> bool:
+    """Detach the empty data a failed CVAT upload leaves behind so the images can be attached again.
+
+    CVAT refuses a second data upload once a task has a data record, and a failed upload
+    (for example when the media cache dropped its connection) keeps that record with no
+    frames. Returns False when the task already has frames: those need a human decision.
+    """
+    from cvat.apps.engine.models import Task
+    from django.db import transaction
+
+    with transaction.atomic():
+        task = Task.objects.select_for_update().get(pk=task_id)
+        data = task.data
+        if data is None:
+            return True
+        if data.size or task.segment_set.exists() or data.images.exists():
+            return False
+        # Task.data cascades, so unlink the task before deleting the empty data record.
+        task.data = None
+        task.save(update_fields=["data"])
+        data.delete()
+    return True
+
+
 def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     client = configured_cvat()
     hashes = storage.database.cvat_task_assets(row.task_id)
+    if row.request_id is not None:
+        status = client.request_status(row.request_id)
+        if status is None or status.status == "failed":
+            reason = "expired" if status is None else status.message
+            if not discard_failed_upload(row.task_id):
+                raise CVATError(f"CVAT task {row.task_id} upload failed ({reason}) but the task already has frames; "
+                                "inspect or delete the task before retrying")
+            logger.warning("Retrying a failed CVAT upload", extra={"task_id": row.task_id, "request_id": row.request_id})
+            storage.database.clear_cvat_request(row.task_id)
+            row = row.model_copy(update={"request_id": None})
     if row.request_id is None:
         if client.task(row.task_id).data is not None:
             raise CVATError(f"CVAT task {row.task_id} has data but no persisted upload request; inspect it before retrying")
