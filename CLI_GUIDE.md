@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.15**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.16**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.15-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.16-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.15-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.16-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -316,6 +316,85 @@ còn có `kie_boxes` (JSON Pointer của trường → các box `[x0, y0, x1, y1
 panel KIE hiện đáp án dạng cây (công tắc Schema hiện bảng tên, kiểu, mô tả) và vẽ các
 box của trường lên ảnh thay cho box parsing; trường không có vị trí thì không vẽ.
 
+## 7b. Dữ liệu giọng nói (ASR)
+
+Từ CLI 0.1.16, Hub nhận dữ liệu ghi âm kèm transcript cho cả file. Một dataset
+chỉ chứa một loại dữ liệu: dataset âm thanh không nhận ảnh và ngược lại.
+
+Đăng ký dataset âm thanh. Khi có `--dataset-task automatic-speech-recognition`,
+CLI tự đăng ký dataset với `media_kind=audio`:
+
+```bash
+dataset-hub-register \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  --slug "speech/tong-dai" \
+  --pretty-name "Ghi âm tổng đài" \
+  --max-attempts 5 \
+  --dataset-task automatic-speech-recognition
+```
+
+Cấu trúc ví dụ:
+
+```text
+recordings/
+├── call_001.wav
+├── calls/
+│   └── call_002.mp3
+└── transcripts.jsonl
+```
+
+`transcripts.jsonl`, mỗi dòng một file ghi âm. `file_name` là đường dẫn tương
+đối trong thư mục ghi âm hoặc tên file:
+
+```json
+{"file_name": "call_001.wav", "text": "Xin chào, tôi cần hỗ trợ."}
+{"file_name": "calls/call_002.mp3", "text": "Cảm ơn bạn."}
+```
+
+Có thể dùng CSV với đúng hai cột `file_name,text`. Để `text` rỗng cho file
+không có lời.
+
+Kiểm tra file transcript trên máy, chưa gửi gì lên server:
+
+```bash
+dataset-hub --api-url "${DATASET_HUB_URL}" --dataset-id "${DATASET_ID}" \
+  update --audio ./recordings --labels ./recordings/transcripts.jsonl --dry-run
+```
+
+Upload ghi âm và transcript:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  update \
+  --audio ./recordings \
+  --labels ./recordings/transcripts.jsonl
+```
+
+- CLI chỉ quét các đuôi `.wav .mp3 .flac .m4a .aac .ogg .oga .opus .wma .webm`;
+  file khác trong thư mục bị bỏ qua.
+- Server giải mã thử từng file và đo thời lượng, tần số lấy mẫu, số kênh. File
+  không phát được bị cách ly, lý do nằm trong `quarantined`. Khi có file bị cách
+  ly, CLI dừng trước bước transcript; sửa hoặc bỏ file đó rồi chạy lại.
+- Mỗi file tối đa 512 MiB.
+- Chạy lại cùng command thì CLI tiếp tục từ checkpoint, không upload hay nộp
+  transcript trùng.
+
+**Sửa transcript:** sửa file rồi upload lại **đúng tên cũ**. Bản mới thay thế
+toàn bộ bản đã nộp trước đó với tên ấy, nên file phải chứa đủ mọi bản ghi, không
+chỉ các dòng đã sửa. Nếu dataset đã có transcript từ một file khác tên, CLI từ
+chối để mỗi file ghi âm không bị gắn hai transcript. Chỉ thêm
+`--add-transcripts` khi file mới phủ các file ghi âm khác.
+
+Dữ liệu âm thanh chưa đi qua CVAT, prelabel hay quét PII. Nghe thử và đọc
+transcript trong tab Dữ liệu trên giao diện. Khi tải dataset về, file ghi âm
+nằm trong `audio/<sha256>.<đuôi>` và transcript nằm trong
+`annotations/automatic-speech-recognition/`.
+
 ## 8. Dataset lớn
 
 Các giá trị mặc định:
@@ -461,6 +540,7 @@ dạng không có nghĩa định dạng đó đã có bộ chuyển đổi sang 
 | Mask PNG | Mỗi ảnh một mask `.png` | API upload nhãn tầng thấp | Chưa có chuyển đổi trực tiếp sang job CVAT |
 | JSONL/NDJSON | Một file, mỗi dòng một bản ghi JSON; không mang được thuộc tính | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Có cho OCR, phân loại và VQA; task khác chưa |
 | CSV | Một file bảng, mỗi hàng là một bản ghi | API upload nhãn tầng thấp hoặc nguồn ingest phù hợp | Chưa có chuyển đổi trực tiếp sang job CVAT |
+| Transcript ASR (JSONL/CSV) | Mỗi bản ghi `{"file_name", "text"}` cho một file ghi âm | CLI `update --audio … --labels …`; bước Nhãn của wizard tạo dataset | Không; âm thanh không vào CVAT |
 | Parquet | Một file bảng Parquet | API upload nhãn tầng thấp hoặc luồng ingest riêng | Chưa có chuyển đổi trực tiếp sang job CVAT |
 
 Với **Custom**, `bbox` dùng `[left, top, right, bottom]` chuẩn hóa `0–1000`.
@@ -548,7 +628,7 @@ dataset-hub \
 
 ### Schema KIE cho toàn dataset
 
-CLI 0.1.15 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
+CLI 0.1.16 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
 
 ```bash
 dataset-hub --api-url "$DATASET_HUB_URL" --dataset-id "$DATASET_ID" \

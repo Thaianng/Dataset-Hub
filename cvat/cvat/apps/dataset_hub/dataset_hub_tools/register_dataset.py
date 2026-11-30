@@ -22,6 +22,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--api-key", required=True)
     parser.add_argument("--max-attempts", type=positive_integer, required=True)
     parser.add_argument("--dataset-task", action="append", help="Add an intended task to dataset metadata; repeat for multiple tasks")
+    parser.add_argument("--media-kind", choices=["image", "audio"],
+        help="audio for voice recordings; defaults to audio when --dataset-task automatic-speech-recognition is given, else image")
     return parser.parse_args()
 
 
@@ -33,6 +35,7 @@ def register_dataset(
     api_key: str,
     max_attempts: int,
     task_categories: list[str],
+    media_kind: str = "image",
 ) -> dict[str, object]:
     api = StorageApiConnector(api_url, max_attempts, api_key)
     selected_tasks = validate_task_categories(api, task_categories)
@@ -45,7 +48,15 @@ def register_dataset(
         "pretty_name": pretty_name,
     }
     if existing is None:
-        return api.post("/v1/datasets", {**expected, "task_categories": selected_tasks})
+        body: dict[str, object] = {**expected, "task_categories": selected_tasks}
+        if media_kind != "image":
+            body["media_kind"] = media_kind  # omitted for images so older servers still accept the request
+        return api.post("/v1/datasets", body)
+    if existing.get("media_kind", "image") != media_kind:
+        raise RuntimeError(
+            "dataset is already registered with a different media kind: "
+            f"dataset_id={str(dataset_id)!r}, expected={media_kind!r}, actual={existing.get('media_kind', 'image')!r}"
+        )
 
     mismatches = {
         field: {"expected": value, "actual": existing.get(field)}
@@ -71,6 +82,8 @@ def main() -> None:
         api_key=arguments.api_key,
         max_attempts=arguments.max_attempts,
         task_categories=arguments.dataset_task or [],
+        media_kind=arguments.media_kind or (
+            "audio" if "automatic-speech-recognition" in (arguments.dataset_task or []) else "image"),
     )
     print(json.dumps(dataset, indent=2))
 

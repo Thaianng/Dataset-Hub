@@ -1,9 +1,11 @@
 """Audio datasets: probing, canonical paths, media-kind guards and transcript contracts."""
 
+import argparse
 import io
 import json
 import math
 import wave
+from pathlib import Path
 
 import pytest
 from storage_api.annotation import assert_task_matches_media
@@ -13,6 +15,8 @@ from storage_api.errors import AnnotationValidationError, AudioProbeError
 from storage_api.ingest import RejectedItem, prepare_item
 from storage_api.models import CommitItem
 from storage_api.task_contracts import validate_records
+from storage_client.image_paths import AUDIO_SUFFIXES
+from storage_client.uploader import walk_images
 
 DIGEST = "ab" * 32
 
@@ -122,3 +126,33 @@ def test_ingest_rejects_the_other_media_kind(kind: str, name: str, reason: str) 
     item = CommitItem(landing_key="landing/x", original_name=name)
     result = prepare_item(NoS3(), 0, item, 1024, media_kind=kind)
     assert isinstance(result, RejectedItem) and result.reason == reason
+
+
+def test_cli_scans_only_recordings_in_an_audio_dataset(tmp_path: Path) -> None:
+    (tmp_path / "calls").mkdir()
+    for name in ("a.wav", "calls/b.MP3", "c.opus", "photo.jpg", "notes.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    found = sorted(record.relative_path for record in walk_images(tmp_path, AUDIO_SUFFIXES))
+    assert found == ["a.wav", "c.opus", "calls/b.MP3"]
+    assert [record.relative_path for record in walk_images(tmp_path)] == ["photo.jpg"]
+
+
+def test_cli_checks_transcripts_before_upload(tmp_path: Path) -> None:
+    from dataset_hub_tools.update_dataset import (
+        count_transcripts,
+        transcript_format,
+    )
+
+    jsonl = tmp_path / "t.jsonl"
+    jsonl.write_text('{"file_name": "a.wav", "text": "Xin chào"}\n\n{"file_name": "b.wav", "text": ""}\n', encoding="utf-8")
+    assert count_transcripts(jsonl, "jsonl") == 2
+    table = tmp_path / "t.csv"
+    table.write_text("file_name,text\na.wav,\"Xin chào, bạn\"\n", encoding="utf-8")
+    assert count_transcripts(table, "csv") == 1
+    assert transcript_format(argparse.Namespace(label_format="coco", labels=table)) == "csv"
+    missing = tmp_path / "bad.jsonl"
+    missing.write_text('{"file_name": "a.wav"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="no text"):
+        count_transcripts(missing, "jsonl")
+    with pytest.raises(ValueError, match="JSONL or CSV"):
+        transcript_format(argparse.Namespace(label_format="coco", labels=tmp_path / "t.json"))

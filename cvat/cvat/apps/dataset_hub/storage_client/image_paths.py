@@ -26,6 +26,9 @@ AUDIO_EXTENSIONS: dict[str, str] = {
     "audio/webm": "webm",
 }
 
+# Recording suffixes the Hub accepts into an audio dataset (it decodes each file to verify it).
+AUDIO_SUFFIXES = frozenset({".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wma", ".webm"})
+
 
 def canonical_image_path(digest: str, mime: str) -> str:
     folder, extension = "images", IMAGE_EXTENSIONS.get(mime)

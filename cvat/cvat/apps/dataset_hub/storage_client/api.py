@@ -176,7 +176,7 @@ class StorageApiConnector:
             )
         raise last_error
 
-    def require_dataset(self, dataset_id: UUID) -> None:
+    def require_dataset(self, dataset_id: UUID) -> dict[str, object]:
         response = self.get_optional(f"/v1/datasets/{str(dataset_id)}")
         if response is None:
             raise RuntimeError(
@@ -189,6 +189,7 @@ class StorageApiConnector:
                 "Storage API returned the wrong dataset: "
                 f"requested_dataset_id={str(dataset_id)!r}, returned_dataset_id={returned_id!r}"
             )
+        return response
 
 
 def parse_landing_targets(response: Mapping[str, object]) -> list[LandingTarget]:
