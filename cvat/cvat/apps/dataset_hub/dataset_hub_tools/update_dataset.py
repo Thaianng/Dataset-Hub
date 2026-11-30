@@ -37,9 +37,18 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.15-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.16-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
+
+Audio datasets (voice recordings + whole-file ASR transcripts, JSONL or CSV):
+    dataset-hub-register ... --dataset-task automatic-speech-recognition   # registers media_kind=audio
+    dataset-hub --api-url https://your-cvat --dataset-id UUID update \
+        --audio ./recordings --labels ./transcripts.jsonl
+Each transcript record is {"file_name": "call_001.wav", "text": "..."}; CSV uses the
+same two columns. Recordings are decoded on upload; unplayable files are quarantined.
+To correct transcripts, edit the file and upload it again under the same name: it
+replaces that earlier upload as a whole.
 
 Images with an existing filename replace that logical image. --remove accepts an
 image SHA-256 from assets/search. Uploads enter working data first; a failed CVAT
@@ -47,6 +56,7 @@ apply is resumable using the update ID reported in working-state.
 """
 
 import argparse
+import csv
 import json
 import logging
 import os
@@ -60,7 +70,7 @@ from pydantic import BaseModel, ConfigDict
 
 from storage_client.api import StorageApiConnector
 from storage_client.annotation_uploader import upload_annotation, file_sha256
-from storage_client.dataset_downloader import download_dataset
+from storage_client.dataset_downloader import _iter_pages, download_dataset
 from storage_client.dataset_tasks import add_dataset_tasks, validate_task_categories
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
@@ -82,7 +92,118 @@ def positive_integer(value: str) -> int:
     return parsed
 
 
+SPEECH_TASKS = frozenset({"automatic-speech-recognition"})
+TRANSCRIPT_FORMATS = {"jsonl": "application/x-ndjson", "csv": "text/csv"}
+
+
+def transcript_format(arguments: argparse.Namespace) -> str:
+    """jsonl or csv, from --label-format or the label file's suffix."""
+    if arguments.label_format in TRANSCRIPT_FORMATS:
+        return arguments.label_format
+    suffix = arguments.labels.suffix.lower() if arguments.labels is not None else ""
+    if suffix in {".jsonl", ".ndjson"}:
+        return "jsonl"
+    if suffix == ".csv":
+        return "csv"
+    raise ValueError(f"Transcripts must be JSONL or CSV; pass --label-format jsonl|csv: {arguments.labels}")
+
+
+def count_transcripts(path: Path, label_format: str) -> int:
+    """Check every record names a file and carries text before anything is uploaded."""
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        if label_format == "csv":
+            rows = list(csv.DictReader(handle))
+        else:
+            rows = [json.loads(line) for line in handle if line.strip()]
+    for number, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise TypeError(f"Transcript record {number} is not an object: {path}")
+        if not isinstance(row.get("file_name"), str) or not row["file_name"].strip():
+            raise ValueError(f"Transcript record {number} has no file_name: {path}")
+        if not isinstance(row.get("text"), str):
+            raise ValueError(f"Transcript record {number} has no text: {path}")  # noqa: TRY004 — missing field
+    if not rows:
+        raise ValueError(f"Transcript file has no records: {path}")
+    return len(rows)
+
+
+def active_transcript_files(api: StorageApiConnector, dataset_id: UUID, task: str) -> set[str]:
+    """Names of the transcript files currently in use. The Hub replaces a transcript file only when
+    a file with the same name is uploaded again; a new name adds a second transcript per recording."""
+    names: set[str] = set()
+    for item in _iter_pages(api, "/v1/annotation-sets/search", dataset_id, {"active_only": True, "effective_only": True}):
+        if item.get("task") != task:
+            continue
+        metadata = item.get("metadata")
+        marker = metadata.get("hub_normalization") if isinstance(metadata, dict) else None
+        source = marker.get("source_name") if isinstance(marker, dict) else None
+        name = source if isinstance(source, str) else item.get("original_name")
+        if isinstance(name, str):
+            names.add(name)
+    return names
+
+
+def update_speech(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
+    """Audio datasets: upload recordings, then attach one transcript file (JSONL/CSV).
+
+    This mirrors the web wizard: recordings are not edited in CVAT, so there is
+    no workspace update or job reopening, only ingest and a validated commit.
+    """
+    if arguments.remove:
+        raise ValueError("--remove is not supported for audio datasets yet; remove files from the web viewer")
+    if arguments.images is None and arguments.labels is None:
+        raise ValueError("Supply --audio (recording folder), --labels (transcripts), or both")
+    if arguments.images is not None and not arguments.images.is_dir():
+        raise ValueError(f"Audio directory does not exist: {arguments.images}")
+    task = arguments.task if arguments.task in SPEECH_TASKS else "automatic-speech-recognition"
+    label_format = None
+    if arguments.labels is not None:
+        if not arguments.labels.is_file():
+            raise ValueError(f"Transcript file does not exist: {arguments.labels}")
+        label_format = transcript_format(arguments)
+        count_transcripts(arguments.labels, label_format)
+        active = active_transcript_files(api, arguments.dataset_id, task)
+        if active and arguments.labels.name not in active and not arguments.add_transcripts:
+            raise ValueError(
+                f"This dataset already has transcripts from {sorted(active)}. Uploading {arguments.labels.name!r} under a new "
+                "name would give recordings a second transcript. To correct transcripts, edit that file and upload it "
+                "again with the same name (it replaces the previous upload as a whole); pass --add-transcripts only "
+                "if the new file covers different recordings.")
+    selected_tasks = validate_task_categories(api, arguments.dataset_task or [task])
+    add_dataset_tasks(api, arguments.dataset_id, selected_tasks)
+    result: dict[str, object] = {"phase": "completed", "media_kind": "audio"}
+    if arguments.images is not None:
+        checkpoint = arguments.checkpoint or arguments.images.resolve().parent / f".audio-{arguments.dataset_id}.sqlite"
+        summary = upload_directory(custom_sources={}, source=arguments.images, dataset_id=arguments.dataset_id,
+            source_system="workspace-cli", checkpoint_path=checkpoint, api_url=arguments.api_url,
+            api_key=arguments.api_key, batch_size=arguments.batch_size, concurrency=arguments.concurrency,
+            max_attempts=arguments.max_attempts, chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024)
+        result.update({"scanned_files": summary.scanned_files, "new_in_hub_storage": summary.new_images,
+                       "already_in_hub_storage": summary.duplicate_in_lake, "quarantined": summary.failed_files})
+        if summary.failed_files:
+            # Transcripts must not be attached on top of a partial ingest; fix or drop the files first.
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            raise RuntimeError(f"Audio ingest rejected {len(summary.failed_files)} file(s); accepted recordings remain in working data")
+    if arguments.labels is not None and label_format is not None:
+        digest = file_sha256(arguments.labels, arguments.chunk_size_mib * 1024 * 1024)
+        # Same file -> same annotation set ID, so re-running replays instead of adding a duplicate.
+        labels = upload_annotation(source=arguments.labels, annotation_set_id=uuid5(arguments.dataset_id, f"transcripts:{digest}"),
+            dataset_id=arguments.dataset_id, task=task, annotation_format=label_format,
+            media_type=TRANSCRIPT_FORMATS[label_format], source_system="workspace-cli", created_by="workspace-cli",
+            assets=[], metadata={"input_format": label_format, "cli_source_sha256": digest}, supersedes=None,
+            api_url=arguments.api_url, api_key=arguments.api_key, max_attempts=arguments.max_attempts,
+            chunk_size_bytes=arguments.chunk_size_mib * 1024 * 1024, strict_match=True)
+        result.update({"annotation_set_id": str(labels.annotation_set_id), "transcript_format": label_format,
+                       "replayed": labels.replayed})
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 def update(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
+    if api.require_dataset(arguments.dataset_id).get("media_kind") == "audio":
+        update_speech(arguments, api)
+        return
+    if arguments.task in SPEECH_TASKS:
+        raise ValueError("Speech transcripts need an audio dataset; register it with --media-kind audio")
     annotation_files: list[Path] = getattr(arguments, "annotation_files", [])
     if arguments.images is None and arguments.labels is None and not annotation_files and not arguments.remove:
         raise ValueError("Supply --images, --labels, or --remove")
@@ -220,11 +341,15 @@ def main() -> None:
     edit = commands.add_parser("update")
     edit.add_argument("--samples", type=Path, help="Custom sample root containing document labels and rendered page images")
     edit.add_argument("--images", type=Path)
-    edit.add_argument("--labels", type=Path)
-    edit.add_argument("--label-format", choices=["coco", "custom"], default="coco")
+    edit.add_argument("--audio", type=Path, dest="images", help="Recording folder for an audio dataset (same as --images)")
+    edit.add_argument("--labels", type=Path, help="COCO JSON, Custom labels, or ASR transcripts (JSONL/CSV)")
+    edit.add_argument("--label-format", choices=["coco", "custom", "jsonl", "csv"], default="coco",
+        help="jsonl/csv apply to ASR transcripts; the file suffix is used when omitted")
+    edit.add_argument("--add-transcripts", action="store_true",
+        help="Allow a transcript file with a new name when the dataset already has transcripts from another file")
     edit.add_argument("--custom-page", help="Page key for paired Custom --images/--labels input; --samples imports all pages")
     edit.add_argument("--dry-run", action="store_true", help="Validate local input without network requests")
-    edit.add_argument("--task", default="object-detection")
+    edit.add_argument("--task", help="Label task; default object-detection, or automatic-speech-recognition for transcripts")
     edit.add_argument("--dataset-task", action="append", help="Add an intended dataset task; repeat for multiple tasks. Omit to use the uploaded label task")
     edit.add_argument("--remove", action="append", default=[])
     edit.add_argument("--checkpoint", type=Path, help="Defaults to a dataset-specific checkpoint beside the image directory")
@@ -257,6 +382,9 @@ def main() -> None:
     if not arguments.api_key and not getattr(arguments, "dry_run", False):
         parser.error("Set DATASET_HUB_API_KEY or supply --api-key")
     arguments.custom_sources = {}
+    if arguments.handler is update and arguments.task is None and arguments.label_format not in TRANSCRIPT_FORMATS \
+            and not (arguments.labels is not None and arguments.labels.suffix.lower() in {".jsonl", ".ndjson", ".csv"}):
+        arguments.task = "object-detection"
     logging.basicConfig(level=logging.INFO)
     if arguments.handler is upload_schema and arguments.dry_run:
         print(parse_dataset_schemas(json.loads(arguments.file.read_text(encoding="utf-8-sig"))).model_dump_json(indent=2))
@@ -294,6 +422,17 @@ def main() -> None:
         parser.error("--samples applies to --label-format custom")
     if getattr(arguments, "custom_page", None) is not None:
         parser.error("--custom-page applies to --label-format custom")
+    speech_labels = getattr(arguments, "labels", None) is not None and arguments.labels.suffix.lower() in {".jsonl", ".ndjson", ".csv"}
+    if arguments.handler is update and (arguments.task in SPEECH_TASKS or arguments.label_format in TRANSCRIPT_FORMATS or speech_labels):
+        if arguments.task not in {None, *SPEECH_TASKS}:
+            parser.error("JSONL/CSV transcripts apply to --task automatic-speech-recognition")
+        arguments.task = "automatic-speech-recognition"
+        if arguments.dry_run:
+            label_format = transcript_format(arguments) if arguments.labels is not None else None
+            print(json.dumps({"dry_run": True, "media_kind": "audio",
+                "transcripts": count_transcripts(arguments.labels, label_format) if label_format else 0,
+                "transcript_format": label_format, "server_preflight": "not_run"}))
+            return
     if getattr(arguments, "dry_run", False):
         if arguments.images is None and arguments.labels is None and not arguments.remove:
             parser.error("Supply --images, --labels, or --remove")

@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from storage_api.errors import AudioProbeError
-
-AUDIO_SUFFIXES = frozenset({".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wma", ".webm"})
+from storage_client.image_paths import (
+    AUDIO_SUFFIXES,  # shared with the CLI so both accept the same files
+)
 
 # Container format reported by FFmpeg -> MIME type served to the browser.
 FORMAT_MEDIA_TYPES = {

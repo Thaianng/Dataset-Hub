@@ -34,6 +34,7 @@ from storage_client.api import (
 )
 from storage_client.source_layout import CustomSource
 from storage_client.checkpoint import CheckpointConnector, FileRecord
+from storage_client.image_paths import AUDIO_SUFFIXES
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,8 @@ def custom_attrs(relative_path: str, source: CustomSource | None) -> dict[str, o
             "custom_source": source.model_dump(mode="json", exclude={"attrs"})}
 
 
-def walk_images(source: Path) -> Iterator[FileRecord]:
+def walk_images(source: Path, suffixes: frozenset[str] = IMAGE_SUFFIXES) -> Iterator[FileRecord]:
+    """Yield media files below `source`; audio datasets pass AUDIO_SUFFIXES."""
     root = source.resolve()
     source_root = str(root)
     directories = [root]
@@ -111,7 +113,7 @@ def walk_images(source: Path) -> Iterator[FileRecord]:
             for entry in entries:
                 if entry.is_dir(follow_symlinks=False):
                     directories.append(Path(entry.path))
-                elif entry.is_file(follow_symlinks=False) and Path(entry.name).suffix.lower() in IMAGE_SUFFIXES:
+                elif entry.is_file(follow_symlinks=False) and Path(entry.name).suffix.lower() in suffixes:
                     stat = entry.stat(follow_symlinks=False)
                     path = Path(entry.path)
                     yield FileRecord(source_root,path.relative_to(root).as_posix(),path,stat.st_size,stat.st_mtime_ns)
@@ -270,7 +272,7 @@ def upload_directory(
     chunk_size_bytes: int,
 ) -> UploadSummary:
     if not source.is_dir():
-        raise NotADirectoryError(f"image source directory does not exist: path={str(source)!r}")
+        raise NotADirectoryError(f"media source directory does not exist: path={str(source)!r}")
     if batch_size < 1 or batch_size > 1000:
         raise ValueError(f"batch size must be between 1 and 1000: value={batch_size}")
     if concurrency < 1 or concurrency > 128:
@@ -281,7 +283,9 @@ def upload_directory(
         raise ValueError(f"chunk size must be at least 65536 bytes: value={chunk_size_bytes}")
 
     api = StorageApiConnector(api_url, max_attempts, api_key)
-    api.require_dataset(dataset_id)
+    dataset = api.require_dataset(dataset_id)
+    # An audio dataset accepts only recordings, so scan for those instead of images.
+    suffixes = AUDIO_SUFFIXES if dataset.get("media_kind") == "audio" else IMAGE_SUFFIXES
     checkpoint = CheckpointConnector(checkpoint_path)
     started_at = time.monotonic()
     resumed_bytes = 0
@@ -296,7 +300,7 @@ def upload_directory(
         checkpoint.set_session_id(context_key, session_id)
         checkpoint.reset_inventory(context_key)
         inventory_buffer: list[FileRecord] = []
-        for record in walk_images(source):
+        for record in walk_images(source, suffixes):
             inventory_buffer.append(record)
             if len(inventory_buffer) == 1000:
                 checkpoint.add_inventory(context_key, inventory_buffer)
