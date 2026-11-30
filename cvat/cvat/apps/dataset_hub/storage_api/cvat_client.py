@@ -262,6 +262,15 @@ class CVATConnector:
         })
         return CVATRequestID.model_validate_json(response.content).rq_id
 
+    def request_status(self, request_id: str) -> CVATRequest | None:
+        """The request's state, or None once CVAT no longer keeps it (expired or unknown)."""
+        try:
+            return CVATRequest.model_validate_json(self.request("GET", f"requests/{request_id}", None).content)
+        except CVATRequestError as error:
+            if error.status_code == 404:
+                return None
+            raise
+
     def wait_for_request(self, request_id: str) -> CVATRequest:
         deadline = time.monotonic() + self.config.operation_timeout_seconds
         while time.monotonic() < deadline:
