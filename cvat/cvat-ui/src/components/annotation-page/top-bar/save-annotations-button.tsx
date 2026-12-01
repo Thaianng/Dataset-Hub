@@ -10,7 +10,7 @@ import Icon, {
     CheckSquareOutlined, CloseOutlined, DiffOutlined, InfoCircleOutlined,
 } from '@ant-design/icons';
 import Button from 'antd/lib/button';
-import { Drawer, Popover, Space } from 'antd';
+import { Modal, Popover, Space } from 'antd';
 import CVATFrameReview from 'components/dataset-hub/components/CVATFrameReview';
 
 import { CombinedState } from 'reducers';
@@ -109,13 +109,13 @@ function SaveAnnotationsButton(): React.JSX.Element {
                     <Button size='small' icon={<DiffOutlined />} data-testid='cvat-handoff-open'
                         type={compareOpen ? 'primary' : 'default'} aria-expanded={compareOpen}
                         onClick={() => setCompareOpen(!compareOpen)}>{translate('So sánh bản giao')}</Button>
-                    <Drawer title={translate('So sánh với bản giao')} placement='left' width={380} mask={false}
-                        open={compareOpen} destroyOnClose onClose={() => setCompareOpen(false)}
-                        rootClassName='cvat-handoff-drawer'>
+                    <Modal title={translate('So sánh với bản giao')} open={compareOpen} footer={null} destroyOnClose
+                        width='min(1680px, 96vw)' style={{ top: 16 }} onCancel={() => setCompareOpen(false)}
+                        rootClassName='cvat-handoff-modal'>
                         <HubQueryProvider key={`handoff:${cacheSession}`}>
-                            <CVATHandoffCompare />
+                            <CVATHandoffCompare onSelect={() => setCompareOpen(false)} />
                         </HubQueryProvider>
-                    </Drawer>
+                    </Modal>
                 </>
             )}
             {!annotator && taskId !== undefined && (

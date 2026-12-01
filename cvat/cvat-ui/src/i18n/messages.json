@@ -21063,10 +21063,6 @@
         "vi": "Có trong bản giao, không còn trên ảnh.",
         "en": "In the hand-off, no longer on the image."
     },
-    "Chọn đối tượng #{0} trên ảnh": {
-        "vi": "Chọn đối tượng #{0} trên ảnh",
-        "en": "Select object #{0} on the image"
-    },
     "Bản giao lúc {0}. So sánh cả chỉnh sửa chưa Save.": {
         "vi": "Bản giao lúc {0}. So sánh cả chỉnh sửa chưa Save.",
         "en": "Handed off at {0}. Unsaved edits are compared too."
@@ -21095,12 +21091,36 @@
         "vi": "{0} giữ nguyên",
         "en": "{0} unchanged"
     },
-    "Tô sáng vùng thêm/sửa trên ảnh": {
-        "vi": "Tô sáng vùng thêm/sửa trên ảnh",
-        "en": "Highlight added and edited regions on the image"
-    },
     "Không có thay đổi so với bản giao.": {
         "vi": "Không có thay đổi so với bản giao.",
         "en": "No changes from the hand-off."
+    },
+    "Xem thay đổi {0} trên hai ảnh": {
+        "vi": "Xem thay đổi {0} trên hai ảnh",
+        "en": "Show change {0} on both images"
+    },
+    "cả ảnh": {
+        "vi": "cả ảnh",
+        "en": "whole image"
+    },
+    "Chọn #{0} trong CVAT": {
+        "vi": "Chọn #{0} trong CVAT",
+        "en": "Select #{0} in CVAT"
+    },
+    "Hiện box giữ nguyên": {
+        "vi": "Hiện box giữ nguyên",
+        "en": "Show unchanged boxes"
+    },
+    "Lăn chuột để phóng to, kéo để di chuyển.": {
+        "vi": "Lăn chuột để phóng to, kéo để di chuyển.",
+        "en": "Scroll to zoom, drag to pan."
+    },
+    "Bản giao (lúc giao cho người gán)": {
+        "vi": "Bản giao (lúc giao cho người gán)",
+        "en": "Hand-off (as given to the annotator)"
+    },
+    "Bản đang gán (chờ nghiệm thu)": {
+        "vi": "Bản đang gán (chờ nghiệm thu)",
+        "en": "Current work (awaiting acceptance)"
     }
 }
