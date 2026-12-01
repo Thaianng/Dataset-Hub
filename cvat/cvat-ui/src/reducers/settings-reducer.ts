@@ -43,6 +43,7 @@ const defaultState: SettingsState = {
         controlPointsSize: 5,
         textPosition: 'auto',
         textContent: 'id,source,label,attributes,descriptions,dimensions',
+        showContentText: true,
         toolsBlockerState: {
             algorithmsLocked: false,
             buttonVisible: false,
@@ -325,6 +326,15 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 workspace: {
                     ...state.workspace,
                     showAllInterpolationTracks: action.payload.showAllInterpolationTracks,
+                },
+            };
+        }
+        case SettingsActionTypes.SWITCH_SHOWING_CONTENT_TEXT: {
+            return {
+                ...state,
+                workspace: {
+                    ...state.workspace,
+                    showContentText: action.payload.showContentText,
                 },
             };
         }

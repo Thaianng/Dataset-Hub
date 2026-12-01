@@ -1,7 +1,8 @@
 """Read current synchronization progress without triggering annotation writes."""
 
 from dataclasses import asdict
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -11,15 +12,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.cvat_sync import native_task_revision
 from storage_api.db.cvat import CVATTaskRow
-from storage_api.deps import actor_name, context, current_user, require_owner
+from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner
 from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
 from storage_api.models import AliasItem
 from storage_api.cvat_annotations import CVATShape, CVATTag, coco_to_annotations
 from storage_api.cvat_attributes import specs_by_name
 from storage_api.cvat_revert import prepare_tasks
 from storage_api.cvat_content import content_attributes, named_fields
-from storage_api.routers.asset_workspace import image_workspace
-from storage_api.workspace_models import ImageSelection
+from storage_api.db.annotations import AnnotationSetRow
+from storage_api.routers.asset_workspace import image_workspace, read_labels
+from storage_api.workspace_models import ImageLabels, ImageSelection
 
 router = APIRouter(route_class=NativeDatabaseRoute)
 
@@ -52,12 +54,9 @@ class ObjectPreparation(BaseModel):
     task_categories: list[str]
 
 
-@router.post("/v1/cvat/jobs/{job_id}/objects", response_model=ObjectPreparation)
-def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
-    """Prepare named labels before the client loads the job's label definitions."""
+def job_scope(storage: StorageContext, job_id: int, request: Request, action: str) -> tuple[Any, UUID | None]:
+    """Admit the job's assignee, its team reviewers and dataset viewers; return the job and its Hub dataset."""
     from cvat.apps.engine import models
-    from storage_api.cvat_object_migration import migrate_job_fields, needs_field_migration
-    storage = context(request)
     job = models.Job.objects.select_related("segment__task").filter(pk=job_id).first()
     if job is None or job.hub_retired:
         raise HTTPException(404, f"CVAT job {job_id} does not exist")
@@ -76,12 +75,21 @@ def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
     team = team_for_job(job)
     reviewer = team is not None and native_id in team.reviewers
     if storage.database.is_annotator(user.user_id) and (native_id is None or (job.assignee_id != native_id and not reviewer)):
-        raise HTTPException(403, f"Only the assigned annotator can prepare CVAT objects: job_id={job_id}")
+        raise HTTPException(403, f"Only the assigned annotator can {action}: job_id={job_id}")
     dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
+    if dataset_id is not None and (native_id is None or (job.assignee_id != native_id and not reviewer)):
+        require_owner(storage, request, dataset_id, min_role="viewer")
+    return job, dataset_id
+
+
+@router.post("/v1/cvat/jobs/{job_id}/objects", response_model=ObjectPreparation)
+def prepare_objects(job_id: int, request: Request) -> ObjectPreparation:
+    """Prepare named labels before the client loads the job's label definitions."""
+    from storage_api.cvat_object_migration import migrate_job_fields, needs_field_migration
+    storage = context(request)
+    _, dataset_id = job_scope(storage, job_id, request, "prepare CVAT objects")
     if dataset_id is None:
         return ObjectPreparation(migrated=0, task_categories=[])
-    if native_id is None or (job.assignee_id != native_id and not reviewer):
-        require_owner(storage, request, dataset_id, min_role="viewer")
     dataset = storage.database.dataset(dataset_id)
     if dataset is None:
         raise HTTPException(404, f"Dataset linked to CVAT job {job_id} does not exist: dataset_id={dataset_id}")
@@ -109,6 +117,28 @@ class HistoryShapes(BaseModel):
     tags: list[CVATTag]
 
 
+def frame_shapes(storage: StorageContext, task_id: int, dataset_id: UUID, content_hash: str,
+                 labels: list[ImageLabels]) -> HistoryShapes:
+    """Convert one image's Hub labels to the CVAT shapes they would import as, without writing to CVAT."""
+    storage_rows = [row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task_id]
+    if not storage_rows:
+        raise HTTPException(404, f"CVAT task {task_id} is not linked to Dataset Hub")
+    try:
+        plan = prepare_tasks(storage_rows, {content_hash: labels})[0]
+        native = configured_cvat().labels(task_id)
+        converted = coco_to_annotations(plan.documents, {content_hash: content_hash}, plan.frames,
+            {label.name: label.id for label in native}, storage_rows[0].task, content_attributes(native), named_fields(native),
+            specs_by_name(native))
+        frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == content_hash]
+        if len(frames) != 1:
+            raise HTTPException(409, "Cannot locate a unique frame for this image")
+        return HistoryShapes(frame=frames[0], shapes=converted.shapes, tags=converted.tags)
+    except CVATAnnotationError as error:
+        raise HTTPException(422, str(error)) from error
+    except CVATError as error:
+        raise HTTPException(502, str(error)) from error
+
+
 @router.get("/v1/cvat/tasks/{task_id}/history-shapes", response_model=HistoryShapes, response_model_exclude_none=True)
 def history_shapes(task_id: int, name: str, revision: UUID, request: Request) -> HistoryShapes:
     """Convert an immutable image revision for local editing without writing to CVAT."""
@@ -117,23 +147,47 @@ def history_shapes(task_id: int, name: str, revision: UUID, request: Request) ->
         raise HTTPException(404, "CVAT task is not linked to Dataset Hub")
     storage = context(request)
     require_owner(storage, request, item.dataset_id, min_role="editor")
-    rows = [row for row in storage.database.cvat_tasks(item.dataset_id) if row.task_id == task_id]
     workspace = image_workspace(item.dataset_id, item.content_sha256,
         ImageSelection(version=None, revision=revision, history_cursor=None), request)
+    return frame_shapes(storage, task_id, item.dataset_id, item.content_sha256, workspace.labels)
+
+
+class HandoffShapes(HistoryShapes):
+    handed_off_at: datetime
+
+
+@router.get("/v1/cvat/jobs/{job_id}/handoff-shapes", response_model=HandoffShapes, response_model_exclude_none=True)
+def handoff_shapes(job_id: int, name: str, request: Request) -> HandoffShapes:
+    """The labels a job frame was handed to the annotator with, so a reviewer can compare the submitted work."""
+    storage = context(request)
+    job, dataset_id = job_scope(storage, job_id, request, "compare CVAT labels")
+    if dataset_id is None:
+        raise HTTPException(404, f"CVAT job {job_id} is not linked to Dataset Hub")
+    task_id = job.segment.task_id
     try:
-        plan = prepare_tasks(rows, {item.content_sha256: workspace.labels})[0]
-        labels = configured_cvat().labels(task_id)
-        converted = coco_to_annotations(plan.documents, {item.content_sha256: item.content_sha256}, plan.frames,
-            {label.name: label.id for label in labels}, rows[0].task, content_attributes(labels), named_fields(labels),
-            specs_by_name(labels))
-        frames = [index for index, frame in enumerate(plan.frames) if frame_hash(frame.name) == item.content_sha256]
-        if len(frames) != 1:
-            raise HTTPException(409, "Cannot locate a unique frame for this image")
-        return HistoryShapes(frame=frames[0], shapes=converted.shapes, tags=converted.tags)
+        content_hash = frame_hash(name)
     except CVATAnnotationError as error:
         raise HTTPException(422, str(error)) from error
-    except CVATError as error:
-        raise HTTPException(502, str(error)) from error
+    if bytes.fromhex(content_hash) not in storage.database.cvat_task_assets(task_id):
+        raise HTTPException(404, "Image does not belong to this CVAT task")
+    rows = [row for row in storage.database.cvat_tasks(dataset_id) if row.task_id == task_id]
+    assets = storage.database.workspace_assets(dataset_id, [content_hash])
+    if not rows or not assets:
+        raise HTTPException(404, "The Hub image linked to this CVAT job was not found")
+    handed_off_at = rows[0].created_at
+    identifiers = storage.database.handoff_annotation_set_ids(dataset_id, content_hash, handed_off_at)
+    descriptors: dict[UUID, AnnotationSetRow] = {}
+    for identifier in identifiers:
+        descriptor = storage.database.annotation_set_metadata(identifier)
+        if descriptor is None:
+            raise HTTPException(409, f"Label revision disappeared: annotation_set_id={identifier}")
+        descriptors[identifier] = descriptor
+    labels = read_labels(storage, [assets[0].model_copy(update={"annotation_set_ids": identifiers})],
+        descriptors, None).get(content_hash, [])
+    shapes = frame_shapes(storage, task_id, dataset_id, content_hash, labels)
+    if not job.segment.contains_frame(shapes.frame):
+        raise HTTPException(404, "Image does not belong to this CVAT job")
+    return HandoffShapes(**shapes.model_dump(), handed_off_at=handed_off_at)
 
 
 @router.get("/v1/cvat/tasks/{task_id}/history-image", response_model=AliasItem | None)

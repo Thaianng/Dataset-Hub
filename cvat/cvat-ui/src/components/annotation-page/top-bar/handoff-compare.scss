@@ -1,0 +1,29 @@
+/* Hand-off comparison panel inside the CVAT annotation page. */
+.hub-handoff { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.hub-handoff-meta, .hub-handoff-note { margin: 0; color: var(--color-muted-foreground, #6b7280); font-size: 12px; }
+.hub-handoff-summary { display: flex; flex-wrap: wrap; gap: 4px; }
+.hub-handoff-summary .ant-tag { margin: 0; }
+.hub-handoff-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.hub-handoff-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hub-handoff-card { border: 1px solid #e5e7eb; border-left-width: 3px; border-radius: 6px; background: #fff; }
+.hub-handoff-modified { border-left-color: #fa8c16; }
+.hub-handoff-added { border-left-color: #52c41a; }
+.hub-handoff-removed { border-left-color: #f5222d; }
+.hub-handoff-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+.hub-handoff-select {
+  width: 100%; border: 0; border-radius: 0 6px 6px 0; background: transparent;
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.hub-handoff-select:hover { background: #fafafa; }
+.hub-handoff-select:focus-visible { outline: 2px solid #1677ff; outline-offset: -2px; }
+.hub-handoff-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hub-handoff-card-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-handoff-id { margin-left: auto; color: var(--color-muted-foreground, #6b7280); font-variant-numeric: tabular-nums; }
+.hub-handoff-field { display: flex; flex-direction: column; gap: 2px; }
+.hub-handoff-field-name { font-size: 12px; font-weight: 600; color: #374151; }
+.hub-handoff-text {
+  margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; line-height: 1.5;
+}
+.hub-handoff-text del { background: #fff1f0; color: #a8071a; text-decoration: line-through; }
+.hub-handoff-text ins { background: #f6ffed; color: #237804; text-decoration: none; font-weight: 600; }
+.hub-handoff-removed-text { color: #8c8c8c; text-decoration: line-through; }

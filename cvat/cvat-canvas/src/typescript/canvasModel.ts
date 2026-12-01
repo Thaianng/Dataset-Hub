@@ -94,6 +94,7 @@ export interface Configuration {
     textFontSize?: number;
     textPosition?: 'auto' | 'center';
     textContent?: string;
+    showContentText?: boolean;
     undefinedAttrValue?: string;
     showProjections?: boolean;
     showConflicts?: boolean;
@@ -444,6 +445,7 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
                 controlPointsSize: consts.BASE_POINT_SIZE,
                 textPosition: consts.DEFAULT_SHAPE_TEXT_POSITION,
                 textContent: consts.DEFAULT_SHAPE_TEXT_CONTENT,
+                showContentText: true,
                 undefinedAttrValue: consts.DEFAULT_UNDEFINED_ATTR_VALUE,
                 hideEditedObject: false,
                 focusedObjectPadding: 50,
@@ -993,6 +995,10 @@ export class CanvasModelImpl extends MasterImpl implements CanvasModel {
             ))) {
                 this.data.configuration.textContent = configuration.textContent;
             }
+        }
+
+        if (typeof configuration.showContentText === 'boolean') {
+            this.data.configuration.showContentText = configuration.showContentText;
         }
 
         if (typeof configuration.showProjections === 'boolean') {

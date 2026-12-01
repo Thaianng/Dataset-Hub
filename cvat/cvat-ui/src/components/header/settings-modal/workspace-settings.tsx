@@ -4,6 +4,7 @@
 
 import { translate } from 'i18n';
 import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 
 import { Row, Col } from 'antd/lib/grid';
 import Checkbox, { CheckboxChangeEvent } from 'antd/lib/checkbox';
@@ -16,6 +17,8 @@ import {
     MAX_ACCURACY,
 } from 'components/annotation-page/standard-workspace/controls-side-bar/approximation-accuracy';
 import { clamp } from 'utils/math';
+import { switchShowingContentText } from 'actions/settings-actions';
+import { CombinedState } from 'reducers';
 
 interface Props {
     autoSave: boolean;
@@ -44,6 +47,27 @@ interface Props {
     onChangeTextPosition(position: 'auto' | 'center'): void;
     onChangeTextContent(textContent: string[]): void;
     onSwitchShowingTagsOnFrame(enabled: boolean): void;
+}
+
+function ContentTextSetting(): JSX.Element {
+    const dispatch = useDispatch();
+    const showContentText = useSelector((state: CombinedState) => state.settings.workspace.showContentText);
+    return (
+        <Row className='cvat-workspace-settings-show-content-text cvat-player-setting'>
+            <Col span={24}>
+                <Checkbox
+                    className='cvat-text-color'
+                    checked={showContentText}
+                    onChange={(event: CheckboxChangeEvent): void => {
+                        dispatch(switchShowingContentText(event.target.checked));
+                    }}
+                >{translate('Show content on the canvas')}</Checkbox>
+            </Col>
+            <Col span={24}>
+                <Text type='secondary'>{translate('Show the content field in object labels, as rendered text shortened to a few lines')}</Text>
+            </Col>
+        </Row>
+    );
 }
 
 function WorkspaceSettingsComponent(props: Props): JSX.Element {
@@ -165,6 +189,7 @@ function WorkspaceSettingsComponent(props: Props): JSX.Element {
                     </Select>
                 </Col>
             </Row>
+            <ContentTextSetting />
             <Row className='cvat-workspace-settings-text-settings cvat-player-setting'>
                 <Col span={12}>
                     <Text>{translate('Position of a text')}</Text>

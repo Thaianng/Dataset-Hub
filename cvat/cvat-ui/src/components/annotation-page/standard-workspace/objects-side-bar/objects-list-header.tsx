@@ -5,11 +5,14 @@
 
 import { formatMessage, translate } from 'i18n';
 import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import Icon, {
     CaretDownOutlined,
     CaretUpFilled,
     EyeInvisibleFilled,
     EyeOutlined,
+    FileTextFilled,
+    FileTextOutlined,
     LockFilled,
     UnlockOutlined,
 } from '@ant-design/icons';
@@ -18,7 +21,8 @@ import Text from 'antd/lib/typography/Text';
 
 import StatesOrderingSelector from 'components/annotation-page/standard-workspace/objects-side-bar/states-ordering-selector';
 import CVATTooltip from 'components/common/cvat-tooltip';
-import { StatesOrdering, Workspace } from 'reducers';
+import { CombinedState, StatesOrdering, Workspace } from 'reducers';
+import { switchShowingContentText } from 'actions/settings-actions';
 import { ShowGroundTruthIcon } from 'icons';
 
 interface Props {
@@ -90,6 +94,24 @@ function GTSwitcher(props: Props): JSX.Element {
     );
 }
 
+function ContentTextSwitcher(): JSX.Element {
+    const dispatch = useDispatch();
+    const showContentText = useSelector((state: CombinedState) => state.settings.workspace.showContentText);
+    const title = showContentText ? translate('Hide content on the canvas') : translate('Show content on the canvas');
+    const toggle = (): void => { dispatch(switchShowingContentText(!showContentText)); };
+    return (
+        <Col span={3}>
+            <CVATTooltip title={title}>
+                {showContentText ? (
+                    <FileTextFilled className='cvat-objects-sidebar-content-text' aria-label={title} aria-pressed onClick={toggle} />
+                ) : (
+                    <FileTextOutlined className='cvat-objects-sidebar-content-text' aria-label={title} aria-pressed={false} onClick={toggle} />
+                )}
+            </CVATTooltip>
+        </Col>
+    );
+}
+
 function CollapseAllSwitcher(props: Props): JSX.Element {
     const { statesCollapsed, expandAllStates, collapseAllStates } = props;
     return (
@@ -124,6 +146,7 @@ function ObjectListHeader(props: Props): JSX.Element {
                     <Row justify='space-around' align='middle'>
                         <LockAllSwitcher {...props} />
                         <HideAllSwitcher {...props} />
+                        <ContentTextSwitcher />
                         { workspace === Workspace.REVIEW && (
                             <GTSwitcher {...props} />
                         )}

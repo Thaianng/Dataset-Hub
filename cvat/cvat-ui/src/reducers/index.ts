@@ -1079,6 +1079,7 @@ export interface WorkspaceSettingsState {
     controlPointsSize: number;
     textPosition: 'auto' | 'center';
     textContent: string;
+    showContentText: boolean;
     showTagsOnFrame: boolean;
 }
 

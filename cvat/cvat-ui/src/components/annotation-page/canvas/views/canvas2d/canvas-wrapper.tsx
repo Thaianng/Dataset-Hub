@@ -114,6 +114,7 @@ interface StateToProps {
     controlPointsSize: number;
     textPosition: 'auto' | 'center';
     textContent: string;
+    showContentText: boolean;
     showAllInterpolationTracks: boolean;
     workspace: Workspace;
     currentZLayer: number;
@@ -212,6 +213,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 controlPointsSize,
                 textPosition,
                 textContent,
+                showContentText,
             },
             shapes: {
                 opacity, colorBy, selectedOpacity, outlined, outlineColor, showBitmap, showProjections, showGroundTruth,
@@ -259,6 +261,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         controlPointsSize,
         textPosition,
         textContent,
+        showContentText,
         showAllInterpolationTracks,
         showTagsOnFrame,
         currentZLayer,
@@ -428,6 +431,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             controlPointsSize,
             textPosition,
             textContent,
+            showContentText,
             colorBy,
             outlined,
             outlineColor,
@@ -466,6 +470,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             textFontSize,
             textPosition,
             textContent,
+            showContentText,
             resetZoom,
             focusedObjectPadding,
         });
@@ -500,6 +505,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             controlPointsSize,
             textPosition,
             textContent,
+            showContentText,
             showAllInterpolationTracks,
             automaticBordering,
             snapToPoint,
@@ -530,6 +536,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             prevProps.controlPointsSize !== controlPointsSize ||
             prevProps.textPosition !== textPosition ||
             prevProps.textContent !== textContent ||
+            prevProps.showContentText !== showContentText ||
             prevProps.colorBy !== colorBy ||
             prevProps.outlineColor !== outlineColor ||
             prevProps.outlined !== outlined ||
@@ -554,6 +561,7 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
                 controlPointsSize,
                 textPosition,
                 textContent,
+                showContentText,
                 showConflicts: showGroundTruth,
                 resetZoom,
                 focusedObjectPadding,

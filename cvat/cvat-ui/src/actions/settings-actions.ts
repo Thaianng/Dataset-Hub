@@ -38,6 +38,7 @@ export enum SettingsActionTypes {
     SWITCH_CONTROL_POINTS_SIZE = 'SWITCH_CONTROL_POINTS_SIZE',
     SWITCH_TEXT_POSITION = 'SWITCH_TEXT_POSITION',
     SWITCH_TEXT_CONTENT = 'SWITCH_TEXT_CONTENT',
+    SWITCH_SHOWING_CONTENT_TEXT = 'SWITCH_SHOWING_CONTENT_TEXT',
     CHANGE_BRIGHTNESS_LEVEL = 'CHANGE_BRIGHTNESS_LEVEL',
     CHANGE_CONTRAST_LEVEL = 'CHANGE_CONTRAST_LEVEL',
     CHANGE_SATURATION_LEVEL = 'CHANGE_SATURATION_LEVEL',
@@ -250,6 +251,15 @@ export function switchTextContent(textContent: string[]): AnyAction {
         payload: {
             textContent: textContent.join(','),
         },
+    };
+}
+
+/** Show or hide the OCR "content" attribute in object labels on the canvas; remembered across sessions. */
+export function switchShowingContentText(showContentText: boolean): ThunkAction {
+    return async (dispatch, getState): Promise<void> => {
+        dispatch({ type: SettingsActionTypes.SWITCH_SHOWING_CONTENT_TEXT, payload: { showContentText } });
+        const { settings, shortcuts } = getState();
+        updateCachedSettings(settings, shortcuts);
     };
 }
 

@@ -27,6 +27,7 @@ import { ZoomHandler, ZoomHandlerImpl } from './zoomHandler';
 import { InteractionHandler, InteractionHandlerImpl } from './interactionHandler';
 import { AutoborderHandler, AutoborderHandlerImpl } from './autoborderHandler';
 import consts from './consts';
+import { attributeDisplayLines, CONTENT_ATTRIBUTE } from './attributeText';
 import {
     translateToSVG, translateFromSVG, translateToCanvas, translateFromCanvas,
     pointsToNumberArray, parsePoints, displayShapeSize, scalarProduct,
@@ -2262,7 +2263,8 @@ export class CanvasViewImpl implements CanvasView, Listener {
                 }
             }
 
-            const recreateText = configuration.textContent !== this.configuration.textContent;
+            const recreateText = configuration.textContent !== this.configuration.textContent ||
+                configuration.showContentText !== this.configuration.showContentText;
             const updateTextPosition = configuration.displayAllText !== this.configuration.displayAllText ||
                 configuration.textFontSize !== this.configuration.textFontSize ||
                 configuration.textPosition !== this.configuration.textPosition ||
@@ -2984,19 +2986,12 @@ export class CanvasViewImpl implements CanvasView, Listener {
                     text.remove();
                     this.updateTextPosition(this.addText(state));
                 }
-            } else {
-                const attrNames = Object.fromEntries(state.label.attributes.map((attr) => [attr.id, attr.name]));
-                // check if there are updates in attributes
-                for (const attrID of Object.keys(state.attributes)) {
-                    if (state.attributes[attrID] !== drawnState.attributes[+attrID]) {
-                        if (text) {
-                            const [span] = text.node.querySelectorAll<SVGTSpanElement>(`[attrID="${attrID}"]`);
-                            if (span && span.textContent) {
-                                span.textContent = `${attrNames[attrID]}: ${state.attributes[attrID]}`;
-                            }
-                        }
-                    }
-                }
+            } else if (text && Object.keys(state.attributes).some(
+                (attrID: string) => state.attributes[attrID] !== drawnState.attributes[+attrID],
+            )) {
+                // values are wrapped over several lines, so a changed attribute redraws the whole text
+                text.remove();
+                this.updateTextPosition(this.addText(state));
             }
 
             if (
@@ -3668,18 +3663,18 @@ export class CanvasViewImpl implements CanvasView, Listener {
                         .addClass('cvat_canvas_text_score');
                 }
                 if (withAttr) {
-                    Object.keys(attributes).forEach((attrID: string, idx: number) => {
-                        const values = `${attributes[attrID] === undefinedAttrValue ?
-                            '' : attributes[attrID]}`.split('\n');
+                    Object.keys(attributes).filter((attrID: string) => (
+                        this.configuration.showContentText !== false || attrNames[attrID] !== CONTENT_ATTRIBUTE
+                    )).forEach((attrID: string, idx: number) => {
+                        const values = attributeDisplayLines(`${attributes[attrID] === undefinedAttrValue ?
+                            '' : attributes[attrID]}`);
                         const parent = block.tspan(`${attrNames[attrID]}: `)
                             .attr({ attrID, dy: idx === 0 ? '1.25em' : '1em', x: 0 })
                             .addClass('cvat_canvas_text_attribute');
                         values.forEach((attrLine: string, index: number) => {
                             parent
                                 .tspan(attrLine)
-                                .attr({
-                                    dy: index === 0 ? 0 : '1em',
-                                });
+                                .attr(index === 0 ? { dy: 0 } : { dy: '1em', x: 0 });
                         });
                     });
                 }
