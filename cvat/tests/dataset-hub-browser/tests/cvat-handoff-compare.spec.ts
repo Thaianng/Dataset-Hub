@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 // Fixture: a job frame whose hand-off had four boxes with HTML content, then the annotator changed
 // "DATE : 03-05-95" to "03-05-96", moved one box, deleted "HOÁ ĐƠN" and drew "Mới thêm" (one box untouched).
-// Build it with tests/test_cvat_handoff_live.py-style API calls and pass the task and job IDs.
+// Build it through the Hub API (upload, COCO prelabel, provision, edit the job) and pass the task and job IDs.
 
 async function canvasText(page: Page, clientID: number): Promise<string> {
     await page.locator(`#cvat-objects-sidebar-state-item-${clientID}`).hover();
@@ -48,15 +48,23 @@ test('canvas content is rendered text with a toggle, and the hand-off comparison
     await expect(summary).toContainText('1 thêm');
     await expect(summary).toContainText('1 xoá');
     await expect(summary).toContainText('1 giữ nguyên');
+    const before = page.getByTestId('cvat-handoff-before');
+    const after = page.getByTestId('cvat-handoff-after');
+    const kinds = async (pane: typeof before): Promise<string[]> => (await pane.locator('[data-change]')
+        .evaluateAll((elements) => elements.map((element) => (element as SVGElement).dataset.kind ?? ''))).sort();
+    await expect(page.getByTestId('cvat-handoff-after-image')).toHaveCount(1);
+    expect(await kinds(before)).toEqual(['modified', 'modified', 'removed']);
+    expect(await kinds(after)).toEqual(['added', 'modified', 'modified']);
     const field = page.getByTestId('handoff-field-content');
     await expect(field.locator('del')).toHaveText('03-05-95');
     await expect(field.locator('ins')).toHaveText('03-05-96');
-    await expect(page.locator('.cvat_canvas_warned')).toHaveCount(3);
-    await page.getByTestId('cvat-handoff-highlight').click();
-    await expect(page.locator('.cvat_canvas_warned')).toHaveCount(0);
-    await page.getByTestId('cvat-handoff-highlight').click();
-    await expect(page.locator('.cvat_canvas_warned')).toHaveCount(3);
-    await page.locator('.cvat-handoff-drawer .ant-drawer-close').click();
-    await expect(page.locator('.cvat_canvas_warned')).toHaveCount(0);
+    const full = await before.locator('svg').getAttribute('viewBox');
+    await page.locator('[data-testid="handoff-change"][data-change="1"] .hub-handoff-select').click();
+    await expect(before.locator('svg')).not.toHaveAttribute('viewBox', full ?? '');
+    expect(await after.locator('svg').getAttribute('viewBox')).toBe(await before.locator('svg').getAttribute('viewBox'));
+    await page.getByTestId('cvat-handoff-fit').click();
+    await expect(before.locator('svg')).toHaveAttribute('viewBox', full ?? '');
+    await page.locator('.cvat-handoff-modal .ant-modal-close').click();
+    await expect(summary).toHaveCount(0);
     expect(errors).toEqual([]);
 });

@@ -52,6 +52,8 @@ def handoff_annotation_set_ids(pool: ConnectionPool, dataset_id: UUID, content_h
     """The working labels an image had at `at`: what a CVAT task created then was handed to annotate.
 
     CVAT checkpoints and later imports do not exist yet at that time, so the prelabel they shadow now is selected.
+    Never server-prepared: the generic plan of these nested anti-joins took ~12 s per call on production data
+    (2026-12-01) against ~3 ms for the plan built from the actual dataset and time.
     """
     with pool.connection() as connection:
         rows = connection.execute(f"""
@@ -62,7 +64,7 @@ def handoff_annotation_set_ids(pool: ConnectionPool, dataset_id: UUID, content_h
                 AND {_HANDOFF_ACTIVE.format(alias='s')}
                 AND {_HANDOFF_EFFECTIVE.format(alias='s', asset='sa.content_sha256')}
             ORDER BY s.annotation_set_id
-        """, {"dataset": dataset_id, "asset": bytes.fromhex(content_hash), "at": at}).fetchall()
+        """, {"dataset": dataset_id, "asset": bytes.fromhex(content_hash), "at": at}, prepare=False).fetchall()
     return [row[0] for row in rows]
 
 
