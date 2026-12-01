@@ -972,6 +972,9 @@ class DatabaseConnector:
     def workspace_assets(self, dataset_id: UUID, hashes: list[str]) -> list[WorkspaceAsset]:
         return db_asset_workspace.workspace_assets(self._pool, dataset_id, hashes)
 
+    def handoff_annotation_set_ids(self, dataset_id: UUID, content_hash: str, at: datetime) -> list[UUID]:
+        return db_asset_workspace.handoff_annotation_set_ids(self._pool, dataset_id, content_hash, at)
+
     def annotation_contains_asset(self, dataset_id: UUID, annotation_set_id: UUID, content_hash: str) -> bool:
         return db_asset_workspace.annotation_contains_asset(self._pool, dataset_id, annotation_set_id, content_hash)
 

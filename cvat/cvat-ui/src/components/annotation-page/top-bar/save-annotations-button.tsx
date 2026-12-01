@@ -6,9 +6,11 @@ import { formatMessage, translate } from 'i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { shallowEqual } from 'utils/redux';
-import Icon, { CheckSquareOutlined, CloseOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import Icon, {
+    CheckSquareOutlined, CloseOutlined, DiffOutlined, InfoCircleOutlined,
+} from '@ant-design/icons';
 import Button from 'antd/lib/button';
-import { Popover, Space } from 'antd';
+import { Drawer, Popover, Space } from 'antd';
 import CVATFrameReview from 'components/dataset-hub/components/CVATFrameReview';
 
 import { CombinedState } from 'reducers';
@@ -22,8 +24,10 @@ import { SaveIcon } from 'icons';
 import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
 import CVATFrameProgress from 'components/dataset-hub/components/CVATFrameProgress';
+import CVATHandoffCompare from 'components/dataset-hub/components/CVATHandoffCompare';
 import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
 import JobReviewButtons from './job-review-buttons';
+import './handoff-compare.scss';
 
 const componentShortcuts = {
     SAVE_JOB: {
@@ -40,6 +44,7 @@ function SaveAnnotationsButton(): React.JSX.Element {
     const dispatch = useDispatch();
     const cacheSession = useSelector((state: CombinedState) => `${state.auth.user?.id}:${state.annotation.job.instance?.id}`);
     const [reviewOpen, setReviewOpen] = useState(false);
+    const [compareOpen, setCompareOpen] = useState(false);
     const reviewButton = useRef<HTMLButtonElement>(null);
     useEffect(() => { setReviewOpen(false); }, [cacheSession]);
     const frame = useSelector((state: CombinedState) => state.annotation.player.frame.number);
@@ -99,6 +104,20 @@ function SaveAnnotationsButton(): React.JSX.Element {
                     type={reviewOpen ? 'primary' : 'default'} aria-expanded={reviewOpen} aria-controls='cvat-review-panel'
                     onClick={() => setReviewOpen(!reviewOpen)}>{translate('Duyệt')}</Button>
             </Popover>
+            {taskId !== undefined && (
+                <>
+                    <Button size='small' icon={<DiffOutlined />} data-testid='cvat-handoff-open'
+                        type={compareOpen ? 'primary' : 'default'} aria-expanded={compareOpen}
+                        onClick={() => setCompareOpen(!compareOpen)}>{translate('So sánh bản giao')}</Button>
+                    <Drawer title={translate('So sánh với bản giao')} placement='left' width={380} mask={false}
+                        open={compareOpen} destroyOnClose onClose={() => setCompareOpen(false)}
+                        rootClassName='cvat-handoff-drawer'>
+                        <HubQueryProvider key={`handoff:${cacheSession}`}>
+                            <CVATHandoffCompare />
+                        </HubQueryProvider>
+                    </Drawer>
+                </>
+            )}
             {!annotator && taskId !== undefined && (
                 <Popover trigger='click' placement='bottomLeft' title={translate('Đồng bộ & lịch sử')} content={
                     <HubQueryProvider key={cacheSession}>

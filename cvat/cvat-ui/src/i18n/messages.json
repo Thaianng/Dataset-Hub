@@ -21030,5 +21030,77 @@
     "Chọn một hoặc nhiều file ghi âm từ máy của bạn": {
         "vi": "Chọn một hoặc nhiều file ghi âm từ máy của bạn",
         "en": "Choose one or more recordings from your computer"
+    },
+    "Show content on the canvas": {
+        "vi": "Hiện Nội dung trên ảnh",
+        "en": "Show content on the canvas"
+    },
+    "Hide content on the canvas": {
+        "vi": "Ẩn Nội dung trên ảnh",
+        "en": "Hide content on the canvas"
+    },
+    "Show the content field in object labels, as rendered text shortened to a few lines": {
+        "vi": "Hiện trường Nội dung trong nhãn của box, dạng chữ hiển thị và rút gọn còn vài dòng",
+        "en": "Show the content field in object labels, as rendered text shortened to a few lines"
+    },
+    "So sánh bản giao": {
+        "vi": "So sánh bản giao",
+        "en": "Compare with hand-off"
+    },
+    "So sánh với bản giao": {
+        "vi": "So sánh với bản giao",
+        "en": "Compare with the hand-off labels"
+    },
+    "Chỉ đổi định dạng, chữ hiển thị giữ nguyên.": {
+        "vi": "Chỉ đổi định dạng, chữ hiển thị giữ nguyên.",
+        "en": "Only the formatting changed; the visible text is the same."
+    },
+    "Đã di chuyển hoặc đổi kích thước vùng.": {
+        "vi": "Đã di chuyển hoặc đổi kích thước vùng.",
+        "en": "The region was moved or resized."
+    },
+    "Có trong bản giao, không còn trên ảnh.": {
+        "vi": "Có trong bản giao, không còn trên ảnh.",
+        "en": "In the hand-off, no longer on the image."
+    },
+    "Chọn đối tượng #{0} trên ảnh": {
+        "vi": "Chọn đối tượng #{0} trên ảnh",
+        "en": "Select object #{0} on the image"
+    },
+    "Bản giao lúc {0}. So sánh cả chỉnh sửa chưa Save.": {
+        "vi": "Bản giao lúc {0}. So sánh cả chỉnh sửa chưa Save.",
+        "en": "Handed off at {0}. Unsaved edits are compared too."
+    },
+    "Không tải được bản giao": {
+        "vi": "Không tải được bản giao",
+        "en": "Could not load the hand-off labels"
+    },
+    "Ảnh đã đổi trong khi tải. Mở lại bảng so sánh.": {
+        "vi": "Ảnh đã đổi trong khi tải. Mở lại bảng so sánh.",
+        "en": "The image changed while loading. Reopen the comparison."
+    },
+    "{0} sửa": {
+        "vi": "{0} sửa",
+        "en": "{0} edited"
+    },
+    "{0} thêm": {
+        "vi": "{0} thêm",
+        "en": "{0} added"
+    },
+    "{0} xoá": {
+        "vi": "{0} xoá",
+        "en": "{0} removed"
+    },
+    "{0} giữ nguyên": {
+        "vi": "{0} giữ nguyên",
+        "en": "{0} unchanged"
+    },
+    "Tô sáng vùng thêm/sửa trên ảnh": {
+        "vi": "Tô sáng vùng thêm/sửa trên ảnh",
+        "en": "Highlight added and edited regions on the image"
+    },
+    "Không có thay đổi so với bản giao.": {
+        "vi": "Không có thay đổi so với bản giao.",
+        "en": "No changes from the hand-off."
     }
 }

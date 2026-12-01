@@ -1467,6 +1467,18 @@ export function getCVATHistoryShapes(taskId: number, name: string, revision: str
     name)}&revision=${encodeURIComponent(revision)}`, { signal });
 }
 
+export interface CVATHandoffShapes {
+  frame: number;
+  handed_off_at: string;
+  shapes: HistoryShape[];
+  tags: { frame: number; label_id: number; group: number; attributes: { spec_id: number; value: string }[] }[];
+}
+
+/** The labels a job frame was handed to the annotator with (the CVAT import), for comparing the submitted work. */
+export function getCVATHandoffShapes(jobId: number, name: string, signal: AbortSignal): Promise<CVATHandoffShapes> {
+  return request(`/v1/cvat/jobs/${jobId}/handoff-shapes?name=${encodeURIComponent(name)}`, { signal });
+}
+
 export function getCVATReviewSummary(datasetId: string): Promise<import("./types").CVATReviewSummary> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/cvat/review-summary`);
 }
