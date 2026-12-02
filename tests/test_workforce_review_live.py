@@ -101,9 +101,9 @@ def test_review() -> None:
         patch(1,{"stage":"acceptance","state":"completed"},409)
         check(requests.patch(endpoint + "/annotations", headers=headers[2], params={"action":"create"},
             json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),403)
-        # Submitted labels are locked for reviewers too; corrections go back through rejection.
+        # Reviewers may fix submitted labels in place; returning the job through rejection stays available.
         check(requests.patch(endpoint + "/annotations", headers=headers[1], params={"action":"create"},
-            json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),403)
+            json={"version":0,"tags":[],"tracks":[],"shapes":[]}, timeout=20),200)
         patch(1,{"stage":"annotation","state":"rejected","hub_rejected_frames":[99]},400)
         assert not HubRejectionCount.objects.filter(dataset_id=dataset).exists()
         rejected = {"stage":"annotation","state":"rejected","hub_rejected_frames":[0,1]}

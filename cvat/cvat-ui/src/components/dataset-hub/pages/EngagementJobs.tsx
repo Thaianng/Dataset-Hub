@@ -33,11 +33,22 @@ export default function EngagementJobs({
   const [groupId, setGroupId] = useState<number | null>(null);
   const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
   const [filter, setFilter] = useState("all");
+  const [assigneeFilter, setAssigneeFilter] = useState<number | "all" | "none">("all");
   const [board, setBoard] = useState(false);
   const canAllocate = canManage && !item.closed && !item.released_version;
   const groups = item.groups.map((group) => ({ value: group.id, label: group.name }));
-  const groupRows = item.jobs.filter((job) => groupFilter === "all" ||
+  const groupJobs = item.jobs.filter((job) => groupFilter === "all" ||
     (groupFilter === "none" ? job.group_id === null : job.group_id === groupFilter));
+  const groupRows = groupJobs.filter((job) => assigneeFilter === "all" ||
+    (assigneeFilter === "none" ? job.assignee_id === null : job.assignee_id === assigneeFilter));
+  const assigned = (id: number | null): number => groupJobs.filter((job) => job.assignee_id === id).length;
+  const assignees = [
+    { value: "all" as const, label: `${translate("Tất cả người gán")} (${groupJobs.length})` },
+    { value: "none" as const, label: `${translate("Chưa giao")} (${assigned(null)})` },
+    ...item.members.filter((member) => item.jobs.some((job) => job.assignee_id === member.id))
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map((member) => ({ value: member.id, label: `${member.name} (${assigned(member.id)})` })),
+  ];
   const rows = groupRows.filter((job) => filter === "all" || job.stage === filter);
   const stages = [
     ["all", "Tất cả"], ["annotation", "Gán nhãn / cần sửa"], ["validation", "Chờ review"], ["acceptance", "Nghiệm thu"],
@@ -108,6 +119,12 @@ export default function EngagementJobs({
               { value: "all", label: translate("Tất cả nhóm") }, { value: "none", label: translate("Chưa có nhóm") }, ...groups,
             ]} />
         </div>}
+        <div className="partner-filter-field">
+          <label htmlFor={`engagement-assignee-${item.id}`}>{translate("Người gán")}</label>
+          <Select id={`engagement-assignee-${item.id}`} data-testid="engagement-assignee-filter" value={assigneeFilter}
+            showSearch optionFilterProp="label" popupMatchSelectWidth={false} style={{ minWidth: 200 }}
+            onChange={(value) => { setAssigneeFilter(value); setSelection([]); }} options={assignees} />
+        </div>
       </div>
       {canAllocate && item.jobs.length > 0 && <div className="partner-job-actions">
         {groups.length > 0 && <Button icon={<AppstoreAddOutlined />} data-testid="engagement-group-board"

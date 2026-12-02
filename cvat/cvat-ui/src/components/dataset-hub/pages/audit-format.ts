@@ -41,6 +41,7 @@ const actionLabels: Record<string, Message> = {
   "review.accepted": "Duyệt ảnh",
   "review.rejected": "Trả sửa ảnh",
   "review.invalidated": "Hủy kết quả duyệt",
+  "review.corrected": "Người duyệt sửa trực tiếp",
   "dataset.created": "Tạo dataset",
   "dataset.updated": "Sửa dataset",
   "dataset.deleted": "Xóa dataset",

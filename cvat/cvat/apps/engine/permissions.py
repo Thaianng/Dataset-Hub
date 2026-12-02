@@ -1062,7 +1062,9 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
             readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}
             workflow = self.scope in {"update:state", "update:stage"} and (can_review(team, self.obj, self.user_id)
                 or (self.obj.stage == "annotation" and (self.obj.assignee_id == self.user_id or self.user_id in team.reviewers)))
-            editing = self.scope in {"update:annotations", "delete:annotations"} and self.obj.stage == "annotation" and self.user_id in team.reviewers
+            # Reviewers may fix labels while annotating and while reviewing; acceptance stays locked.
+            editing = self.scope in {"update:annotations", "delete:annotations"} and self.obj.stage in {"annotation", "validation"} \
+                and self.user_id in team.reviewers
             return PermissionResult(allow=readable or workflow or editing or (self.scope == "update:assignee" and self.user_id == team.manager_id))
         if is_annotator(self.user_id) and self.obj is not None:
             return PermissionResult(allow=self.obj.assignee_id == self.user_id and self.scope in {
