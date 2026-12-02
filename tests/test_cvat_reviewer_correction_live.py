@@ -9,6 +9,7 @@ import io
 import os
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from test_cvat_orientation_live import checked  # runs django.setup()
@@ -55,7 +56,9 @@ def review(session: requests.Session, job: int, frame: int, action: str | None =
 
 
 @pytest.mark.usefixtures("active_workforce_quota")
-def test_reviewer_corrects_submitted_job() -> None:
+@pytest.mark.parametrize("partner_accounts", [False, True], ids=["hub-reviewer", "annotator-account-reviewer"])
+def test_reviewer_corrects_submitted_job(partner_accounts: bool) -> None:
+    """Partner reviewers are annotator-type accounts; Hub reviewers are not. Both may fix in place."""
     token = os.environ["CVAT_ACCESS_TOKEN"]
     api = requests.Session()
     api.headers["Authorization"] = ("Bearer " if "." in token else "Token ") + token
@@ -93,14 +96,14 @@ def test_reviewer_corrects_submitted_job() -> None:
             manager = db.execute("SELECT user_id FROM users WHERE cvat_user_id=%s",
                 (checked(api.get(BASE + "/users/self", timeout=30), 200).json()["id"],)).fetchone()
         people: dict[str, tuple[UUID, object, requests.Session]] = {}
-        for role in ("annotator", "reviewer"):
+        for role in ("annotator", "reviewer", "outsider"):
             user = get_user_model().objects.create_user(username=f"fix-{role}-{uuid4().hex}", password=secrets.token_urlsafe(24))
             accounts.append(user)
             identity = uuid4()
             identities.append(identity)
             with psycopg.connect(url) as db:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,false,%s,%s)",
-                    (identity, user.username, user.pk, role == "annotator", hash_api_key("dh_" + secrets.token_urlsafe(32))))
+                    (identity, user.username, user.pk, role == "annotator" or partner_accounts, hash_api_key("dh_" + secrets.token_urlsafe(32))))
             session = requests.Session()
             session.headers["Authorization"] = "Token " + Token.objects.create(user=user).key
             people[role] = (identity, user, session)
@@ -115,7 +118,10 @@ def test_reviewer_corrects_submitted_job() -> None:
         checked(annotator.patch(job_url, json={"stage": "validation", "state": "new"}, timeout=30), 200)
         locked = put_shapes(annotator, job, [box(first, label["id"], spec, "clear"), box(second, label["id"], spec, "clear")])
         assert locked.status_code == 403, (locked.status_code, locked.text)
-        print("PASS 1: the annotator cannot edit a job that is waiting for review", flush=True)
+        stranger = put_shapes(people["outsider"][2], job, [box(first, label["id"], spec, "clear")]) \
+            if people["outsider"][2].get(BASE + f"/jobs/{job}/annotations", timeout=30).status_code == 200 else None
+        assert stranger is None or stranger.status_code in {403, 404}, (stranger.status_code, stranger.text)
+        print("PASS 1: neither the annotator nor someone outside the team can edit a job waiting for review", flush=True)
 
         # The reviewer accepts page 2, then fixes page 1 directly and saves.
         review(reviewer, job, second, "accepted")
@@ -130,6 +136,12 @@ def test_reviewer_corrects_submitted_job() -> None:
         assert HubFrameReview.objects.filter(job_id=job, frame=second, decision="accepted").exists(), "untouched decisions stay"
         history = review(reviewer, job, first)["history"]
         assert history[0]["decision"] == "corrected", history
+        now = datetime.now(timezone.utc)
+        audit = checked(api.get(HUB + "/audit-logs", params={"start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(minutes=5)).isoformat(), "category": "review", "job": job}, timeout=30), 200).json()["items"]
+        corrected = [row for row in audit if row["action"] == "review.corrected"]
+        assert [(row["actor_id"], row["subject_id"], row["detail"]["frame"]) for row in corrected] == \
+            [(reviewer_id, annotator_id, first)], audit
         print("PASS 2: the reviewer's fix is saved, audited as 'corrected', and page 1 stays credited to the annotator", flush=True)
 
         # Accept the fixed image and hand the job on; acceptance is locked even for the reviewer.
