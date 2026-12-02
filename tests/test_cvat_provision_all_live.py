@@ -121,9 +121,10 @@ def check_saved_labels(root: str, headers: dict[str, str], annotator: dict[str, 
     current = check(requests.get(annotations_url, headers=reviewer, timeout=30), 200).json()
     assert len(current["shapes"]) == 2
     assert current["shapes"][1]["attributes"][0]["value"] == shapes[1]["attributes"][0]["value"]
-    # Submitted labels are locked for everyone; the reviewer approves each image, a Hub admin accepts the job.
+    # Submitted labels are locked for the annotator; the reviewer may fix them in place, approves each image,
+    # and a Hub admin accepts the job.
     check(requests.patch(annotations_url, headers=annotator, params={"action": "update"}, json=current, timeout=30), 403)
-    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=current, timeout=30), 403)
+    check(requests.patch(annotations_url, headers=reviewer, params={"action": "update"}, json=current, timeout=30), 200)
     check(requests.patch(job_url, headers=reviewer, json={"stage": "acceptance", "state": "new"}, timeout=30), 409)
     for frame in range(job.segment.start_frame, job.segment.stop_frame + 1):
         review_url = f"{base}/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/{frame}/review"
