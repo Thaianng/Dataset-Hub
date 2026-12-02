@@ -124,7 +124,10 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                             continue
                         from cvat.apps.dataset_hub.workforce_review import team_for_job
                         job_team = team_for_job(job)
-                        allowed = not job.hub_retired and job.stage == "annotation" and (job.assignee_id == request.user.pk or (job_team is not None and request.user.pk in job_team.reviewers))
+                        reviewer = job_team is not None and request.user.pk in job_team.reviewers
+                        # Reviewers may correct a submitted job in place; returning it to the annotator stays available.
+                        allowed = not job.hub_retired and ((job.stage == "annotation" and (job.assignee_id == request.user.pk or reviewer))
+                            or (job.stage == "validation" and reviewer))
                         initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
                         if not allowed and not (initial and request.user.is_superuser):
                             raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")

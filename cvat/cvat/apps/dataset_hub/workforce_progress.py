@@ -6,7 +6,7 @@ from hashlib import sha256
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from cvat.apps.engine.models import HubFrameProgress, HubJobProgress, Job
+from cvat.apps.engine.models import HubFrameProgress, HubFrameReviewEvent, HubJobProgress, Job
 
 
 class FrameAnnotation(BaseModel):
@@ -65,8 +65,15 @@ def record_changes(job: Job, before: dict[int, str], actor_id: int) -> None:
     from cvat.apps.dataset_hub.frame_review import invalidate_reviews
     invalidate_reviews(job, changed, actor_id, "Saved annotations changed")
     now = timezone.now()
+    corrected = job.stage == "validation" and job.assignee_id is not None and actor_id != job.assignee_id
+    if corrected:
+        # A reviewer fixed the submitted work: the image still counts as the annotator's, and the fix is audited.
+        HubFrameReviewEvent.objects.bulk_create([HubFrameReviewEvent(job=job, frame=frame, fingerprint=after.get(frame, ""),
+            decision="corrected", reason="Reviewer corrected the labels", actor_id=actor_id,
+            annotator_id=job.assignee_id) for frame in sorted(changed)])
+    editor = job.assignee_id if corrected else actor_id
     HubFrameProgress.objects.bulk_create([
-        HubFrameProgress(job=job, frame=frame, edited_at=now, edited_by=actor_id,
+        HubFrameProgress(job=job, frame=frame, edited_at=now, edited_by=editor,
             confirmed_at=None, confirmed_by=None) for frame in changed
     ], update_conflicts=True, unique_fields=["job", "frame"], update_fields=["edited_at", "edited_by"])
 

@@ -137,7 +137,12 @@ def run_workflow():
     verify_notifications(app.state.storage, dataset, task, users)
     from job_loading_checks import verify_job_loading
     verify_job_loading(task, users[0], users[1], users[2], partner["id"])
+    # The reviewer may correct submitted labels in place; the annotator is locked out until the job is returned.
     response = client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[],"tracks":[]}, format="json")
+    assert response.status_code == 200, (response.status_code, response.content)
+    annotator_client = APIClient()
+    annotator_client.force_authenticate(user=users[2])
+    response = annotator_client.patch(f"/api/jobs/{job.pk}/annotations?action=create", {"version":0,"tags":[],"shapes":[],"tracks":[]}, format="json")
     assert response.status_code == 403, (response.status_code, response.content)
     transition(1,{"stage":"acceptance","state":"new"},409)
     def get(frame, actor): return call(frame_review,actor,"get",{},200,job_id=job.pk,frame=frame)

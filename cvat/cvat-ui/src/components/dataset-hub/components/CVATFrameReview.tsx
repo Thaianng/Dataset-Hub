@@ -6,8 +6,8 @@ import {
   Alert, Button, Modal, Select, Space, Tag,
 } from "antd";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
-import { changeFrameAsync } from "actions/annotation-actions";
-import type { CombinedState } from "reducers";
+import { changeFrameAsync, changeWorkspaceAsync } from "actions/annotation-actions";
+import { Workspace, type CombinedState } from "reducers";
 import { updateJobAsync } from "actions/jobs-actions";
 import { JobStage, JobState } from "cvat-core-wrapper";
 import { saveFrameReview } from "../api/client";
@@ -20,6 +20,7 @@ export default function CVATFrameReview(): JSX.Element | null {
   const saving = useSelector((state: CombinedState) => state.annotation.annotations.saving.uploading);
   const preview = useSelector((state: CombinedState) => state.annotation.historyPreview);
   const issueFetching = useSelector((state: CombinedState) => state.review.fetching.issueId);
+  const workspace = useSelector((state: CombinedState) => state.annotation.workspace);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const query = useCVATFrameReview();
@@ -68,10 +69,15 @@ export default function CVATFrameReview(): JSX.Element | null {
       {review.reason && <Alert type="warning" message={review.reason} />}
       {review.history.length > 0 && <details><summary>{translate("Lịch sử duyệt ảnh")}</summary><ul>
         {review.history.map((event) => <li key={event.id}><strong>{event.actor}</strong> · {
-          event.decision === "accepted" ? "Duyệt" : event.decision === "rejected" ? "Từ chối" : translate("Yêu cầu duyệt lại")}
+          event.decision === "accepted" ? "Duyệt" : event.decision === "rejected" ? "Từ chối" :
+            event.decision === "corrected" ? translate("Người duyệt sửa trực tiếp") : translate("Yêu cầu duyệt lại")}
         <br />{new Date(event.at).toLocaleString(intlLocale)}{event.reason && <p>{event.reason}</p>}</li>)}
       </ul></details>}
       {review.can_review && <>
+        <Alert type="info" showIcon data-testid="frame-review-direct-edit"
+          message={translate("Sai ít thì sửa luôn: sửa nhãn, bấm Lưu rồi Duyệt ảnh. Sai nhiều thì mở issue và Từ chối để trả người gán.")}
+          action={workspace === Workspace.REVIEW ? <Button size="small" data-testid="frame-review-edit"
+            onClick={() => dispatch(changeWorkspaceAsync(Workspace.STANDARD))}>{translate("Sửa nhãn trực tiếp")}</Button> : undefined} />
         <Space wrap><Button type="primary" disabled={disabled || frameIssues.length > 0} data-testid="frame-review-accept" onClick={() => { void decide("accepted"); }}>{translate("Duyệt ảnh")}</Button>
           <Button danger disabled={disabled || !frameIssues.length} data-testid="frame-review-reject" onClick={() => { void decide("rejected"); }}>{translate("Từ chối ảnh")}</Button></Space>
         {review.can_approve_all && <Button disabled={disabled || review.open_issues.length > 0} data-testid="frame-review-approve-all" onClick={() => Modal.confirm({

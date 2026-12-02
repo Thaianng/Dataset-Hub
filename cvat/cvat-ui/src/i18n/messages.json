@@ -21122,5 +21122,25 @@
     "Bản đang gán (chờ nghiệm thu)": {
         "vi": "Bản đang gán (chờ nghiệm thu)",
         "en": "Current work (awaiting acceptance)"
+    },
+    "Người gán": {
+        "vi": "Người gán",
+        "en": "Annotator"
+    },
+    "Tất cả người gán": {
+        "vi": "Tất cả người gán",
+        "en": "All annotators"
+    },
+    "Người duyệt sửa trực tiếp": {
+        "vi": "Người duyệt sửa trực tiếp",
+        "en": "Reviewer corrected directly"
+    },
+    "Sửa nhãn trực tiếp": {
+        "vi": "Sửa nhãn trực tiếp",
+        "en": "Edit labels directly"
+    },
+    "Sai ít thì sửa luôn: sửa nhãn, bấm Lưu rồi Duyệt ảnh. Sai nhiều thì mở issue và Từ chối để trả người gán.": {
+        "vi": "Sai ít thì sửa luôn: sửa nhãn, bấm Lưu rồi Duyệt ảnh. Sai nhiều thì mở issue và Từ chối để trả người gán.",
+        "en": "Small mistakes: fix the labels, Save, then Accept the image. Larger problems: open an issue and Reject to return it to the annotator."
     }
 }
