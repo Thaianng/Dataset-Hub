@@ -69,3 +69,44 @@ test('cell editing preserves identity when footer markup precedes body markup', 
   }, { code: source, htmlCode: htmlSource });
   expect(result).toEqual({ first: 'Body', body: 'Updated body', footer: 'Footer', literal: '100 & <ghi chú>' });
 });
+
+test('rowspans past their row group are trimmed and short rows are filled, as the browser renders them', async ({ page }) => {
+  await page.goto('/auth/login');
+  const source = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid.ts', import.meta.url), 'utf8')));
+  const results = await page.evaluate(async (code) => {
+    const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid');
+    URL.revokeObjectURL(moduleUrl);
+    const refused = (html: string): boolean => { try { model.tableGrid(html, 0); return false; } catch { return true; } };
+    const cells = (markup: string): string[] => {
+      const template = document.createElement('template'); template.innerHTML = markup;
+      return Array.from(template.content.querySelectorAll('td,th'), (cell) => `${cell.tagName}:${cell.textContent}:${cell.getAttribute('rowspan') ?? '1'}`);
+    };
+    // A prelabel says "Ghi chú" spans 4 rows when only 3 remain, and a header cell spans into the body.
+    const overflowing = '<table><thead><tr><th rowspan="3">H</th><th>X</th></tr></thead><tbody>' +
+      '<tr><td>1</td><td rowspan="4">Ghi chú</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></tbody></table>';
+    // The second header row and the last body row lost trailing cells.
+    const short = '<table><thead><tr><th>A</th><th>B</th><th>C</th></tr><tr><th>D</th></tr></thead>' +
+      '<tbody><tr><td rowspan="2">1</td><td>2</td><td>3</td></tr><tr><td>4</td></tr></tbody></table>';
+    const fixedOverflow = model.repairTableSpans(overflowing);
+    const fixedShort = model.repairTableSpans(short);
+    const valid = '<table><tbody><tr><td rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>';
+    return {
+      refused: [refused(overflowing), refused(short)],
+      overflow: { trimmed: fixedOverflow.trimmed, padded: fixedOverflow.padded, cells: cells(fixedOverflow.html),
+        grid: [model.tableGrid(fixedOverflow.html, 0).rows, model.tableGrid(fixedOverflow.html, 0).columns] },
+      short: { trimmed: fixedShort.trimmed, padded: fixedShort.padded, cells: cells(fixedShort.html),
+        grid: [model.tableGrid(fixedShort.html, 0).rows, model.tableGrid(fixedShort.html, 0).columns] },
+      untouched: model.repairTableSpans(valid),
+    };
+  }, source);
+  expect(results).toEqual({
+    refused: [true, true],
+    overflow: { trimmed: 2, padded: 0, grid: [4, 2],
+      cells: ['TH:H:1', 'TH:X:1', 'TD:1:1', 'TD:Ghi chú:3', 'TD:2:1', 'TD:3:1'] },
+    short: { trimmed: 0, padded: 3, grid: [4, 3],
+      cells: ['TH:A:1', 'TH:B:1', 'TH:C:1', 'TH:D:1', 'TH::1', 'TH::1', 'TD:1:2', 'TD:2:1', 'TD:3:1', 'TD:4:1', 'TD::1'] },
+    untouched: { html: '<table><tbody><tr><td rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>',
+      trimmed: 0, padded: 0 },
+  });
+});

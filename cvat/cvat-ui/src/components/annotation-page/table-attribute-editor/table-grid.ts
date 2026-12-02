@@ -73,6 +73,51 @@ function parseGrid(html: string, tableIndex: number): ParsedGrid {
     };
 }
 
+/**
+ * Browsers silently cut a rowspan at the end of its row group and leave missing cells blank, so a prelabel
+ * that over-counts rows or drops trailing cells still renders correctly. Apply the same reading to the markup
+ * so the structure editor can open it: trim the spans and fill the blank positions with empty cells.
+ */
+export function repairTableSpans(html: string): { html: string; trimmed: number; padded: number } {
+    const template = document.createElement('template');
+    // eslint-disable-next-line no-unsanitized/property
+    template.innerHTML = html;
+    let trimmed = 0;
+    let padded = 0;
+    Array.from(template.content.querySelectorAll('table')).forEach((table) => {
+        if (table.querySelector('table')) return;
+        const rows = Array.from(table.rows);
+        const occupied: boolean[][] = rows.map(() => []);
+        rows.forEach((row, r) => {
+            const sectionEnd = rows.findIndex((other, i) => i > r && other.parentElement !== row.parentElement);
+            const remaining = (sectionEnd < 0 ? rows.length : sectionEnd) - r;
+            let column = 0;
+            Array.from(row.cells).forEach((cell) => {
+                if (cell.rowSpan > remaining) {
+                    cell.setAttribute('rowspan', String(remaining));
+                    trimmed++;
+                }
+                while (occupied[r][column]) column++;
+                const height = cell.rowSpan === 0 ? remaining : cell.rowSpan;
+                for (let y = r; y < r + height; y++) {
+                    for (let x = column; x < column + cell.colSpan; x++) occupied[y][x] = true;
+                }
+                column += cell.colSpan;
+            });
+        });
+        const columns = Math.max(0, ...occupied.map((row) => row.length));
+        if (columns > 200) return;
+        rows.forEach((row, r) => {
+            // Cells flow into the first free position, so appending fills every blank one in order.
+            const blank = Array.from({ length: columns }, (_, x) => occupied[r][x]).filter((value) => !value).length;
+            const tag = row.parentElement?.tagName === 'THEAD' ? 'th' : 'td';
+            for (let i = 0; i < blank; i++) row.append(template.ownerDocument.createElement(tag));
+            padded += blank;
+        });
+    });
+    return trimmed || padded ? { html: template.innerHTML, trimmed, padded } : { html, trimmed, padded };
+}
+
 export function tableGrid(html: string, tableIndex: number): TableGrid {
     return parseGrid(html, tableIndex).grid;
 }

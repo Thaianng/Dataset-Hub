@@ -16,7 +16,7 @@ import { AnnotationTextInput, AnnotationTextToolbar } from 'components/common/an
 import { annotationHtml, annotationTextHtml, hasAnnotationHtml } from 'components/common/annotation-html';
 import { readTables, updateTableCells, validateTableAttribute } from './table-model';
 import {
-    tableGrid, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
+    tableGrid, repairTableSpans, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
     deleteTableColumn, mergeTableCells, splitTableCell,
 } from './table-grid';
 import TableReferenceImage from './table-reference-image';
@@ -43,6 +43,7 @@ export default function TableAttributeEditor({
     const [selection, setSelection] = useState<number[]>([]);
     const [selecting, setSelecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [repaired, setRepaired] = useState({ trimmed: 0, padded: 0 });
     const editor = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const parsed = useMemo(() => {
@@ -73,10 +74,14 @@ export default function TableAttributeEditor({
     const totalWidth = columnWidths.reduce((sum, width) => sum + width, 0);
 
     const open = (): void => {
-        const html = hasTable ? value : `<table><tbody><tr><td>${hasAnnotationHtml(value) ? annotationHtml(value) :
+        const fixed = hasTable ? repairTableSpans(value) : {
+            html: '', trimmed: 0, padded: 0,
+        };
+        const html = hasTable ? fixed.html : `<table><tbody><tr><td>${hasAnnotationHtml(value) ? annotationHtml(value) :
             annotationTextHtml(value)}</td><td></td></tr><tr><td></td><td></td></tr></tbody></table>`;
         setSource(value); setDraft({ html, changes: {} }); setPast([]);
         setTableIndex(0); setSelection([]); setSelecting(false); setError(null);
+        setRepaired({ trimmed: fixed.trimmed, padded: fixed.padded });
     };
     const close = (): void => {
         setSource(null);
@@ -162,6 +167,17 @@ export default function TableAttributeEditor({
             </div></div>}>
             {error && <Alert type='error' showIcon message={error} />}
             {parsed.problem && <Alert type='error' showIcon message={parsed.problem} />}
+            {(repaired.trimmed > 0 || repaired.padded > 0) && (
+                <Alert
+                    type='info'
+                    showIcon
+                    data-testid='table-spans-repaired'
+                    message={formatMessage(
+                        'HTML gốc lệch cấu trúc nên đã tự chỉnh: cắt {0} ô gộp vượt cuối bảng, thêm {1} ô trống vào hàng thiếu ô. Nội dung không đổi. Nhấn Áp dụng để lưu bản đã chỉnh.',
+                        [String(repaired.trimmed), String(repaired.padded)],
+                    )}
+                />
+            )}
             {stale && <Alert type='error' showIcon message=
                 {translate('Nhãn đã thay đổi. Đóng và mở lại để sửa nội dung mới nhất.')} />}
             <div className='cvat-table-editor-layout'>
