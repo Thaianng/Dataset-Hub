@@ -21142,5 +21142,9 @@
     "Sai ít thì sửa luôn: sửa nhãn, bấm Lưu rồi Duyệt ảnh. Sai nhiều thì mở issue và Từ chối để trả người gán.": {
         "vi": "Sai ít thì sửa luôn: sửa nhãn, bấm Lưu rồi Duyệt ảnh. Sai nhiều thì mở issue và Từ chối để trả người gán.",
         "en": "Small mistakes: fix the labels, Save, then Accept the image. Larger problems: open an issue and Reject to return it to the annotator."
+    },
+    "HTML gốc lệch cấu trúc nên đã tự chỉnh: cắt {0} ô gộp vượt cuối bảng, thêm {1} ô trống vào hàng thiếu ô. Nội dung không đổi. Nhấn Áp dụng để lưu bản đã chỉnh.": {
+        "vi": "HTML gốc lệch cấu trúc nên đã tự chỉnh: cắt {0} ô gộp vượt cuối bảng, thêm {1} ô trống vào hàng thiếu ô. Nội dung không đổi. Nhấn Áp dụng để lưu bản đã chỉnh.",
+        "en": "The source HTML had structural gaps and was adjusted: trimmed {0} merged cell(s) past the end of the table and added {1} empty cell(s) to short rows. Content is unchanged. Apply to save the adjusted table."
     }
 }
