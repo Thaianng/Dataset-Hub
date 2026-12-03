@@ -173,7 +173,8 @@ def update_plan(storage: StorageContext, dataset_id: UUID, body: WorkspaceUpdate
 def apply_plan(storage: StorageContext, dataset_id: UUID, update_id: UUID, plan: UpdatePlan, actor: str) -> None:
     from django.db import transaction
     rebuild_tasks(storage, dataset_id, plan.image_labels, f"update/{update_id}", actor)
-    plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), plan.image_labels)
+    plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), plan.image_labels,
+        storage.database.cvat_label_aliases(dataset_id))
     with transaction.atomic():
         apply_native_tasks(plans)
         storage.database.replace_workspace(dataset_id, f"@update/{update_id}", plan.members, plan.labels, actor)

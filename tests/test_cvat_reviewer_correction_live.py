@@ -151,6 +151,23 @@ def test_reviewer_corrects_submitted_job(partner_accounts: bool) -> None:
         assert frozen.status_code == 403, (frozen.status_code, frozen.text)
         print("PASS 3: after the reviewer accepts, labels are locked at acceptance", flush=True)
 
+        # The administrator accepting the job fixes page 1 in place: the job and both verdicts stay.
+        from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
+        from cvat.apps.dataset_hub.merge_cvat_labels import hub_storage
+        hub_storage()
+        admin_fix = [box(first, label["id"], spec, "blurry"), box(second, label["id"], spec, "clear")]
+        checked(put_shapes(api, job, admin_fix), 200)
+        current = Job.objects.get(pk=job)
+        assert (current.stage, values(api, job)[first]) == ("acceptance", "blurry"), (current.stage, current.state)
+        fingerprints = annotation_fingerprints(current)
+        kept = {row.frame: row.fingerprint for row in HubFrameReview.objects.filter(job_id=job, decision="accepted")}
+        assert kept == {first: fingerprints[first], second: fingerprints[second]}, (kept, fingerprints)
+        reasons = list(HubFrameReviewEvent.objects.filter(job_id=job, decision="corrected", frame=first)
+            .order_by("pk").values_list("reason", flat=True))
+        assert reasons[-1] == "Administrator corrected the labels at acceptance", reasons
+        assert HubFrameProgress.objects.get(job_id=job, frame=first).edited_by == annotator_id
+        print("PASS 3b: an administrator's fix at acceptance keeps the job at acceptance and the images accepted", flush=True)
+
         # Returning for corrections still works: back to validation, open an issue, reject; the annotator edits again.
         checked(api.patch(job_url, json={"stage": "validation", "state": "new"}, timeout=30), 200)
         HubFrameReview.objects.filter(job_id=job, frame=first).delete()

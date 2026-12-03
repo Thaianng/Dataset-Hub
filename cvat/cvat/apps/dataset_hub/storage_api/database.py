@@ -345,6 +345,12 @@ class DatabaseConnector:
     def cvat_project(self, dataset_id: UUID) -> db_cvat.CVATProjectRow | None:
         return db_cvat.project(self._pool, dataset_id)
 
+    def cvat_label_aliases(self, dataset_id: UUID) -> dict[str, str | None]:
+        return db_cvat.label_aliases(self._pool, dataset_id)
+
+    def replace_cvat_label_aliases(self, dataset_id: UUID, aliases: dict[str, str | None], actor: str) -> None:
+        db_cvat.replace_label_aliases(self._pool, dataset_id, aliases, actor)
+
     def cvat_project_dataset(self, project_id: int) -> UUID | None:
         return db_cvat.project_dataset(self._pool, project_id)
 

@@ -10,7 +10,7 @@ from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from storage_api.coco_document import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
-from storage_api.cvat_revert import editable_image_labels, entry_definitions, image_label_document
+from storage_api.cvat_revert import apply_label_aliases, editable_image_labels, entry_definitions, image_label_document
 from storage_api.workspace_models import ImageLabels
 from storage_api.routers.asset_workspace import read_labels
 from storage_api.cvat_content import ensure_content_attributes, ensure_custom_attributes
@@ -78,6 +78,7 @@ def load_documents(
             documents.append(image_label_document(entry, digest))
             scopes.add(entry.task)
             chosen.append(entry)
+    documents = apply_label_aliases(documents, storage.database.cvat_label_aliases(dataset_id))
     return documents, {digest: digest for digest in hashes}, sorted(scopes), entry_definitions(chosen)
 
 
@@ -168,6 +169,44 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     storage.database.finish_cvat_upload(row.task_id)
 
 
+class LabelAliases(BaseModel):
+    """source class name -> CVAT class it is shown as, or None to leave those boxes out of CVAT."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    aliases: dict[str, str | None]
+
+
+@router.get("/v1/datasets/{dataset_id}/cvat/label-aliases", response_model=LabelAliases)
+def get_label_aliases(dataset_id: UUID, request: Request) -> LabelAliases:
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    return LabelAliases(aliases=storage.database.cvat_label_aliases(dataset_id))
+
+
+@router.put("/v1/datasets/{dataset_id}/cvat/label-aliases", response_model=LabelAliases)
+def put_label_aliases(dataset_id: UUID, body: LabelAliases, request: Request) -> LabelAliases:
+    """Replace the dataset's aliases. Targets must be classes of the CVAT project, never another alias."""
+    storage = context(request)
+    require_owner(storage, request, dataset_id)
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(status_code=403, detail="A user identity is required")
+    for source, target in body.aliases.items():
+        if not source.strip() or source != source.strip() or target == source or (target is not None and target != target.strip()):
+            raise HTTPException(status_code=422, detail=f"Alias {source!r} -> {target!r} must use trimmed, different names")
+        if target in body.aliases:
+            raise HTTPException(status_code=422, detail=f"Alias target {target!r} is itself aliased; point {source!r} at the final class")
+    project = storage.database.cvat_project(dataset_id)
+    classes = {label.name for label in configured_cvat().project_labels(project.project_id)} if project is not None else set()
+    missing = sorted({target for target in body.aliases.values() if target is not None} - classes)
+    if missing:
+        raise HTTPException(status_code=422, detail=f"Alias targets are not classes of the CVAT project: {missing}")
+    previous = storage.database.cvat_label_aliases(dataset_id)
+    storage.database.replace_cvat_label_aliases(dataset_id, body.aliases, actor_name(request))
+    storage.database.record_audit(user.user_id, "cvat.label_aliases_updated", dataset_id,
+        {"before": previous, "after": body.aliases})
+    return LabelAliases(aliases=storage.database.cvat_label_aliases(dataset_id))
+
+
 @router.get("/v1/datasets/{dataset_id}/cvat/tasks", response_model=list[CVATTaskRow])
 def list_tasks(dataset_id: UUID, request: Request) -> list[CVATTaskRow]:
     storage = context(request)
@@ -252,6 +291,10 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
         storage.database.release_dataset_version_lock(lock, dataset_id)
 
 
+# These tasks name their classes themselves (fields, OCR, QA) rather than taking them from prelabels.
+CLOSED_SET_EXEMPT = frozenset({"key-information-extraction", "text-recognition", "visual-question-answering"})
+
+
 def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_type: str, labels_requested: list[str], hashes: list[bytes], cvat_user_id: int, actor: str) -> None:
     """Provision one durable batch while the caller holds the dataset lock."""
     from storage_api.cvat_projects import ensure_provision_project
@@ -267,8 +310,15 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             documents, references, label_tasks, definitions = load_documents(storage, dataset_id, task_type, [value.hex() for value in hashes])
             project = storage.database.cvat_project(dataset_id)
             configured = configured_cvat().project_labels(project.project_id) if project is not None else []
-            labels = sorted(set(builtin_labels(task_type)) | set(labels_requested) |
-                {label.name for label in configured} | {category.name for document in documents for category in document.categories})
+            found = {category.name for document in documents for category in document.categories}
+            known = set(builtin_labels(task_type)) | set(labels_requested) | {label.name for label in configured}
+            unknown = sorted(found - known)
+            if configured and unknown and task_type not in CLOSED_SET_EXEMPT:
+                # An agreed class list is not extended by stray prelabel names such as a table column heading.
+                raise CVATAnnotationError(f"Prelabel classes are not in the CVAT project: {', '.join(repr(name) for name in unknown)}. "
+                    "Map each to an existing class (or to none) in the dataset's CVAT label aliases, "
+                    "or name it in the labels field to add it as a new class")
+            labels = sorted(known | found)
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
             # Validate geometry before creating any remote resource.
