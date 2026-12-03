@@ -65,6 +65,7 @@ const actionLabels: Record<string, Message> = {
   "workforce.image_capacity_applied": "Áp dụng hạn mức ảnh",
   "workforce.untouched_transferred": "Chuyển job chưa làm",
   "cvat.assignment_deleted": "Xóa giao việc CVAT",
+  "cvat.label_aliases_updated": "Sửa bảng gộp nhãn CVAT",
   "cvat.task_deleted_externally": "Task CVAT bị xóa bên ngoài",
   "cvat.task_missing_before_delete": "Task CVAT đã mất trước khi xóa",
   "user.cvat_linked": "Liên kết tài khoản CVAT",

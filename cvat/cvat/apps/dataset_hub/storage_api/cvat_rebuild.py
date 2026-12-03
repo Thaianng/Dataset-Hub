@@ -133,7 +133,8 @@ def finish_replacement(storage: StorageContext, replacement: TaskReplacement, la
                 or models.LabeledTrack.objects.filter(job__in=candidate_jobs).exists()):
                 raise CVATError(f"Staged replacement was edited before activation; preserve these annotations before resuming: task_id={current.target_task_id}")
         source = next(row for row in storage.database.cvat_revert_tasks(current.dataset_id) if row.task_id == current.source_task_id)
-        plans = prepare_tasks([source.model_copy(update={"task_id": current.target_task_id, "ready": True})], labels)
+        plans = prepare_tasks([source.model_copy(update={"task_id": current.target_task_id, "ready": True})], labels,
+            storage.database.cvat_label_aliases(current.dataset_id))
         meta = native_meta(current.target_task_id)
         for job in models.Job.objects.filter(segment__task_id=current.target_task_id).select_related("segment__task__data"):
             hashes = {frame_hash(meta.frames[index].name) for index in relative_frames(job)}

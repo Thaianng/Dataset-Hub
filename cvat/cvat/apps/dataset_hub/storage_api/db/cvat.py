@@ -387,3 +387,19 @@ def revert_tasks(pool: ConnectionPool, dataset_id: UUID) -> list[CVATTaskRow]:
     with pool.connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
         rows = cursor.execute("SELECT t.*, p.project_id FROM cvat_tasks t LEFT JOIN cvat_projects p USING(dataset_id) WHERE t.dataset_id=%s ORDER BY task_id", (dataset_id,)).fetchall()
     return [CVATTaskRow.model_validate(row) for row in rows]
+
+
+def label_aliases(pool: ConnectionPool, dataset_id: UUID) -> dict[str, str | None]:
+    with pool.connection() as connection:
+        rows = connection.execute("SELECT source_name, target_name FROM cvat_label_aliases WHERE dataset_id=%s",
+            (dataset_id,)).fetchall()
+    return {source: target for source, target in rows}
+
+
+def replace_label_aliases(pool: ConnectionPool, dataset_id: UUID, aliases: dict[str, str | None], actor: str) -> None:
+    with pool.connection() as connection, connection.transaction():
+        connection.execute("DELETE FROM cvat_label_aliases WHERE dataset_id=%s", (dataset_id,))
+        if aliases:
+            with connection.cursor() as cursor:
+                cursor.executemany("INSERT INTO cvat_label_aliases(dataset_id,source_name,target_name,updated_by) VALUES(%s,%s,%s,%s)",
+                    [(dataset_id, source, target, actor) for source, target in sorted(aliases.items())])

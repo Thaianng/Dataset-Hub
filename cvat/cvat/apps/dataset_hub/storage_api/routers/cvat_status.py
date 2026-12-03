@@ -124,7 +124,7 @@ def frame_shapes(storage: StorageContext, task_id: int, dataset_id: UUID, conten
     if not storage_rows:
         raise HTTPException(404, f"CVAT task {task_id} is not linked to Dataset Hub")
     try:
-        plan = prepare_tasks(storage_rows, {content_hash: labels})[0]
+        plan = prepare_tasks(storage_rows, {content_hash: labels}, storage.database.cvat_label_aliases(dataset_id))[0]
         native = configured_cvat().labels(task_id)
         converted = coco_to_annotations(plan.documents, {content_hash: content_hash}, plan.frames,
             {label.name: label.id for label in native}, storage_rows[0].task, content_attributes(native), named_fields(native),

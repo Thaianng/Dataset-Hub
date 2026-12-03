@@ -1684,6 +1684,18 @@ CREATE TABLE IF NOT EXISTS cvat_projects (
     project_id BIGINT NOT NULL UNIQUE
 );
 
+-- Class names a dataset's labels may carry that CVAT shows under another class (target_name) or not at
+-- all (NULL). Prelabels sometimes name a class by a table column or a numbered paragraph; an alias keeps
+-- the CVAT project to its agreed classes without rewriting the stored annotation sets.
+CREATE TABLE IF NOT EXISTS cvat_label_aliases (
+    dataset_id  UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    source_name TEXT NOT NULL CHECK (source_name <> '' AND source_name = btrim(source_name)),
+    target_name TEXT CHECK (target_name IS NULL OR (target_name <> '' AND target_name <> source_name)),
+    updated_by  TEXT NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (dataset_id, source_name)
+);
+
 CREATE TABLE IF NOT EXISTS cvat_assignment_deletions (
     dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
     phase TEXT NOT NULL CHECK (phase IN ('saving', 'deleting')),

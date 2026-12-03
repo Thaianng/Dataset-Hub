@@ -6,7 +6,7 @@ from hashlib import sha256
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from cvat.apps.engine.models import HubFrameProgress, HubFrameReviewEvent, HubJobProgress, Job
+from cvat.apps.engine.models import HubFrameProgress, HubFrameReview, HubFrameReviewEvent, HubJobProgress, Job
 
 
 class FrameAnnotation(BaseModel):
@@ -62,14 +62,24 @@ def initialize_progress(job: Job) -> HubJobProgress:
 def record_changes(job: Job, before: dict[int, str], actor_id: int) -> None:
     after = saved_frame_hashes(job)
     changed = {frame for frame in before.keys() | after.keys() if before.get(frame) != after.get(frame)}
-    from cvat.apps.dataset_hub.frame_review import invalidate_reviews
-    invalidate_reviews(job, changed, actor_id, "Saved annotations changed")
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, invalidate_reviews
     now = timezone.now()
-    corrected = job.stage == "validation" and job.assignee_id is not None and actor_id != job.assignee_id
+    corrected = job.stage in {"validation", "acceptance"} and job.assignee_id is not None and actor_id != job.assignee_id
+    if job.stage == "acceptance":
+        # Only a Hub administrator may save at acceptance, and that is the person accepting the job: their fix is
+        # the accepted result, so the job stays at acceptance and each changed image keeps its verdict.
+        fingerprints = annotation_fingerprints(job)
+        for decision in HubFrameReview.objects.filter(job=job, frame__in=changed):
+            decision.fingerprint = fingerprints.get(decision.frame, decision.fingerprint)
+            decision.save(update_fields=["fingerprint"])
+    else:
+        invalidate_reviews(job, changed, actor_id, "Saved annotations changed")
     if corrected:
-        # A reviewer fixed the submitted work: the image still counts as the annotator's, and the fix is audited.
+        # A reviewer or the accepting admin fixed the submitted work: the image still counts as the annotator's,
+        # and the fix is audited.
+        reason = "Administrator corrected the labels at acceptance" if job.stage == "acceptance" else "Reviewer corrected the labels"
         HubFrameReviewEvent.objects.bulk_create([HubFrameReviewEvent(job=job, frame=frame, fingerprint=after.get(frame, ""),
-            decision="corrected", reason="Reviewer corrected the labels", actor_id=actor_id,
+            decision="corrected", reason=reason, actor_id=actor_id,
             annotator_id=job.assignee_id) for frame in sorted(changed)])
     editor = job.assignee_id if corrected else actor_id
     HubFrameProgress.objects.bulk_create([

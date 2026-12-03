@@ -115,7 +115,34 @@ def native_meta(task_id: int) -> CVATDataMeta:
         deleted_frames=task.data.deleted_frames)
 
 
-def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]]) -> list[TaskRevert]:
+def apply_label_aliases(documents: list[CocoDocument], aliases: dict[str, str | None]) -> list[CocoDocument]:
+    """Show each class under its CVAT name: rename aliased classes, drop the ones aliased to nothing.
+
+Classes that end up with the same name share one category, so a renamed class and its target are one label."""
+    if not aliases:
+        return documents
+    result: list[CocoDocument] = []
+    for document in documents:
+        names = {category.id: aliases.get(category.name, category.name) for category in document.categories}
+        if all(names[category.id] == category.name for category in document.categories):
+            result.append(document)
+            continue
+        identifiers: dict[str, int] = {}
+        for category in document.categories:
+            name = names[category.id]
+            if name is not None and name not in identifiers:
+                identifiers[name] = category.id
+        result.append(document.model_copy(update={
+            "categories": [CocoCategory(id=identifier, name=name) for name, identifier in identifiers.items()],
+            "annotations": [annotation.model_copy(update={"category_id": identifiers[names[annotation.category_id]]})
+                for annotation in document.annotations
+                if names.get(annotation.category_id, "") is not None and annotation.category_id in names],
+        }))
+    return result
+
+
+def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]],
+                  aliases: dict[str, str | None] | None = None) -> list[TaskRevert]:
     plans: list[TaskRevert] = []
     for row in rows:
         if not row.ready:
@@ -130,7 +157,7 @@ def prepare_tasks(rows: list[CVATTaskRow], labels: dict[str, list[ImageLabels]])
             if entries and all(entry.review_status == "accepted" for entry in entries):
                 approved.add(digest)
             for entry in entries:
-                documents.append(image_label_document(entry, digest))
+                documents.extend(apply_label_aliases([image_label_document(entry, digest)], aliases or {}))
             chosen.extend(entries)
         definitions = entry_definitions(chosen)
         categories = sorted({category.name for document in documents for category in document.categories})

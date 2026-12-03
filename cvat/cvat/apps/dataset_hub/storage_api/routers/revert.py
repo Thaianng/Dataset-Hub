@@ -70,7 +70,7 @@ def revert_workspace(dataset_id: UUID, dataset_version: str, body: RevertRequest
             validate_rebuilds(storage, dataset_id, image_labels)
         storage.database.begin_revert(dataset_id, dataset_version, body.expected_generation)
         rebuild_tasks(storage, dataset_id, image_labels, f"revert/{dataset_version}/{body.expected_generation}", user.display_name)
-        plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), image_labels)
+        plans = prepare_tasks(storage.database.cvat_tasks(dataset_id), image_labels, storage.database.cvat_label_aliases(dataset_id))
         # A failed cross-database operation remains locked and can be explicitly resumed.
         with transaction.atomic():
             apply_native_tasks(plans)
