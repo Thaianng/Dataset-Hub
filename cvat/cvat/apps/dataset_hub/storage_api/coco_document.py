@@ -28,6 +28,8 @@ class CocoImage(BaseModel):
 
     id: int
     file_name: str = Field(min_length=1)
+    # Hub orientation correction of the image these labels were drawn on (internal; never read from uploads).
+    hub_orientation: int = Field(default=1, ge=1, le=8, exclude=True)
 
 
 class CocoCategory(BaseModel):

@@ -65,6 +65,20 @@ def filter_jobs(queryset: QuerySet, native_queryset: QuerySet, roles: dict[int, 
     return native_queryset.exclude(segment__task_id__in=roles) | queryset.filter(segment__task_id__in=readable).distinct()
 
 
+def labels_editable(user, job, administrator: bool) -> bool:
+    """Who may change a team job's labels now: the annotator while annotating, its reviewers while annotating or
+    reviewing (they fix in place), and Hub administrators at any stage, acceptance included."""
+    if administrator:
+        return True
+    from cvat.apps.dataset_hub.workforce_review import team_for_job
+    job_team = team_for_job(job)
+    reviewer = job_team is not None and user.pk in job_team.reviewers
+    allowed = not job.hub_retired and ((job.stage == "annotation" and (job.assignee_id == user.pk or reviewer))
+        or (job.stage == "validation" and reviewer))
+    initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
+    return allowed or (initial and user.is_superuser)
+
+
 def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int], Response]) -> Callable[[GenericViewSet, Request, int], Response]:
     """Reject saves from editors opened before a revert, under the native task lock."""
     from functools import wraps
@@ -120,16 +134,7 @@ def guard_workspace_annotations(handler: Callable[[GenericViewSet, Request, int]
                     if isinstance(resource, models.Job):
                         checked = checked.filter(pk=resource.pk)
                     for job in checked:
-                        if administrator:
-                            continue
-                        from cvat.apps.dataset_hub.workforce_review import team_for_job
-                        job_team = team_for_job(job)
-                        reviewer = job_team is not None and request.user.pk in job_team.reviewers
-                        # Reviewers may correct a submitted job in place; returning it to the annotator stays available.
-                        allowed = not job.hub_retired and ((job.stage == "annotation" and (job.assignee_id == request.user.pk or reviewer))
-                            or (job.stage == "validation" and reviewer))
-                        initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
-                        if not allowed and not (initial and request.user.is_superuser):
+                        if not labels_editable(request.user, job, administrator):
                             raise PermissionDenied("Labels are locked for this review stage. Return the job for corrections before editing.")
             from cvat.apps.dataset_hub.workforce_progress import initialize_progress, saved_frame_hashes, record_changes
             tracked = models.Job.objects.filter(segment__task_id=task_id, type="annotation", assignee_id__isnull=False).select_related("segment")

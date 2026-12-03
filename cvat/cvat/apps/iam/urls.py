@@ -23,6 +23,7 @@ from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
 from cvat.apps.dataset_hub.frame_review_views import frame_review
+from cvat.apps.dataset_hub.frame_orientation import frame_orientation
 from cvat.apps.dataset_hub.work_notification_views import inbox, read_notification, read_inbox
 from cvat.apps.dataset_hub.partner_views import partners, engagements, manage_engagement, person_quota
 from cvat.apps.dataset_hub.partner_activity import engagement_activity
@@ -93,6 +94,7 @@ urlpatterns = [
     path("auth/", include(urlpatterns)),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/progress", frame_progress),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/review", frame_review),
+    path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/orientation", frame_orientation),
     path("dataset-hub/v1/work-notifications", inbox),
     path("dataset-hub/v1/work-notifications/read", read_inbox),
     path("dataset-hub/v1/work-notifications/<int:notification_id>/read", read_notification),

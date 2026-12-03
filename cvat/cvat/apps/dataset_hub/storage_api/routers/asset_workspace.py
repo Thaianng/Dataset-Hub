@@ -17,6 +17,7 @@ from storage_api.cvat_client import CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.asset_workspace import WorkspaceAsset
 from storage_api.deps import Sha256Path, StorageContext, context, current_user, require_owner
+from storage_api.image_orientation import label_orientation
 from storage_api.errors import AnnotationPreviewError, CursorValidationError, ObjectIntegrityError, ObjectMissingError, ObjectTooLargeError
 from storage_api.models import AnnotationSetSearchRequest
 from storage_api.routers.versions import _annotation_set_from_snapshot, _require_version_by_dataset
@@ -108,7 +109,7 @@ def read_labels(storage: StorageContext, assets: list[WorkspaceAsset], descripto
                     continue
                 result[content_hash].append(ImageLabels(**image_revision(row).model_dump(),
                     annotation_format=row.annotation_format, label=entry.label,
-                    attribute_definitions=definitions))
+                    attribute_definitions=definitions, image_orientation=label_orientation(row.metadata, content_hash)))
             missing = {asset.content_sha256 for asset in members} - found
             if missing:
                 raise HTTPException(422, f"Stored labels do not contain the linked image references: annotation_set_id={annotation_id}, hashes={sorted(missing)}")

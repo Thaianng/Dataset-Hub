@@ -1093,7 +1093,7 @@ class ZipChunkWriter(IChunkWriter):
                     # and original files will be added to the archive (without applied rotation)
                     # that is why we need the second part of the condition
                     if isinstance(image, Image.Image) and (
-                        has_exif_rotation(image) or image.format == "TIFF"
+                        has_exif_rotation(image) or image.format == "TIFF" or image.info.get("hub_oriented")
                     ):
                         output = io.BytesIO()
                         rot_image = ImageOps.exif_transpose(image)

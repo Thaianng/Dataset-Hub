@@ -5,6 +5,7 @@ import hashlib
 import json
 from uuid import UUID, uuid4
 
+from storage_api.image_orientation import METADATA_KEY as ORIENTATION_KEY
 from storage_api.annotation import commit_annotation
 from storage_api.cvat_label_bundle import LABEL_PARTITION_REVISION, partition_labels
 from storage_api.cvat_content import content_attributes, named_fields
@@ -72,8 +73,11 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         raise CVATAnnotationError(f"Task {row.task_id}: CVAT label attribute is invalid: {error}") from error
     active = storage.database.active_dataset_image_hashes(row.dataset_id, storage.database.cvat_task_assets(row.task_id))
     known = {entry.job_id: entry for entry in storage.database.cvat_job_sync(row.task_id)}
-    from cvat.apps.engine.models import Job
+    from cvat.apps.engine.models import Image, Job
     retired = list(Job.objects.filter(segment__task_id=row.task_id, hub_retired=True).values_list("pk", flat=True))
+    # Checkpoints record the corrected orientation their labels were drawn with.
+    oriented = {frame_hash(path): orientation for path, orientation in Image.objects.filter(data__task__id=row.task_id)
+        .exclude(hub_orientation=1).values_list("path", "hub_orientation")}
     if set(known) - {job.id for job in jobs} - set(retired):
         raise CVATError(f"Task {row.task_id}: a synchronized job was removed; reconcile its annotations before creating versions")
     checkpoints: list[CVATJobCheckpoint] = []
@@ -108,7 +112,9 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
                 original_name=original_name, landing_key=key, created_by=created_by,
                 assets=hashes, metadata={"cvat_staged_snapshot": True, "cvat_pending_snapshot": True,
                     "cvat_bundle_id": str(bundle_id), "cvat_bundle_anchor": not identifiers, "cvat_task_id": row.task_id, "cvat_job_id": job.id,
-                    "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state},
+                    "cvat_revision": revision, "cvat_stage": job.stage, "cvat_state": job.state,
+                    **({ORIENTATION_KEY: {digest: oriented[digest] for digest in sorted(hashes) if digest in oriented}}
+                       if oriented.keys() & set(hashes) else {})},
             ), storage.settings.max_annotation_bytes, "accepted" if approved else "pending")
             identifiers.append(result.annotation_set.annotation_set_id)
         checkpoints.append(CVATJobCheckpoint(job_id=job.id, revision=revision, approved=approved,

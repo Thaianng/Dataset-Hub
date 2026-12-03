@@ -209,6 +209,7 @@ def _freeze_version_from_members(
         seq_watermark=watermark,
         members_uri=members_uri,
         annotation_set_lookup=lambda ids: database.annotation_sets_snapshot(list(ids)),
+        image_orientations=database.image_orientations(request.dataset_id),
     )
 
     state = build_dataset_state(database, request.dataset_id, artifacts.members_table)

@@ -132,6 +132,8 @@ def finish_replacement(storage: StorageContext, replacement: TaskReplacement, la
                 or models.LabeledImage.objects.filter(job__in=candidate_jobs).exists()
                 or models.LabeledTrack.objects.filter(job__in=candidate_jobs).exists()):
                 raise CVATError(f"Staged replacement was edited before activation; preserve these annotations before resuming: task_id={current.target_task_id}")
+        from cvat.apps.dataset_hub.frame_orientation import sync_task_orientations
+        sync_task_orientations(storage, current.dataset_id, current.target_task_id)
         source = next(row for row in storage.database.cvat_revert_tasks(current.dataset_id) if row.task_id == current.source_task_id)
         plans = prepare_tasks([source.model_copy(update={"task_id": current.target_task_id, "ready": True})], labels,
             storage.database.cvat_label_aliases(current.dataset_id))

@@ -6,7 +6,10 @@ import json
 import zipfile
 from collections.abc import Callable
 
-from storage_api.dataset_export_plan import ExportPlan
+from PIL import Image
+
+from storage_api.dataset_export_plan import ExportFile, ExportPlan
+from storage_api.image_orientation import orient_image
 from storage_api.s3 import S3Connector
 
 PART_BYTES = 64 * 1024 * 1024
@@ -58,13 +61,41 @@ class S3ZipWriter(io.RawIOBase):
         return self.offset
 
 
+def corrected_image(s3: S3Connector, item: ExportFile) -> bytes:
+    """The stored image, verified, with its EXIF orientation and Hub correction written into the pixels."""
+    content = b"".join(s3.read_range(item.s3_bucket,item.s3_key,offset,min(READ_BYTES,item.size_bytes-offset))
+                       for offset in range(0,item.size_bytes,READ_BYTES))
+    if hashlib.sha256(content).hexdigest() != item.content_sha256:
+        raise ValueError(f"Checksum không khớp: path={item.path}, expected={item.content_sha256}")
+    with Image.open(io.BytesIO(content)) as stored:
+        stored.load()
+        shown = orient_image(stored, item.orientation)
+    output = io.BytesIO()
+    kind = shown.format or "PNG"
+    if kind == "JPEG":
+        shown.save(output, format=kind, quality=95, subsampling=0, icc_profile=stored.info.get("icc_profile"))
+    elif kind == "TIFF":
+        shown.save(output, format=kind, compression="tiff_lzw")
+    else:
+        shown.save(output, format=kind)
+    return output.getvalue()
+
+
 def build_zip(s3: S3Connector, key: str, plan: ExportPlan, progress: Callable[[int,int],None]) -> int:
     writer = S3ZipWriter(s3,key)
     processed_bytes = 0
     try:
         with zipfile.ZipFile(writer,"w",allowZip64=True) as archive:
+            corrected: dict[str, tuple[str, int]] = {}
             for position,item in enumerate(plan.files,1):
                 progress(position-1,processed_bytes)
+                if item.annotation_set_id is None and item.orientation != 1:
+                    content = corrected_image(s3, item)
+                    archive.writestr(zipfile.ZipInfo(item.path), content, compress_type=zipfile.ZIP_STORED)
+                    corrected[item.path] = (hashlib.sha256(content).hexdigest(), len(content))
+                    processed_bytes += item.size_bytes
+                    progress(position,processed_bytes)
+                    continue
                 info = zipfile.ZipInfo(item.path)
                 info.file_size = item.size_bytes
                 info.compress_type = zipfile.ZIP_STORED if item.annotation_set_id is None else zipfile.ZIP_DEFLATED
@@ -83,7 +114,9 @@ def build_zip(s3: S3Connector, key: str, plan: ExportPlan, progress: Callable[[i
                     raise ValueError(f"Checksum không khớp: path={item.path}, expected={item.content_sha256}, actual={digest.hexdigest()}")
                 progress(position,processed_bytes)
             public_plan = plan.model_dump(mode="json",exclude={"files"})
-            public_plan["files"] = [item.model_dump(mode="json",exclude={"s3_bucket","s3_key"}) for item in plan.files]
+            public_plan["files"] = [item.model_copy(update=dict(zip(("exported_sha256","exported_size_bytes"),corrected[item.path])))
+                .model_dump(mode="json",exclude={"s3_bucket","s3_key"}) if item.path in corrected
+                else item.model_dump(mode="json",exclude={"s3_bucket","s3_key"}) for item in plan.files]
             archive.writestr("manifest.json",json.dumps(public_plan,ensure_ascii=False),compress_type=zipfile.ZIP_DEFLATED)
             if plan.kie_schemas is not None:
                 archive.writestr("kie-schemas.json", plan.kie_schemas.model_dump_json(indent=2), compress_type=zipfile.ZIP_DEFLATED)

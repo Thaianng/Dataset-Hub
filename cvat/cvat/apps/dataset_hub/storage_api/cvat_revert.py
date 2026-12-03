@@ -87,7 +87,8 @@ def image_label_document(entry: ImageLabels, digest: str) -> CocoDocument:
         categories = [CocoCategory(id=index, name=value.category_name) for index, value in enumerate(parsed.annotations)]
     else:
         raise CVATAnnotationError(f"Cannot edit task={entry.task}, format={entry.annotation_format} in CVAT; upload its recommended template format")
-    return CocoDocument(images=[CocoImage(id=0, file_name=digest)], annotations=annotations, categories=categories)
+    return CocoDocument(images=[CocoImage(id=0, file_name=digest, hub_orientation=entry.image_orientation)],
+        annotations=annotations, categories=categories)
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,8 @@ def native_meta(task_id: int) -> CVATDataMeta:
     if task.media_type != "image" or task.mode != "annotation":
         raise CVATAnnotationError(f"Dataset Hub requires an image annotation task: task_id={task_id}, media_type={task.media_type}, mode={task.mode}")
     images = task.data.images.order_by("frame")
-    return CVATDataMeta(frames=[CVATFrame(name=image.path, width=image.width, height=image.height) for image in images],
+    return CVATDataMeta(frames=[CVATFrame(name=image.path, width=image.width, height=image.height,
+        orientation=image.hub_orientation) for image in images],
         deleted_frames=task.data.deleted_frames)
 
 
