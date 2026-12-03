@@ -27,6 +27,7 @@ COPY --chown=django:django cvat/cvat/apps/engine/views.py /opt/cvat/cvat/apps/en
 COPY --chown=django:django cvat/cvat/apps/engine/background.py /opt/cvat/cvat/apps/engine/background.py
 COPY --chown=django:django cvat/components/analytics/clickhouse/init.py /opt/cvat/components/analytics/clickhouse/init.py
 COPY --chown=django:django cvat/cvat/apps/engine/media_extractors.py /opt/cvat/cvat/apps/engine/media_extractors.py
+COPY --chown=django:django cvat/cvat/apps/engine/cache.py /opt/cvat/cvat/apps/engine/cache.py
 COPY --chown=django:django cvat/utils/dataset_manifest/utils.py /opt/cvat/utils/dataset_manifest/utils.py
 COPY --chown=django:django cvat/cvat/utils/django_database/utils.py /opt/cvat/cvat/utils/django_database/utils.py
 COPY --chown=django:django cvat/cvat/apps/engine/admin.py /opt/cvat/cvat/apps/engine/admin.py
