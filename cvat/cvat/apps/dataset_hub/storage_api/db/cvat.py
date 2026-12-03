@@ -403,3 +403,25 @@ def replace_label_aliases(pool: ConnectionPool, dataset_id: UUID, aliases: dict[
             with connection.cursor() as cursor:
                 cursor.executemany("INSERT INTO cvat_label_aliases(dataset_id,source_name,target_name,updated_by) VALUES(%s,%s,%s,%s)",
                     [(dataset_id, source, target, actor) for source, target in sorted(aliases.items())])
+
+
+def image_orientations(pool: ConnectionPool, dataset_id: UUID, content_hashes: list[bytes] | None = None) -> dict[str, int]:
+    """content_sha256 hex -> orientation for the dataset's corrected images (all of them when no hashes are given)."""
+    with pool.connection() as connection:
+        if content_hashes is None:
+            rows = connection.execute("SELECT encode(content_sha256,'hex'), orientation FROM image_orientations WHERE dataset_id=%s",
+                (dataset_id,)).fetchall()
+        else:
+            rows = connection.execute("SELECT encode(content_sha256,'hex'), orientation FROM image_orientations "
+                "WHERE dataset_id=%s AND content_sha256 = ANY(%s)", (dataset_id, content_hashes)).fetchall()
+    return {str(digest): int(orientation) for digest, orientation in rows}
+
+
+def set_image_orientation(pool: ConnectionPool, dataset_id: UUID, content_hash: bytes, orientation: int, actor: str) -> None:
+    with pool.connection() as connection, connection.transaction():
+        if orientation == 1:
+            connection.execute("DELETE FROM image_orientations WHERE dataset_id=%s AND content_sha256=%s", (dataset_id, content_hash))
+        else:
+            connection.execute("INSERT INTO image_orientations(dataset_id,content_sha256,orientation,updated_by) VALUES(%s,%s,%s,%s) "
+                "ON CONFLICT (dataset_id,content_sha256) DO UPDATE SET orientation=EXCLUDED.orientation, "
+                "updated_by=EXCLUDED.updated_by, updated_at=now()", (dataset_id, content_hash, orientation, actor))

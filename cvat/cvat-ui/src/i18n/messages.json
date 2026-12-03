@@ -21150,5 +21150,37 @@
     "Sửa bảng gộp nhãn CVAT": {
         "vi": "Sửa bảng gộp nhãn CVAT",
         "en": "Edit CVAT label aliases"
+    },
+    "Hướng ảnh": {
+        "vi": "Hướng ảnh",
+        "en": "Image orientation"
+    },
+    "Xoay ảnh gốc 90° sang phải": {
+        "vi": "Xoay ảnh gốc 90° sang phải",
+        "en": "Rotate the stored image 90° clockwise"
+    },
+    "Xoay ảnh gốc 90° sang trái": {
+        "vi": "Xoay ảnh gốc 90° sang trái",
+        "en": "Rotate the stored image 90° counter-clockwise"
+    },
+    "Lật ngang (ảnh bị soi gương trái–phải)": {
+        "vi": "Lật ngang (ảnh bị soi gương trái–phải)",
+        "en": "Flip horizontally (image mirrored left to right)"
+    },
+    "Lật dọc (ảnh bị lộn ngược từ trên xuống)": {
+        "vi": "Lật dọc (ảnh bị lộn ngược từ trên xuống)",
+        "en": "Flip vertically (image mirrored top to bottom)"
+    },
+    "Sửa luôn ảnh gốc cho mọi job và bản xuất dataset; box trên ảnh xoay theo.": {
+        "vi": "Sửa luôn ảnh gốc cho mọi job và bản xuất dataset; box trên ảnh xoay theo.",
+        "en": "Changes the image for every job and dataset export; boxes on it turn with it."
+    },
+    "Hãy Save nhãn trước khi sửa hướng ảnh: trang sẽ tải lại sau khi xoay.": {
+        "vi": "Hãy Save nhãn trước khi sửa hướng ảnh: trang sẽ tải lại sau khi xoay.",
+        "en": "Save your labels before turning the image: the page reloads afterwards."
+    },
+    "Sửa hướng ảnh gốc": {
+        "vi": "Sửa hướng ảnh gốc",
+        "en": "Correct image orientation"
     }
 }

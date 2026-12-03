@@ -39,6 +39,11 @@ class ExportFile(BaseModel):
     task: str | None
     annotation_format: str | None
     references: list[ExportReference]
+    # Images: orientation correction written into the archive's pixels (1 = the stored file as it is).
+    orientation: int = Field(default=1, ge=1, le=8)
+    # Set when the archive holds corrected pixels instead of the stored file.
+    exported_sha256: Sha256Hex | None = None
+    exported_size_bytes: int | None = None
 
 
 class ExportPlan(BaseModel):
@@ -70,8 +75,10 @@ def live_files(storage: StorageContext, dataset_id: UUID) -> list[ExportFile]:
                     b.size_bytes, b.s3_bucket, b.s3_key, NULL::uuid AS annotation_set_id,
                     NULL::text AS task, NULL::text AS annotation_format, '[]'::jsonb AS references,
                     CASE b.kind WHEN 'audio' THEN 'audio/' ELSE 'images/' END
-                        || coalesce(a.original_path,a.original_name) AS path, b.mime
+                        || coalesce(a.original_path,a.original_name) AS path, b.mime,
+                    coalesce(o.orientation, 1) AS orientation
                 FROM image_aliases a JOIN blobs b USING(content_sha256)
+                LEFT JOIN image_orientations o ON o.dataset_id=a.dataset_id AND o.content_sha256=a.content_sha256
                 WHERE a.dataset_id=%s AND a.discarded_at IS NULL AND a.superseded_by IS NULL AND b.status='active'
                 ORDER BY a.content_sha256,a.ingested_at DESC,a.alias_id DESC
             """, (dataset_id,)).fetchall()
@@ -103,6 +110,9 @@ def frozen_files(storage: StorageContext, dataset_id: UUID, version: str) -> lis
         raise ValueError(f"Version thiếu mô tả bộ nhãn: dataset={dataset_id}, version={version}")
     files: list[ExportFile] = []
     annotation_ids: set[UUID] = set()
+    oriented = manifest.get("image_orientations") or {}
+    if not isinstance(oriented, dict):
+        raise ValueError(f"Version has invalid image orientations: dataset={dataset_id}, version={version}")
     table = storage.iceberg.dataset_state_table()
     if table.snapshot_by_id(snapshot_id) is None:
         raise ValueError(f"Không tìm thấy snapshot Iceberg: {snapshot_id}")
@@ -116,7 +126,8 @@ def frozen_files(storage: StorageContext, dataset_id: UUID, version: str) -> lis
                 original_name=member.original_name, original_path=member.original_path,
                 content_sha256=member.content_sha256.hex(), size_bytes=member.size_bytes,
                 s3_bucket=member.s3_bucket,s3_key=member.s3_key, annotation_set_id=None,
-                task=None,annotation_format=None,references=[],mime=member.mime))
+                task=None,annotation_format=None,references=[],mime=member.mime,
+                orientation=oriented.get(member.content_sha256.hex(), 1)))
     for identifier in sorted(annotation_ids):
         descriptor = snapshots.get(str(identifier))
         if not isinstance(descriptor, dict):

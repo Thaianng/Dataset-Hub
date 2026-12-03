@@ -218,6 +218,7 @@ def build_manifest(
     members_uri: str,
     annotation_set_lookup: Callable[[set[UUID]], dict[str, dict[str, JsonValue]]],
     max_members: int = MAX_MEMBERS_IN_MEMORY,
+    image_orientations: dict[str, int] | None = None,
 ) -> ManifestArtifacts:
     (
         members_table,
@@ -232,6 +233,9 @@ def build_manifest(
     # Snapshot metadata for every annotation set so a frozen version remains
     # readable without joining back to the live registry.
     annotation_sets_snapshot = annotation_set_lookup(annotation_set_ids)
+    # Corrected orientations are pinned with the version, so exporting it later writes the same pixels.
+    members_hashes = {value.hex() for value in members_table.column("content_sha256").to_pylist()} if image_orientations else set()
+    pinned = {digest: value for digest, value in sorted((image_orientations or {}).items()) if digest in members_hashes}
     document = {
         "format": MANIFEST_FORMAT,
         "dataset_name": dataset_name,
@@ -246,6 +250,7 @@ def build_manifest(
         "members_uri": members_uri,
         "members_columns": ["seq", "content_sha256", "split", "annotation_set_ids"],
         "annotation_sets_snapshot": annotation_sets_snapshot,
+        **({"image_orientations": pinned} if pinned else {}),
         "manifest_sha256": manifest_sha256.hex(),
         "manifest_sha256_algorithm": INTEGRITY_DIGEST_ALGORITHM,
         "content_digest": content_digest.hex(),

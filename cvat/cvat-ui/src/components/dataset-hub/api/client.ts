@@ -1746,6 +1746,16 @@ export async function getFrameReview(job: number, frame: number, signal: AbortSi
   return review;
 }
 
+export type ImageOrientationOperation = "rotate_clockwise" | "rotate_counterclockwise" | "flip_horizontal" | "flip_vertical";
+
+/** Turns the stored image as shown in every job and export; labels and issues on it move with it. */
+export function correctImageOrientation(job: number, frame: number, operation: ImageOrientationOperation):
+Promise<{ orientation: number; width: number; height: number }> {
+  return request(`/v1/cvat/jobs/${job}/frames/${frame}/orientation`, {
+    method: "POST", body: JSON.stringify({ operation }),
+  });
+}
+
 export function saveFrameReview(job: number, frame: number, revision: string,
   action: "accepted" | "rejected" | "approve_all"): Promise<FrameReview> {
   return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, {

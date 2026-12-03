@@ -738,6 +738,8 @@ class Image(models.Model):
     height = models.PositiveIntegerField()
     is_placeholder = models.BooleanField(default=False)
     real_frame = models.PositiveIntegerField(default=0)
+    # Dataset Hub orientation correction (EXIF code, applied after the file's own EXIF); width/height are as shown.
+    hub_orientation = models.PositiveSmallIntegerField(default=1, db_default=1)
     related_files: models.manager.RelatedManager[RelatedFile]
 
     class Meta:

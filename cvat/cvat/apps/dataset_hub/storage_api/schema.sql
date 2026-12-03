@@ -1696,6 +1696,17 @@ CREATE TABLE IF NOT EXISTS cvat_label_aliases (
     PRIMARY KEY (dataset_id, source_name)
 );
 
+-- Orientation corrections for images stored rotated or mirrored (EXIF orientation codes, applied after the
+-- file's own EXIF). Labels are drawn on the corrected image; exports write corrected pixels. 1 has no row.
+CREATE TABLE IF NOT EXISTS image_orientations (
+    dataset_id     UUID NOT NULL REFERENCES datasets(dataset_id) ON DELETE CASCADE,
+    content_sha256 BYTEA NOT NULL CHECK (octet_length(content_sha256) = 32),
+    orientation    SMALLINT NOT NULL CHECK (orientation BETWEEN 2 AND 8),
+    updated_by     TEXT NOT NULL,
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (dataset_id, content_sha256)
+);
+
 CREATE TABLE IF NOT EXISTS cvat_assignment_deletions (
     dataset_id UUID PRIMARY KEY REFERENCES datasets(dataset_id) ON DELETE CASCADE,
     phase TEXT NOT NULL CHECK (phase IN ('saving', 'deleting')),

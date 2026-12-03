@@ -638,6 +638,31 @@ class MediaCache:
     def read_raw_images(
         db_task: models.Task, frame_ids: Sequence[int], *, decode: bool = True
     ) -> Generator[tuple[PIL.Image.Image | str, str], None, None]:
+        """Decoded frames are shown as Dataset Hub orients them; undecoded files stay as stored (backups)."""
+        frames = MediaCache._read_stored_images(db_task, frame_ids, decode=decode)
+        if not decode or db_task.dimension != models.DimensionType.DIM_2D:
+            yield from frames
+            return
+        oriented = dict(
+            db_task.require_data().images.filter(frame__in=frame_ids)
+            .exclude(hub_orientation=1).values_list("frame", "hub_orientation")
+        )
+        if not oriented:
+            yield from frames
+            return
+        from storage_api.image_orientation import orient_image
+
+        for frame_id, (image, path) in zip(frame_ids, frames):
+            if frame_id in oriented:
+                image = orient_image(image, oriented[frame_id])
+                # Tells the original-quality chunk writer to encode these pixels instead of copying the file.
+                image.info["hub_oriented"] = True
+            yield image, path
+
+    @staticmethod
+    def _read_stored_images(
+        db_task: models.Task, frame_ids: Sequence[int], *, decode: bool = True
+    ) -> Generator[tuple[PIL.Image.Image | str, str], None, None]:
         db_data = db_task.require_data()
         manifest_path = db_data.get_manifest_path()
 

@@ -351,6 +351,12 @@ class DatabaseConnector:
     def replace_cvat_label_aliases(self, dataset_id: UUID, aliases: dict[str, str | None], actor: str) -> None:
         db_cvat.replace_label_aliases(self._pool, dataset_id, aliases, actor)
 
+    def image_orientations(self, dataset_id: UUID, content_hashes: list[bytes] | None = None) -> dict[str, int]:
+        return db_cvat.image_orientations(self._pool, dataset_id, content_hashes)
+
+    def set_image_orientation(self, dataset_id: UUID, content_hash: bytes, orientation: int, actor: str) -> None:
+        db_cvat.set_image_orientation(self._pool, dataset_id, content_hash, orientation, actor)
+
     def cvat_project_dataset(self, project_id: int) -> UUID | None:
         return db_cvat.project_dataset(self._pool, project_id)
 

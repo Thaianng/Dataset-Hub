@@ -26,6 +26,8 @@ class CVATFrame(BaseModel):
     name: str
     width: int = Field(gt=0)
     height: int = Field(gt=0)
+    # Hub orientation correction the frame is shown with; width and height are as shown.
+    orientation: int = Field(default=1, ge=1, le=8)
 
 
 class CVATDataMeta(BaseModel):
@@ -408,12 +410,54 @@ def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
     return CocoGeometry(left, top, right, bottom, area, polygons)
 
 
+def reorient_documents(documents: list[CocoDocument], references: dict[str, str], frames: list[CVATFrame]) -> list[CocoDocument]:
+    """Move labels drawn on an image shown with one orientation onto the frame as CVAT shows it now."""
+    from storage_api.image_orientation import OrientationError, bbox, between, shape_geometry
+
+    shown = {frame_hash(frame.name): frame for frame in frames}
+    result: list[CocoDocument] = []
+    for document in documents:
+        moves = {}
+        for image in document.images:
+            frame = shown.get(references.get(image.file_name, ""))
+            if frame is not None and image.hub_orientation != frame.orientation:
+                # The labels' own frame has the target frame's size, sides swapped when the two turn differently.
+                drawn = between(frame.orientation, image.hub_orientation, frame.width, frame.height).output_size
+                moves[image.id] = between(image.hub_orientation, frame.orientation, *drawn)
+        if not moves:
+            result.append(document)
+            continue
+        annotations = []
+        for annotation in document.annotations:
+            move = moves.get(annotation.image_id)
+            if move is None:
+                annotations.append(annotation)
+                continue
+            if isinstance(annotation.segmentation, dict):
+                raise CVATAnnotationError(f"Cannot turn an RLE segmentation to the corrected image orientation: id={annotation.id}")
+            try:
+                geometry = None if annotation.cvat_geometry is None else [item.model_copy(update=dict(zip(("points", "rotation"),
+                    shape_geometry(item.type, list(item.points), item.rotation, move)))) for item in annotation.cvat_geometry]
+            except OrientationError as error:
+                raise CVATAnnotationError(f"{error}: annotation_id={annotation.id}") from error
+            annotations.append(annotation.model_copy(update={
+                "bbox": None if annotation.bbox is None else bbox(list(annotation.bbox), move),
+                "segmentation": None if annotation.segmentation is None else [move.points(list(polygon)) for polygon in annotation.segmentation],
+                "cvat_geometry": geometry,
+            }))
+        images = [image.model_copy(update={"hub_orientation": shown[references[image.file_name]].orientation})
+                  if image.id in moves else image for image in document.images]
+        result.append(document.model_copy(update={"images": images, "annotations": annotations}))
+    return result
+
+
 def coco_to_annotations(
     documents: list[CocoDocument], references: dict[str, str], frames: list[CVATFrame],
     labels: dict[str, int], task: str, content_attributes: dict[str, int], fields: dict[str, CVATField],
     custom: CustomSpecs | None = None,
 ) -> CVATAnnotations:
     """Restore spatial KIE and legacy page fields through the same native Save payload."""
+    documents = reorient_documents(documents, references, frames)
     shapes = coco_to_shapes(documents, references, frames, labels, task, content_attributes, fields, custom)
     field_labels = {field.key: name for name, field in fields.items()}
     positions = {frame_hash(frame.name): index for index, frame in enumerate(frames)}

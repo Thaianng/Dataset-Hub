@@ -128,6 +128,20 @@ def rewrite_record(
     return result
 
 
+def shown_images(images: dict[str, NormalizationImage], metadata: dict[str, JsonValue]) -> dict[str, NormalizationImage]:
+    """Labels drawn on a corrected image (recorded in their metadata) have the corrected image's size."""
+    from storage_api.image_orientation import label_orientation, mapping
+
+    result = {}
+    for digest, image in images.items():
+        orientation = label_orientation(metadata, digest)
+        if orientation != 1 and image.width is not None and image.height is not None:
+            width, height = mapping(orientation, image.width, image.height).output_size
+            image = image.model_copy(update={"width": width, "height": height})
+        result[digest] = image
+    return result
+
+
 def rewrite_coco(
     content: bytes, resolved: dict[str, str], images: dict[str, NormalizationImage]
 ) -> bytes:
@@ -234,7 +248,7 @@ def normalize_annotation(
 ) -> NormalizedAnnotation:
     label_scope = "page"
     if annotation_format == "coco":
-        canonical = rewrite_coco(content, resolved, images)
+        canonical = rewrite_coco(content, resolved, shown_images(images, metadata))
         try:
             definitions = coco_definitions(JSON_OBJECT.validate_json(canonical))
         except AttributeValueError as error:

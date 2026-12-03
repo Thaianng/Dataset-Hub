@@ -37,6 +37,8 @@ class ImageLabels(ImageRevision):
     label: JsonValue
     # {label name: [attribute definition]} recorded when the annotation set was stored.
     attribute_definitions: dict[str, JsonValue] | None = None
+    # Orientation correction of the image these labels were drawn on (CVAT checkpoints record it).
+    image_orientation: int = 1
 
 
 class ImageSummary(BaseModel):

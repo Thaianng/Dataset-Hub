@@ -10,6 +10,7 @@ from storage_api.native_database import NativeDatabaseRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from storage_api.coco_document import CocoAnnotation, CocoCategory, CocoDocument, CocoImage
+from storage_api.cvat_revert import native_meta
 from storage_api.cvat_revert import apply_label_aliases, editable_image_labels, entry_definitions, image_label_document
 from storage_api.workspace_models import ImageLabels
 from storage_api.routers.asset_workspace import read_labels
@@ -139,7 +140,10 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     else:
         request_id = row.request_id
     client.wait_for_request(request_id)
-    meta = CVATDataMeta.model_validate_json(client.request("GET", f"tasks/{row.task_id}/data/meta", None).content)
+    # Images already corrected in this dataset are shown corrected before any label lands on them.
+    from cvat.apps.dataset_hub.frame_orientation import sync_task_orientations
+    sync_task_orientations(storage, row.dataset_id, row.task_id)
+    meta = native_meta(row.task_id)
     documents, references, label_tasks, definitions = load_documents(storage, row.dataset_id, row.task, [frame_hash(frame.name) for frame in meta.frames])
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
@@ -323,8 +327,12 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")
             # Validate geometry before creating any remote resource.
             dimensions = storage.database.image_dimensions(hashes)
+            orientations = storage.database.image_orientations(dataset_id, hashes)
             from storage_api.cvat_annotations import CVATFrame
-            frames = [CVATFrame(name=value.hex(), width=dimensions[value.hex()][0], height=dimensions[value.hex()][1]) for value in hashes]
+            from storage_api.image_orientation import mapping
+            frames = [CVATFrame(name=value.hex(), orientation=orientations.get(value.hex(), 1),
+                width=(size := mapping(orientations.get(value.hex(), 1), *dimensions[value.hex()]).output_size)[0], height=size[1])
+                for value in hashes]
             coco_to_annotations(documents, references, frames, {label: index for index, label in enumerate(labels)}, task_type,
                 {label: index for index, label in enumerate(labels)}, {},
                 {name: {item.name: (index, item) for index, item in enumerate(items)} for name, items in definitions.items()})
