@@ -164,6 +164,39 @@
     }
 }
 
+.cvat-rotate-canvas-content {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    padding: $grid-unit-size;
+    max-width: 260px;
+}
+
+.cvat-rotate-canvas-caption {
+    display: block;
+    color: $text-color-secondary;
+    font-size: 12px;
+}
+
+.cvat-image-orientation {
+    display: flex;
+    flex-direction: column;
+    gap: $grid-unit-size;
+    padding-top: $grid-unit-size;
+    border-top: 1px solid $border-color-1;
+}
+
+.cvat-image-orientation-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: $grid-unit-size;
+}
+
+.cvat-image-orientation-hint {
+    font-size: 12px;
+    line-height: 1.4;
+}
+
 .cvat-draw-shape-popover,
 .cvat-opencv-control-popover,
 .cvat-setup-tag-popover,
