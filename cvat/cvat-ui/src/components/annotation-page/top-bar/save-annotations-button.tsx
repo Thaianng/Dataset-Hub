@@ -25,7 +25,6 @@ import CVATSyncBadge from 'components/dataset-hub/components/CVATSyncBadge';
 import CVATImageHistory from 'components/dataset-hub/components/CVATImageHistory';
 import CVATFrameProgress from 'components/dataset-hub/components/CVATFrameProgress';
 import CVATHandoffCompare from 'components/dataset-hub/components/CVATHandoffCompare';
-import CVATImageOrientation from 'components/dataset-hub/components/CVATImageOrientation';
 import HubQueryProvider from 'components/dataset-hub/api/HubQueryProvider';
 import JobReviewButtons from './job-review-buttons';
 import './handoff-compare.scss';
@@ -117,7 +116,6 @@ function SaveAnnotationsButton(): React.JSX.Element {
                             <CVATHandoffCompare onSelect={() => setCompareOpen(false)} />
                         </HubQueryProvider>
                     </Modal>
-                    <CVATImageOrientation />
                 </>
             )}
             {!annotator && taskId !== undefined && (

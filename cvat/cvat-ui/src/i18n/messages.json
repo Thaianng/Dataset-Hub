@@ -21151,10 +21151,6 @@
         "vi": "Sửa bảng gộp nhãn CVAT",
         "en": "Edit CVAT label aliases"
     },
-    "Hướng ảnh": {
-        "vi": "Hướng ảnh",
-        "en": "Image orientation"
-    },
     "Xoay ảnh gốc 90° sang phải": {
         "vi": "Xoay ảnh gốc 90° sang phải",
         "en": "Rotate the stored image 90° clockwise"
@@ -21182,5 +21178,29 @@
     "Sửa hướng ảnh gốc": {
         "vi": "Sửa hướng ảnh gốc",
         "en": "Correct image orientation"
+    },
+    "Chỉ xoay khung nhìn của bạn": {
+        "vi": "Chỉ xoay khung nhìn của bạn",
+        "en": "Turns only your view"
+    },
+    "Lưu hướng ảnh gốc": {
+        "vi": "Lưu hướng ảnh gốc",
+        "en": "Save image orientation"
+    },
+    "Xoay trái": {
+        "vi": "Xoay trái",
+        "en": "Rotate left"
+    },
+    "Xoay phải": {
+        "vi": "Xoay phải",
+        "en": "Rotate right"
+    },
+    "Lật ngang": {
+        "vi": "Lật ngang",
+        "en": "Flip horizontally"
+    },
+    "Lật dọc": {
+        "vi": "Lật dọc",
+        "en": "Flip vertically"
     }
 }

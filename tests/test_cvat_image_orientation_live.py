@@ -191,6 +191,7 @@ def test_corrected_orientation_reaches_editor_labels_and_exports() -> None:
         # Submitted: the annotator is locked out, the reviewer may still turn it.
         checked(annotator.patch(BASE + f"/jobs/{job.pk}", json={"stage": "validation", "state": "new"}, timeout=30), 200)
         turn(annotator, job.pk, frame, "rotate_clockwise", 403)
+        before_meta = checked(reviewer.get(BASE + f"/jobs/{job.pk}/data/meta", timeout=30), 200).json()
         rotated = compose(4, 6)
         assert turn(reviewer, job.pk, frame, "rotate_clockwise") == {"orientation": rotated, "width": HEIGHT, "height": WIDTH}
         assert [shape["points"] for shape in shapes(api, job.pk)] == [[250, 20, 280, 60]]
@@ -198,6 +199,13 @@ def test_corrected_orientation_reaches_editor_labels_and_exports() -> None:
         assert shown.size == (HEIGHT, WIDTH) and (colour(shown, 265, 40), colour(shown, 290, 380)) == ("black", "red")
         meta = checked(api.get(BASE + f"/tasks/{task}/data/meta", timeout=30), 200).json()["frames"][frame]
         assert (meta["width"], meta["height"]) == (HEIGHT, WIDTH)
+        # What the editor reads when it reopens the job: frame size, a newer chunk date, the moved box.
+        job_meta = checked(reviewer.get(BASE + f"/jobs/{job.pk}/data/meta", timeout=30), 200).json()
+        print("job meta", job_meta["frames"][0], job_meta.get("chunks_updated_date"), before_meta.get("chunks_updated_date"), flush=True)
+        assert (job_meta["frames"][0]["width"], job_meta["frames"][0]["height"]) == (HEIGHT, WIDTH), job_meta["frames"]
+        assert job_meta["chunks_updated_date"] > before_meta["chunks_updated_date"]
+        job_labels = checked(reviewer.get(BASE + f"/jobs/{job.pk}/annotations", timeout=30), 200).json()
+        assert [shape["points"] for shape in job_labels["shapes"]] == [[250, 20, 280, 60]], job_labels["shapes"]
         print("PASS 3: at review the annotator is locked out; the reviewer's rotation swaps the frame size", flush=True)
 
         for issue in Issue.objects.filter(job_id=job.pk):
