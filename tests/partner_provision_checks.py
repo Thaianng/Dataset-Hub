@@ -67,9 +67,21 @@ def verify_provision(storage: StorageContext, dataset, reviewer: APIClient, enga
             dataset_id=dataset, source_system="test", items=[CommitItem(landing_key=key, original_name="new-page.png")]),
             1, 1000000)
         assert all(item.content_sha256 is not None for item in report.items), report
-        response = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
-            {"task": "object-detection", "labels": [], "target_jobs": 1}, format="json")
-        assert response.status_code == 202, response.content
+        # The synchronizer holds the dataset lock for tens of seconds per saved task on production. Queuing must
+        # not wait for it (it used to time out after 10 s with 409), and a second request must not replace the run.
+        held = storage.database.try_acquire_dataset_version_lock(dataset)
+        assert held is not None
+        try:
+            started = time.monotonic()
+            response = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
+                {"task": "object-detection", "labels": [], "target_jobs": 1}, format="json")
+            assert response.status_code == 202, response.content
+            assert time.monotonic() - started < 5
+            again = reviewer.post(f"/api/dataset-hub/v1/engagements/{engagement_id}/provision",
+                {"task": "object-detection", "labels": [], "target_jobs": 2}, format="json")
+            assert again.status_code == 409 and b"already queued" in again.content, again.content
+        finally:
+            storage.database.release_dataset_version_lock(held, dataset)
         assert settle(storage, dataset)[0] == "completed"
         tasks = storage.database.cvat_tasks(dataset)
         assert len(tasks) == 3 and all(task.ready for task in tasks), tasks
