@@ -1,6 +1,7 @@
 """Create one bounded task per dataset per poll, resuming persisted uploads after restart."""
 
 import logging
+import time
 from threading import Event, Thread
 from uuid import UUID
 
@@ -13,6 +14,11 @@ from storage_api.routers.cvat import provision_batch
 from storage_api.routers.cvat_provision import ProvisionRunConfig
 
 logger = logging.getLogger(__name__)
+
+# One poll keeps creating tasks for a dataset this long before releasing its lock to other operations.
+BATCH_SECONDS = 60
+# Upper bound on batches chosen in advance by one pass over the dataset's pending images.
+BATCHES_PER_POLL = 50
 
 
 def advance(storage: StorageContext, dataset_id: UUID) -> None:
@@ -49,12 +55,20 @@ def advance(storage: StorageContext, dataset_id: UUID) -> None:
             processed = True
         elif remaining_jobs > 0:
             stage = "Chia ảnh và giữ nguyên nhóm trang của từng tài liệu"
-            hashes = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs) \
-                if plan.images_per_job is None else database.cvat_pending_assets(dataset_id, plan.task, plan.images_per_job)
-            if hashes:
+            if plan.images_per_job is None:
+                pending = database.cvat_balanced_pending_assets(dataset_id, plan.task, remaining_jobs)
+                batches = [pending] if pending else []
+            else:
+                # Choosing batches scans every image of the dataset; do it once for many tasks.
+                batches = database.cvat_pending_batches(dataset_id, plan.task, plan.images_per_job,
+                    min(remaining_jobs, BATCHES_PER_POLL))
+            deadline = time.monotonic() + BATCH_SECONDS
+            for hashes in batches:
                 stage = "Tạo task CVAT, tải ảnh và nhập nhãn"
                 provision_batch(storage, dataset_id, row[3], plan.task, plan.labels, hashes, row[1], row[2])
                 processed = True
+                if time.monotonic() > deadline:
+                    break
         stage = "Kiểm tra các task đã tạo và phần dữ liệu còn lại"
         tasks = database.cvat_tasks(dataset_id)
         remaining_jobs = plan.target_jobs - (len(tasks) - plan.initial_task_count)

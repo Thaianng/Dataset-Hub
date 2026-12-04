@@ -151,3 +151,49 @@ if __name__ == "__main__":
     print("PASS: Exact document copies deduplicated, 1201-page order retained, merged single-page copies balanced, "
         "repeated or incompatible positions rejected, partial assignments rejected, archived tasks ignored, "
         "same-name PDFs separated, standalone capacity respected")
+
+
+def test_pending_batches_match_one_batch_at_a_time() -> None:
+    """Choosing many batches in one pass gives exactly what assigning them one by one would."""
+    from storage_api.db.cvat import pending_batches
+
+    url = load_settings().database_url
+    schema = "pending_batches_" + uuid4().hex
+    with psycopg.connect(url, autocommit=True) as connection:
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        try:
+            with ConnectionPool(url, kwargs={"options": f"-c search_path={schema}"}, min_size=1, max_size=1) as pool:
+                with pool.connection() as db, db.cursor() as cursor:
+                    db.execute("""CREATE TABLE image_aliases(alias_id uuid PRIMARY KEY, dataset_id uuid,
+                        content_sha256 bytea, attrs jsonb, original_name text, superseded_by uuid, discarded_at timestamptz);
+                        CREATE TABLE cvat_tasks(task_id bigint PRIMARY KEY, dataset_id uuid, task text, title text,
+                            created_by text, label_tasks text[], archived bool NOT NULL DEFAULT false);
+                        CREATE TABLE cvat_task_assets(task_id bigint, content_sha256 bytea, page_order integer,
+                            PRIMARY KEY(task_id,content_sha256));""")
+                    dataset = uuid4()
+                    rows = []
+                    # Documents of 1-13 pages (some larger than a job), interleaved with standalone images.
+                    for document in range(40):
+                        for page in range(document % 14 + 1):
+                            rows.append((uuid4(), dataset, sha256(f"doc-{document}-{page}".encode()).digest(),
+                                Jsonb({"custom_source": {"document_id": f"doc-{document}", "page_index": page}}), f"doc-{document}/{page}.png"))
+                        rows.append((uuid4(), dataset, sha256(f"single-{document}".encode()).digest(), Jsonb({}), f"single-{document}.png"))
+                    cursor.executemany("INSERT INTO image_aliases VALUES(%s,%s,%s,%s,%s,NULL,NULL)", rows)
+                # Some work is already assigned.
+                first = pending_assets(pool, dataset, "object-detection", 10)
+                create_task(pool, 1, dataset, "object-detection", "first", "test", first, ["object-detection"])
+
+                planned = pending_batches(pool, dataset, "object-detection", 10, 1000)
+                assert pending_batches(pool, dataset, "object-detection", 10, 3) == planned[:3]
+                assert pending_batches(pool, dataset, "object-detection", 10, 0) == []
+                one_by_one = []
+                task_id = 2
+                while batch := pending_assets(pool, dataset, "object-detection", 10):
+                    one_by_one.append(batch)
+                    create_task(pool, task_id, dataset, "object-detection", "next", "test", batch, ["object-detection"])
+                    task_id += 1
+                assert planned == one_by_one
+                assert any(len(batch) > 10 for batch in planned)  # an oversized document stays whole
+                assert pending_batches(pool, dataset, "object-detection", 10, 5) == []
+        finally:
+            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
