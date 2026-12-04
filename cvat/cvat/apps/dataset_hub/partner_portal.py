@@ -13,7 +13,6 @@ from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from storage_api.cvat_client import CVATError, CVATRequestError
 from storage_api.errors import ConflictError
-from storage_api.db.dataset_lock import LOCK_WAIT_SECONDS
 from storage_api.task_contracts import CVAT_FORMATS
 from storage_api.routers.cvat_provision import ProvisionRunConfig
 from storage_api.cvat_provision_labels import label_options, validate_label_names
@@ -228,43 +227,44 @@ def provision_engagement(request: Request, engagement_id: int) -> Response:
     storage = hub_application.state.storage
     engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
     require_reviewer(request, engagement)
-    lock = storage.database.acquire_dataset_version_lock(engagement.dataset_id, LOCK_WAIT_SECONDS)
-    if lock is None:
-        raise CapacityConflict("Dataset is synchronizing or publishing a version. Retry when it finishes.")
+    # Queuing takes no dataset lock: the synchronizer holds it for tens of seconds per saved task while partners
+    # annotate. The provision worker re-checks deletion, restore and the engagement under the lock before
+    # creating anything, and the synchronizer yields to the queued run.
     try:
-        try:
-            validate_label_names(storage, engagement.dataset_id, values["task"], values["labels"])
-        except CVATAnnotationError as error:
-            raise ValidationError({"labels": str(error)}) from error
-        except CVATError as error:
-            raise APIException(str(error)) from error
-        with capacity_transaction():
-            engagement.refresh_from_db()
-            if engagement.closed_at is not None or engagement.released_version is not None:
-                raise CapacityConflict("This engagement has finished. Ask the Hub administrator for a new engagement.")
-            if storage.database.cvat_assignment_deletion(engagement.dataset_id) is not None:
-                raise CapacityConflict("Wait for the dataset's assignment deletion to finish before creating jobs")
-            dataset = storage.database.dataset(engagement.dataset_id)
-            if dataset is None:
-                raise ValidationError("Assigned dataset no longer exists")
-            with storage.database.comparison_connection() as db:
-                previous = db.execute("SELECT state,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
-                if previous and previous[0] == "queued":
-                    raise CapacityConflict("Job creation is already queued; wait for it to finish")
-                plan = ProvisionRunConfig(**values, initial_task_count=len(storage.database.cvat_tasks(engagement.dataset_id)), engagement_id=engagement.pk)
-                if previous and previous[0] == "failed":
-                    failed = ProvisionRunConfig.model_validate(previous[1])
-                    if failed.engagement_id == engagement.pk and failed.task == plan.task and failed.labels == plan.labels and failed.target_jobs == plan.target_jobs \
-                            and failed.images_per_job == plan.images_per_job:
-                        plan = failed
-                db.execute("""INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state,error)
-                    VALUES(%s,%s,%s,%s,'queued',NULL) ON CONFLICT(dataset_id) DO UPDATE SET
-                    configuration=EXCLUDED.configuration,cvat_user_id=EXCLUDED.cvat_user_id,
-                    actor=EXCLUDED.actor,state='queued',error=NULL,updated_at=now()""",
-                    (engagement.dataset_id, Jsonb(plan.model_dump()), engagement.created_by, f"partner:{engagement.partner_id}:user:{request.user.pk}"))
-            audit.record(request, "workflow", "engagement.jobs_requested", partner_id=engagement.partner_id,
-                target=f"engagement #{engagement.pk}", detail={"task": plan.task, "labels": plan.labels,
-                    "target_jobs": plan.target_jobs, "images_per_job": plan.images_per_job})
-        return Response({"state": "queued"}, status=202)
-    finally:
-        storage.database.release_dataset_version_lock(lock, engagement.dataset_id)
+        validate_label_names(storage, engagement.dataset_id, values["task"], values["labels"])
+    except CVATAnnotationError as error:
+        raise ValidationError({"labels": str(error)}) from error
+    except CVATError as error:
+        raise APIException(str(error)) from error
+    with capacity_transaction():
+        engagement.refresh_from_db()
+        if engagement.closed_at is not None or engagement.released_version is not None:
+            raise CapacityConflict("This engagement has finished. Ask the Hub administrator for a new engagement.")
+        if storage.database.cvat_assignment_deletion(engagement.dataset_id) is not None:
+            raise CapacityConflict("Wait for the dataset's assignment deletion to finish before creating jobs")
+        dataset = storage.database.dataset(engagement.dataset_id)
+        if dataset is None:
+            raise ValidationError("Assigned dataset no longer exists")
+        with storage.database.comparison_connection() as db:
+            previous = db.execute("SELECT state,configuration FROM cvat_provision_runs WHERE dataset_id=%s", (engagement.dataset_id,)).fetchone()
+            if previous and previous[0] == "queued":
+                raise CapacityConflict("Job creation is already queued; wait for it to finish")
+            plan = ProvisionRunConfig(**values, initial_task_count=len(storage.database.cvat_tasks(engagement.dataset_id)), engagement_id=engagement.pk)
+            if previous and previous[0] == "failed":
+                failed = ProvisionRunConfig.model_validate(previous[1])
+                if failed.engagement_id == engagement.pk and failed.task == plan.task and failed.labels == plan.labels and failed.target_jobs == plan.target_jobs \
+                        and failed.images_per_job == plan.images_per_job:
+                    plan = failed
+            # Without the dataset lock, the upsert itself refuses to replace a run queued meanwhile.
+            queued = db.execute("""INSERT INTO cvat_provision_runs(dataset_id,configuration,cvat_user_id,actor,state,error)
+                VALUES(%s,%s,%s,%s,'queued',NULL) ON CONFLICT(dataset_id) DO UPDATE SET
+                configuration=EXCLUDED.configuration,cvat_user_id=EXCLUDED.cvat_user_id,
+                actor=EXCLUDED.actor,state='queued',error=NULL,updated_at=now()
+                WHERE cvat_provision_runs.state <> 'queued' RETURNING 1""",
+                (engagement.dataset_id, Jsonb(plan.model_dump()), engagement.created_by, f"partner:{engagement.partner_id}:user:{request.user.pk}")).fetchone()
+            if queued is None:
+                raise CapacityConflict("Job creation is already queued; wait for it to finish")
+        audit.record(request, "workflow", "engagement.jobs_requested", partner_id=engagement.partner_id,
+            target=f"engagement #{engagement.pk}", detail={"task": plan.task, "labels": plan.labels,
+                "target_jobs": plan.target_jobs, "images_per_job": plan.images_per_job})
+    return Response({"state": "queued"}, status=202)
