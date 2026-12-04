@@ -7,15 +7,21 @@ from storage_api.db.cvat import CVATProjectRow
 from storage_api.deps import StorageContext
 
 
+def task_projects(task_ids: list[int]) -> dict[int, int | None]:
+    """CVAT project of each task that still exists, read from CVAT's own tables in one query.
+
+    Hub runs inside the CVAT server, so this replaces one HTTP request per task (minutes on large datasets)."""
+    from cvat.apps.engine.models import Task
+
+    return dict(Task.objects.filter(pk__in=task_ids).values_list("pk", "project_id"))
+
+
 def reconcile_missing_tasks(storage: StorageContext, dataset_id: UUID) -> None:
     """Verify remote task absence under the caller's dataset lock before unlinking."""
-    client = configured_cvat()
-    for row in storage.database.cvat_tasks(dataset_id):
-        try:
-            client.task(row.task_id)
-        except CVATRequestError as error:
-            if error.status_code != 404:
-                raise
+    rows = storage.database.cvat_tasks(dataset_id)
+    present = task_projects([row.task_id for row in rows])
+    for row in rows:
+        if row.task_id not in present:
             storage.database.record_audit(None, "cvat.task_deleted_externally", dataset_id, {
                 "task_id": row.task_id, "last_synced_at": row.synced_at.isoformat() if row.synced_at else None,
             })
@@ -63,18 +69,12 @@ def ensure_project(storage: StorageContext, dataset_id: UUID, name: str, labels:
     reconcile_missing_tasks(storage, dataset_id)
     rows = storage.database.cvat_tasks(dataset_id)
     legacy_labels: dict[str, CVATLabel] = {}
-    for row in rows:
-        try:
-            task = client.task(row.task_id)
-        except CVATRequestError as error:
-            if error.status_code != 404:
-                raise
-            storage.database.delete_cvat_task_mapping(row.task_id)
-            continue
-        if task.project_id is None:
-            for label in client.labels(row.task_id):
+    # reconcile_missing_tasks just unlinked every task CVAT no longer has.
+    for task_id, project_id in sorted(task_projects([row.task_id for row in rows]).items()):
+        if project_id is None:
+            for label in client.labels(task_id):
                 if label.sublabels:
-                    raise CVATError(f"Task {row.task_id}: migrate skeleton label {label.name!r} explicitly before grouping this dataset")
+                    raise CVATError(f"Task {task_id}: migrate skeleton label {label.name!r} explicitly before grouping this dataset")
                 previous = legacy_labels.get(label.name)
                 if previous and (previous.type != label.type or [a.model_dump() for a in previous.attributes] != [a.model_dump() for a in label.attributes]):
                     raise CVATError(f"Dataset {dataset_id}: incompatible definitions for label {label.name!r} across tasks")
@@ -105,10 +105,9 @@ def ensure_project(storage: StorageContext, dataset_id: UUID, name: str, labels:
             if label in legacy_labels else label_payload(label, fields)
             for label in missing
         ]})
-    for row in rows:
-        task = client.task(row.task_id)
-        if task.project_id is None:
-            client.move_task(task.id, project.project_id)
-        elif task.project_id != project.project_id:
-            raise CVATError(f"Dataset {dataset_id}: task {task.id} belongs to project {task.project_id}, expected {project.project_id}")
+    for task_id, project_id in sorted(task_projects([row.task_id for row in rows]).items()):
+        if project_id is None:
+            client.move_task(task_id, project.project_id)
+        elif project_id != project.project_id:
+            raise CVATError(f"Dataset {dataset_id}: task {task_id} belongs to project {project_id}, expected {project.project_id}")
     return project

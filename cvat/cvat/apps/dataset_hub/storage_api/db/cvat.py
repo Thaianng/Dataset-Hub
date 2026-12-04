@@ -326,6 +326,36 @@ def pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int
     return [row[0] for row in rows]
 
 
+def pending_batches(pool: ConnectionPool, dataset_id: UUID, task: str, limit: int, count: int) -> list[list[bytes]]:
+    """The next ``count`` results of ``pending_assets`` in order, as if each batch were assigned before the next.
+
+    One pass over the dataset instead of one per batch: the unit query costs seconds on large datasets."""
+    if count < 1:
+        return []
+    with pool.connection() as connection:
+        source = _pending_unit_source(connection, dataset_id)
+        rows = connection.execute(source + """
+            SELECT a.content_sha256,a.unit FROM assets a JOIN units u USING(unit)
+            WHERE NOT u.any_assigned ORDER BY a.unit,a.page,a.original_name,a.content_sha256
+        """, (dataset_id,)).fetchall()
+    units: list[tuple[str, list[bytes]]] = []
+    for content_hash, unit in rows:
+        if not units or units[-1][0] != unit:
+            units.append((unit, []))
+        units[-1][1].append(content_hash)
+    batches: list[list[bytes]] = []
+    position = 0
+    while position < len(units) and len(batches) < count:
+        # Whole units while they fit; an oversized first unit still forms a batch of its own.
+        batch = list(units[position][1])
+        position += 1
+        while position < len(units) and len(batch) + len(units[position][1]) <= limit:
+            batch.extend(units[position][1])
+            position += 1
+        batches.append(batch)
+    return batches
+
+
 def balanced_pending_assets(pool: ConnectionPool, dataset_id: UUID, task: str, remaining_jobs: int) -> list[bytes]:
     """Take an even share of remaining images or complete documents for one job."""
     if remaining_jobs < 1:
