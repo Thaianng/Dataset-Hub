@@ -96,6 +96,10 @@ def synchronize_dataset(storage: StorageContext, dataset_id: UUID) -> None:
     for row in storage.database.cvat_tasks(dataset_id):
         if not row.ready or row.task_id not in changed:
             continue
+        # Job creation polls with a try-lock every 2 s, so it never wins the lock released between two tasks here.
+        # Stop between tasks once a run is queued; otherwise it waits for the whole backlog (minutes on production).
+        if provisioning(storage, dataset_id):
+            return
         # One task per lock hold: users queued for the lock (provisioning, publishing) get it between tasks,
         # and this try-lock yields to them instead of starting the next task.
         lock = storage.database.try_acquire_dataset_version_lock(dataset_id)
