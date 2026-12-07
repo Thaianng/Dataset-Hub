@@ -17,7 +17,7 @@ from storage_api.routers.asset_workspace import read_labels
 from storage_api.cvat_content import ensure_content_attributes, ensure_custom_attributes
 from storage_api.cvat_attributes import AttributeDefinition, specs_by_name
 from storage_api.cvat_annotations import CVATAnnotationError, CVATAnnotations, CVATDataMeta, coco_to_annotations, frame_hash
-from storage_api.cvat_client import CVATError, configured_cvat
+from storage_api.cvat_client import CVATConnector, CVATError, configured_cvat
 from storage_api.db.annotations import AnnotationSetRow
 from storage_api.db.cvat import CVATProjectRow, CVATTaskAccess, CVATTaskRow
 from storage_api.cvat_projects import ensure_project
@@ -110,9 +110,14 @@ def discard_failed_upload(task_id: int) -> bool:
     return True
 
 
-def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
-    client = configured_cvat()
-    hashes = storage.database.cvat_task_assets(row.task_id)
+# CVAT's import worker runs each job in a forked process. When that process dies (a segfault in a native
+# library, an OOM kill) the request fails with this message although the images are fine, so attach them again.
+WORKER_CRASH = "Work-horse terminated unexpectedly"
+UPLOAD_ATTEMPTS = 3
+
+
+def attach_images(storage: StorageContext, client: CVATConnector, row: CVATTaskRow, hashes: list[bytes]) -> str:
+    """Request id of the task's image upload: the persisted one, or a new one after a failed upload."""
     if row.request_id is not None:
         status = client.request_status(row.request_id)
         if status is None or status.status == "failed":
@@ -123,23 +128,42 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
             logger.warning("Retrying a failed CVAT upload", extra={"task_id": row.task_id, "request_id": row.request_id})
             storage.database.clear_cvat_request(row.task_id)
             row = row.model_copy(update={"request_id": None})
-    if row.request_id is None:
-        if client.task(row.task_id).data is not None:
-            raise CVATError(f"CVAT task {row.task_id} has data but no persisted upload request; inspect it before retrying")
-        binding = client.cloud_binding()
-        keys: list[str] = []
-        for content_hash in hashes:
-            blob = storage.database.blob(content_hash)
-            if blob is None:
-                raise CVATError(f"Hub image disappeared: content_sha256={content_hash.hex()}")
-            if blob.s3_bucket != binding.bucket or not blob.s3_key.startswith(binding.prefix):
-                raise CVATError(f"Hub image is outside the fixed cloud storage: bucket={blob.s3_bucket}, key={blob.s3_key}")
-            keys.append(blob.s3_key)
-        request_id = client.attach_cloud_images(row.task_id, binding.id, keys)
-        storage.database.set_cvat_request(row.task_id, request_id)
-    else:
-        request_id = row.request_id
-    client.wait_for_request(request_id)
+    if row.request_id is not None:
+        return row.request_id
+    if client.task(row.task_id).data is not None:
+        raise CVATError(f"CVAT task {row.task_id} has data but no persisted upload request; inspect it before retrying")
+    binding = client.cloud_binding()
+    keys: list[str] = []
+    for content_hash in hashes:
+        blob = storage.database.blob(content_hash)
+        if blob is None:
+            raise CVATError(f"Hub image disappeared: content_sha256={content_hash.hex()}")
+        if blob.s3_bucket != binding.bucket or not blob.s3_key.startswith(binding.prefix):
+            raise CVATError(f"Hub image is outside the fixed cloud storage: bucket={blob.s3_bucket}, key={blob.s3_key}")
+        keys.append(blob.s3_key)
+    request_id = client.attach_cloud_images(row.task_id, binding.id, keys)
+    storage.database.set_cvat_request(row.task_id, request_id)
+    return request_id
+
+
+def upload_task_images(storage: StorageContext, client: CVATConnector, row: CVATTaskRow, hashes: list[bytes]) -> None:
+    for attempt in range(1, UPLOAD_ATTEMPTS + 1):
+        request_id = attach_images(storage, client, row, hashes)
+        row = row.model_copy(update={"request_id": request_id})
+        try:
+            client.wait_for_request(request_id)
+            return
+        except CVATError as error:
+            if WORKER_CRASH not in str(error) or attempt == UPLOAD_ATTEMPTS:
+                raise
+            logger.warning("CVAT worker crashed while creating a task; attaching the images again",
+                extra={"task_id": row.task_id, "request_id": request_id, "attempt": attempt})
+
+
+def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
+    client = configured_cvat()
+    hashes = storage.database.cvat_task_assets(row.task_id)
+    upload_task_images(storage, client, row, hashes)
     # Images already corrected in this dataset are shown corrected before any label lands on them.
     from cvat.apps.dataset_hub.frame_orientation import sync_task_orientations
     sync_task_orientations(storage, row.dataset_id, row.task_id)
