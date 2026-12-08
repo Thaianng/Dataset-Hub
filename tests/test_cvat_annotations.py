@@ -245,3 +245,59 @@ def test_label_comparison_ignores_storage_task_partition() -> None:
     edited = saved.model_copy(update={"label": {"annotations": [{"category_name": "QA", "text": "43",
         "document_annotation": {"kind": "qa", "key": "Total?"}}]}})
     assert label_content([entry]) != label_content([edited])
+
+
+def checkpoint(shapes: list[dict], tracks: list[dict] | None = None, width: int = 1653, height: int = 2339) -> tuple[bytes, list[CVATFrame]]:
+    frames = [CVATFrame(name=HASH, width=width, height=height)]
+    annotations = CVATAnnotations.model_validate({"version": 1, "tags": [], "tracks": tracks or [], "shapes": shapes})
+    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: "object"}, {HASH}, {1: 7}, {})
+    return content, frames
+
+
+def test_rotated_box_inside_the_page_synchronizes_and_round_trips() -> None:
+    """Production task 1867: a 300 x 60 box turned 269 degrees. Its unrotated corners leave the page; the box does not."""
+    from storage_api.coco_validation import validate_coco
+
+    original = {"type": "rectangle", "points": [-112.1, 901.0, 187.6, 961.7], "rotation": 269.0}
+    content, frames = checkpoint([{**original, "id": 494456, "frame": 0, "label_id": 1, "attributes": [{"spec_id": 7, "value": "text"}]}])
+    assert validate_coco(content) == {HASH}
+    annotation = json.loads(content)["annotations"][0]
+    left, top, width, height = annotation["bbox"]
+    # The envelope of the turned box: about 66 wide and 301 tall around the same centre, all on the page.
+    assert 0 <= left and left + width <= 1653 and round(width) == 66 and round(height) == 301, annotation["bbox"]
+    restored = coco_to_shapes(parse_coco_documents([content]), {HASH: HASH}, frames, {"object": 1}, "object-detection", {"object": 7}, {})
+    assert {key: restored[0][key] for key in original} == original
+
+
+@pytest.mark.parametrize(("shape", "bbox"), [
+    # Box dragged 5 px past the right edge: the checkpoint keeps the part on the page.
+    ({"type": "rectangle", "points": [1600, 100, 1658, 200]}, [1600, 100, 53, 100]),
+    # Production tasks 1514 and 2721: a box snapped to the left edge at -0.0x px.
+    ({"type": "rectangle", "points": [-0.03, 952.4, 46.2, 1249.6]}, [0, 952.4, 46.2, 297.2]),
+    ({"type": "polygon", "points": [-10, 10, 40, 10, 40, 60]}, [0, 10, 40, 50]),
+])
+def test_geometry_past_the_page_edge_is_clipped(shape: dict, bbox: list[float]) -> None:
+    content, _ = checkpoint([{**shape, "id": 1, "frame": 0, "label_id": 1, "attributes": []}])
+    annotation = json.loads(content)["annotations"][0]
+    assert [round(value, 1) for value in annotation["bbox"]] == bbox
+    for polygon in annotation["segmentation"]:
+        assert all(0 <= value <= 1653 for value in polygon[::2]) and all(0 <= value <= 2339 for value in polygon[1::2])
+
+
+def test_geometry_entirely_off_the_page_is_reported() -> None:
+    with pytest.raises(CVATAnnotationError, match="lies outside the image: frame=0, shape_id=9"):
+        checkpoint([{"type": "rectangle", "points": [1700, 10, 1800, 50], "id": 9, "frame": 0, "label_id": 1, "attributes": []}])
+
+
+def test_track_drawn_on_an_image_becomes_a_box_on_its_page() -> None:
+    """Production task 792: a box drawn with the track tool on page 3, hidden again from page 4."""
+    keyframe = {"type": "rectangle", "points": [370.6, 1650.7, 404.8, 2258.5], "rotation": 0, "occluded": False, "z_order": 0,
+                "attributes": [{"spec_id": 7, "value": "(d) Equity investments"}]}
+    tracks = [{"id": 5, "frame": 3, "label_id": 1, "group": 0, "attributes": [], "shapes": [
+        {**keyframe, "frame": 3, "outside": False}, {**keyframe, "frame": 4, "outside": True}]}]
+    frames = [CVATFrame(name=f"{index:064x}", width=1653, height=2339) for index in range(6)]
+    annotations = CVATAnnotations.model_validate({"version": 1, "tags": [], "shapes": [], "tracks": tracks})
+    content, _ = annotations_to_coco(annotations, CVATDataMeta(frames=frames, deleted_frames=[]), {1: "object"},
+                                     {frame_hash(frame.name) for frame in frames}, {1: 7}, {})
+    result = json.loads(content)
+    assert [(item["image_id"], item["text"]) for item in result["annotations"]] == [(3, "(d) Equity investments")]
