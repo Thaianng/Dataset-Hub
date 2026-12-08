@@ -6,15 +6,21 @@ from rest_framework.exceptions import PermissionDenied
 from cvat.apps.engine.models import HubPartnerGroup, HubPartnerGroupMember, HubPartnerMember, Job
 
 
-def reviewer_group_filter(actor: int) -> Q:
-    return Q(hub_group__reviewers__user_id=actor, hub_group__reviewers__user__is_active=True, hub_group__reviewers__reviewer=True) | Q(
-        hub_group__partner__hubpartnermember__user_id=actor,
-        hub_group__partner__hubpartnermember__administrator=True)
+def reviewable_group_ids(actor: int) -> list[int]:
+    """Groups the actor reviews, plus every group of a partner the actor administers."""
+    reviewed = HubPartnerGroup.objects.filter(reviewers__user_id=actor, reviewers__user__is_active=True, reviewers__reviewer=True)
+    administered = HubPartnerGroup.objects.filter(partner__hubpartnermember__user_id=actor, partner__hubpartnermember__administrator=True)
+    return sorted(set(reviewed.values_list("pk", flat=True)) | set(administered.values_list("pk", flat=True)))
 
 
 def scoped_review_jobs(jobs: QuerySet[Job], actor: int) -> QuerySet[Job]:
-    """Legacy ungrouped work stays available until its group is explicitly selected."""
-    return jobs.filter(Q(hub_group=None) | reviewer_group_filter(actor)).distinct()
+    """Legacy ungrouped work stays available until its group is explicitly selected.
+
+    The groups are resolved first: joining jobs to group reviewers and to every partner member in one query
+    multiplied each job by reviewers x members (6 x 500 for NMS) and took 10-20 s on production, inside the
+    shared workforce lock, so queued reviewers timed out with 409.
+    """
+    return jobs.filter(Q(hub_group=None) | Q(hub_group_id__in=reviewable_group_ids(actor)))
 
 
 def group_reviewer_map(group_ids: set[int]) -> dict[int, list[int]]:
