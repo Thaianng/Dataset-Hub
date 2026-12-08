@@ -230,8 +230,7 @@ def annotations_to_coco(
 ) -> tuple[bytes, list[str]]:
     """``custom`` maps label id → CVAT spec id → definition for attributes other than content/kie_key."""
     custom = custom or {}
-    if annotations.tracks:
-        raise CVATAnnotationError("Image checkpoint does not support video tracks")
+    shapes_in = [*annotations.shapes, *track_keyframes(annotations.tracks)]
     images: list[dict[str, JsonValue]] = []
     keep: set[int] = set()
     hashes: list[str] = []
@@ -244,7 +243,7 @@ def annotations_to_coco(
         images.append({"id": index, "file_name": content_hash, "width": frame.width, "height": frame.height})
     converted: list[dict[str, JsonValue]] = []
     original_groups: dict[tuple[int, int], list[CVATShape]] = {}
-    for shape in annotations.shapes:
+    for shape in shapes_in:
         if shape.group:
             original_groups.setdefault((shape.frame, shape.group), []).append(shape)
     native_groups = {key for key, members in original_groups.items()
@@ -252,7 +251,7 @@ def annotations_to_coco(
                      or len({member.label_id for member in members}) > 1
                      or any(member.attributes != members[0].attributes for member in members)}
     grouped: dict[tuple[int, int], list[CVATShape]] = {}
-    for index, shape in enumerate(annotations.shapes):
+    for index, shape in enumerate(shapes_in):
         key = (shape.frame, shape.group if shape.group and (shape.frame, shape.group) not in native_groups else -index - 1)
         grouped.setdefault(key, []).append(shape)
     for shapes in grouped.values():
@@ -373,9 +372,17 @@ def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
         raise CVATAnnotationError(f"Unmapped CVAT attributes: frame={shape.frame}")
     points = shape.points
     if shape.type == "rectangle" and len(points) == 4:
-        left, top, right, bottom = points
+        x1, y1, x2, y2 = points
         polygons: list[list[float]] = []
-        area = (right - left) * (bottom - top)
+        area = (x2 - x1) * (y2 - y1)
+        # CVAT keeps a rotated box as its unrotated corners plus an angle about the centre; what lies on the
+        # page is the rotated box, so bound it by its envelope.
+        angle = math.radians(shape.rotation)
+        half_width = (abs((x2 - x1) * math.cos(angle)) + abs((y2 - y1) * math.sin(angle))) / 2
+        half_height = (abs((x2 - x1) * math.sin(angle)) + abs((y2 - y1) * math.cos(angle))) / 2
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        left, top, right, bottom = (points if shape.rotation % 360 == 0
+                                    else (cx - half_width, cy - half_height, cx + half_width, cy + half_height))
     elif shape.type == "polygon" and len(points) >= 6 and len(points) % 2 == 0:
         xs, ys = points[::2], points[1::2]
         left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
@@ -403,11 +410,49 @@ def shape_geometry(shape: CVATShape, frame: CVATFrame) -> CocoGeometry:
         area = sum(runs[1::2])
     else:
         raise CVATAnnotationError(f"Unsupported CVAT shape: type={shape.type}, frame={shape.frame}")
-    if ((shape.type in {"rectangle", "polygon"} and (left < 0 or top < 0 or right > frame.width or bottom > frame.height))
-            or right < left or bottom < top
-            or (shape.type in {"rectangle", "polygon", "ellipse", "mask"} and area <= 0)):
-        raise CVATAnnotationError(f"CVAT geometry is empty or exceeds frame bounds: frame={shape.frame}")
+    if right < left or bottom < top or (shape.type in {"rectangle", "polygon", "ellipse", "mask"} and area <= 0):
+        raise CVATAnnotationError(f"CVAT geometry is empty: frame={shape.frame}, shape_id={shape.id}")
+    if shape.type in {"rectangle", "polygon"}:
+        # CVAT lets a box or polygon run past the page edge; the checkpoint keeps the part on the page.
+        clipped = (max(left, 0), max(top, 0), min(right, frame.width), min(bottom, frame.height))
+        if clipped[2] <= clipped[0] or clipped[3] <= clipped[1]:
+            raise CVATAnnotationError(f"CVAT geometry lies outside the image: frame={shape.frame}, shape_id={shape.id}")
+        if clipped != (left, top, right, bottom):
+            left, top, right, bottom = clipped
+            if shape.type == "polygon":
+                polygons = [[min(max(value, 0), frame.width if index % 2 == 0 else frame.height)
+                             for index, value in enumerate(points)]]
+                xs, ys = polygons[0][::2], polygons[0][1::2]
+                area = abs(sum(xs[i] * ys[(i + 1) % len(xs)] - xs[(i + 1) % len(xs)] * ys[i] for i in range(len(xs)))) / 2
+            else:
+                area = min(area, (right - left) * (bottom - top))
+            if area <= 0:
+                raise CVATAnnotationError(f"CVAT geometry lies outside the image: frame={shape.frame}, shape_id={shape.id}")
     return CocoGeometry(left, top, right, bottom, area, polygons)
+
+
+def track_keyframes(tracks: list[dict[str, JsonValue]]) -> list[CVATShape]:
+    """Visible keyframes of tracks as plain shapes on their own frames.
+
+    Image tasks have no video, so a track is a box an annotator drew with the track tool by mistake: one keyframe
+    on the page it belongs to, usually followed by an "outside" keyframe. Interpolated frames are not pages the
+    annotator labelled, so they are not expanded.
+    """
+    shapes: list[CVATShape] = []
+    for track in tracks:
+        if not isinstance(track, dict) or not isinstance(track.get("shapes"), list):
+            raise CVATAnnotationError("Malformed CVAT track")
+        common = track.get("attributes") or []
+        for keyframe in track["shapes"]:
+            if not isinstance(keyframe, dict) or keyframe.get("outside"):
+                continue
+            own = keyframe.get("attributes") or []
+            specs = {item.get("spec_id") for item in own if isinstance(item, dict)}
+            attributes = [item for item in common if isinstance(item, dict) and item.get("spec_id") not in specs] + list(own)
+            shapes.append(CVATShape.model_validate({**{key: keyframe[key] for key in ("type", "frame", "points", "rotation",
+                "occluded", "z_order") if key in keyframe}, "label_id": track.get("label_id"), "group": track.get("group") or 0,
+                "attributes": attributes}))
+    return shapes
 
 
 def reorient_documents(documents: list[CocoDocument], references: dict[str, str], frames: list[CVATFrame]) -> list[CocoDocument]:
