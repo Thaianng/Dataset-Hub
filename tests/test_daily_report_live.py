@@ -152,6 +152,30 @@ def test_report_is_sent_once_per_day_after_its_time(sink, engagement) -> None:
     assert len(sink.messages) == 2
 
 
+def test_recipients_are_accounts_so_a_changed_email_is_used_next_time(sink, engagement) -> None:
+    """Settings keep the account, not its address: an email changed in the profile or on the
+    admin accounts page receives the next report without touching the report settings."""
+    report, recipient, _ = engagement
+    send_due_reports(None, local(9, 18, 1))
+    assert sink.messages[-1][0] == [recipient.email]
+
+    own = APIClient()
+    own.force_authenticate(user=recipient)
+    changed = f"changed-{uuid4().hex[:6]}@example.test"
+    assert own.put("/api/dataset-hub/v1/profile/email", {"email": changed}, format="json").status_code == 200
+    send_due_reports(None, local(10, 18, 1))
+    assert sink.messages[-1][0] == [changed]
+
+    staff = APIClient()
+    staff.force_authenticate(user=get_user_model().objects.filter(is_superuser=True, is_active=True).first())
+    by_admin = f"admin-set-{uuid4().hex[:6]}@example.test"
+    assert staff.patch(f"/api/dataset-hub/accounts/{recipient.pk}", {"email": by_admin},
+                       format="json").status_code == 200
+    send_due_reports(None, local(11, 18, 1))
+    assert sink.messages[-1][0] == [by_admin]
+    assert len(sink.messages) == 3
+
+
 def test_only_one_process_wins_the_claim(sink, engagement) -> None:
     report, _, _ = engagement
     now = local(9, 18, 5)
