@@ -54,6 +54,7 @@ const actionLabels: Record<string, Message> = {
   "member.removed": "Thu hồi quyền dataset",
   "user.created": "Tạo tài khoản",
   "user.updated": "Sửa tài khoản",
+  "user.email_changed": "Tự đổi email",
   "user.disabled": "Khóa tài khoản",
   "user.api_key_rotated": "Cấp lại API key",
   "dataset.merged": "Gộp dataset",

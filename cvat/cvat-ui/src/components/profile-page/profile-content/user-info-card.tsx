@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import { translate } from 'i18n';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { isEqual } from 'lodash';
 import { CombinedState } from 'reducers';
@@ -13,8 +13,9 @@ import Card from 'antd/lib/card';
 import { Col, Row } from 'antd/lib/grid';
 import Input from 'antd/lib/input';
 import Button from 'antd/lib/button';
+import message from 'antd/lib/message';
 
-import { updateUserAsync } from 'actions/auth-actions';
+import { authenticatedAsync, updateUserAsync } from 'actions/auth-actions';
 import validationRules from 'utils/validation-rules';
 
 interface ProfileFormValues {
@@ -24,10 +25,32 @@ interface ProfileFormValues {
     lastName?: string;
 }
 
+function csrfToken(): string {
+    const cookie = document.cookie.split('; ').find((value) => value.startsWith('csrftoken='));
+    return cookie ? decodeURIComponent(cookie.substring('csrftoken='.length)) : '';
+}
+
+// The address also lives in allauth and Keycloak; this endpoint keeps them in step
+// and refuses an address another active account already uses.
+async function saveOwnEmail(email: string): Promise<void> {
+    const response = await fetch('/api/dataset-hub/v1/profile/email', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        const detail = body?.email ?? body?.detail ?? body;
+        throw new Error(Array.isArray(detail) ? detail.join(' ') : String(detail ?? response.status));
+    }
+}
+
 function UserInfoCard(): JSX.Element {
     const user = useSelector((state: CombinedState) => state.auth.user);
     const dispatch = useDispatch();
     const [form] = Form.useForm();
+    const [saving, setSaving] = useState(false);
 
     const initialValues: ProfileFormValues = {
         username: user?.username,
@@ -41,6 +64,20 @@ function UserInfoCard(): JSX.Element {
     }, [user, form]);
 
     const onFinish = async (values: ProfileFormValues): Promise<void> => {
+        const email = (values.email ?? '').trim();
+        if (user && email !== (initialValues.email ?? '')) {
+            setSaving(true);
+            try {
+                await saveOwnEmail(email);
+                await dispatch(authenticatedAsync());
+                message.success(translate('Đã cập nhật email'));
+            } catch (error) {
+                message.error(error instanceof Error ? error.message : String(error));
+                return;
+            } finally {
+                setSaving(false);
+            }
+        }
         const currentEditableValues = {
             username: values.username,
             firstName: values.firstName,
@@ -98,8 +135,10 @@ function UserInfoCard(): JSX.Element {
                 <Form.Item
                     label={translate('Email')}
                     name='email'
+                    rules={[{ type: 'email', message: translate('Email không hợp lệ') }]}
+                    extra={translate('Dùng để đăng nhập và nhận báo cáo qua email.')}
                 >
-                    <Input disabled />
+                    <Input data-testid='profile-email' type='email' autoComplete='email' />
                 </Form.Item>
                 <Form.Item
                     label={translate('Tên đăng nhập')}
@@ -115,6 +154,7 @@ function UserInfoCard(): JSX.Element {
                             type='primary'
                             htmlType='submit'
                             data-testid='profile-save'
+                            loading={saving}
                         >{translate('Lưu thay đổi')}</Button>
                     </Row>
                 </Form.Item>

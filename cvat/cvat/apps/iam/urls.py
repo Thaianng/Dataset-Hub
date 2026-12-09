@@ -19,7 +19,7 @@ from django.utils.module_loading import import_string
 
 from cvat.apps.iam.views import ConfirmEmailViewEx, LoginViewEx, RulesView
 from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_callback, login as keycloak_login
-from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password
+from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password, update_own_email
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
 from cvat.apps.dataset_hub.frame_review_views import frame_review
@@ -130,6 +130,7 @@ urlpatterns = [
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/example-library", dataset_examples.job_library),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples/<str:content_hash>", dataset_examples.example),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples/<str:content_hash>/image", dataset_examples.example_image),
+    path("dataset-hub/v1/profile/email", update_own_email),
     path("dataset-hub/v1/<path:path>", dataset_hub_proxy),
     path("dataset-hub/accounts", create_account),
     path("dataset-hub/accounts/<int:user_id>", update_account),

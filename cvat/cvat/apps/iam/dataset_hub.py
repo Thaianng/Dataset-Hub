@@ -198,6 +198,10 @@ def set_account_email(user: User, email: str) -> None:
     """
     from allauth.account.models import EmailAddress
 
+    # Users sign in with username OR email (ACCOUNT_LOGIN_METHODS), so two active
+    # accounts must never share an address.
+    if email and User.objects.filter(is_active=True, email__iexact=email).exclude(pk=user.pk).exists():
+        raise serializers.ValidationError({"email": f"Email {email} đã được tài khoản khác sử dụng"})
     if settings.KEYCLOAK_ENABLED:
         social_account = SocialAccount.objects.filter(user_id=user.pk, provider="keycloak").first()
         if social_account is not None:
@@ -212,6 +216,30 @@ def set_account_email(user: User, email: str) -> None:
     else:
         EmailAddress.objects.filter(user_id=user.pk).delete()
     user.email = email
+
+
+class OwnEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField(allow_blank=True)
+
+
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def update_own_email(request: Request) -> Response:
+    """Profile page: a signed-in user changes their own address through the same sync as the admin page."""
+    from cvat.apps.dataset_hub import audit
+
+    serializer = OwnEmailSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    email = serializer.validated_data["email"]
+    with transaction.atomic():
+        user = get_object_or_404(User.objects.select_for_update(), pk=request.user.pk, is_active=True)
+        previous = user.email
+        if email != previous:
+            set_account_email(user, email)
+            user.save(update_fields=["email"])
+            audit.record(request, "access", "user.email_changed", subject_id=user.pk, target=user.username,
+                         detail={"email": {"before": previous, "after": email}})
+    return Response({"email": user.email})
 
 
 def revoke_sessions(user_id: int) -> None:
