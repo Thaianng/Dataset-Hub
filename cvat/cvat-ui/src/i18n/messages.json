@@ -21290,5 +21290,21 @@
     "Gửi thử báo cáo ngày": {
         "vi": "Gửi thử báo cáo ngày",
         "en": "Sent daily report now"
+    },
+    "Tự đổi email": {
+        "vi": "Tự đổi email",
+        "en": "Changed own email"
+    },
+    "Đã cập nhật email": {
+        "vi": "Đã cập nhật email",
+        "en": "Email updated"
+    },
+    "Email không hợp lệ": {
+        "vi": "Email không hợp lệ",
+        "en": "Invalid email address"
+    },
+    "Dùng để đăng nhập và nhận báo cáo qua email.": {
+        "vi": "Dùng để đăng nhập và nhận báo cáo qua email.",
+        "en": "Used for sign-in and emailed reports."
     }
 }

@@ -243,3 +243,42 @@ def test_mail_settings_drop_pasted_invisible_padding(monkeypatch) -> None:
     monkeypatch.setenv("SMTP_PORT", "587            ")
     assert mail_setting("SMTP_PASS") == "secret%value", "only invisible padding goes; real characters stay"
     assert mail_setting("SMTP_PORT") == "587"
+
+
+def test_users_change_their_own_email_but_never_to_an_address_in_use() -> None:
+    from allauth.account.models import EmailAddress
+    from cvat.apps.engine.models import HubAuditEvent
+
+    users = get_user_model().objects
+    person = users.create_user(username=f"own-email-{uuid4().hex[:8]}", email="")
+    taken = users.create_user(username=f"taken-{uuid4().hex[:8]}", email=f"Taken-{uuid4().hex[:6]}@example.test")
+    retired = users.create_user(username=f"retired-{uuid4().hex[:8]}", email=f"retired-{uuid4().hex[:6]}@example.test",
+                                is_active=False)
+    client = APIClient()
+    client.force_authenticate(user=person)
+    path = "/api/dataset-hub/v1/profile/email"
+    try:
+        assert APIClient().put(path, {"email": "x@example.test"}, format="json").status_code in (401, 403)
+        assert client.put(path, {"email": "not-an-address"}, format="json").status_code == 400
+        clash = client.put(path, {"email": taken.email.upper()}, format="json")
+        assert clash.status_code == 400 and "đã được tài khoản khác sử dụng" in str(clash.data), clash.data
+        person.refresh_from_db()
+        assert person.email == ""
+
+        mine = f"mine-{uuid4().hex[:6]}@example.test"
+        assert client.put(path, {"email": mine}, format="json").data == {"email": mine}
+        person.refresh_from_db()
+        assert person.email == mine
+        assert HubAuditEvent.objects.filter(action="user.email_changed", subject_id=person.pk).exists()
+        # A disabled account's old address can be reused.
+        assert client.put(path, {"email": retired.email}, format="json").status_code == 200
+
+        admin = users.filter(is_superuser=True, is_active=True).first()
+        staff = APIClient()
+        staff.force_authenticate(user=admin)
+        assert staff.patch(f"/api/dataset-hub/accounts/{person.pk}", {"email": taken.email},
+                           format="json").status_code == 400, "the admin page obeys the same rule"
+    finally:
+        for account in (person, taken, retired):
+            EmailAddress.objects.filter(user=account).delete()
+            account.delete()
