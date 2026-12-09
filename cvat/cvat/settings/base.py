@@ -799,6 +799,7 @@ SPECTACULAR_SETTINGS = {
     "SCHEMA_COERCE_PATH_PK_SUFFIX": True,
     "SCHEMA_PATH_PREFIX": "/api",
     "SCHEMA_PATH_PREFIX_TRIM": False,
+    "PREPROCESSING_HOOKS": ["cvat.apps.engine.api_schema.exclude_hub_endpoints"],
     "GENERIC_ADDITIONAL_PROPERTIES": None,
 }
 

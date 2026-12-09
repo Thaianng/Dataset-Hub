@@ -20,6 +20,7 @@ import django_rq
 import numpy as np
 import requests
 import rq
+from attr.converters import to_bool
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.signing import BadSignature, TimestampSigner
@@ -1329,6 +1330,10 @@ class FunctionViewSet(viewsets.ViewSet):
 
     @return_response()
     def list(self, request):
+        if not to_bool(os.environ.get("CVAT_SERVERLESS", False)):
+            # No Nuclio here: report no functions instead of a 503 (and an
+            # error log line) on every page that probes for models.
+            return []
         gateway = LambdaGateway()
         return [f.to_dict() for f in gateway.list()]
 

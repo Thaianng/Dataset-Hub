@@ -18,6 +18,10 @@ from storage_api.models import AnnotationCommitRequest
 from storage_api.s3 import landing_key
 
 
+class CVATTaskChanged(CVATError):
+    """An annotator saved while the task was being read; its new revision is picked up on the next pass."""
+
+
 def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str) -> None:
     """Drain saved changes under the dataset lock before freezing their current state."""
     if storage.database.cvat_assignment_deletion(dataset_id) is not None:
@@ -97,7 +101,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
         if not hashes:
             continue
         if client.jobs(row.task_id) != jobs or client.task(row.task_id).updated_date != task.updated_date:
-            raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
+            raise CVATTaskChanged(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
         approved = job.stage == "acceptance" and job.state == "completed"
         bundle_id = uuid4()
         identifiers: list[UUID] = []
@@ -123,7 +127,7 @@ def sync_task(storage: StorageContext, row: CVATTaskRow, created_by: str) -> Non
     from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
     with capacity_transaction():
         if native_task_revision(row.task_id) != source_revision:
-            raise CVATError(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
+            raise CVATTaskChanged(f"CVAT task {row.task_id} changed during synchronization; synchronization will retry")
         with storage.database.comparison_connection() as connection:
             publish_checkpoints(connection, row.task_id, source_revision, checkpoints, retired)
 

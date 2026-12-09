@@ -6,10 +6,11 @@
 from django.conf import settings
 from django.urls import include, path
 from django.views.generic import RedirectView
-from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
+from drf_spectacular.views import SpectacularRedocView, SpectacularSwaggerView
 from rest_framework import routers
 
 from . import views
+from .api_schema import CachedSchemaView
 
 router = routers.DefaultRouter(trailing_slash=False)
 router.register("projects", views.ProjectViewSet)
@@ -30,7 +31,7 @@ urlpatterns = [
     # documentation for API
     path(
         "api/schema/",
-        SpectacularAPIView.as_view(
+        CachedSchemaView.as_view(
             permission_classes=[],  # This endpoint is available for everyone
         ),
         name="schema",
