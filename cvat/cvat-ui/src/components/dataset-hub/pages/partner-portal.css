@@ -249,6 +249,12 @@
 .partner-quota { display: grid; gap: 20px; }
 .partner-quota > section { min-width: 0; }
 .partner-quota > section > h3 { margin-bottom: 8px; }
+.partner-daily-report-form { display: grid; gap: 16px; max-width: 720px; margin: 16px 0; }
+.partner-daily-report-form > label { display: grid; gap: 6px; }
+.partner-daily-report-form > label:first-child { display: flex; align-items: center; gap: 8px; }
+.partner-daily-report-form small { color: var(--ant-color-text-secondary, #6b7280); }
+.partner-daily-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.partner-quota > section > .ant-alert { margin-bottom: 12px; }
 .partner-quota-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; padding: 10px 12px; background: var(--color-background); border-radius: var(--radius-md); }
 .partner-quota-form .ant-form-item { margin: 0; }
 .partner-quota-form .ant-form-item-label { padding-bottom: 3px; }

@@ -146,3 +146,14 @@ def set_identity_password(subject: UUID, password: str) -> None:
             f"Keycloak password update failed: subject={subject}, "
             f"status={response.status_code}, response={response.text}"
         )
+
+
+def set_identity_email(subject: UUID, email: str) -> None:
+    """Keycloak rejects an address another identity already uses (409); surface that, do not overwrite it."""
+    response = _request("PUT", f"/admin/realms/{settings.KEYCLOAK_REALM}/users/{subject}", _admin_token(),
+                        {"email": email, "emailVerified": bool(email)})
+    if response.status_code == 409:
+        raise KeycloakProvisioningError(f"Email {email!r} đã được tài khoản khác sử dụng")
+    if response.status_code != 204:
+        raise KeycloakProvisioningError(
+            f"Keycloak email update failed: subject={subject}, status={response.status_code}, response={response.text}")

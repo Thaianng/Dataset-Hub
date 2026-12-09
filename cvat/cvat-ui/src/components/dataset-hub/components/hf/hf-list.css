@@ -2518,6 +2518,7 @@
 
 .admin-users-page .user-inline-editor label { display: grid; gap: 4px; color: var(--muted); font-size: 8px; }
 .admin-users-page .user-inline-editor input[type="text"],
+.admin-users-page .user-inline-editor input[type="email"],
 .admin-users-page .user-inline-editor input:not([type]) { min-height: 34px; padding: 7px 9px; border: 1px solid var(--line2); border-radius: 8px; background: #fff; color: var(--text); }
 .admin-users-page .user-inline-admin { display: flex !important; align-items: center; min-height: 34px; gap: 6px !important; white-space: nowrap; }
 

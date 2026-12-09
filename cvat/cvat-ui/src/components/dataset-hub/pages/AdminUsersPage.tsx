@@ -182,6 +182,7 @@ export default function AdminUsersPage(): React.JSX.Element {
   useEffect(() => { editNameInput.current?.focus(); }, [editingUserId]);
   const [editDisplayName, setEditDisplayName] = useState("");
   const [editRole, setEditRole] = useState("user_hub");
+  const [editEmail, setEditEmail] = useState("");
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [datasets, setDatasets] = useState<DatasetResponse[]>([]);
@@ -330,13 +331,16 @@ export default function AdminUsersPage(): React.JSX.Element {
     setEditingUserId(user.user_id);
     setEditDisplayName(user.display_name);
     setEditRole(user.is_annotator ? "annotator" : user.is_admin ? "admin_hub" : "user_hub");
+    setEditEmail(user.email ?? "");
     setDeleteTargetId(null);
     setUsersError(null);
   }
 
-  async function saveUser(userId: string): Promise<void> {
+  async function saveUser(user: AdminUserResponse): Promise<void> {
+    const userId = user.user_id;
     const normalizedDisplayName = editDisplayName.trim();
     if (normalizedDisplayName === "") return;
+    const normalizedEmail = editEmail.trim();
 
     setSavingUserId(userId);
     setUsersError(null);
@@ -345,6 +349,7 @@ export default function AdminUsersPage(): React.JSX.Element {
         display_name: normalizedDisplayName,
         is_admin: editRole === "admin_hub",
         is_annotator: editRole === "annotator",
+        ...(user.has_password_login && normalizedEmail !== (user.email ?? "") ? { email: normalizedEmail } : {}),
       });
       await refreshUsers();
       setEditingUserId(null);
@@ -420,6 +425,7 @@ export default function AdminUsersPage(): React.JSX.Element {
               {!user.is_active && <span className="user-disabled-badge">{translate("Đã vô hiệu hoá")}</span>}
             </div>
             <code>{user.user_id}</code>
+            {user.email && <small data-testid={`account-email-${user.user_id}`}>{user.email}</small>}
             <small>{`${translate("Tạo")} `}{formatCreatedAt(user.created_at)}</small>
             <Tag color={user.has_password_login ? "green" : "orange"}>{user.has_password_login ?
               translate("Tài khoản CVAT") : translate("Chỉ có API token")}</Tag>
@@ -475,12 +481,18 @@ export default function AdminUsersPage(): React.JSX.Element {
                   option><option value="admin_hub">{translate("Admin Hub")}</option>
               </select>
             </label>
+            <label>
+              <span>{translate("Email")}</span>
+              <input data-testid="account-edit-email" type="email" value={editEmail} autoComplete="off"
+                onChange={(event) => setEditEmail(event.target.value)} disabled={!user.has_password_login}
+                placeholder={user.has_password_login ? "ten@congty.vn" : translate("Thiết lập đăng nhập trước")} />
+            </label>
           </div>
           <div className="user-edit-actions">
             <button type="button" className="user-text-button" data-testid="account-edit-cancel"
               onClick={() => setEditingUserId(null)} disabled={savingUserId === user.user_id}>{translate("Huỷ")}</button>
             <button type="button" className="user-text-button primary" data-testid="account-edit-save"
-              onClick={() => { void saveUser(user.user_id); }} disabled={
+              onClick={() => { void saveUser(user); }} disabled={
                 savingUserId === user.user_id || editDisplayName.trim() === ""}>
               {savingUserId === user.user_id ? "Đang lưu…" : "Lưu thay đổi"}
             </button>

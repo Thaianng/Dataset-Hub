@@ -23,6 +23,8 @@ const actionLabels: Record<string, Message> = {
   "engagement.created": "Giao dataset cho đối tác",
   "engagement.quota_changed": "Đổi hạn mức đợt giao",
   "engagement.closed": "Đóng đợt giao",
+  "engagement.daily_report_changed": "Đổi cấu hình báo cáo ngày",
+  "engagement.daily_report_sent": "Gửi thử báo cáo ngày",
   "engagement.jobs_requested": "Yêu cầu tạo job",
   "job.assigned": "Gán job",
   "quota.person_changed": "Đổi hạn mức cá nhân",

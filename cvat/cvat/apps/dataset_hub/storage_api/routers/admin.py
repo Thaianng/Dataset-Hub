@@ -19,7 +19,7 @@ from storage_api.models import (
     UserUpdateRequest,
     UserLoginSetupRequest,
 )
-from storage_api.cvat_client import CVATError, CVATRequestError
+from storage_api.cvat_client import CVATError, CVATRequestError, cvat_account_emails
 
 router = APIRouter(route_class=NativeDatabaseRoute)
 
@@ -135,7 +135,12 @@ def setup_password_login(user_id: UUID, body: UserLoginSetupRequest, request: Re
 @router.get("/v1/admin/users", response_model=list[AdminUserResponse])
 def list_users(request: Request) -> list[AdminUserResponse]:
     _require_admin(request)
-    return [AdminUserResponse(**row) for row in context(request).database.list_users()]
+    return with_emails(context(request).database.list_users())
+
+
+def with_emails(rows: list) -> list[AdminUserResponse]:
+    emails = cvat_account_emails([row["cvat_user_id"] for row in rows if row["cvat_user_id"] is not None])
+    return [AdminUserResponse(**row, email=emails.get(row["cvat_user_id"])) for row in rows]
 
 
 @router.patch("/v1/admin/users/{user_id}", response_model=AdminUserResponse)
@@ -143,7 +148,9 @@ def update_user(user_id: UUID, body: UserUpdateRequest, request: Request) -> Adm
     admin = _require_admin(request)
     storage = context(request)
     try:
-        storage.database.update_user(user_id, body.display_name, body.is_admin, body.is_annotator)
+        storage.database.update_user(user_id, body.display_name, body.is_admin, body.is_annotator, body.email)
+    except CVATRequestError as error:
+        raise HTTPException(status_code=422 if error.status_code == 400 else 502, detail=str(error)) from error
     except CVATError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     except NotFoundError as error:
@@ -154,7 +161,8 @@ def update_user(user_id: UUID, body: UserUpdateRequest, request: Request) -> Adm
         admin.user_id,
         "user.updated",
         None,
-        {"user_id": str(user_id), "display_name": body.display_name, "is_admin": body.is_admin},
+        {"user_id": str(user_id), "display_name": body.display_name, "is_admin": body.is_admin,
+         **({"email": body.email} if body.email is not None else {})},
     )
     updated = next(
         (row for row in storage.database.list_users() if row["user_id"] == user_id),
@@ -162,7 +170,7 @@ def update_user(user_id: UUID, body: UserUpdateRequest, request: Request) -> Adm
     )
     if updated is None:
         raise RuntimeError(f"updated user disappeared: user_id={str(user_id)!r}")
-    return AdminUserResponse(**updated)
+    return with_emails([updated])[0]
 
 
 @router.delete("/v1/admin/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

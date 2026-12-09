@@ -124,6 +124,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     publication_worker = start_publication_worker(app.state.storage, sync_stopped)
     from storage_api.dataset_exports import start_export_worker
     export_worker = start_export_worker(app.state.storage, sync_stopped)
+    from storage_api.daily_report_worker import start_daily_report_worker
+    report_worker = start_daily_report_worker(app.state.storage, sync_stopped)
     try:
         yield
     finally:
@@ -136,6 +138,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         provision_worker.join(timeout=65)
         publication_worker.join(timeout=65)
         export_worker.join(timeout=65)
+        report_worker.join(timeout=65)
         workforce_database.close()
         workforce_metadata_pool.cache_clear()
         database.close()

@@ -353,13 +353,15 @@ class UserUpdateRequest(BaseModel):
     display_name: Identifier | None = None
     is_admin: bool | None = None
     is_annotator: bool | None = None
+    # Lives on the CVAT account (and its Keycloak identity); CVAT validates the address.
+    email: str | None = Field(default=None, max_length=254)
 
     @model_validator(mode="after")
     def require_change(self) -> "UserUpdateRequest":
         if self.is_admin and self.is_annotator:
             raise ValueError("An Annotator cannot be an Admin Hub")
-        if self.display_name is None and self.is_admin is None and self.is_annotator is None:
-            raise ValueError("at least one of display_name or is_admin is required")
+        if self.display_name is None and self.is_admin is None and self.is_annotator is None and self.email is None:
+            raise ValueError("at least one of display_name, is_admin or email is required")
         return self
 
 
@@ -392,6 +394,8 @@ class AdminUserResponse(BaseModel):
     has_password_login: bool
     # Lets the accounts page place partner accounts in their partner groups (CVAT-side ids).
     cvat_user_id: int | None = None
+    # From the CVAT account; None when the user has no CVAT login.
+    email: str | None = None
     created_at: datetime
     datasets: list[UserDatasetAccessResponse]
 

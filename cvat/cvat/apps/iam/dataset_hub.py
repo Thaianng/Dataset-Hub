@@ -26,6 +26,7 @@ from cvat.apps.iam.keycloak_admin import (
     delete_identity,
     disable_identity,
     provision_identity,
+    set_identity_email,
     set_identity_password,
 )
 from rest_framework.decorators import api_view, permission_classes, parser_classes
@@ -154,6 +155,7 @@ class HubAccountUpdateSerializer(serializers.Serializer):
     transfer_to = serializers.IntegerField(required=False, min_value=1)
     is_active = serializers.BooleanField(required=False)
     is_admin = serializers.BooleanField(required=False)
+    email = serializers.EmailField(required=False, allow_blank=True)
 
 
 class HubAccountPasswordSerializer(serializers.Serializer):
@@ -186,6 +188,30 @@ def set_account_password(user: User, password: str) -> None:
     user.set_password(password)
     user.save(update_fields=["password"])
     revoke_sessions(user.pk)
+
+
+def set_account_email(user: User, email: str) -> None:
+    """Change the address on CVAT, allauth and the linked Keycloak identity (the caller saves the user).
+
+    Keycloak goes first: it is the side that can refuse (address already taken),
+    and the surrounding transaction then leaves CVAT unchanged.
+    """
+    from allauth.account.models import EmailAddress
+
+    if settings.KEYCLOAK_ENABLED:
+        social_account = SocialAccount.objects.filter(user_id=user.pk, provider="keycloak").first()
+        if social_account is not None:
+            try:
+                set_identity_email(UUID(social_account.uid), email)
+            except KeycloakProvisioningError as error:
+                raise serializers.ValidationError({"email": str(error)}) from error
+    # allauth keeps its own copy (superusers get one on creation); follow the new address.
+    EmailAddress.objects.filter(user_id=user.pk, primary=False).delete()
+    if email:
+        EmailAddress.objects.filter(user_id=user.pk).update(email=email)
+    else:
+        EmailAddress.objects.filter(user_id=user.pk).delete()
+    user.email = email
 
 
 def revoke_sessions(user_id: int) -> None:
@@ -247,6 +273,8 @@ def update_account(request: Request, user_id: int) -> Response:
             keycloak_subject = UUID(social_account.uid) if social_account is not None else None
         if "is_active" in values:
             user.is_active = values["is_active"]
+        if "email" in values and values["email"] != user.email:
+            set_account_email(user, values["email"])
         if "is_admin" in values:
             user.is_staff = values["is_admin"]
             user.is_superuser = values["is_admin"]

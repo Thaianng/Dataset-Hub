@@ -214,6 +214,7 @@ def update_user(
     display_name: str | None,
     is_admin: bool | None,
     is_annotator: bool | None,
+    email: str | None = None,
 ) -> None:
     try:
         with pool.connection() as connection:
@@ -230,6 +231,8 @@ def update_user(
                 effective_annotator = current["is_annotator"] if is_annotator is None else is_annotator
                 if effective_admin and effective_annotator:
                     raise ConflictError("An Annotator cannot be an Admin Hub; supply both role fields")
+                if email is not None and current["cvat_user_id"] is None:
+                    raise ConflictError("Thiết lập đăng nhập CVAT trước khi đặt email cho tài khoản này")
                 if is_annotator:
                     owned = cursor.execute("SELECT dataset_id FROM datasets WHERE owner_id=%s LIMIT 1", (user_id,)).fetchone()
                     if owned is not None:
@@ -252,8 +255,13 @@ def update_user(
                     """,
                     (display_name, is_admin, is_annotator, user_id),
                 )
-                if current["cvat_user_id"] is not None and is_admin is not None:
-                    configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", {"is_admin": is_admin})
+                account_changes: dict[str, object] = {}
+                if is_admin is not None:
+                    account_changes["is_admin"] = is_admin
+                if email is not None:
+                    account_changes["email"] = email.strip()
+                if current["cvat_user_id"] is not None and account_changes:
+                    configured_cvat().request("PATCH", f"dataset-hub/accounts/{current['cvat_user_id']}", account_changes)
     except UniqueViolation as error:
         raise ConflictError(f"user already exists: display_name={display_name!r}") from error
 

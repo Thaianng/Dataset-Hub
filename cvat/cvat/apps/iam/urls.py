@@ -1,4 +1,4 @@
-from cvat.apps.dataset_hub import partner_group_views, partner_redistribution_views
+from cvat.apps.dataset_hub import daily_report_views, partner_group_views, partner_redistribution_views
 from cvat.apps.dataset_hub.partner_portal import create_partner_account, create_partner_administrator, portal_team, delete_portal_member, reset_portal_member_password, provision_engagement, engagement_label_options
 # Copyright (C) 2021-2022 Intel Corporation
 # Copyright (C) CVAT.ai Corporation
@@ -121,6 +121,9 @@ urlpatterns = [
     path("dataset-hub/v1/engagements/<int:engagement_id>", manage_engagement),
     path("dataset-hub/v1/engagements/<int:engagement_id>/quota", person_quota),
     path("dataset-hub/v1/engagements/<int:engagement_id>/activity", engagement_activity),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report", daily_report_views.daily_report),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/preview", daily_report_views.daily_report_preview),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/send", daily_report_views.send_daily_report),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/frames/<int:frame>/document-labels", document_context),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/exports/<uuid:export_id>/download", dataset_zip_download),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples", dataset_examples.examples),

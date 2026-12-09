@@ -2061,6 +2061,23 @@ class HubEngagementQuota(models.Model):
         constraints = [models.UniqueConstraint(fields=["engagement", "user"], name="hub_engagement_quota_unique")]
 
 
+class HubEngagementReport(models.Model):
+    """Daily labeling progress email for one engagement.
+
+    claimed_at lets several server processes race for the same day safely: one
+    conditional UPDATE wins, and a failed send is retried after a pause.
+    """
+
+    engagement = models.OneToOneField(HubDatasetEngagement, on_delete=models.CASCADE, primary_key=True)
+    enabled = models.BooleanField(default=True)
+    send_at = models.TimeField(default=datetime.time(18, 0))
+    recipients = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="+")
+    last_sent_on = models.DateField(null=True)
+    claimed_at = models.DateTimeField(null=True)
+    last_error = models.TextField(blank=True, default="")
+    updated_by = models.PositiveIntegerField(null=True)
+
+
 class HubPartnerGroup(models.Model):
     """Reusable partner team; job ownership is explicit and independent of roster changes."""
 
