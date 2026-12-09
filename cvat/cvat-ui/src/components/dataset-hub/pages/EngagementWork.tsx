@@ -4,7 +4,7 @@ import {
   Alert, Button, Modal, Tabs,
 } from "antd";
 import {
-  ClockCircleOutlined, FileDoneOutlined, FileSearchOutlined, SettingOutlined, UnorderedListOutlined,
+  ClockCircleOutlined, FileDoneOutlined, FileSearchOutlined, MailOutlined, SettingOutlined, UnorderedListOutlined,
 } from "@ant-design/icons";
 import {
   closeEngagement, type DatasetEngagement,
@@ -12,6 +12,7 @@ import {
 import { PartnerAnnotatorStatistics, PartnerImageOverview } from "./PartnerImageStatistics";
 import RedistributeJobsDialog from "./RedistributeJobsDialog";
 import EngagementActivity from "./EngagementActivity";
+import EngagementDailyReport from "./EngagementDailyReport";
 import EngagementJobs from "./EngagementJobs";
 import EngagementQuota from "./EngagementQuota";
 import WorkforcePerformanceTab from "./tabs/WorkforcePerformanceTab";
@@ -65,7 +66,12 @@ export default function EngagementWork({
       label: <span className="partner-tab-label" data-testid={`engagement-image-performance-tab-${item.id}`}>
         <FileSearchOutlined aria-hidden="true" />{translate("Theo dõi từng ảnh")}</span>,
       children: <WorkforcePerformanceTab datasetId={item.dataset_id} />,
-    }] : []), ...((admin || canManage) ? [{
+    }, ...(!item.closed ? [{
+      key: "daily-report",
+      label: <span className="partner-tab-label" data-testid={`engagement-daily-report-tab-${item.id}`}>
+        <MailOutlined aria-hidden="true" />{translate("Báo cáo ngày")}</span>,
+      children: <EngagementDailyReport item={item} />,
+    }] : [])] : []), ...((admin || canManage) ? [{
       key: "performance",
       label: <span className="partner-tab-label" data-testid={`engagement-performance-tab-${item.id}`}>
         <FileDoneOutlined aria-hidden="true" />{translate("Hiệu suất")}</span>,

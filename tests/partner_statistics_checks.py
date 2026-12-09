@@ -137,6 +137,15 @@ def verify_image_statistics(storage: StorageContext, admin) -> dict[str, int]:
     assert replacement["image_stats"] == {"assigned_images": 3, "accepted_images": 1,
         "rejected_images": 1, "returned_images": 1, "unlabeled_images": 0}
     assert current["jobs"][0]["unlabeled"] == 1
+    # The daily report must agree with the engagement page it summarises.
+    from django.utils import timezone
+    from cvat.apps.dataset_hub.daily_report import report_figures
+    from cvat.apps.engine.models import HubDatasetEngagement as Engagement
+    figures = report_figures(storage.database, Engagement.objects.get(pk=engagement["id"]), timezone.now())
+    assert (figures.total, figures.labeled, figures.accepted, figures.rejected) == (4, 3, 2, 1), figures
+    assert (figures.annotators, figures.active_annotators, figures.today_active_annotators) == (1, 1, 1), figures
+    assert (figures.today_accepted, figures.today_rejected) == (2, 1), figures
+    assert 1 <= figures.today_labeled <= figures.labeled, figures
     from django.apps import apps
     from django.db import connection
     from importlib import import_module

@@ -459,6 +459,8 @@ export interface AdminUserResponse {
   has_password_login: boolean;
   /** CVAT account id; places partner accounts in their partner groups. */
   cvat_user_id?: number | null;
+  /** Email của tài khoản CVAT; null khi chưa có đăng nhập CVAT. */
+  email?: string | null;
   created_at: string;
   datasets: UserDatasetAccessResponse[];
 }
@@ -467,6 +469,8 @@ export interface UserUpdateRequest {
   is_annotator?: boolean;
   display_name?: string;
   is_admin?: boolean;
+  /** Chuỗi rỗng = xoá email. Chỉ gửi khi tài khoản đã có đăng nhập CVAT. */
+  email?: string;
 }
 
 // ── Chia sẻ dataset theo user (viewer/editor) ────────────────────────────────

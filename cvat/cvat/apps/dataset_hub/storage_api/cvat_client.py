@@ -60,6 +60,15 @@ def create_cvat_account(hub_user_id: UUID, display_name: str, username: str, pas
     return CreatedCVATAccount.model_validate_json(response.content)
 
 
+def cvat_account_emails(cvat_user_ids: list[int]) -> dict[int, str]:
+    """Addresses live on CVAT users; read them in-process (empty for a standalone storage-api)."""
+    if not cvat_user_ids or not os.environ.get("DJANGO_SETTINGS_MODULE"):
+        return {}
+    from django.contrib.auth import get_user_model
+
+    return dict(get_user_model().objects.filter(pk__in=cvat_user_ids).values_list("pk", "email"))
+
+
 def update_cvat_account_password(cvat_user_id: int, password: str) -> None:
     configured_cvat().request("POST", f"dataset-hub/accounts/{cvat_user_id}/password", {
         "password": password,

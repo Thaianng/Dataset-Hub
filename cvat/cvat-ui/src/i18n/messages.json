@@ -21202,5 +21202,93 @@
     "Lật dọc": {
         "vi": "Lật dọc",
         "en": "Flip vertically"
+    },
+    "Báo cáo gán nhãn cuối ngày": {
+        "vi": "Báo cáo gán nhãn cuối ngày",
+        "en": "End-of-day labeling report"
+    },
+    "Báo cáo ngày": {
+        "vi": "Báo cáo ngày",
+        "en": "Daily report"
+    },
+    "Chưa gửi tự động lần nào.": {
+        "vi": "Chưa gửi tự động lần nào.",
+        "en": "No scheduled report has been sent yet."
+    },
+    "Chọn tài khoản nhận báo cáo": {
+        "vi": "Chọn tài khoản nhận báo cáo",
+        "en": "Choose accounts to receive the report"
+    },
+    "Giờ gửi": {
+        "vi": "Giờ gửi",
+        "en": "Send time"
+    },
+    "Gửi báo cáo hiện tại tới {0} người nhận đã lưu. Lịch gửi tự động hôm nay vẫn giữ nguyên.": {
+        "vi": "Gửi báo cáo hiện tại tới {0} người nhận đã lưu. Lịch gửi tự động hôm nay vẫn giữ nguyên.",
+        "en": "Send the current report to the {0} saved recipients. Today's scheduled send is unchanged."
+    },
+    "Gửi báo cáo ngay?": {
+        "vi": "Gửi báo cáo ngay?",
+        "en": "Send the report now?"
+    },
+    "Gửi email tổng hợp số trang đã gán nhãn, đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.": {
+        "vi": "Gửi email tổng hợp số trang đã gán nhãn, đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.",
+        "en": "Emails a summary of labeled, accepted and rejected pages and active annotators, with percentages. The send time is Vietnam time."
+    },
+    "Gửi thử ngay": {
+        "vi": "Gửi thử ngay",
+        "en": "Send now"
+    },
+    "Lần gửi gần nhất bị lỗi": {
+        "vi": "Lần gửi gần nhất bị lỗi",
+        "en": "The last send failed"
+    },
+    "Người nhận": {
+        "vi": "Người nhận",
+        "en": "Recipients"
+    },
+    "Server chưa cấu hình gửi mail (SMTP_HOST, MAIL_FROM). Báo cáo chưa gửi được.": {
+        "vi": "Server chưa cấu hình gửi mail (SMTP_HOST, MAIL_FROM). Báo cáo chưa gửi được.",
+        "en": "The server has no mail settings (SMTP_HOST, MAIL_FROM). Reports cannot be sent yet."
+    },
+    "Thiết lập đăng nhập trước": {
+        "vi": "Thiết lập đăng nhập trước",
+        "en": "Set up sign-in first"
+    },
+    "Tài khoản chưa có email không chọn được; thêm email ở trang Tài khoản → Sửa.": {
+        "vi": "Tài khoản chưa có email không chọn được; thêm email ở trang Tài khoản → Sửa.",
+        "en": "Accounts without an email cannot be chosen; add one under Accounts → Edit."
+    },
+    "Tự động gửi mỗi ngày": {
+        "vi": "Tự động gửi mỗi ngày",
+        "en": "Send automatically every day"
+    },
+    "Xem trước nội dung": {
+        "vi": "Xem trước nội dung",
+        "en": "Preview"
+    },
+    "chưa có email": {
+        "vi": "chưa có email",
+        "en": "no email"
+    },
+    "Đã gửi tới {0}": {
+        "vi": "Đã gửi tới {0}",
+        "en": "Sent to {0}"
+    },
+    "Đã gửi tự động gần nhất: {0}": {
+        "vi": "Đã gửi tự động gần nhất: {0}",
+        "en": "Last scheduled send: {0}"
+    },
+    "Đã lưu cấu hình báo cáo": {
+        "vi": "Đã lưu cấu hình báo cáo",
+        "en": "Report settings saved"
+    },
+    "Đổi cấu hình báo cáo ngày": {
+        "vi": "Đổi cấu hình báo cáo ngày",
+        "en": "Changed daily report settings"
+    },
+    "Gửi thử báo cáo ngày": {
+        "vi": "Gửi thử báo cáo ngày",
+        "en": "Sent daily report now"
     }
 }

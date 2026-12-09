@@ -450,9 +450,10 @@ class DatabaseConnector:
         return db_auth.rotate_api_key(self._pool, user_id, key_hash)
 
     def update_user(
-        self, user_id: UUID, display_name: str | None, is_admin: bool | None, is_annotator: bool | None
+        self, user_id: UUID, display_name: str | None, is_admin: bool | None, is_annotator: bool | None,
+        email: str | None = None,
     ) -> None:
-        return db_auth.update_user(self._pool, user_id, display_name, is_admin, is_annotator)
+        return db_auth.update_user(self._pool, user_id, display_name, is_admin, is_annotator, email)
 
     def disable_user(self, user_id: UUID, recipient_id: UUID) -> None:
         return db_auth.disable_user(self._pool, user_id, recipient_id)

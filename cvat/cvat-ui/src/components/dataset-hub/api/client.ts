@@ -1829,6 +1829,26 @@ export function getEngagementActivity(
   return workTimePage(`/v1/engagements/${id}/activity?days=${days}&page=${page}`, signal);
 }
 
+export type DailyReportSettings = {
+  enabled: boolean; send_at: string; recipient_ids: number[];
+  last_sent_on: string | null; last_error: string; mail_configured: boolean;
+  candidates: { id: number; username: string; email: string }[];
+};
+export function getDailyReport(id: number, signal: AbortSignal): Promise<DailyReportSettings> {
+  return request(`/v1/engagements/${id}/daily-report`, { signal });
+}
+export function saveDailyReport(
+  id: number, body: { enabled: boolean; send_at: string; recipient_ids: number[] },
+): Promise<DailyReportSettings> {
+  return request(`/v1/engagements/${id}/daily-report`, { method: "PUT", body: JSON.stringify(body) });
+}
+export function previewDailyReport(id: number, signal?: AbortSignal): Promise<{ subject: string; html: string }> {
+  return request(`/v1/engagements/${id}/daily-report/preview`, { signal });
+}
+export function sendDailyReport(id: number): Promise<{ recipients: string[] }> {
+  return request(`/v1/engagements/${id}/daily-report/send`, { method: "POST" });
+}
+
 export type PartnerSprint = {
   id: number; partner_id: number; partner_name: string; name: string;
   starts_on: string; ends_on: string; engagements: { id: number; name: string }[];
