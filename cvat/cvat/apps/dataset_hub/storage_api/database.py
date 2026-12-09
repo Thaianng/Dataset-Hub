@@ -112,6 +112,9 @@ class DatabaseConnector:
             min_size=min_size,
             max_size=max_size,
             open=False,
+            # A Postgres restart closes every pooled connection; test each one before handing it
+            # out so requests and workers get a fresh one instead of "the connection is closed".
+            check=ConnectionPool.check_connection,
         )
 
     def open(self) -> None:
