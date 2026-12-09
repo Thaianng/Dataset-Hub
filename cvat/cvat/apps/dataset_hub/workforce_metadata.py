@@ -13,7 +13,9 @@ from storage_api.settings import load_settings
 @cache
 def workforce_metadata_pool() -> ConnectionPool:
     return ConnectionPool(load_settings().database_url, min_size=1, max_size=4,
-        timeout=10, open=True, kwargs={"application_name": "cvat:workforce-metadata"})
+        timeout=10, open=True, kwargs={"application_name": "cvat:workforce-metadata"},
+        # Drop connections a Postgres restart closed instead of handing them out.
+        check=ConnectionPool.check_connection)
 
 
 @contextmanager

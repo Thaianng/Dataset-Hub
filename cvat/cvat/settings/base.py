@@ -862,6 +862,9 @@ if os.getenv("CVAT_POSTGRES_APPLICATION_NAME") == "cvat:server":
         "max_size": int(os.getenv("CVAT_POSTGRES_POOL_MAX_SIZE", "8")),
         "timeout": 30,
     }
+    # With a pool this makes Django test each connection before handing it out, so a Postgres
+    # restart does not leave the server failing on connections it closed.
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 BUCKET_CONTENT_MAX_PAGE_SIZE = 500
 
