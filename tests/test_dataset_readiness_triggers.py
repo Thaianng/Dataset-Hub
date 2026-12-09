@@ -78,6 +78,10 @@ def test_readiness_triggers_are_statement_level() -> None:
     for statement in trigger_statements():
         if "readiness" not in statement.lower():
             continue
+        if statement.startswith("dataset_readiness_pending_flush"):
+            # One row per (transaction, dataset), written by the statement-level triggers below: row-level here
+            # means one recompute per touched dataset at COMMIT, never one per label row.
+            continue
         checked += 1
         assert re.search(r"FOR EACH STATEMENT", statement, flags=re.IGNORECASE), (
             f"trigger readiness phải là FOR EACH STATEMENT, gặp: {statement.strip()[:120]!r}"
@@ -136,3 +140,19 @@ def test_readiness_table_creation_is_idempotent() -> None:
     assert re.search(r"relname = 'dataset_readiness' AND relkind = 'v'", SCHEMA), (
         "phải DROP VIEW có điều kiện theo relkind để schema.sql chạy lại được"
     )
+
+
+def test_label_triggers_defer_recompute_to_commit() -> None:
+    """A label commit wrote four statements, each recomputing a 30k-image dataset (3-7 s) in the same transaction.
+
+    The label tables must only mark the dataset, and the mark must be flushed by a deferred constraint trigger, so
+    readiness is still exact when the transaction commits.
+    """
+    for kind in ("insert", "update", "delete"):
+        statement = next(item for item in trigger_statements() if item.startswith(f"annotation_sets_readiness_{kind}"))
+        assert "defer" in SCHEMA[SCHEMA.index(statement):].split("EXECUTE FUNCTION", 1)[1].split("(", 1)[0], statement
+    body = SCHEMA[SCHEMA.index("FUNCTION annotation_set_assets_readiness_touch") :]
+    assert "dataset_readiness_defer(" in body[: body.index("$$;")]
+    flush = SCHEMA[SCHEMA.index("CREATE CONSTRAINT TRIGGER dataset_readiness_pending_flush") :]
+    assert re.match(r"CREATE CONSTRAINT TRIGGER dataset_readiness_pending_flush\s+AFTER INSERT ON dataset_readiness_pending"
+                    r"\s+DEFERRABLE INITIALLY DEFERRED", flush), flush[:200]

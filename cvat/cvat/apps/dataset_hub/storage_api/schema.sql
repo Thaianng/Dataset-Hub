@@ -1317,7 +1317,14 @@ LANGUAGE plpgsql
 -- test đối chiếu) và cả ba đều cần cùng bảo đảm đó. Chạy tuần tự cũng không
 -- mất gì: quét theo MỘT dataset qua index đã đủ nhanh, parallel chỉ có ích
 -- cho câu quét toàn lake mà thay đổi này sinh ra để xoá bỏ.
+--
+-- random_page_cost = 1.1: với chi phí mặc định (4, tính cho đĩa quay) planner
+-- quét TOÀN BỘ blobs (3,3 triệu dòng) và annotation_set_assets (5,6 triệu dòng)
+-- để đếm MỘT dataset, thay vì tra index theo đúng số hash/set của bộ đó. Đo
+-- trên prod 2026-12-09 với label-30k (30k ảnh, 23k set active): trung vị
+-- 6,8 s -> 3,8 s, cùng kết quả. Đĩa của Postgres là SSD nên 1.1 mới đúng.
 SET max_parallel_workers_per_gather = 0
+SET random_page_cost = 1.1
 AS $$
 BEGIN
     -- Dataset đã bị xoá: FK ON DELETE CASCADE đã dọn dòng readiness, không có
@@ -1394,6 +1401,89 @@ BEGIN
         n_frozen_versions = EXCLUDED.n_frozen_versions,
         modalities        = EXCLUDED.modalities,
         formats           = EXCLUDED.formats;
+END;
+$$;
+
+-- ── Gộp các lần recompute của MỘT transaction về lúc COMMIT ────────────────────
+-- Một lần ghi bộ nhãn (db/annotations.py::commit_annotation_artifacts) gồm
+-- INSERT annotation_sets + COPY annotation_set_assets cho cả bản gốc lẫn bản
+-- chuẩn hoá: bốn câu lệnh, tức bốn lần recompute TOÀN BỘ dataset trong cùng
+-- một transaction, ba lần đầu bị lần sau ghi đè ngay. Với label-30k mỗi lần
+-- mất 3-7 s, nên đồng bộ một job CVAT mất ~20 s và hàng chờ đồng bộ tụt lại
+-- hàng giờ (2026-12-09).
+--
+-- Bất biến "không nói dối được" GIỮ NGUYÊN: không có job nền, không có cửa sổ
+-- lệch. Trigger của hai bảng nhãn chỉ ghi (transaction, dataset) vào
+-- dataset_readiness_pending; một CONSTRAINT TRIGGER DEFERRABLE INITIALLY
+-- DEFERRED trên bảng đó recompute đúng MỘT lần cho mỗi dataset khi transaction
+-- COMMIT — vẫn bên trong transaction ghi, nên ai đọc sau commit đều thấy số
+-- đúng. Khoá chính gồm cả transaction_id nên hai transaction ghi cùng một
+-- dataset không chặn nhau ở đây (dòng dataset_readiness vẫn tuần tự hoá chúng
+-- như trước).
+--
+-- Chỉ áp cho annotation_sets/annotation_set_assets: datasets, image_aliases,
+-- blobs, dataset_versions vẫn recompute ngay, vì có đường tạo dataset rồi đọc
+-- readiness trong CÙNG transaction, và ingest vốn đã gộp theo lô.
+CREATE TABLE IF NOT EXISTS dataset_readiness_pending (
+    transaction_id xid8 NOT NULL DEFAULT pg_current_xact_id(),
+    dataset_id UUID NOT NULL,
+    PRIMARY KEY (transaction_id, dataset_id)
+);
+
+CREATE OR REPLACE FUNCTION dataset_readiness_defer(target UUID)
+RETURNS void
+LANGUAGE sql
+AS $$
+    INSERT INTO dataset_readiness_pending (dataset_id) VALUES (target) ON CONFLICT DO NOTHING;
+$$;
+
+CREATE OR REPLACE FUNCTION dataset_readiness_flush()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    DELETE FROM dataset_readiness_pending
+    WHERE transaction_id = NEW.transaction_id AND dataset_id = NEW.dataset_id;
+    PERFORM dataset_readiness_recompute(NEW.dataset_id);
+    RETURN NULL;
+END;
+$$;
+
+-- FOR EACH ROW là cố ý: mỗi dòng ở đây là MỘT cặp (transaction, dataset), nên
+-- trigger chạy đúng một lần cho mỗi dataset bị chạm, không phụ thuộc số câu
+-- lệnh hay số dòng nhãn.
+DROP TRIGGER IF EXISTS dataset_readiness_pending_flush ON dataset_readiness_pending;
+CREATE CONSTRAINT TRIGGER dataset_readiness_pending_flush
+    AFTER INSERT ON dataset_readiness_pending
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION dataset_readiness_flush();
+
+CREATE OR REPLACE FUNCTION dataset_readiness_defer_new()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM dataset_readiness_defer(dataset_id) FROM (SELECT DISTINCT dataset_id FROM new_rows) touched;
+    RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE FUNCTION dataset_readiness_defer_both()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM dataset_readiness_defer(dataset_id) FROM (
+        SELECT dataset_id FROM new_rows UNION SELECT dataset_id FROM old_rows) touched;
+    RETURN NULL;
+END;
+$$;
+CREATE OR REPLACE FUNCTION dataset_readiness_defer_old()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM dataset_readiness_defer(dataset_id) FROM (SELECT DISTINCT dataset_id FROM old_rows) touched;
+    RETURN NULL;
 END;
 $$;
 
@@ -1485,19 +1575,19 @@ DROP TRIGGER IF EXISTS annotation_sets_readiness_insert ON annotation_sets;
 CREATE TRIGGER annotation_sets_readiness_insert
     AFTER INSERT ON annotation_sets
     REFERENCING NEW TABLE AS new_rows
-    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_new();
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_defer_new();
 
 DROP TRIGGER IF EXISTS annotation_sets_readiness_update ON annotation_sets;
 CREATE TRIGGER annotation_sets_readiness_update
     AFTER UPDATE ON annotation_sets
     REFERENCING NEW TABLE AS new_rows OLD TABLE AS old_rows
-    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch();
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_defer_both();
 
 DROP TRIGGER IF EXISTS annotation_sets_readiness_delete ON annotation_sets;
 CREATE TRIGGER annotation_sets_readiness_delete
     AFTER DELETE ON annotation_sets
     REFERENCING OLD TABLE AS old_rows
-    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_touch_old();
+    FOR EACH STATEMENT EXECUTE FUNCTION dataset_readiness_defer_old();
 
 -- dataset_versions: nguồn của n_frozen_versions. dataset_id NULLABLE ở bảng
 -- này (version mồ côi sau khi dataset bị xoá), nên lọc NULL trước khi
@@ -1552,7 +1642,8 @@ BEGIN
         FROM changed_rows c
         JOIN annotation_sets s ON s.annotation_set_id = c.annotation_set_id
     LOOP
-        PERFORM dataset_readiness_recompute(touched);
+        -- Hoãn tới COMMIT, xem dataset_readiness_pending.
+        PERFORM dataset_readiness_defer(touched);
     END LOOP;
     RETURN NULL;
 END;
