@@ -24,6 +24,8 @@ COPY --chown=django:django cvat/cvat/settings/base.py /opt/cvat/cvat/settings/ba
 COPY --chown=django:django cvat/cvat/settings/production.py /opt/cvat/cvat/settings/production.py
 COPY --chown=django:django cvat/cvat/templates /home/django/templates
 COPY --chown=django:django cvat/cvat/apps/engine/views.py /opt/cvat/cvat/apps/engine/views.py
+COPY --chown=django:django cvat/cvat/apps/engine/urls.py cvat/cvat/apps/engine/api_schema.py /opt/cvat/cvat/apps/engine/
+COPY --chown=django:django cvat/cvat/apps/lambda_manager/views.py /opt/cvat/cvat/apps/lambda_manager/views.py
 COPY --chown=django:django cvat/cvat/apps/engine/background.py /opt/cvat/cvat/apps/engine/background.py
 COPY --chown=django:django cvat/components/analytics/clickhouse/init.py /opt/cvat/components/analytics/clickhouse/init.py
 COPY --chown=django:django cvat/cvat/apps/engine/media_extractors.py /opt/cvat/cvat/apps/engine/media_extractors.py
@@ -40,4 +42,5 @@ COPY --chown=django:django cvat/cvat/apps/events/ /opt/cvat/cvat/apps/events/
 COPY --chown=django:django cvat/cvat/apps/iam/permissions.py /opt/cvat/cvat/apps/iam/permissions.py
 COPY --chown=django:django cvat/cvat/apps/iam/admin.py /opt/cvat/cvat/apps/iam/admin.py
 # Kubernetes bootstrap Job runs these from the image; Compose pipes them from the host instead.
-COPY --chown=django:django cvat/hub-infra/bootstrap_admin.py cvat/hub-infra/bootstrap_nifi.py /opt/hub-infra/
+COPY --chown=django:django cvat/hub-infra/bootstrap_admin.py cvat/hub-infra/bootstrap_nifi.py cvat/hub-infra/serial_init.py /opt/hub-infra/
+COPY --chown=django:django cvat/hub-infra/init.d/ /etc/cvat/init.d/

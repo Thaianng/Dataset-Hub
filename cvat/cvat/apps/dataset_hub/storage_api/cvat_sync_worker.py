@@ -5,7 +5,7 @@ import time
 from threading import Event, Thread
 from uuid import UUID
 
-from storage_api.cvat_sync import native_task_revision, sync_task
+from storage_api.cvat_sync import CVATTaskChanged, native_task_revision, sync_task
 from storage_api.cvat_client import CVATError, CVATRequestError, configured_cvat
 from storage_api.deps import StorageContext
 from storage_api.native_database import close_native_connections
@@ -113,6 +113,9 @@ def synchronize_dataset(storage: StorageContext, dataset_id: UUID) -> None:
             if fresh is not None and fresh.ready:
                 sync_task(storage, fresh, "system:cvat-sync")
             _failures.pop(row.task_id, None)
+        except CVATTaskChanged:
+            # Not a failure: the task's revision moved, so the next poll takes it again without backing off.
+            logger.info("CVAT task changed during synchronization; retrying", extra={"task_id": row.task_id})
         except Exception as error:
             # Keep the error visible and retry this persisted task, backing off while its revision stays put.
             storage.database.fail_cvat_sync(row.task_id, str(error))
