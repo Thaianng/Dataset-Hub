@@ -336,7 +336,7 @@ export function implementJob(Job: typeof JobClass): typeof JobClass {
                 throw new ArgumentError('The stop frame is out of the job');
             }
 
-            return findFrame(this.id, frameFrom, frameTo, filters);
+            return findFrame(this.id, this.startFrame, frameFrom, frameTo, filters);
         },
     });
 
@@ -1118,7 +1118,7 @@ export function implementTask(Task: typeof TaskClass): typeof TaskClass {
 
             for (const job of jobs) {
                 const result = await findFrame(
-                    job.id, Math.max(frameFrom, job.startFrame), Math.min(frameTo, job.stopFrame), filters,
+                    job.id, job.startFrame, Math.max(frameFrom, job.startFrame), Math.min(frameTo, job.stopFrame), filters,
                 );
 
                 if (result !== null) return result;

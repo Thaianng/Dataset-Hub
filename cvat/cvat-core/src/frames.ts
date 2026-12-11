@@ -1022,6 +1022,7 @@ export async function patchMeta(id: number, meta?: FramesMetaData, session: 'job
 
 export async function findFrame(
     jobID: number,
+    jobStartFrame: number,
     frameFrom: number,
     frameTo: number,
     filters: { offset?: number, notDeleted: boolean, chapterMark?: boolean },
@@ -1037,8 +1038,8 @@ export async function findFrame(
     let lastUndeletedFrame = null;
     const check = (frame): boolean => {
         if (meta.includedFrames) {
-            // meta.includedFrames contains absolute frame numbers
-            const jobStartFrame = 0; // this is only true when includedFrames is set
+            // meta.includedFrames contains absolute frame numbers, frame is in job coordinates.
+            // Upstream ground truth jobs start at 0, but jobs with specific frames can start later.
             return (
                 meta.includedFrames.includes(meta.getDataFrameNumber(frame - jobStartFrame))
             ) && (!filters.notDeleted || !(frame in meta.deletedFrames));
