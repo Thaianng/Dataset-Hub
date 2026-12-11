@@ -48,3 +48,20 @@ def test_multi_image_records_keep_all_pages_and_questions(tmp_path: Path) -> Non
     assert [row.label for row in selected.rows] == grouped["b.png"]
     limited = parse_annotation_preview(content, "jsonl", "labels.jsonl", 1, None)
     assert len(limited.rows) == 1 and limited.total_rows == 3
+
+
+def test_coco_images_that_share_a_file_name_are_merged_not_rejected(tmp_path: Path) -> None:
+    path=tmp_path/'labels.json'
+    path.write_text(json.dumps({'categories':[{'id':1,'name':'Table'}],
+        'images':[{'id':1,'file_name':'page.png'},{'id':2,'file_name':'page.png'}],
+        'annotations':[{'id':1,'image_id':1,'category_id':1,'bbox':[1,2,3,4]},{'id':2,'image_id':2,'category_id':1,'bbox':[5,6,7,8]}]}))
+    rows=list(coco_rows(path,tmp_path/'stage.sqlite',Event()))
+    grouped=dict(grouped_rows(iter(rows),tmp_path/'records.sqlite',Event()))
+    assert list(grouped)==['page.png'] and len(grouped['page.png'])==2
+
+
+def test_nul_characters_are_dropped_before_jsonb(tmp_path: Path) -> None:
+    from storage_api.annotation_preview import PreviewRecord
+    record=PreviewRecord('page.png',{'html':'<td>0.001\x00</td>','cells':['a\x00b'],'k\x00':1})
+    [(reference,labels)]=list(grouped_rows(iter([record]),tmp_path/'records.sqlite',Event()))
+    assert labels==[{'html':'<td>0.001</td>','cells':['ab'],'k':1}]
