@@ -54,10 +54,12 @@ class CVATJobCheckpoint(CVATJobSync):
 
 def publish_checkpoints(connection: Connection, task_id: int, revision: str, entries: list[CVATJobCheckpoint], retired: list[int]) -> None:
     """Publish all changed jobs together so a partition never exposes missing or duplicate labels."""
-    connection.execute("DELETE FROM cvat_job_sync WHERE task_id=%s AND job_id=ANY(%s)", (task_id, retired))
-    connection.execute("""UPDATE annotation_sets SET metadata=metadata || '{"cvat_retired_snapshot":true}'::jsonb
-        WHERE source_system='cvat' AND metadata->>'cvat_task_id'=%s
-        AND metadata->>'cvat_job_id'=ANY(%s)""", (str(task_id), [str(job_id) for job_id in retired]))
+    # Runs under the shared job lock: skip the retired-job writes when no job was retired.
+    if retired:
+        connection.execute("DELETE FROM cvat_job_sync WHERE task_id=%s AND job_id=ANY(%s)", (task_id, retired))
+        connection.execute("""UPDATE annotation_sets SET metadata=metadata || '{"cvat_retired_snapshot":true}'::jsonb
+            WHERE source_system='cvat' AND metadata->>'cvat_task_id'=%s
+            AND metadata->>'cvat_job_id'=ANY(%s)""", (str(task_id), [str(job_id) for job_id in retired]))
     for entry in entries:
         connection.execute("UPDATE annotation_sets SET discarded_at=NULL, metadata=metadata-'cvat_pending_snapshot' WHERE annotation_set_id=ANY(%s)", (entry.annotation_set_ids,))
         connection.execute("""INSERT INTO cvat_job_sync(job_id,task_id,revision,approved,annotation_set_id,assets)

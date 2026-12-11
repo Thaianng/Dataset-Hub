@@ -7,7 +7,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from storage_api.comparison_worker import EXPIRE_WORKING_INDEXES, NEXT_INDEX
+from storage_api.comparison_worker import EXPIRE_WORKING_INDEXES, NEXT_INDEX, PURGE_UNUSED_ARTIFACTS
 
 
 @pytest.fixture
@@ -87,3 +87,23 @@ def test_a_recently_rebuilt_dataset_waits_in_proportion_to_its_size(connection):
     small = add(connection, 1_000, "30 seconds")
     assert next_key(connection) == small, "1k images wait only two minutes, and 20 have passed"
     assert big
+
+
+def test_label_rows_no_annotation_set_uses_are_purged(connection):
+    used = connection.execute("SELECT content_sha256, task, annotation_format, annotation_set_id FROM annotation_sets LIMIT 1").fetchone()
+    if used is None:
+        pytest.skip("hubtest has no annotation set")
+    digest, task, fmt, owner = used
+    keys = {
+        "used": f"v3:{bytes(digest).hex()}:{task}:{fmt}",
+        "deleted": f"v3:{uuid4().hex}{uuid4().hex}:{task}:{fmt}",
+        "legacy": f"v2:{uuid4().hex}",
+    }
+    connection.execute("DELETE FROM comparison_artifacts WHERE artifact_key=%s", (keys["used"],))
+    for key in keys.values():
+        connection.execute("INSERT INTO comparison_artifacts(artifact_key,annotation_set_id,state,row_count) VALUES (%s,%s,'ready',1)", (key, owner))
+        connection.execute("INSERT INTO comparison_label_rows(artifact_key,reference,object_hashes,label_count,label) "
+            "VALUES (%s,'a.png','{}',0,'{}')", (key,))
+    connection.execute(PURGE_UNUSED_ARTIFACTS, (100000,))
+    left = {key for (key,) in connection.execute("SELECT artifact_key FROM comparison_label_rows WHERE artifact_key=ANY(%s)", (list(keys.values()),))}
+    assert left == {keys["used"]}, "only the artifact an annotation set still uses keeps its label rows"
