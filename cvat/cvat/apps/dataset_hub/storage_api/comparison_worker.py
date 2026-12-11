@@ -20,6 +20,11 @@ NEXT_INDEX=("SELECT i.* FROM comparison_indexes i JOIN datasets d USING(dataset_
     "WHERE i.index_key LIKE 'v3:%' AND i.state IN ('queued','building') AND d.deleted_at IS NULL "
     "AND NOT (i.kind='working' AND EXISTS (SELECT 1 FROM comparison_indexes newer WHERE newer.dataset_id=i.dataset_id "
     "AND newer.kind='working' AND newer.created_at>i.created_at)) "
+    # A dataset rebuilt recently waits before the next rebuild: 120 ms per image, at most an hour
+    # (label-30k: one hour, 1k images: two minutes). The catalog shows the last counts meanwhile.
+    "AND NOT (i.kind='working' AND i.state='queued' AND EXISTS (SELECT 1 FROM comparison_indexes done "
+    "WHERE done.dataset_id=i.dataset_id AND done.kind='working' AND done.state='ready' "
+    "AND done.created_at>clock_timestamp()-least(interval '1 hour', i.total*interval '120 milliseconds'))) "
     "ORDER BY i.state='building' DESC, i.created_at<clock_timestamp()-interval '6 hours' DESC, i.total, i.created_at LIMIT 1")
 # Drop day-old working indexes only once a newer one replaced them, or to retry a failure. Deleting
 # the current one made the next page view queue the same build again, so large datasets were

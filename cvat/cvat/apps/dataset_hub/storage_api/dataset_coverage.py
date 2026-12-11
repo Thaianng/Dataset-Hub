@@ -1,6 +1,7 @@
 """Count images with nonempty labels per task in the current working snapshot."""
 
 from typing import Annotated
+from uuid import UUID
 
 from psycopg import Connection
 from psycopg.rows import dict_row
@@ -42,6 +43,22 @@ def cache_task_coverage(connection: Connection, index_key: str) -> None:
     """, (index_key, index_key))
 
 
+def last_task_coverage(storage: StorageContext, dataset_id: UUID, n_assets: int) -> dict[str, int]:
+    """Counts of the latest finished working index, shown while a newer revision is still being counted.
+
+    A dataset under active labelling gets a new revision on every save, and rebuilding its index takes
+    minutes, so without this the catalog would show "counting" instead of a number most of the day.
+    """
+    with storage.database.comparison_connection() as connection:
+        row = connection.execute("SELECT task_coverage FROM comparison_indexes WHERE dataset_id=%s AND kind='working' "
+            "AND state='ready' AND task_coverage IS NOT NULL ORDER BY created_at DESC LIMIT 1", (dataset_id,)).fetchone()
+    if row is None:
+        return {}
+    counts = {item.task: item.n_labeled_assets for item in TypeAdapter(list[CoverageCount]).validate_python(row[0])}
+    # Images removed since then would make the old counts exceed the dataset; show "counting" instead.
+    return {} if any(count > n_assets for count in counts.values()) else counts
+
+
 def catalog_item(storage: StorageContext, dataset: DatasetResponse, cover: DatasetCover | None) -> DatasetCatalogItem:
     """Reuse the revision-pinned index; never report an unfinished count as zero."""
     from storage_api.comparison_builder import working_key
@@ -80,10 +97,12 @@ def catalog_item(storage: StorageContext, dataset: DatasetResponse, cover: Datas
                 state, error = "failed", index.error
             elif index.state != "ready" or cached[0] is None:
                 state = "pending"
+                counts = last_task_coverage(storage, dataset.dataset_id, dataset.n_assets)
             else:
                 counts = {item.task: item.n_labeled_assets for item in TypeAdapter(list[CoverageCount]).validate_python(cached[0])}
                 if any(count > dataset.n_assets for count in counts.values()):
                     raise ValueError(f"Coverage exceeds dataset images: dataset={dataset.dataset_id}, images={dataset.n_assets}, counts={counts}")
     return DatasetCatalogItem(**dataset.model_dump(), cover=cover, task_coverage_state=state, task_coverage_error=error,
         task_coverage=[DatasetTaskCoverage(task=task.task, label=task.label,
-            n_labeled_assets=counts.get(task.task, 0) if state == "ready" or not task.has_annotations else None) for task in tasks])
+            n_labeled_assets=counts.get(task.task, 0) if state == "ready" or not task.has_annotations
+                else counts.get(task.task)) for task in tasks])
