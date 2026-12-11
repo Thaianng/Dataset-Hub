@@ -133,6 +133,8 @@ def run_workflow():
     transition(2,{"stage":"validation","state":"new"},200)
     from partner_issue_checks import verify_issues
     verify_issues(app.state.storage, dataset, task, users)
+    from partner_job_return_checks import verify_job_return
+    verify_job_return(app.state.storage, dataset, task, users)
     from partner_notification_checks import verify_notifications
     verify_notifications(app.state.storage, dataset, task, users)
     from job_loading_checks import verify_job_loading

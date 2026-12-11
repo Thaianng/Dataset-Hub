@@ -211,6 +211,8 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         if actor != job.assignee_id or job.assignee_id not in team.annotators:
             raise PermissionDenied("Only the assigned annotator may submit this job")
         HubJobReview.objects.filter(job=job).delete()
+        from cvat.apps.dataset_hub.frame_review import reopen_job_return
+        reopen_job_return(job, actor)
     elif job.stage == "validation" and target == ("acceptance", "new"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only a dataset reviewer may send this job for acceptance")

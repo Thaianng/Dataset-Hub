@@ -3,14 +3,14 @@ import { formatMessage, translate } from "i18n";
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  Alert, Button, Modal, Select, Space, Tag,
+  Alert, Button, Input, Modal, Select, Space, Tag,
 } from "antd";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { changeFrameAsync, changeWorkspaceAsync } from "actions/annotation-actions";
 import { Workspace, type CombinedState } from "reducers";
 import { updateJobAsync } from "actions/jobs-actions";
 import { JobStage, JobState } from "cvat-core-wrapper";
-import { saveFrameReview } from "../api/client";
+import { saveFrameReview, type FrameReviewAction } from "../api/client";
 import useCVATFrameReview from "./useCVATFrameReview";
 
 export default function CVATFrameReview(): JSX.Element | null {
@@ -23,6 +23,8 @@ export default function CVATFrameReview(): JSX.Element | null {
   const workspace = useSelector((state: CombinedState) => state.annotation.workspace);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [returnReason, setReturnReason] = useState("");
   const query = useCVATFrameReview();
   if (!job?.twoLevelReview) return null;
   const review = query.data;
@@ -30,12 +32,12 @@ export default function CVATFrameReview(): JSX.Element | null {
   const frameIssues = review?.open_issues.filter((issue) => issue.frame === frame) ?? [];
   const previousRejected = review?.rejected.filter((number) => number < frame).at(-1);
   const nextRejected = review?.rejected.find((number) => number > frame);
-  async function decide(action: "accepted" | "rejected" | "approve_all"): Promise<void> {
+  async function decide(action: FrameReviewAction, reason = ""): Promise<void> {
     if (!job || !review) return;
     if (job.annotations.hasUnsavedChanges()) { setError(translate("Lưu nhãn trước khi duyệt ảnh.")); return; }
     setBusy(true); setError(null);
     try {
-      const result = await saveFrameReview(job.id, frame, review.revision, action);
+      const result = await saveFrameReview(job.id, frame, review.revision, action, reason);
       if (!result.pending.length) {
         await dispatch(updateJobAsync(job, result.rejected.length ? {
           stage: JobStage.ANNOTATION, state: JobState.REJECTED, hub_rejected_frames: result.rejected,
@@ -79,7 +81,18 @@ export default function CVATFrameReview(): JSX.Element | null {
           action={workspace === Workspace.REVIEW ? <Button size="small" data-testid="frame-review-edit"
             onClick={() => dispatch(changeWorkspaceAsync(Workspace.STANDARD))}>{translate("Sửa nhãn trực tiếp")}</Button> : undefined} />
         <Space wrap><Button type="primary" disabled={disabled || frameIssues.length > 0} data-testid="frame-review-accept" onClick={() => { void decide("accepted"); }}>{translate("Duyệt ảnh")}</Button>
-          <Button danger disabled={disabled || !frameIssues.length} data-testid="frame-review-reject" onClick={() => { void decide("rejected"); }}>{translate("Từ chối ảnh")}</Button></Space>
+          <Button danger disabled={disabled || !frameIssues.length} data-testid="frame-review-reject" onClick={() => { void decide("rejected"); }}>{translate("Từ chối ảnh")}</Button>
+          <Button danger type="dashed" disabled={disabled} data-testid="frame-review-return-job"
+            onClick={() => { setReturnReason(""); setReturning(true); }}>{translate("Trả cả job")}</Button></Space>
+        <Modal open={returning} title={translate("Trả cả job về cho người gán nhãn?")}
+          okText={translate("Trả cả job")} okButtonProps={{ danger: true, disabled: !returnReason.trim(), id: "frame-review-return-job-confirm" }}
+          cancelText={translate("Hủy")} confirmLoading={busy} onCancel={() => setReturning(false)}
+          onOk={async () => { await decide("reject_all", returnReason.trim()); setReturning(false); }}>
+          <p>{translate("Mọi ảnh trong job được đánh dấu cần sửa với cùng lý do này, không cần mở issue từng ảnh. Job tính một lượt reject cho người gán nhãn.")}</p>
+          <Input.TextArea autoFocus rows={4} maxLength={2000} showCount value={returnReason} data-testid="frame-review-return-job-reason"
+            placeholder={translate("Mô tả cần sửa gì, ví dụ: thiếu box chữ viết tay ở hầu hết các trang")}
+            onChange={(event) => setReturnReason(event.target.value)} />
+        </Modal>
         {review.can_approve_all && <Button disabled={disabled || review.open_issues.length > 0} data-testid="frame-review-approve-all" onClick={() => Modal.confirm({
           title: translate("Duyệt tất cả ảnh trong job?"),
           content: translate("Thao tác của admin được ghi vào lịch sử duyệt từng ảnh."),
