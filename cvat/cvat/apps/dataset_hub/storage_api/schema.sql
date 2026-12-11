@@ -695,6 +695,8 @@ CREATE TABLE IF NOT EXISTS annotation_reference_aliases (
     content_sha256 BYTEA NOT NULL REFERENCES blobs(content_sha256)
 );
 CREATE INDEX IF NOT EXISTS annotation_reference_aliases_set_idx ON annotation_reference_aliases(annotation_set_id);
+-- Deleting a blob checks this foreign key; see ingest_batch_items_content_idx.
+CREATE INDEX IF NOT EXISTS annotation_reference_aliases_content_idx ON annotation_reference_aliases(content_sha256);
 
 -- Keep cleanup descriptors after a dataset or user is deleted so temporary S3 archives can be removed.
 CREATE TABLE IF NOT EXISTS dataset_exports (
@@ -769,6 +771,11 @@ CREATE TABLE IF NOT EXISTS ingest_batch_items (
 -- phát lại batch (replay) trả đúng lại thông tin này, không chỉ tính 1 lần.
 ALTER TABLE ingest_batch_items
     ADD COLUMN IF NOT EXISTS replaced_alias_id UUID REFERENCES image_aliases (alias_id);
+
+-- Garbage collection deletes blobs, and every deleted blob makes PostgreSQL check
+-- this foreign key. Without the index each check scanned all 2.1M items: collecting
+-- the 1.8M orphaned audio blobs on prod would have taken hundreds of hours.
+CREATE INDEX IF NOT EXISTS ingest_batch_items_content_idx ON ingest_batch_items (content_sha256);
 
 -- ═══════════════ 7. INGEST_QUARANTINE — file không vào được lake ═══════════════
 -- Không có bảng này thì n_corrupt là một con số không tra cứu được.
