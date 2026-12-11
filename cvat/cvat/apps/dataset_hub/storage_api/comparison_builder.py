@@ -32,6 +32,18 @@ def working_key(storage: StorageContext, dataset_id: UUID) -> tuple[str,int]:
     return f"v3:{dataset_id}:working:{state.generation}:{revision}",revision
 
 
+def require_same_generation(storage: StorageContext, index: ComparisonIndex) -> None:
+    """A dataset being labelled changes every few seconds, so a large build always ends behind the
+    current revision; failing it meant such datasets never got coverage and rebuilt forever.
+    The index is still published under the revision it started from: comparisons, studio and
+    label search compare that key with the current one and refuse it, so only the dataset list
+    uses it, as the last known counts. A restore or replacement starts a new generation and
+    discards the build, because its members may no longer exist."""
+    current=working_key(storage,index.dataset_id)[0]
+    if current.rsplit(":",1)[0]!=index.index_key.rsplit(":",1)[0]:
+        raise ValueError("Working data was restored or replaced while indexing; refresh the comparison")
+
+
 def members(storage: StorageContext, index: ComparisonIndex) -> Iterator[WorkspaceMember]:
     if index.kind=="working":
         watermark=storage.database.sequence_watermark()
@@ -113,8 +125,8 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
         if missing:
             samples=[{"annotation_set_id":identifier,"image":WorkspaceMember.model_validate_json(raw).original_name} for identifier,raw in missing]
             raise ValueError(f"Stored annotation file does not reference its linked images: dataset={index.dataset_id}, samples={samples}")
-        if index.kind=="working" and working_key(storage,index.dataset_id)[0]!=index.index_key:
-            raise ValueError("Working data changed while indexing; refresh the comparison")
+        if index.kind=="working":
+            require_same_generation(storage,index)
         completed=0
         with storage.database.comparison_connection() as connection:
             connection.execute("DELETE FROM comparison_members WHERE index_key=%s",(index.index_key,))
@@ -137,8 +149,8 @@ def build_index(storage: StorageContext,index: ComparisonIndex,stopped: Event) -
                     if completed%1000==0:
                         with storage.database.comparison_connection() as progress:
                             progress.execute("UPDATE comparison_indexes SET processed=%s WHERE index_key=%s",(completed,index.index_key))
-            if index.kind=="working" and working_key(storage,index.dataset_id)[0]!=index.index_key:
-                raise ValueError("Working data changed while indexing; refresh the comparison")
+            if index.kind=="working":
+                require_same_generation(storage,index)
             if index.kind=="working":
                 from storage_api.dataset_coverage import cache_task_coverage
                 cache_task_coverage(connection, index.index_key)
