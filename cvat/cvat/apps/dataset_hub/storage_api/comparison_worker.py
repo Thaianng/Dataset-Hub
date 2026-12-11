@@ -12,6 +12,18 @@ from storage_api.deps import StorageContext
 
 logger=logging.getLogger(__name__)
 WORKER_LOCK=4387912301
+# Resume an interrupted build, then smallest first so one huge dataset does not hold every other
+# index back for a day; anything waiting over 6 hours goes first so large ones still get built.
+NEXT_INDEX=("SELECT i.* FROM comparison_indexes i JOIN datasets d USING(dataset_id) "
+    "WHERE i.index_key LIKE 'v3:%' AND i.state IN ('queued','building') AND d.deleted_at IS NULL "
+    "ORDER BY i.state='building' DESC, i.created_at<clock_timestamp()-interval '6 hours' DESC, i.total, i.created_at LIMIT 1")
+# Drop day-old working indexes only once a newer one replaced them, or to retry a failure. Deleting
+# the current one made the next page view queue the same build again, so large datasets were
+# rebuilt from scratch every day and kept Postgres busy.
+EXPIRE_WORKING_INDEXES=("DELETE FROM comparison_indexes old WHERE old.kind='working' "
+    "AND old.created_at<clock_timestamp()-interval '1 day' AND old.state<>'building' "
+    "AND (old.state='failed' OR EXISTS (SELECT 1 FROM comparison_indexes newer "
+    "WHERE newer.dataset_id=old.dataset_id AND newer.kind='working' AND newer.created_at>old.created_at))")
 
 
 def run_worker(storage: StorageContext,stopped: Event) -> None:
@@ -30,8 +42,7 @@ def run_worker(storage: StorageContext,stopped: Event) -> None:
                         connection.commit()
                         backfilled=True
                     with connection.cursor(row_factory=dict_row) as cursor:
-                        row=cursor.execute("SELECT i.* FROM comparison_indexes i JOIN datasets d USING(dataset_id) "
-                            "WHERE i.index_key LIKE 'v3:%' AND i.state IN ('queued','building') AND d.deleted_at IS NULL ORDER BY i.created_at LIMIT 1").fetchone()
+                        row=cursor.execute(NEXT_INDEX).fetchone()
                     if row:
                         index=ComparisonIndex.model_validate(row)
                         connection.execute("UPDATE comparison_indexes SET state='building',error=NULL WHERE index_key=%s",(index.index_key,))
@@ -72,7 +83,7 @@ def run_worker(storage: StorageContext,stopped: Event) -> None:
                         else:
                             link_search_batch(storage.database)
                             build_search_batch(storage.database,stopped)
-                    connection.execute("DELETE FROM comparison_indexes WHERE kind='working' AND created_at<clock_timestamp()-interval '1 day' AND state<>'building'")
+                    connection.execute(EXPIRE_WORKING_INDEXES)
                     connection.commit()
                 finally:
                     # Session locks survive a transaction rollback and must be released explicitly.
