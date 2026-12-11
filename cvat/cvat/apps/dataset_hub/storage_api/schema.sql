@@ -671,6 +671,14 @@ DROP INDEX IF EXISTS annotation_sets_reviewed_at_idx;
 CREATE INDEX IF NOT EXISTS annotation_sets_supersedes_idx
     ON annotation_sets (supersedes) WHERE supersedes IS NOT NULL;
 
+-- The "active" condition (db/annotations.py) looks, for every CVAT checkpoint, for a newer
+-- one of the same job. Without this index each lookup scanned every newer row of the
+-- dataset: on the 30k-page dataset (~71k sets) the dataset list query ran for 20 minutes
+-- and kept Postgres at its CPU limit. With it the lookup is one index probe (<1 s total).
+CREATE INDEX IF NOT EXISTS annotation_sets_cvat_job_idx
+    ON annotation_sets (dataset_id, task, (metadata -> 'cvat_job_id'), created_at, annotation_set_id)
+    WHERE source_system = 'cvat' AND discarded_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS annotation_set_assets (
     annotation_set_id UUID NOT NULL REFERENCES annotation_sets (annotation_set_id)
         ON DELETE CASCADE,
