@@ -12,15 +12,19 @@ from rest_framework.response import Response
 
 from storage_api.app import app as hub_application
 from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Task
-from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision, require_resolved_issues
+from cvat.apps.dataset_hub.frame_review import (
+    JOB_RETURN_PREFIX, annotation_fingerprints, record_decision, require_resolved_issues,
+)
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 
 
 class Decision(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["accepted", "rejected", "approve_all"])
+    action = serializers.ChoiceField(choices=["accepted", "rejected", "approve_all", "reject_all"])
     revision = serializers.CharField(max_length=64)
+    # Only reject_all reads it: one note for the whole job instead of an issue on every image.
+    reason = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
 
 
 @api_view(["GET", "POST"])
@@ -69,13 +73,19 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
                 if not issue_ids:
                     raise ValidationError("Report an open issue on this image before rejecting it. Describe the correction in the Issues tab")
                 reason = "Open issues: " + ", ".join(f"#{identifier}" for identifier in issue_ids)
+            if action == "reject_all":
+                note = values["reason"].strip()
+                if not note:
+                    raise ValidationError("Describe what the annotator must fix before returning the whole job")
+                reason = JOB_RETURN_PREFIX + note
             if action == "approve_all" and not administrator:
                 raise PermissionDenied("Only Hub administrators may approve every image at once")
-            targets = list(fingerprints) if action == "approve_all" else [frame]
+            targets = list(fingerprints) if action in {"approve_all", "reject_all"} else [frame]
             if action in {"accepted", "approve_all"}:
                 require_resolved_issues(job, set(targets))
             for target in targets:
-                record_decision(job, target, fingerprints[target], "accepted" if action == "approve_all" else action, reason, request.user.pk, state.generation)
+                outcome = {"approve_all": "accepted", "reject_all": "rejected"}.get(action, action)
+                record_decision(job, target, fingerprints[target], outcome, reason, request.user.pk, state.generation)
             if action == "rejected" and job.assignee_id is not None:
                 from cvat.apps.dataset_hub.work_notifications import notify_people
                 from cvat.apps.engine.models import HubWorkNotification

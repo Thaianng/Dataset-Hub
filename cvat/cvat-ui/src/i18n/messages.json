@@ -21306,5 +21306,21 @@
     "Dùng để đăng nhập và nhận báo cáo qua email.": {
         "vi": "Dùng để đăng nhập và nhận báo cáo qua email.",
         "en": "Used for sign-in and emailed reports."
+    },
+    "Trả cả job": {
+        "vi": "Trả cả job",
+        "en": "Return whole job"
+    },
+    "Trả cả job về cho người gán nhãn?": {
+        "vi": "Trả cả job về cho người gán nhãn?",
+        "en": "Return the whole job to the annotator?"
+    },
+    "Mọi ảnh trong job được đánh dấu cần sửa với cùng lý do này, không cần mở issue từng ảnh. Job tính một lượt reject cho người gán nhãn.": {
+        "vi": "Mọi ảnh trong job được đánh dấu cần sửa với cùng lý do này, không cần mở issue từng ảnh. Job tính một lượt reject cho người gán nhãn.",
+        "en": "Every image in the job is marked for correction with this reason; no per-image issue is needed. The job counts one rejection for the annotator."
+    },
+    "Mô tả cần sửa gì, ví dụ: thiếu box chữ viết tay ở hầu hết các trang": {
+        "vi": "Mô tả cần sửa gì, ví dụ: thiếu box chữ viết tay ở hầu hết các trang",
+        "en": "Describe what to fix, e.g. handwriting boxes are missing on most pages"
     }
 }

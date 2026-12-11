@@ -8,6 +8,9 @@ from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict
 from cvat.apps.dataset_hub.workforce_progress import saved_frame_hashes
 from cvat.apps.dataset_hub.job_frames import relative_frames
 
+# Reason prefix of the decisions written when a reviewer returns a whole job at once.
+JOB_RETURN_PREFIX = "Trả cả job: "
+
 
 def empty_annotation_fingerprint(generation: int) -> str:
     return sha256(f"{generation}:{sha256(b'[]').hexdigest()}".encode()).hexdigest()
@@ -60,3 +63,16 @@ def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> N
     if frames:
         HubJobReview.objects.filter(job=job).delete()
         Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new")
+
+
+def reopen_job_return(job: Job, actor: int) -> None:
+    """On resubmission, images rejected by a whole-job return go back to pending.
+
+    The reviewer judged the job as a whole, not each image, so an image the
+    annotator left unchanged is not known to be wrong: review it again instead
+    of keeping it rejected and bouncing the job back.
+    """
+    frames = set(HubFrameReview.objects.filter(job=job, decision="rejected",
+        reason__startswith=JOB_RETURN_PREFIX).values_list("frame", flat=True))
+    if frames:
+        invalidate_reviews(job, frames, actor, "Resubmitted after the whole job was returned")

@@ -1756,10 +1756,13 @@ Promise<{ orientation: number; width: number; height: number }> {
   });
 }
 
+export type FrameReviewAction = "accepted" | "rejected" | "approve_all" | "reject_all";
+
+/** `reason` is read only by reject_all: one note that returns every image of the job. */
 export function saveFrameReview(job: number, frame: number, revision: string,
-  action: "accepted" | "rejected" | "approve_all"): Promise<FrameReview> {
+  action: FrameReviewAction, reason = ""): Promise<FrameReview> {
   return request(`/v1/cvat/jobs/${job}/frames/${frame}/review`, {
-    method: "POST", body: JSON.stringify({ revision, action }),
+    method: "POST", body: JSON.stringify({ revision, action, reason }),
   });
 }
 
