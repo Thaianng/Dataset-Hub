@@ -1,0 +1,68 @@
+"""Comparison index queue: small indexes are not starved behind a huge one, and the current
+working index of an unchanged dataset is kept instead of being rebuilt every day."""
+
+import os
+from uuid import uuid4
+
+import psycopg
+import pytest
+
+from storage_api.comparison_worker import EXPIRE_WORKING_INDEXES, NEXT_INDEX
+
+
+@pytest.fixture
+def connection():
+    """Everything happens in one transaction that is rolled back, so the running worker never sees it."""
+    with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+        dataset = connection.execute("SELECT dataset_id FROM datasets WHERE deleted_at IS NULL LIMIT 1").fetchone()
+        if dataset is None:
+            pytest.skip("hubtest has no dataset")
+        # Park the real queue so only this test's rows are candidates.
+        connection.execute("UPDATE comparison_indexes SET state='ready' WHERE state IN ('queued','building')")
+        connection.dataset_id = dataset[0]
+        yield connection
+        connection.rollback()
+
+
+def add(connection, total: int, age: str, state: str = "queued", kind: str = "working") -> str:
+    key = f"v3:test-{uuid4().hex}"
+    connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,kind,state,total,created_at) "
+        "VALUES (%s,%s,%s,%s,%s,clock_timestamp()-%s::interval)", (key, connection.dataset_id, kind, state, total, age))
+    return key
+
+
+def next_key(connection) -> str:
+    return connection.execute(NEXT_INDEX).fetchone()[0]
+
+
+def test_small_indexes_go_before_a_huge_older_one(connection):
+    huge = add(connection, 957_520, "2 hours")
+    small = add(connection, 30_000, "1 minute")
+    assert next_key(connection) == small
+    connection.execute("UPDATE comparison_indexes SET state='ready' WHERE index_key=%s", (small,))
+    assert next_key(connection) == huge
+
+
+def test_an_interrupted_build_resumes_first_and_long_waits_are_not_starved(connection):
+    waiting = add(connection, 900_000, "7 hours")
+    small = add(connection, 10, "1 minute")
+    assert next_key(connection) == waiting, "over 6 hours in the queue beats size"
+    building = add(connection, 500_000, "1 minute", state="building")
+    assert next_key(connection) == building
+    assert small
+
+
+def test_only_replaced_or_failed_working_indexes_expire(connection):
+    current = add(connection, 100, "2 days", state="ready")
+    connection.execute(EXPIRE_WORKING_INDEXES)
+    assert connection.execute("SELECT 1 FROM comparison_indexes WHERE index_key=%s", (current,)).fetchone(), \
+        "the dataset's current index stays while nothing newer exists"
+
+    failed = add(connection, 100, "2 days", state="failed")
+    replaced = add(connection, 100, "3 days", state="ready")
+    building = add(connection, 100, "3 days", state="building")
+    newer = add(connection, 100, "1 minute", state="queued")
+    connection.execute(EXPIRE_WORKING_INDEXES)
+    left = {row[0] for row in connection.execute("SELECT index_key FROM comparison_indexes WHERE index_key = ANY(%s)",
+                                                  ([current, failed, replaced, building, newer],))}
+    assert left == {building, newer}
