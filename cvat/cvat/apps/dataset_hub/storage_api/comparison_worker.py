@@ -1,6 +1,7 @@
 """Build durable indexes outside HTTP requests, with one worker across processes."""
 
 import logging
+import time
 from threading import Event, Thread
 
 from psycopg.rows import dict_row
@@ -34,9 +35,20 @@ EXPIRE_WORKING_INDEXES=("DELETE FROM comparison_indexes old WHERE old.kind='work
     "AND (old.state='failed' OR EXISTS (SELECT 1 FROM comparison_indexes newer "
     "WHERE newer.dataset_id=old.dataset_id AND newer.kind='working' AND newer.created_at>old.created_at))")
 
+# Label rows of annotation files no annotation set uses any more: an artifact is keyed by file content
+# and outlived the datasets deleted under it, and v1/v2 keys are no longer read. They were 4.7 of the
+# 7 million rows (13 GB) on prod 2026-12-11. A file uploaded again later is simply indexed again.
+PURGE_UNUSED_ARTIFACTS=("DELETE FROM comparison_artifacts WHERE artifact_key IN (SELECT a.artifact_key FROM comparison_artifacts a "
+    "WHERE a.state<>'building' AND (a.artifact_key NOT LIKE 'v3:%%' OR NOT EXISTS (SELECT 1 FROM annotation_sets s "
+    "WHERE s.content_sha256=decode(split_part(a.artifact_key,':',2),'hex') AND s.task=split_part(a.artifact_key,':',3) "
+    "AND s.annotation_format=split_part(a.artifact_key,':',4))) LIMIT %s)")
+PURGE_EVERY_SECONDS=600
+PURGE_BATCH=20
+
 
 def run_worker(storage: StorageContext,stopped: Event) -> None:
     backfilled=False
+    purged_at=0.0
     while not stopped.wait(1):
         try:
             with storage.database.comparison_connection() as connection:
@@ -92,6 +104,10 @@ def run_worker(storage: StorageContext,stopped: Event) -> None:
                         else:
                             link_search_batch(storage.database)
                             build_search_batch(storage.database,stopped)
+                            if time.monotonic()-purged_at>PURGE_EVERY_SECONDS:
+                                purged_at=time.monotonic()
+                                connection.execute(PURGE_UNUSED_ARTIFACTS,(PURGE_BATCH,))
+                                connection.commit()
                     connection.execute(EXPIRE_WORKING_INDEXES)
                     connection.commit()
                 finally:

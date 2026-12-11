@@ -679,6 +679,24 @@ CREATE INDEX IF NOT EXISTS annotation_sets_cvat_job_idx
     ON annotation_sets (dataset_id, task, (metadata -> 'cvat_job_id'), created_at, annotation_set_id)
     WHERE source_system = 'cvat' AND discarded_at IS NULL;
 
+-- Every annotation commit looks for an accepted sibling with the same file name
+-- (db/annotations.py::active_sibling_annotation_set). The OR over original_name and the
+-- normalized source name ruled out any index, so each CVAT checkpoint read every label set
+-- of the dataset (300 ms on a 90k-image dataset) only to find none: checkpoints are drafts.
+-- Accepted, live sets are few, so these two partial indexes stay small.
+CREATE INDEX IF NOT EXISTS annotation_sets_accepted_name_idx
+    ON annotation_sets (dataset_id, task, original_name)
+    WHERE review_status = 'accepted' AND discarded_at IS NULL;
+CREATE INDEX IF NOT EXISTS annotation_sets_accepted_source_name_idx
+    ON annotation_sets (dataset_id, task, (metadata -> 'hub_normalization' ->> 'source_name'))
+    WHERE review_status = 'accepted' AND discarded_at IS NULL;
+
+-- publish_checkpoints finds a task's checkpoints by metadata->>'cvat_task_id' while it holds
+-- the shared job lock 708634921; without an index that read every CVAT set of the dataset.
+CREATE INDEX IF NOT EXISTS annotation_sets_cvat_task_idx
+    ON annotation_sets ((metadata ->> 'cvat_task_id'))
+    WHERE source_system = 'cvat';
+
 CREATE TABLE IF NOT EXISTS annotation_set_assets (
     annotation_set_id UUID NOT NULL REFERENCES annotation_sets (annotation_set_id)
         ON DELETE CASCADE,
@@ -1452,6 +1470,21 @@ AS $$
     INSERT INTO dataset_readiness_pending (dataset_id) VALUES (target) ON CONFLICT DO NOTHING;
 $$;
 
+-- ── Dataset lớn: gom các lần recompute về một luồng nền ──────────────────────
+-- Đồng bộ CVAT ghi một checkpoint mỗi ~5 s cho label-30k và mỗi checkpoint
+-- recompute TOÀN BỘ dataset lúc COMMIT (3-7 s). publish_checkpoints COMMIT khi
+-- đang giữ khoá độc quyền 708634921, nên mọi lần lưu nhãn phải chờ hết phép
+-- tính đó; ở tải gấp ba nó vượt lock_timeout 10 s và người dùng nhận 409
+-- (2026-12-11). Readiness chỉ để hiển thị và lọc trang chủ, nên với dataset
+-- lớn được phép trễ vài chục giây: COMMIT chỉ đánh dấu, storage_api/
+-- readiness_worker.py recompute một lần cho cả loạt checkpoint. Dataset nhỏ
+-- vẫn recompute ngay. n_assets không bao giờ trễ: ingest ảnh vẫn recompute
+-- trực tiếp (dataset_readiness_on_* của image_aliases/blobs).
+CREATE TABLE IF NOT EXISTS dataset_readiness_stale (
+    dataset_id UUID PRIMARY KEY,
+    since TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
 CREATE OR REPLACE FUNCTION dataset_readiness_flush()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1459,9 +1492,35 @@ AS $$
 BEGIN
     DELETE FROM dataset_readiness_pending
     WHERE transaction_id = NEW.transaction_id AND dataset_id = NEW.dataset_id;
-    PERFORM dataset_readiness_recompute(NEW.dataset_id);
+    -- Ngưỡng đọc từ GUC để test hạ xuống được; mặc định 5000 ảnh.
+    IF EXISTS (SELECT 1 FROM dataset_readiness WHERE dataset_id = NEW.dataset_id
+            AND n_assets >= coalesce(nullif(current_setting('dataset_hub.readiness_defer_from', true), '')::bigint, 5000)) THEN
+        -- Giữ mốc cũ nhất: dataset sửa liên tục vẫn được tính lại đúng hạn.
+        INSERT INTO dataset_readiness_stale (dataset_id) VALUES (NEW.dataset_id) ON CONFLICT DO NOTHING;
+    ELSE
+        PERFORM dataset_readiness_recompute(NEW.dataset_id);
+    END IF;
     RETURN NULL;
 END;
+$$;
+
+-- Nhận MỘT dataset đến hạn: xoá dấu và trả về id, trong transaction ngắn của
+-- riêng nó. storage_api/readiness_worker.py recompute ở transaction SAU. Không
+-- recompute trong transaction này: dòng bị xoá mà chưa commit làm INSERT ...
+-- ON CONFLICT của người ghi phải chờ hết phép tính, mà publish_checkpoints
+-- COMMIT khi đang giữ khoá 708634921. Ghi trong lúc recompute tạo dấu mới nên
+-- không thay đổi nào bị bỏ sót. Hạn chờ tăng theo cỡ dataset (30 s, cộng 1 s
+-- mỗi 1000 ảnh); SKIP LOCKED để hai pod không nhận trùng.
+CREATE OR REPLACE FUNCTION dataset_readiness_claim_due()
+RETURNS UUID
+LANGUAGE sql
+AS $$
+    DELETE FROM dataset_readiness_stale WHERE dataset_id = (
+        SELECT s.dataset_id FROM dataset_readiness_stale s
+        LEFT JOIN dataset_readiness r USING (dataset_id)
+        WHERE s.since < clock_timestamp() - make_interval(secs => 30 + coalesce(r.n_assets, 0) / 1000)
+        ORDER BY s.since LIMIT 1 FOR UPDATE OF s SKIP LOCKED
+    ) RETURNING dataset_id;
 $$;
 
 -- FOR EACH ROW là cố ý: mỗi dòng ở đây là MỘT cặp (transaction, dataset), nên
