@@ -217,6 +217,13 @@ def delete_dataset(pool: ConnectionPool, dataset_id: UUID) -> list[bytes]:
     # trước khi DELETE image_aliases: sau khi xoá thì không còn cách nào biết
     # dataset vừa mất đã từng chứa content_sha256 nào nữa.
     with pool.connection() as connection:
+        # guard_workspace_revert() is a row trigger that bumps
+        # datasets.working_content_revision for every deleted row. Inside one
+        # transaction each bump walks all earlier versions of that same row, so
+        # deleting a 1M-alias dataset never finished on prod. The dataset row
+        # itself is deleted below, so neither the bump nor the revert guard
+        # matters here.
+        connection.execute("SELECT set_config('dataset_hub.reverting', 'on', true)")
         connection.execute("DELETE FROM cvat_tasks WHERE dataset_id = %s", (dataset_id,))
         connection.execute(
             "DELETE FROM annotation_sets WHERE dataset_id = %s", (dataset_id,)
