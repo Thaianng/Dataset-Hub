@@ -169,6 +169,10 @@ def delete_unreferenced_blobs(pool: ConnectionPool, hashes: list[bytes]) -> list
             connection.execute(
                 "DELETE FROM images WHERE content_sha256 = ANY(%s)", (still_doomed,)
             )
+            # Audio blobs carry their media facts in `audio` the same way.
+            connection.execute(
+                "DELETE FROM audio WHERE content_sha256 = ANY(%s)", (still_doomed,)
+            )
             removed = connection.execute(
                 "DELETE FROM blobs WHERE content_sha256 = ANY(%s) RETURNING s3_key",
                 (still_doomed,),
