@@ -19,6 +19,8 @@ def connection():
             pytest.skip("hubtest has no dataset")
         # Park the real queue so only this test's rows are candidates.
         connection.execute("UPDATE comparison_indexes SET state='ready' WHERE state IN ('queued','building')")
+        # Age the real rows of the fixture dataset so they neither supersede nor cool down the test's rows.
+        connection.execute("UPDATE comparison_indexes SET created_at=created_at-interval '30 days' WHERE dataset_id=%s", dataset)
         connection.dataset_id = dataset[0]
         yield connection
         connection.rollback()
@@ -76,3 +78,12 @@ def test_only_replaced_or_failed_working_indexes_expire(connection):
     left = {row[0] for row in connection.execute("SELECT index_key FROM comparison_indexes WHERE index_key = ANY(%s)",
                                                   ([current, failed, replaced, building, newer],))}
     assert left == {building, newer}
+
+
+def test_a_recently_rebuilt_dataset_waits_in_proportion_to_its_size(connection):
+    add(connection, 30_000, "20 minutes", state="ready")
+    big = add(connection, 30_000, "1 minute")
+    assert connection.execute(NEXT_INDEX).fetchone() is None, "30k images wait an hour after the last rebuild"
+    small = add(connection, 1_000, "30 seconds")
+    assert next_key(connection) == small, "1k images wait only two minutes, and 20 have passed"
+    assert big

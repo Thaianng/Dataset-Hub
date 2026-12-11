@@ -57,12 +57,18 @@ def active_annotation_set_condition(eligibility: str) -> str:
 
 
 def effective_annotation_set_condition(active_condition: str) -> str:
-    """Prefer the latest eligible CVAT checkpoint per image and task."""
+    """Prefer the latest eligible CVAT checkpoint per image and task.
+
+    Candidates come from the image's own label sets (= ANY(ARRAY(...)), a primary-key lookup), never
+    from the whole dataset and task: with a join the planner, misjudging the 33k checkpoints of
+    label-30k as two rows, read every checkpoint of the dataset for each image (2.7x slower overall).
+    """
     return (
         "({alias}.metadata->>'label_scope' = 'document' OR NOT EXISTS (SELECT 1 FROM annotation_sets authority "
-        "JOIN annotation_set_assets authority_asset USING(annotation_set_id) "
-        "WHERE authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
-        "AND authority_asset.content_sha256 = {asset} AND authority.source_system = 'cvat' "
+        "WHERE authority.annotation_set_id = ANY(ARRAY(SELECT authority_asset.annotation_set_id "
+        "FROM annotation_set_assets authority_asset WHERE authority_asset.content_sha256 = {asset})) "
+        "AND authority.dataset_id = {alias}.dataset_id AND authority.task = {alias}.task "
+        "AND authority.source_system = 'cvat' "
         "AND " + active_condition.format(alias="authority") +
         " AND ({alias}.source_system <> 'cvat' OR "
         "(authority.created_at, authority.annotation_set_id) > ({alias}.created_at, {alias}.annotation_set_id))))"
