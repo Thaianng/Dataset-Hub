@@ -26,6 +26,17 @@ def artifact_key(row: AnnotationSetRow) -> str:
     return f"v3:{row.content_sha256}:{row.task}:{row.annotation_format}"
 
 
+def without_nul(value: JsonValue) -> JsonValue:
+    """PostgreSQL jsonb rejects \\u0000, which some table-HTML labels contain; drop it from every string."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list):
+        return [without_nul(item) for item in value]
+    if isinstance(value, dict):
+        return {without_nul(key): without_nul(item) for key, item in value.items()}
+    return value
+
+
 def grouped_rows(records: Iterator[PreviewRecord], staging: Path, stopped: Event) -> Iterator[tuple[str, list[JsonValue]]]:
     """Keep every record for each image without loading the whole annotation file into memory."""
     with sqlite3.connect(staging) as database:
@@ -39,7 +50,7 @@ def grouped_rows(records: Iterator[PreviewRecord], staging: Path, stopped: Event
         database.execute("CREATE INDEX record_reference ON records(reference)")
         database.commit()
         for (reference,) in database.execute("SELECT DISTINCT reference FROM records ORDER BY reference"):
-            yield reference, [json.loads(row[0]) for row in database.execute(
+            yield reference, [without_nul(json.loads(row[0])) for row in database.execute(
                 "SELECT payload FROM records WHERE reference=? ORDER BY rowid", (reference,))]
 
 
@@ -49,7 +60,8 @@ def coco_rows(path: Path, staging: Path, stopped: Event) -> Iterator[PreviewReco
         categories = [JSON_OBJECT.validate_python(item) for item in ijson.items(source,"categories.item",use_float=True)]
     names = {str(item["id"]): item["name"] for item in categories}
     with sqlite3.connect(staging) as database:
-        database.execute("CREATE TABLE images(id TEXT PRIMARY KEY, reference TEXT UNIQUE NOT NULL, payload TEXT NOT NULL)")
+        # file_name is not unique in real COCO files; grouped_rows() merges entries that share one.
+        database.execute("CREATE TABLE images(id TEXT PRIMARY KEY, reference TEXT NOT NULL, payload TEXT NOT NULL)")
         database.execute("CREATE TABLE annotations(image_id TEXT NOT NULL,payload TEXT NOT NULL)")
         with path.open("rb") as source:
             for raw in ijson.items(source,"images.item",use_float=True):
