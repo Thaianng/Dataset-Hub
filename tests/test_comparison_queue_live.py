@@ -36,20 +36,30 @@ def next_key(connection) -> str:
 
 
 def test_small_indexes_go_before_a_huge_older_one(connection):
-    huge = add(connection, 957_520, "2 hours")
-    small = add(connection, 30_000, "1 minute")
+    huge = add(connection, 957_520, "2 hours", kind="version")
+    small = add(connection, 30_000, "1 minute", kind="version")
     assert next_key(connection) == small
     connection.execute("UPDATE comparison_indexes SET state='ready' WHERE index_key=%s", (small,))
     assert next_key(connection) == huge
 
 
 def test_an_interrupted_build_resumes_first_and_long_waits_are_not_starved(connection):
-    waiting = add(connection, 900_000, "7 hours")
-    small = add(connection, 10, "1 minute")
+    waiting = add(connection, 900_000, "7 hours", kind="version")
+    small = add(connection, 10, "1 minute", kind="version")
     assert next_key(connection) == waiting, "over 6 hours in the queue beats size"
-    building = add(connection, 500_000, "1 minute", state="building")
+    building = add(connection, 500_000, "1 minute", state="building", kind="version")
     assert next_key(connection) == building
     assert small
+
+
+def test_only_the_newest_working_index_of_a_dataset_is_built(connection):
+    stale_building = add(connection, 30_000, "40 minutes", state="building")
+    stale_queued = add(connection, 30_000, "20 minutes")
+    newest = add(connection, 30_000, "1 minute")
+    assert next_key(connection) == newest, "older revisions of the same dataset are skipped, even an interrupted build"
+    connection.execute("UPDATE comparison_indexes SET state='ready' WHERE index_key=%s", (newest,))
+    assert connection.execute(NEXT_INDEX).fetchone() is None
+    assert stale_building and stale_queued
 
 
 def test_only_replaced_or_failed_working_indexes_expire(connection):

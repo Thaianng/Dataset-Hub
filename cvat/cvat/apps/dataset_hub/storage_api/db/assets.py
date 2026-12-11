@@ -198,10 +198,12 @@ def resolve_asset_references(
     """
     if not references:
         return {}, [], 0
+    # Deduplicated here, not with SQL DISTINCT: sorting the names under the database
+    # collation cost ~1.5 s of CPU per call on a 30k-image dataset, on every CVAT sync.
     with pool.connection() as connection:
-        rows = connection.execute(
+        rows = list(set(connection.execute(
             """
-            SELECT DISTINCT a.original_path, a.original_name,
+            SELECT a.original_path, a.original_name,
                    encode(a.content_sha256, 'hex')
             FROM image_aliases a
             JOIN blobs b ON b.content_sha256 = a.content_sha256
@@ -209,20 +211,10 @@ def resolve_asset_references(
               AND a.superseded_by IS NULL AND a.discarded_at IS NULL
             """,
             (dataset_id,),
-        ).fetchall()
-        total = connection.execute(
-            """
-            SELECT count(DISTINCT a.content_sha256)
-            FROM image_aliases a
-            JOIN blobs b ON b.content_sha256 = a.content_sha256
-            WHERE a.dataset_id = %s AND b.status = 'active'
-              AND a.superseded_by IS NULL AND a.discarded_at IS NULL
-            """,
-            (dataset_id,),
-        ).fetchone()
+        ).fetchall()))
 
     resolved, ambiguous = resolve_reference_rows(references, rows)
-    return resolved, ambiguous, int(total[0]) if total else 0
+    return resolved, ambiguous, len({digest for _, _, digest in rows})
 
 
 def annotation_reference_rows(pool: ConnectionPool, dataset_id: UUID, annotation_set_id: UUID) -> list[tuple[str | None, str, str]]:
