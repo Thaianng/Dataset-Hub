@@ -2094,6 +2094,8 @@ ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_linked BOOLEAN NO
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_cursor UUID;
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS search_error TEXT;
 ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS task_coverage JSONB;
+-- Leave existing rows NULL. Scheduling falls back to their original creation time.
+ALTER TABLE comparison_indexes ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS annotation_search_members (
     index_key TEXT NOT NULL,
     asset_id UUID NOT NULL,

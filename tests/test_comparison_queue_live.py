@@ -14,22 +14,24 @@ from storage_api.comparison_worker import EXPIRE_WORKING_INDEXES, NEXT_INDEX, PU
 def connection():
     """Everything happens in one transaction that is rolled back, so the running worker never sees it."""
     with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
-        dataset = connection.execute("SELECT dataset_id FROM datasets WHERE deleted_at IS NULL LIMIT 1").fetchone()
-        if dataset is None:
-            pytest.skip("hubtest has no dataset")
-        # Park the real queue so only this test's rows are candidates.
-        connection.execute("UPDATE comparison_indexes SET state='ready' WHERE state IN ('queued','building')")
-        # Age the real rows of the fixture dataset so they neither supersede nor cool down the test's rows.
-        connection.execute("UPDATE comparison_indexes SET created_at=created_at-interval '30 days' WHERE dataset_id=%s", dataset)
-        connection.dataset_id = dataset[0]
+        # Isolate candidate ordering and cooldown from pre-existing queue entries.
+        connection.execute("CREATE TEMP TABLE dataset_readiness(dataset_id uuid primary key, n_assets bigint)")
+        for table in ("datasets", "comparison_indexes"):
+            connection.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING DEFAULTS)")
+        connection.dataset_id = uuid4()
+        connection.execute("INSERT INTO datasets(dataset_id,owner_id,slug,pretty_name) "
+                           "VALUES(%s,%s,'test','test')", (connection.dataset_id,uuid4()))
+        connection.revision = 0
         yield connection
         connection.rollback()
 
 
 def add(connection, total: int, age: str, state: str = "queued", kind: str = "working") -> str:
-    key = f"v3:test-{uuid4().hex}"
-    connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,kind,state,total,created_at) "
-        "VALUES (%s,%s,%s,%s,%s,clock_timestamp()-%s::interval)", (key, connection.dataset_id, kind, state, total, age))
+    connection.revision += 1
+    key = f"v3:{connection.dataset_id}:working:0:{connection.revision}" if kind=="working" else f"v3:test-{uuid4().hex}"
+    connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,kind,state,total,created_at,revision) "
+        "VALUES (%s,%s,%s,%s,%s,clock_timestamp()-%s::interval,%s)",
+        (key, connection.dataset_id, kind, state, total, age, connection.revision))
     return key
 
 
@@ -77,7 +79,11 @@ def test_only_replaced_or_failed_working_indexes_expire(connection):
     connection.execute(EXPIRE_WORKING_INDEXES)
     left = {row[0] for row in connection.execute("SELECT index_key FROM comparison_indexes WHERE index_key = ANY(%s)",
                                                   ([current, failed, replaced, building, newer],))}
-    assert left == {building, newer}
+    # A ready row missing coverage is not yet a usable replacement.
+    assert left == {current, replaced, newer}
+    connection.execute("UPDATE comparison_indexes SET state='ready',task_coverage='[]' WHERE index_key=%s", (newer,))
+    connection.execute(EXPIRE_WORKING_INDEXES)
+    assert not connection.execute("SELECT 1 FROM comparison_indexes WHERE index_key=%s", (replaced,)).fetchone()
 
 
 def test_a_recently_rebuilt_dataset_waits_in_proportion_to_its_size(connection):
@@ -90,10 +96,12 @@ def test_a_recently_rebuilt_dataset_waits_in_proportion_to_its_size(connection):
 
 
 def test_label_rows_no_annotation_set_uses_are_purged(connection):
-    used = connection.execute("SELECT content_sha256, task, annotation_format, annotation_set_id FROM annotation_sets LIMIT 1").fetchone()
-    if used is None:
-        pytest.skip("hubtest has no annotation set")
-    digest, task, fmt, owner = used
+    connection.execute("CREATE TEMP TABLE annotation_sets(content_sha256 bytea,task text,annotation_format text)")
+    connection.execute("CREATE TEMP TABLE comparison_artifacts(artifact_key text PRIMARY KEY, annotation_set_id uuid, state text, row_count bigint)")
+    connection.execute("CREATE TEMP TABLE comparison_label_rows(artifact_key text REFERENCES comparison_artifacts ON DELETE CASCADE,"
+                       " reference text, object_hashes bytea[], label_count bigint, label jsonb)")
+    digest, task, fmt, owner = bytes(32), "object-detection", "coco", uuid4()
+    connection.execute("INSERT INTO annotation_sets VALUES(%s,%s,%s)", (digest,task,fmt))
     keys = {
         "used": f"v3:{bytes(digest).hex()}:{task}:{fmt}",
         "deleted": f"v3:{uuid4().hex}{uuid4().hex}:{task}:{fmt}",
@@ -107,3 +115,32 @@ def test_label_rows_no_annotation_set_uses_are_purged(connection):
     connection.execute(PURGE_UNUSED_ARTIFACTS, (100000,))
     left = {key for (key,) in connection.execute("SELECT artifact_key FROM comparison_label_rows WHERE artifact_key=ANY(%s)", (list(keys.values()),))}
     assert left == {keys["used"]}, "only the artifact an annotation set still uses keeps its label rows"
+
+
+def test_zero_total_cannot_bypass_cooldown_from_completion(connection):
+    done = add(connection, 30000, "3 hours", state="ready")
+    connection.execute("UPDATE comparison_indexes SET completed_at=now()-interval '20 min' WHERE index_key=%s", (done,))
+    pending = add(connection, 0, "1 minute")
+    assert connection.execute(NEXT_INDEX).fetchone() is None
+    connection.execute("UPDATE comparison_indexes SET completed_at=now()-interval '61 min' WHERE index_key=%s", (done,))
+    assert next_key(connection) == pending
+
+
+def test_latest_revision_beats_insert_order_and_restore(connection):
+    latest = add(connection, 30000, "2 hours")
+    connection.revision = -1
+    add(connection, 30000, "1 minute")
+    assert next_key(connection) == latest
+    connection.execute("UPDATE datasets SET working_revert_version='restore'")
+    assert connection.execute(NEXT_INDEX).fetchone() is None
+    connection.execute("UPDATE datasets SET working_revert_version=NULL,working_generation=1")
+    assert connection.execute(NEXT_INDEX).fetchone() is None
+    connection.execute("UPDATE comparison_indexes SET index_key=replace(index_key,':working:0:',':working:1:') WHERE revision=1")
+    assert next_key(connection) == latest.replace(':working:0:', ':working:1:')
+
+
+def test_readiness_size_wins_over_small_request_estimate(connection):
+    add(connection, 10, "5 minutes", state="ready")
+    add(connection, 0, "1 minute")
+    connection.execute("INSERT INTO dataset_readiness(dataset_id,n_assets) VALUES(%s,30000)", (connection.dataset_id,))
+    assert connection.execute(NEXT_INDEX).fetchone() is None

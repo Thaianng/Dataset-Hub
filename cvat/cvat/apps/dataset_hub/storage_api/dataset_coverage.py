@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from storage_api.db.annotations import ACTIVE_ANNOTATION_SET_CONDITION
 from storage_api.db.comparisons import queue_index
+from storage_api.comparison_scheduler import LAST_COVERAGE
 from storage_api.deps import StorageContext
 from storage_api.models import DatasetCatalogItem, DatasetCover, DatasetResponse, DatasetTaskCoverage, TaskCoverageState
 
@@ -50,8 +51,7 @@ def last_task_coverage(storage: StorageContext, dataset_id: UUID, n_assets: int)
     minutes, so without this the catalog would show "counting" instead of a number most of the day.
     """
     with storage.database.comparison_connection() as connection:
-        row = connection.execute("SELECT task_coverage FROM comparison_indexes WHERE dataset_id=%s AND kind='working' "
-            "AND state='ready' AND task_coverage IS NOT NULL ORDER BY created_at DESC LIMIT 1", (dataset_id,)).fetchone()
+        row = connection.execute(LAST_COVERAGE, (dataset_id,)).fetchone()
     if row is None:
         return {}
     counts = {item.task: item.n_labeled_assets for item in TypeAdapter(list[CoverageCount]).validate_python(row[0])}

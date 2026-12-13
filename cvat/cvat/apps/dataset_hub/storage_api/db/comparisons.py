@@ -23,10 +23,18 @@ def get_index(database: DatabaseConnector, key: str) -> ComparisonIndex:
 
 
 def queue_index(database: DatabaseConnector, key: str, dataset_id: UUID, version: str | None, kind: str, revision: int | None, total: int) -> ComparisonIndex:
-    with database.comparison_connection() as connection:
-        connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,version_name,kind,revision,total,state) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-            (key,dataset_id,version,kind,revision,total,"ready" if kind=="empty" else "queued"))
+    # Warm reads issue no INSERT. Concurrent bootstrap requests share the same PK.
+    with database.comparison_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        existing = cursor.execute("SELECT * FROM comparison_indexes WHERE index_key=%s", (key,)).fetchone()
+        if existing is not None:
+            return ComparisonIndex.model_validate(existing)
+        inserted = cursor.execute(
+            "INSERT INTO comparison_indexes(index_key,dataset_id,version_name,kind,revision,total,state) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
+            (key,dataset_id,version,kind,revision,total,"ready" if kind=="empty" else "queued"),
+        ).fetchone()
+        if inserted is not None:
+            return ComparisonIndex.model_validate(inserted)
     return get_index(database,key)
 
 

@@ -23,14 +23,16 @@ def test_pending_coverage_falls_back_to_the_last_finished_counts() -> None:
         for identifier in (dataset, untouched):
             connection.execute("INSERT INTO datasets(dataset_id,owner_id,slug,pretty_name) VALUES(%s,%s,%s,'coverage fallback')",
                 (identifier, user, str(identifier)))
-        for key, state, coverage, age in [("older", "ready", 3, "2 hours"), ("last", "ready", 7, "1 hour"), ("current", "queued", None, "1 minute")]:
-            connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,kind,state,task_coverage,created_at) "
-                "VALUES(%s,%s,'working',%s,%s,clock_timestamp()-%s::interval)",
-                (f"v3:test-{key}-{uuid4().hex}", dataset, state,
-                 None if coverage is None else Jsonb([{"task": "object-detection", "n_labeled_assets": coverage}]), age))
+        for key, state, coverage, age in [(1, "ready", 3, "2 hours"), (2, "ready", 7, "1 hour"), (3, "queued", None, "1 minute")]:
+            connection.execute("INSERT INTO comparison_indexes(index_key,dataset_id,kind,state,task_coverage,revision,created_at) "
+                "VALUES(%s,%s,'working',%s,%s,%s,clock_timestamp()-%s::interval)",
+                (f"v3:{dataset}:working:0:{key}", dataset, state,
+                 None if coverage is None else Jsonb([{"task": "object-detection", "n_labeled_assets": coverage}]), key, age))
         try:
             assert last_task_coverage(storage, dataset, 10) == {"object-detection": 7}
             assert last_task_coverage(storage, dataset, 5) == {}, "counts above the current image total are not shown"
             assert last_task_coverage(storage, untouched, 10) == {}
+            connection.execute("UPDATE datasets SET working_generation=1 WHERE dataset_id=%s", (dataset,))
+            assert last_task_coverage(storage, dataset, 10) == {}
         finally:
             connection.rollback()
