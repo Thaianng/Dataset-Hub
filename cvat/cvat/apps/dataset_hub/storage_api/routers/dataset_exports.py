@@ -18,6 +18,8 @@ router = APIRouter(route_class=NativeDatabaseRoute)
 
 class ExportRequest(BaseModel):
     dataset_version: str | None = Field(min_length=1,max_length=128)
+    # Limit the archive to the images and labels of these CVAT jobs (live workspace only).
+    cvat_job_ids: list[int] | None = Field(default=None,min_length=1,max_length=5000)
 
 
 def client_address(request: Request) -> str | None:
@@ -42,22 +44,31 @@ def create_export(dataset_id: UUID, body: ExportRequest, request: Request) -> Ex
         raise HTTPException(409,"Khôi phục dataset khỏi Thùng rác trước khi tải ZIP.")
     if body.dataset_version is not None and storage.database.version_by_dataset(dataset_id,body.dataset_version) is None:
         raise HTTPException(404,f"Version không tồn tại: dataset={dataset_id}, version={body.dataset_version}")
+    jobs = None if body.cvat_job_ids is None else sorted(set(body.cvat_job_ids))
+    if jobs is not None and body.dataset_version is not None:
+        raise HTTPException(422,"Tải theo job chỉ dùng dữ liệu đang làm việc, không chọn version.")
+    if jobs is not None and any(job <= 0 for job in jobs):
+        raise HTTPException(422,"Mã job không hợp lệ.")
     identifier = uuid4()
     with storage.database.comparison_connection() as connection, connection.transaction():
         connection.execute("SELECT pg_advisory_xact_lock(%s)",(dataset_id.int % (2**63),))
         existing = connection.execute("SELECT export_id FROM dataset_exports WHERE dataset_id=%s AND requested_by=%s "
-            "AND dataset_version IS NOT DISTINCT FROM %s AND state IN ('queued','building') AND expires_at>clock_timestamp()",
-            (dataset_id,actor,body.dataset_version)).fetchone()
+            "AND dataset_version IS NOT DISTINCT FROM %s AND cvat_job_ids IS NOT DISTINCT FROM %s::bigint[] "
+            "AND state IN ('queued','building') AND expires_at>clock_timestamp()",
+            (dataset_id,actor,body.dataset_version,jobs)).fetchone()
         if existing is not None:
             identifier = existing[0]
         else:
-            filename = f"{dataset['slug'].replace('/','-')}-{body.dataset_version or 'live'}.zip"
+            scope = body.dataset_version or "live"
+            if jobs is not None:
+                scope = f"job-{jobs[0]}" if len(jobs) == 1 else f"{len(jobs)}-jobs"
+            filename = f"{dataset['slug'].replace('/','-')}-{scope}.zip"
             user = current_user(request)
-            connection.execute("INSERT INTO dataset_exports(export_id,dataset_id,requested_by,created_by,dataset_version,filename,s3_key) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s)",(identifier,dataset_id,actor,user.display_name,body.dataset_version,filename,
-                f"{storage.s3.curated_root}exports/{identifier}.zip"))
+            connection.execute("INSERT INTO dataset_exports(export_id,dataset_id,requested_by,created_by,dataset_version,filename,s3_key,cvat_job_ids) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",(identifier,dataset_id,actor,user.display_name,body.dataset_version,filename,
+                f"{storage.s3.curated_root}exports/{identifier}.zip",jobs))
         connection.execute("INSERT INTO audit_log(actor_id,action,dataset_id,detail) VALUES (%s,'dataset.export_requested',%s,%s)",
-            (actor,dataset_id,Jsonb({"export_id":str(identifier),"dataset_version":body.dataset_version,
+            (actor,dataset_id,Jsonb({"export_id":str(identifier),"dataset_version":body.dataset_version,"cvat_jobs":len(jobs or []),
                 "reused":existing is not None,"ip":client_address(request)})))
     return get_export(storage,dataset_id,identifier,actor)
 

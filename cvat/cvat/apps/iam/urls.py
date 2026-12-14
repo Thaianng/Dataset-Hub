@@ -30,6 +30,7 @@ from cvat.apps.dataset_hub.partner_activity import engagement_activity
 from cvat.apps.dataset_hub import audit_views, partner_sprints, dataset_examples
 from cvat.apps.dataset_hub.document_context import document_context
 from cvat.apps.dataset_hub.export_views import download as dataset_zip_download
+from cvat.apps.dataset_hub import acceptance_desk
 
 BASIC_LOGIN_PATH_NAME = "rest_login"
 BASIC_REGISTER_PATH_NAME = "rest_register"
@@ -120,6 +121,13 @@ urlpatterns = [
     path("dataset-hub/v1/engagements", engagements),
     path("dataset-hub/v1/engagements/<int:engagement_id>", manage_engagement),
     path("dataset-hub/v1/engagements/<int:engagement_id>/quota", person_quota),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance", acceptance_desk.acceptance),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/distribute", acceptance_desk.distribute),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/transfer", acceptance_desk.transfer),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples", acceptance_desk.create_sample),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>", acceptance_desk.sample),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>/accept", acceptance_desk.accept_sample),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>/return", acceptance_desk.return_job),
     path("dataset-hub/v1/engagements/<int:engagement_id>/activity", engagement_activity),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report", daily_report_views.daily_report),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/preview", daily_report_views.daily_report_preview),

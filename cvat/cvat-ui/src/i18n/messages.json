@@ -21322,5 +21322,221 @@
     "Mô tả cần sửa gì, ví dụ: thiếu box chữ viết tay ở hầu hết các trang": {
         "vi": "Mô tả cần sửa gì, ví dụ: thiếu box chữ viết tay ở hầu hết các trang",
         "en": "Describe what to fix, e.g. handwriting boxes are missing on most pages"
+    },
+    "CVAT": {
+        "vi": "CVAT",
+        "en": "CVAT"
+    },
+    "Chia {0} job": {
+        "vi": "Chia {0} job",
+        "en": "Distribute {0} jobs"
+    },
+    "Chia đều": {
+        "vi": "Chia đều",
+        "en": "Split evenly"
+    },
+    "Chuyển cho…": {
+        "vi": "Chuyển cho…",
+        "en": "Transfer to…"
+    },
+    "Chuyển {0} job": {
+        "vi": "Chuyển {0} job",
+        "en": "Transfer {0} jobs"
+    },
+    "Chưa chia": {
+        "vi": "Chưa chia",
+        "en": "Unassigned"
+    },
+    "Chưa chia ({0})": {
+        "vi": "Chưa chia ({0})",
+        "en": "Unassigned ({0})"
+    },
+    "Chưa có đợt giao nào đang thực hiện": {
+        "vi": "Chưa có đợt giao nào đang thực hiện",
+        "en": "No engagement is in progress"
+    },
+    "Chỉ người giữ job (hoặc superuser) được nghiệm thu hay trả lại job đó.": {
+        "vi": "Chỉ người giữ job (hoặc superuser) được nghiệm thu hay trả lại job đó.",
+        "en": "Only the administrator holding a job (or a superuser) may accept or return it."
+    },
+    "Chọn admin nghiệm thu": {
+        "vi": "Chọn admin nghiệm thu",
+        "en": "Choose acceptance administrators"
+    },
+    "Các đánh giá trên ảnh mẫu sẽ bị bỏ.": {
+        "vi": "Các đánh giá trên ảnh mẫu sẽ bị bỏ.",
+        "en": "The verdicts on the sampled images will be discarded."
+    },
+    "Của tôi ({0})": {
+        "vi": "Của tôi ({0})",
+        "en": "Mine ({0})"
+    },
+    "Huỷ mẫu": {
+        "vi": "Huỷ mẫu",
+        "en": "Discard sample"
+    },
+    "Huỷ mẫu này?": {
+        "vi": "Huỷ mẫu này?",
+        "en": "Discard this sample?"
+    },
+    "Job chờ nghiệm thu": {
+        "vi": "Job chờ nghiệm thu",
+        "en": "Jobs awaiting acceptance"
+    },
+    "Job có ảnh mẫu lỗi": {
+        "vi": "Job có ảnh mẫu lỗi",
+        "en": "Jobs with a failed sample image"
+    },
+    "Job đang giữ": {
+        "vi": "Job đang giữ",
+        "en": "Jobs held"
+    },
+    "Không tạo được file ZIP.": {
+        "vi": "Không tạo được file ZIP.",
+        "en": "The ZIP file could not be created."
+    },
+    "Lấy mẫu từ {0} job của tôi": {
+        "vi": "Lấy mẫu từ {0} job của tôi",
+        "en": "Sample my {0} jobs"
+    },
+    "Lấy mẫu từ {0} job đã chọn": {
+        "vi": "Lấy mẫu từ {0} job đã chọn",
+        "en": "Sample {0} selected jobs"
+    },
+    "Lấy ngẫu nhiên ảnh trong các job của bạn; mọi ảnh mẫu đạt thì nghiệm thu cả lô.": {
+        "vi": "Lấy ngẫu nhiên ảnh trong các job của bạn; mọi ảnh mẫu đạt thì nghiệm thu cả lô.",
+        "en": "Draws random images from your jobs; when every sampled image passes, the whole batch is accepted."
+    },
+    "Mô tả lỗi": {
+        "vi": "Mô tả lỗi",
+        "en": "Describe the problem"
+    },
+    "Mô tả lỗi để người kiểm duyệt sửa": {
+        "vi": "Mô tả lỗi để người kiểm duyệt sửa",
+        "en": "Describe the problem for the reviewer to fix"
+    },
+    "Mẫu kiểm tra": {
+        "vi": "Mẫu kiểm tra",
+        "en": "Inspection sample"
+    },
+    "Mở job #{0}, ảnh {1} trong CVAT": {
+        "vi": "Mở job #{0}, ảnh {1} trong CVAT",
+        "en": "Open job #{0}, image {1} in CVAT"
+    },
+    "Nghiệm thu {0} job": {
+        "vi": "Nghiệm thu {0} job",
+        "en": "Accept {0} jobs"
+    },
+    "Người gán nhãn": {
+        "vi": "Người gán nhãn",
+        "en": "Annotator"
+    },
+    "Người kiểm duyệt": {
+        "vi": "Người kiểm duyệt",
+        "en": "Reviewer"
+    },
+    "Người nghiệm thu": {
+        "vi": "Người nghiệm thu",
+        "en": "Acceptance administrator"
+    },
+    "Ngẫu nhiên theo số lượng": {
+        "vi": "Ngẫu nhiên theo số lượng",
+        "en": "Random, by count"
+    },
+    "Nhận thêm": {
+        "vi": "Nhận thêm",
+        "en": "Give"
+    },
+    "Số job giao thêm cho {0}": {
+        "vi": "Số job giao thêm cho {0}",
+        "en": "Jobs to give {0}"
+    },
+    "Số ảnh mẫu tối thiểu": {
+        "vi": "Số ảnh mẫu tối thiểu",
+        "en": "Minimum sampled images"
+    },
+    "Trả #{0} về kiểm duyệt": {
+        "vi": "Trả #{0} về kiểm duyệt",
+        "en": "Return #{0} to review"
+    },
+    "Tải job #{0}": {
+        "vi": "Tải job #{0}",
+        "en": "Download job #{0}"
+    },
+    "Tải toàn bộ {0} job của tôi": {
+        "vi": "Tải toàn bộ {0} job của tôi",
+        "en": "Download all my {0} jobs"
+    },
+    "Tải {0} job đã chọn": {
+        "vi": "Tải {0} job đã chọn",
+        "en": "Download {0} selected jobs"
+    },
+    "Tất cả ({0})": {
+        "vi": "Tất cả ({0})",
+        "en": "All ({0})"
+    },
+    "Tỉ lệ ảnh mẫu (%)": {
+        "vi": "Tỉ lệ ảnh mẫu (%)",
+        "en": "Sample rate (%)"
+    },
+    "Tối thiểu": {
+        "vi": "Tối thiểu",
+        "en": "Minimum"
+    },
+    "Tự chia job mới vào nghiệm thu": {
+        "vi": "Tự chia job mới vào nghiệm thu",
+        "en": "Distribute new acceptance jobs automatically"
+    },
+    "Vào nghiệm thu": {
+        "vi": "Vào nghiệm thu",
+        "en": "Entered acceptance"
+    },
+    "{0} chưa xem": {
+        "vi": "{0} chưa xem",
+        "en": "{0} not checked"
+    },
+    "{0} job chưa nghiệm thu được": {
+        "vi": "{0} job chưa nghiệm thu được",
+        "en": "{0} jobs could not be accepted"
+    },
+    "{0} job chờ nghiệm thu · {1} job đã nghiệm thu": {
+        "vi": "{0} job chờ nghiệm thu · {1} job đã nghiệm thu",
+        "en": "{0} jobs awaiting acceptance · {1} jobs accepted"
+    },
+    "{0} job · {1} ảnh mẫu": {
+        "vi": "{0} job · {1} ảnh mẫu",
+        "en": "{0} jobs · {1} sampled images"
+    },
+    "{0} job đang chờ chia": {
+        "vi": "{0} job đang chờ chia",
+        "en": "{0} jobs waiting to be distributed"
+    },
+    "{0} lỗi": {
+        "vi": "{0} lỗi",
+        "en": "{0} failed"
+    },
+    "{0} đạt": {
+        "vi": "{0} đạt",
+        "en": "{0} passed"
+    },
+    "Đang đóng gói ảnh và nhãn của các job…": {
+        "vi": "Đang đóng gói ảnh và nhãn của các job…",
+        "en": "Packing the jobs' images and labels…"
+    },
+    "Đánh dấu lỗi": {
+        "vi": "Đánh dấu lỗi",
+        "en": "Mark as failed"
+    },
+    "Đạt": {
+        "vi": "Đạt",
+        "en": "Pass"
+    },
+    "Ảnh {0} của job #{1} lỗi gì?": {
+        "vi": "Ảnh {0} của job #{1} lỗi gì?",
+        "en": "What is wrong with image {0} of job #{1}?"
+    },
+    "Mở nghiệm thu": {
+        "vi": "Mở nghiệm thu",
+        "en": "Open acceptance"
     }
 }

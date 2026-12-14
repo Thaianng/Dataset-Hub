@@ -772,10 +772,12 @@ Promise<DatasetSearchResponse> {
   });
 }
 
-export function createDatasetExport(datasetId: string, version: string | null): Promise<DatasetExportStatus> {
+export function createDatasetExport(
+  datasetId: string, version: string | null, cvatJobIds: number[] | null = null,
+): Promise<DatasetExportStatus> {
   return request(`/v1/datasets/${encodeURIComponent(datasetId)}/exports`, {
     method: "POST",
-    body: JSON.stringify({ dataset_version: version }),
+    body: JSON.stringify({ dataset_version: version, ...(cvatJobIds ? { cvat_job_ids: cvatJobIds } : {}) }),
   });
 }
 
@@ -2163,5 +2165,74 @@ export function exampleImageUrl(datasetId: string, id: string, original = false)
 export function setExampleDataset(datasetId: string, exampleDatasetId: string | null): Promise<ExampleLibrary> {
   return request(examplesPath(datasetId), {
     method: "PUT", body: JSON.stringify({ example_dataset_id: exampleDatasetId }),
+  });
+}
+
+// ── Nghiệm thu ──────────────────────────────────────────────────────────────
+export type AcceptanceJob = {
+  id: number; task_id: number; images: number; state: string; annotator: number | null;
+  validator: number | null; reviewer: number | null; updated: string;
+};
+export type AcceptanceSampleItem = {
+  index: number; job: number; frame: number; task_id: number | null; content_sha256: string | null;
+  annotator: number | null; verdict: "passed" | "failed" | null; note: string; fingerprint: string | null;
+};
+export type AcceptanceSample = {
+  id: number; created_at: string; jobs: number[]; open_jobs: number[]; items: AcceptanceSampleItem[];
+  passed: number; failed: number; pending: number;
+};
+export type AcceptanceReviewer = {
+  id: number; name: string; open_jobs: number; open_images: number; completed_jobs: number;
+};
+export type AcceptanceDesk = {
+  engagement_id: number; dataset_id: string; me: number; superuser: boolean; auto_assign: boolean;
+  reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string }[]; people: Record<string, string>;
+  unassigned_jobs: number; completed_jobs: number; jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
+};
+export type AcceptanceResult = { job: number; ok: boolean; error: string | null };
+const acceptancePath = (id: number): string => `/v1/engagements/${id}/acceptance`;
+export function getAcceptanceDesk(id: number, signal: AbortSignal): Promise<AcceptanceDesk> {
+  return request(acceptancePath(id), { signal });
+}
+export function saveAcceptancePool(id: number, reviewers: number[], autoAssign: boolean): Promise<AcceptanceDesk> {
+  return request(acceptancePath(id), { method: "PUT", body: JSON.stringify({ reviewers, auto_assign: autoAssign }) });
+}
+export function distributeAcceptance(
+  id: number, mode: "equal" | "counts", counts: { user_id: number; jobs: number }[],
+): Promise<AcceptanceDesk> {
+  return request(`${acceptancePath(id)}/distribute`, { method: "POST", body: JSON.stringify({ mode, counts }) });
+}
+export function transferAcceptanceJobs(id: number, jobIds: number[], userId: number): Promise<AcceptanceDesk> {
+  return request(`${acceptancePath(id)}/transfer`, {
+    method: "POST", body: JSON.stringify({ job_ids: jobIds, user_id: userId }),
+  });
+}
+export function createAcceptanceSample(
+  id: number, jobIds: number[] | null, percent: number, minimum: number,
+): Promise<AcceptanceDesk> {
+  return request(`${acceptancePath(id)}/samples`, {
+    method: "POST", body: JSON.stringify({ job_ids: jobIds, percent, minimum }),
+  });
+}
+export function markAcceptanceSample(
+  id: number, sample: number, item: number, verdict: "passed" | "failed" | null, note: string,
+): Promise<AcceptanceSample> {
+  return request(`${acceptancePath(id)}/samples/${sample}`, {
+    method: "PATCH", body: JSON.stringify({ item, verdict, note }),
+  });
+}
+export function cancelAcceptanceSample(id: number, sample: number): Promise<AcceptanceDesk> {
+  return request(`${acceptancePath(id)}/samples/${sample}`, { method: "DELETE" });
+}
+export function acceptSampleJobs(
+  id: number, sample: number, jobIds: number[],
+): Promise<{ results: AcceptanceResult[] }> {
+  return request(`${acceptancePath(id)}/samples/${sample}/accept`, {
+    method: "POST", body: JSON.stringify({ job_ids: jobIds }),
+  });
+}
+export function returnSampleJob(id: number, sample: number, jobId: number): Promise<AcceptanceSample> {
+  return request(`${acceptancePath(id)}/samples/${sample}/return`, {
+    method: "POST", body: JSON.stringify({ job_id: jobId }),
   });
 }

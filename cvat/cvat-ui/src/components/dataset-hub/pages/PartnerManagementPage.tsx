@@ -10,7 +10,7 @@ import {
 } from "antd";
 import { Link } from "react-router-dom";
 import {
-  ArrowRightOutlined, CalendarOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
+  ArrowRightOutlined, AuditOutlined, CalendarOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
   DownOutlined, RightOutlined, SearchOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
@@ -20,6 +20,7 @@ import {
 } from "../api/client";
 import EngagementWork from "./EngagementWork";
 import PartnerSprints from "./PartnerSprints";
+import AcceptanceDesk from "./AcceptanceDesk";
 import PartnerAccountFields from "./PartnerAccountFields";
 import { PartnerAnnotatorStatistics, PartnerImageOverview, partnerImageTotals } from "./PartnerImageStatistics";
 import { EngagementStatus } from "./PartnerStatus";
@@ -46,6 +47,7 @@ export default function PartnerManagementPage(): JSX.Element {
   const [selected, setSelected] = useState<number | null>(null);
   const [selectedPartner, setSelectedPartner] = useState<number | null>(null);
   const [mainTab, setMainTab] = useState("work");
+  const [acceptanceFor, setAcceptanceFor] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"partner" | "dataset" | null>(null);
   const [engagementSearch, setEngagementSearch] = useState("");
   const [partnerSearch, setPartnerSearch] = useState("");
@@ -187,7 +189,9 @@ export default function PartnerManagementPage(): JSX.Element {
             expandedRowRender: (row) => <div className="partner-inline-engagement">
               <div className="partner-detail-context"><Tag>{row.partner_name}</Tag><span>{translate("Đợt #")}{row.id}</span>
                 <EngagementStatus item={row} />
-                <Link to={`/datasets/${row.dataset_id}`}>{`${translate("Mở dataset")} `}<ArrowRightOutlined /></Link></div>
+                <Link to={`/datasets/${row.dataset_id}`}>{`${translate("Mở dataset")} `}<ArrowRightOutlined /></Link>
+                {!row.closed && <Button size="small" icon={<AuditOutlined />} data-testid="engagement-open-acceptance"
+                  onClick={() => { setAcceptanceFor(row.id); setMainTab("acceptance"); }}>{translate("Mở nghiệm thu")}</Button>}</div>
               <EngagementWork item={row} refresh={refresh} admin canManage={false} />
             </div>,
           }}
@@ -196,6 +200,12 @@ export default function PartnerManagementPage(): JSX.Element {
               description={translate(workTerm ? "Không có kết quả" : "Chưa giao dataset cho đối tác")} />,
           }} />
       </>,
+    }, {
+      key: "acceptance",
+      label: <span className="partner-tab-label" data-testid="partner-acceptance-tab"><AuditOutlined aria-hidden="true" />
+        {translate("Nghiệm thu")}</span>,
+      children: <AcceptanceDesk engagements={query.data?.items ?? []} chosen={acceptanceFor}
+        onChoose={setAcceptanceFor} />,
     }, {
       key: "sprints",
       label: <span className="partner-tab-label" data-testid="partner-sprints-tab"><CalendarOutlined aria-hidden="true" />
