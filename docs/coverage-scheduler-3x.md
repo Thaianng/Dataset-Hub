@@ -7,7 +7,7 @@ Mốc gốc `ef288f94365389c62b03b9cc9b0dda419f83b803`. Đây là thử nghiệm
 - Bộ lập lịch chọn revision số lớn nhất được yêu cầu trong generation đang hoạt động. Nếu revision mới nhất lỗi thì giữ lỗi để caller thử lại. Việc đang chạy vẫn có thể hoàn thành khi nội dung tiến lên.
 - Thời gian chờ áp dụng từ lúc công bố thành công. Các bản cũ chưa có `completed_at` dùng `created_at`. Lấy kích thước từ readiness và ước lượng request, dự phòng bằng kích thước lần thành công trước rồi ngưỡng tối đa. Khi readiness chậm cập nhật, số ảnh này vẫn chỉ là ước lượng.
 - Cùng ticket đã tồn tại thì chỉ đọc. Mỗi revision mới có thể tạo một dòng để giữ hợp đồng API, kể cả qua catalog. Chỉ gom việc được chọn chạy. Chưa giới hạn số dòng lưu theo revision.
-- Kiểm tra generation lúc bắt đầu và ngay trước công bố. Lấy khóa dòng ngắn sau khi tính coverage. Bản đã xong nhưng lệch revision chỉ dùng làm số gần nhất cùng generation. Working chưa có snapshot MVCC bao trùm tất cả bước đọc. Compare, Studio và Search vẫn yêu cầu key hiện hành.
+- Kiểm tra generation lúc bắt đầu và ngay trước công bố (đọc thường, không khóa dòng `datasets` vì mỗi lần lưu nhãn đều cập nhật dòng này). Bản đã xong nhưng lệch revision chỉ dùng làm số gần nhất cùng generation. Working chưa có snapshot MVCC bao trùm tất cả bước đọc. Compare, Studio và Search vẫn yêu cầu key hiện hành.
 - Tạo mapping hash tới reference một lần, giữ thứ tự, tên trùng và nhánh merge. Không sửa đường Save, logic chọn nhãn, khóa phiên bản, định dạng artifact hay fingerprint.
 
 ## Thiết lập

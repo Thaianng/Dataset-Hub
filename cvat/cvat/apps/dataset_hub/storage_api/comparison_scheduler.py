@@ -61,8 +61,10 @@ WHERE i.dataset_id=%s AND i.kind='working' AND i.state='ready'
 ORDER BY i.revision DESC LIMIT 1
 """
 
-# Hold a shared row lock only for the final publication, after computing coverage.
-# Concurrent restore must either finish first (and invalidate us) or wait for commit.
+# Re-check the generation just before publication, after computing coverage. No row lock: every
+# label save updates this datasets row, so FOR SHARE would make saves wait for the publication
+# commit. A restore that commits after this read publishes a key of the old generation, which
+# NEXT_INDEX, LAST_COVERAGE and the comparison routes never read.
 PUBLICATION_GUARD = """
-SELECT working_generation,working_revert_version FROM datasets WHERE dataset_id=%s FOR SHARE
+SELECT working_generation,working_revert_version FROM datasets WHERE dataset_id=%s
 """
