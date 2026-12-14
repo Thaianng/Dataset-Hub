@@ -917,3 +917,7 @@ USER_LAST_ACTIVITY_UPDATE_MIN_INTERVAL = timedelta(days=1)
 
 # Health check settings
 HEALTH_CHECK = {"DISK_USAGE_MAX": int(os.getenv("CVAT_HEALTH_DISK_USAGE_MAX", 90))}
+
+# Dataset Hub is a private deployment: never ask annotators to star the upstream CVAT repository.
+# The growth app only fills this default when the setting is absent.
+GITHUB_STAR_PROMPT_POLICY = "cvat.apps.growth.policies.DisabledGitHubStarPromptPolicy"
