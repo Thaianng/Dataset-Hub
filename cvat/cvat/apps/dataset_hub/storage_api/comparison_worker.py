@@ -8,33 +8,12 @@ from psycopg.rows import dict_row
 from storage_api.comparison_artifacts import ensure_artifact
 from storage_api.comparison_builder import build_index
 from storage_api.comparison_models import ComparisonIndex
+from storage_api.comparison_scheduler import EXPIRE_WORKING_INDEXES, NEXT_INDEX
 from storage_api.label_search import build_search_batch, link_search_batch
 from storage_api.deps import StorageContext
 
 logger=logging.getLogger(__name__)
 WORKER_LOCK=4387912301
-# Resume an interrupted build, then smallest first so one huge dataset does not hold every other
-# index back for a day; anything waiting over 6 hours goes first so large ones still get built.
-# Only the newest working index of a dataset is built: every page view of a dataset that is being
-# labelled queues its current revision, and building each stale one in turn kept a CPU busy forever.
-NEXT_INDEX=("SELECT i.* FROM comparison_indexes i JOIN datasets d USING(dataset_id) "
-    "WHERE i.index_key LIKE 'v3:%' AND i.state IN ('queued','building') AND d.deleted_at IS NULL "
-    "AND NOT (i.kind='working' AND EXISTS (SELECT 1 FROM comparison_indexes newer WHERE newer.dataset_id=i.dataset_id "
-    "AND newer.kind='working' AND newer.created_at>i.created_at)) "
-    # A dataset rebuilt recently waits before the next rebuild: 120 ms per image, at most an hour
-    # (label-30k: one hour, 1k images: two minutes). The catalog shows the last counts meanwhile.
-    "AND NOT (i.kind='working' AND i.state='queued' AND EXISTS (SELECT 1 FROM comparison_indexes done "
-    "WHERE done.dataset_id=i.dataset_id AND done.kind='working' AND done.state='ready' "
-    "AND done.created_at>clock_timestamp()-least(interval '1 hour', i.total*interval '120 milliseconds'))) "
-    "ORDER BY i.state='building' DESC, i.created_at<clock_timestamp()-interval '6 hours' DESC, i.total, i.created_at LIMIT 1")
-# Drop day-old working indexes only once a newer one replaced them, or to retry a failure. Deleting
-# the current one made the next page view queue the same build again, so large datasets were
-# rebuilt from scratch every day and kept Postgres busy.
-EXPIRE_WORKING_INDEXES=("DELETE FROM comparison_indexes old WHERE old.kind='working' "
-    "AND old.created_at<clock_timestamp()-interval '1 day' AND old.state<>'building' "
-    "AND (old.state='failed' OR EXISTS (SELECT 1 FROM comparison_indexes newer "
-    "WHERE newer.dataset_id=old.dataset_id AND newer.kind='working' AND newer.created_at>old.created_at))")
-
 # Label rows of annotation files no annotation set uses any more: an artifact is keyed by file content
 # and outlived the datasets deleted under it, and v1/v2 keys are no longer read. They were 4.7 of the
 # 7 million rows (13 GB) on prod 2026-12-11. A file uploaded again later is simply indexed again.
