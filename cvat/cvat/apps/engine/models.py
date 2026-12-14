@@ -2033,6 +2033,8 @@ class HubDatasetEngagement(models.Model):
     release_error = models.TextField(blank=True, default="")
     max_active_jobs = models.PositiveIntegerField()
     max_rejections = models.PositiveIntegerField()
+    # Give jobs entering acceptance to the least-loaded administrator of the acceptance pool.
+    acceptance_auto_assign = models.BooleanField(default=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["dataset_id"], condition=models.Q(closed_at__isnull=True), name="hub_active_engagement_unique")]
@@ -2157,3 +2159,43 @@ class HubDatasetExampleLink(models.Model):
     example_dataset_id = models.UUIDField()
     updated_by = models.PositiveIntegerField()
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class HubAcceptanceReviewer(models.Model):
+    """An administrator in an engagement's acceptance pool."""
+
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE, related_name="acceptance_reviewers")
+    user_id = models.PositiveIntegerField()
+    added_by = models.PositiveIntegerField()
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["engagement", "user_id"], name="hub_acceptance_reviewer_unique")]
+
+
+class HubAcceptanceAssignment(models.Model):
+    """The administrator who accepts one job. The job's assignee stays its annotator."""
+
+    job = models.OneToOneField(Job, on_delete=models.CASCADE, primary_key=True, related_name="hub_acceptance")
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE, related_name="acceptance_assignments")
+    reviewer_id = models.PositiveIntegerField()
+    assigned_by = models.PositiveIntegerField(null=True)
+    assigned_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["engagement", "reviewer_id"], name="hub_acceptance_reviewer_idx")]
+
+
+class HubAcceptanceSample(models.Model):
+    """Random images drawn over a reviewer's jobs; the jobs are accepted together once every image passes."""
+
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE, related_name="acceptance_samples")
+    reviewer_id = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    jobs = models.JSONField()
+    # [{"job": id, "frame": n, "fingerprint": str, "verdict": None | "passed" | "failed", "note": str}]
+    items = models.JSONField()
+    closed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["engagement", "reviewer_id", "closed_at"], name="hub_acceptance_sample_idx")]

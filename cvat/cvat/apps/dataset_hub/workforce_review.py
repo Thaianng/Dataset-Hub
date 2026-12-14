@@ -183,6 +183,9 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         raise PermissionDenied("An authenticated actor is required to change the review workflow")
     if "assignee" in updated and updated["assignee"] != job.assignee_id:
         raise ValidationError("Change the assignee separately from a review transition")
+    if job.stage == "acceptance":
+        from cvat.apps.dataset_hub.acceptance_desk import require_acceptance_holder
+        require_acceptance_holder(job, actor)
     if state == "rejected":
         if not can_review(team, job, actor) or job.assignee_id is None:
             raise PermissionDenied("Only the reviewer or acceptance manager for the current stage may reject this job")
@@ -219,6 +222,8 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         from cvat.apps.dataset_hub.frame_review import require_complete_review
         require_complete_review(job)
         HubJobReview.objects.update_or_create(job=job, defaults={"reviewed_by": actor})
+        from cvat.apps.dataset_hub.acceptance_desk import route_to_reviewer
+        route_to_reviewer(job, team.dataset_id, actor)
     elif job.stage == "acceptance" and target == ("acceptance", "completed"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only the dataset manager may complete acceptance")

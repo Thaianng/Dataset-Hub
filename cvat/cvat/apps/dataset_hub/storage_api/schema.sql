@@ -738,6 +738,8 @@ CREATE TABLE IF NOT EXISTS dataset_exports (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp() + INTERVAL '24 hours'
 );
 CREATE INDEX IF NOT EXISTS dataset_exports_queue_idx ON dataset_exports(created_at) WHERE state IN ('queued','building');
+-- A download limited to CVAT jobs (acceptance desk); NULL exports the whole dataset.
+ALTER TABLE dataset_exports ADD COLUMN IF NOT EXISTS cvat_job_ids BIGINT[];
 
 CREATE INDEX IF NOT EXISTS annotation_set_assets_content_idx
     ON annotation_set_assets (content_sha256, annotation_set_id);

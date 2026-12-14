@@ -22,13 +22,33 @@ class CVATTaskChanged(CVATError):
     """An annotator saved while the task was being read; its new revision is picked up on the next pass."""
 
 
-def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str) -> None:
-    """Drain saved changes under the dataset lock before freezing their current state."""
+def checkpoint_cvat(storage: StorageContext, dataset_id: UUID, created_by: str, task_ids: set[int] | None = None) -> None:
+    """Drain saved changes under the dataset lock before freezing their current state.
+
+    task_ids limits the drain to those tasks (a download of a few jobs need not read the whole dataset).
+    """
     if storage.database.cvat_assignment_deletion(dataset_id) is not None:
         raise CVATError("Assignment deletion is pending; finish it before creating a version")
     for row in storage.database.cvat_tasks(dataset_id):
-        if row.ready:
+        if row.ready and (task_ids is None or row.task_id in task_ids):
             sync_task(storage, row, created_by)
+
+
+def job_assets(storage: StorageContext, dataset_id: UUID, job_ids: list[int]) -> tuple[dict[str, list[str]], set[int]]:
+    """Content SHA-256 of each job's images, and the tasks the jobs belong to."""
+    from cvat.apps.engine.models import Image, Job
+    from cvat.apps.dataset_hub.job_frames import relative_frames
+    tasks = {row.task_id for row in storage.database.cvat_tasks(dataset_id)}
+    jobs = list(Job.objects.filter(pk__in=job_ids, type="annotation", segment__task_id__in=tasks)
+        .select_related("segment__task__data"))
+    missing = sorted(set(job_ids) - {job.pk for job in jobs})
+    if missing:
+        raise ValueError(f"Job không thuộc dataset này hoặc đã bị xoá: {missing[:20]}")
+    result: dict[str, list[str]] = {}
+    for job in sorted(jobs, key=lambda item: item.pk):
+        paths = Image.objects.filter(data_id=job.segment.task.data_id, frame__in=relative_frames(job)).values_list("path", flat=True)
+        result[str(job.pk)] = sorted(frame_hash(path) for path in paths)
+    return result, {job.segment.task_id for job in jobs}
 
 
 def task_revision(task: CVATTask, jobs: list[CVATJob]) -> str:

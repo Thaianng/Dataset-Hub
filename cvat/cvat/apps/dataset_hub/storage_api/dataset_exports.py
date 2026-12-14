@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
-from storage_api.cvat_sync import checkpoint_cvat
+from storage_api.cvat_sync import checkpoint_cvat, job_assets
 from storage_api.dataset_export_plan import export_plan
 from storage_api.dataset_zip import build_zip
 from storage_api.deps import StorageContext
@@ -77,12 +77,17 @@ def build_export(storage: StorageContext, identifier: UUID, stopped: Event) -> N
     try:
         if storage.database.working_state(dataset_id).reverting_to is not None:
             raise ValueError("Dataset đang cập nhật hoặc revert; hoàn tất thao tác đó trước khi tải ZIP.")
+        cvat_jobs = None
         if row["dataset_version"] is None:
             if storage.database.active_prelabel_run_for_dataset(dataset_id) is not None:
                 raise ValueError("Dataset đang chạy prelabel; đợi hoàn tất hoặc chọn một version đã đóng.")
-            checkpoint_cvat(storage,dataset_id,row["created_by"])
+            if row.get("cvat_job_ids"):
+                cvat_jobs, task_ids = job_assets(storage,dataset_id,row["cvat_job_ids"])
+                checkpoint_cvat(storage,dataset_id,row["created_by"],task_ids)
+            else:
+                checkpoint_cvat(storage,dataset_id,row["created_by"])
         revision = storage.database.workspace_content_revision(dataset_id)
-        plan = export_plan(storage,dataset_id,row["pretty_name"],row["dataset_version"])
+        plan = export_plan(storage,dataset_id,row["pretty_name"],row["dataset_version"],cvat_jobs)
         if row["dataset_version"] is None and storage.database.workspace_content_revision(dataset_id) != revision:
             raise ValueError("Nhãn vừa thay đổi trong lúc chụp dữ liệu; bấm Tải ZIP để chụp lại.")
     finally:

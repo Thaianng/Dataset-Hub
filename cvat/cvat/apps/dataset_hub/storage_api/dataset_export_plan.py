@@ -54,6 +54,8 @@ class ExportPlan(BaseModel):
     created_at: datetime
     files: list[ExportFile]
     kie_schemas: DatasetKieSchemas | None = None
+    # CVAT job id -> content SHA-256 of its images, for downloads limited to jobs.
+    cvat_jobs: dict[str, list[str]] | None = None
 
 
 def archive_path(value: str) -> str:
@@ -64,8 +66,11 @@ def archive_path(value: str) -> str:
     return path.as_posix()
 
 
-def live_files(storage: StorageContext, dataset_id: UUID) -> list[ExportFile]:
-    """Use a single repeatable-read transaction for live images and effective labels."""
+def live_files(storage: StorageContext, dataset_id: UUID, assets: list[bytes] | None = None) -> list[ExportFile]:
+    """Use a single repeatable-read transaction for live images and effective labels.
+
+    assets limits the archive to these images and the label files that cover them (CVAT job downloads).
+    """
     with storage.database.comparison_connection() as connection, connection.transaction():
         connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         with connection.cursor(row_factory=dict_row) as cursor:
@@ -80,8 +85,9 @@ def live_files(storage: StorageContext, dataset_id: UUID) -> list[ExportFile]:
                 FROM image_aliases a JOIN blobs b USING(content_sha256)
                 LEFT JOIN image_orientations o ON o.dataset_id=a.dataset_id AND o.content_sha256=a.content_sha256
                 WHERE a.dataset_id=%s AND a.discarded_at IS NULL AND a.superseded_by IS NULL AND b.status='active'
+                    AND (%s::bytea[] IS NULL OR a.content_sha256 = ANY(%s::bytea[]))
                 ORDER BY a.content_sha256,a.ingested_at DESC,a.alias_id DESC
-            """, (dataset_id,)).fetchall()
+            """, (dataset_id,assets,assets)).fetchall()
             annotations = cursor.execute(f"""
                 SELECT DISTINCT s.annotation_set_id, encode(s.content_sha256,'hex') AS content_sha256,
                     s.original_name,s.original_path,s.task,s.annotation_format,b.size_bytes,b.s3_bucket,b.s3_key,
@@ -90,12 +96,13 @@ def live_files(storage: StorageContext, dataset_id: UUID) -> list[ExportFile]:
                 FROM annotation_sets s JOIN blobs b USING(content_sha256)
                 JOIN annotation_set_assets member USING(annotation_set_id)
                 WHERE s.dataset_id=%s AND s.review_status IN ('accepted','pending')
+                    AND (%s::bytea[] IS NULL OR member.content_sha256 = ANY(%s::bytea[]))
                     AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias='s')}
                     AND {EFFECTIVE_ANNOTATION_SET_CONDITION.format(alias='s',asset='member.content_sha256')}
                     AND EXISTS (SELECT 1 FROM image_aliases a WHERE a.dataset_id=s.dataset_id
                         AND a.content_sha256=member.content_sha256 AND a.discarded_at IS NULL AND a.superseded_by IS NULL)
                 ORDER BY s.annotation_set_id
-            """, (dataset_id,)).fetchall()
+            """, (dataset_id,assets,assets)).fetchall()
     return TypeAdapter(list[ExportFile]).validate_python([*images, *annotations])
 
 
@@ -142,8 +149,12 @@ def frozen_files(storage: StorageContext, dataset_id: UUID, version: str) -> lis
     return files
 
 
-def export_plan(storage: StorageContext, dataset_id: UUID, name: str, version: str | None) -> ExportPlan:
-    files = live_files(storage, dataset_id) if version is None else frozen_files(storage, dataset_id, version)
+def export_plan(storage: StorageContext, dataset_id: UUID, name: str, version: str | None,
+        cvat_jobs: dict[str, list[str]] | None = None) -> ExportPlan:
+    if cvat_jobs is not None and version is not None:
+        raise ValueError("Job downloads read the live workspace, not a frozen version")
+    assets = None if cvat_jobs is None else sorted({bytes.fromhex(digest) for hashes in cvat_jobs.values() for digest in hashes})
+    files = live_files(storage, dataset_id, assets) if version is None else frozen_files(storage, dataset_id, version)
     normalized = {item.normalization_version for item in files if item.annotation_set_id is not None}
     if normalized - {1, None}:
         raise ValueError(f"Unsupported annotation normalization versions: {normalized}")
@@ -187,4 +198,4 @@ def export_plan(storage: StorageContext, dataset_id: UUID, name: str, version: s
     return ExportPlan(dataset_id=dataset_id,pretty_name=name,dataset_version=version,
         kie_schemas=None if schemas is None else DatasetKieSchemas.model_validate(schemas),
         working_revision=storage.database.workspace_content_revision(dataset_id) if version is None else None,
-        created_at=datetime.now(UTC),files=result)
+        created_at=datetime.now(UTC),files=result,cvat_jobs=cvat_jobs)

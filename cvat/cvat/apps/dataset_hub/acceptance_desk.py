@@ -1,0 +1,525 @@
+"""Acceptance desk: split an engagement's acceptance jobs among administrators and accept them on a passed sample.
+
+The job's assignee stays its annotator; the administrator who accepts a job is recorded separately in
+HubAcceptanceAssignment. Every stage change still goes through JobWriteSerializer, so the capacity lock,
+the review gates of workforce_review.transition, notifications and the release worker behave exactly as
+for a job accepted from CVAT.
+"""
+
+import math
+import random
+from collections import Counter
+
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import serializers
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from storage_api.app import app as hub_application
+from cvat.apps.dataset_hub import audit
+from cvat.apps.dataset_hub.job_frames import relative_frames
+from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
+from cvat.apps.engine.models import (
+    HubAcceptanceAssignment, HubAcceptanceReviewer, HubAcceptanceSample, HubDatasetEngagement, HubJobReview,
+    HubWorkNotification, Image, Job,
+)
+
+OPEN_STATES = ("new", "in progress")
+MAX_SAMPLE_IMAGES = 2000
+MAX_JOBS_PER_CALL = 50
+RETURN_PREFIX = "Nghiệm thu: "
+
+
+class Pool(serializers.Serializer):
+    reviewers = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=100)
+    auto_assign = serializers.BooleanField()
+
+
+class Share(serializers.Serializer):
+    user_id = serializers.IntegerField(min_value=1)
+    jobs = serializers.IntegerField(min_value=0, max_value=100000)
+
+
+class Distribution(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=["equal", "counts"])
+    counts = Share(many=True, required=False, default=list)
+
+
+class Transfer(serializers.Serializer):
+    job_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=5000)
+    user_id = serializers.IntegerField(min_value=1)
+
+
+class SampleDraft(serializers.Serializer):
+    job_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=5000,
+        required=False, allow_null=True, default=None)
+    percent = serializers.FloatField(min_value=0.1, max_value=100)
+    minimum = serializers.IntegerField(min_value=1, max_value=MAX_SAMPLE_IMAGES, required=False, default=1)
+
+
+class Verdict(serializers.Serializer):
+    item = serializers.IntegerField(min_value=0)
+    verdict = serializers.ChoiceField(choices=["passed", "failed"], allow_null=True)
+    note = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+
+class JobBatch(serializers.Serializer):
+    job_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=MAX_JOBS_PER_CALL)
+
+
+class ReturnedJob(serializers.Serializer):
+    job_id = serializers.IntegerField(min_value=1)
+
+
+def is_superuser(user_id: int) -> bool:
+    return get_user_model().objects.filter(pk=user_id, is_superuser=True).exists()
+
+
+def require_administrator(request: Request) -> None:
+    from cvat.apps.dataset_hub.partner_views import administrator
+    if not administrator(request):
+        raise PermissionDenied("Only Hub administrators may use the acceptance desk")
+
+
+def active_engagement(engagement_id: int) -> HubDatasetEngagement:
+    return get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
+
+
+def acceptance_jobs(engagement: HubDatasetEngagement):
+    from cvat.apps.dataset_hub.partner_views import engagement_jobs
+    return engagement_jobs(engagement).filter(stage="acceptance")
+
+
+def pool(engagement: HubDatasetEngagement) -> list[int]:
+    return list(HubAcceptanceReviewer.objects.filter(engagement=engagement).order_by("added_at", "pk")
+        .values_list("user_id", flat=True))
+
+
+def held_by(engagement: HubDatasetEngagement, reviewers: list[int]) -> Q:
+    return Q(hub_acceptance__engagement=engagement, hub_acceptance__reviewer_id__in=reviewers)
+
+
+def unassigned_jobs(engagement: HubDatasetEngagement, reviewers: list[int]):
+    """Open acceptance jobs nobody in the current pool holds."""
+    return acceptance_jobs(engagement).filter(state__in=OPEN_STATES).exclude(held_by(engagement, reviewers))
+
+
+def open_loads(engagement: HubDatasetEngagement, reviewers: list[int]) -> Counter:
+    loads = Counter({reviewer: 0 for reviewer in reviewers})
+    loads.update(HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=reviewers,
+        job__stage="acceptance", job__state__in=OPEN_STATES, job__hub_retired=False).values_list("reviewer_id", flat=True))
+    return loads
+
+
+def least_loaded(loads: Counter, reviewers: list[int]) -> int:
+    lowest = min(loads[reviewer] for reviewer in reviewers)
+    return random.choice([reviewer for reviewer in reviewers if loads[reviewer] == lowest])
+
+
+def route_to_reviewer(job: Job, dataset_id, actor: int) -> None:
+    """Give a job entering acceptance to the pool member with the fewest open jobs.
+
+    Called by workforce_review.transition under the capacity lock. A job returning to acceptance goes back
+    to the administrator who held it, if they are still in the pool.
+    """
+    engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
+    if engagement is None or not engagement.acceptance_auto_assign:
+        return
+    reviewers = pool(engagement)
+    if not reviewers:
+        return
+    current = HubAcceptanceAssignment.objects.filter(job=job).first()
+    if current is not None and current.engagement_id == engagement.pk and current.reviewer_id in reviewers:
+        return
+    reviewer = least_loaded(open_loads(engagement, reviewers), reviewers)
+    HubAcceptanceAssignment.objects.update_or_create(job=job, defaults={"engagement": engagement,
+        "reviewer_id": reviewer, "assigned_by": None, "assigned_at": timezone.now()})
+
+
+def require_acceptance_holder(job: Job, actor: int) -> None:
+    """Only the administrator holding an acceptance job (or a superuser) may move it on."""
+    holder = HubAcceptanceAssignment.objects.filter(job=job, engagement__closed_at=None).values_list("reviewer_id", flat=True).first()
+    if holder is None or holder == actor or is_superuser(actor):
+        return
+    raise PermissionDenied("This acceptance job belongs to another administrator; ask them to transfer it to you first")
+
+
+def people(ids: set[int]) -> dict[int, str]:
+    if not ids:
+        return {}
+    names = {row[0]: row[1] or row[0] for row in get_user_model().objects.filter(pk__in=ids).values_list("pk", "username")}
+    with hub_application.state.storage.database.comparison_connection() as db:
+        names.update({int(row[0]): row[1] for row in db.execute(
+            "SELECT cvat_user_id,display_name FROM users WHERE cvat_user_id = ANY(%s)", (list(ids),)).fetchall()})
+    return {key: str(value) for key, value in names.items()}
+
+
+def candidates() -> list[dict[str, object]]:
+    with hub_application.state.storage.database.comparison_connection() as db:
+        admins = {int(row[0]): row[1] for row in db.execute(
+            "SELECT cvat_user_id,display_name FROM users WHERE is_admin AND disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()}
+    for pk, username in get_user_model().objects.filter(is_superuser=True, is_active=True).values_list("pk", "username"):
+        admins.setdefault(pk, username)
+    return sorted(({"id": pk, "name": name} for pk, name in admins.items()), key=lambda row: str(row["name"]).lower())
+
+
+def frame_hashes(job: Job, frames: set[int]) -> dict[int, str | None]:
+    from storage_api.cvat_annotations import CVATAnnotationError, frame_hash
+    result: dict[int, str | None] = {}
+    for frame, path in Image.objects.filter(data_id=job.segment.task.data_id, frame__in=frames).values_list("frame", "path"):
+        try:
+            result[frame] = frame_hash(path)
+        except CVATAnnotationError:
+            result[frame] = None
+    return result
+
+
+def sample_view(sample: HubAcceptanceSample) -> dict[str, object]:
+    items = sample.items
+    jobs = Job.objects.filter(pk__in=sample.jobs).select_related("segment")
+    tasks = {job.pk: job.segment.task_id for job in jobs}
+    states = {job.pk: (job.stage, job.state) for job in jobs}
+    open_jobs = [job for job in sample.jobs if states.get(job, ("", ""))[0] == "acceptance" and states[job][1] in OPEN_STATES]
+    return {"id": sample.pk, "created_at": sample.created_at.isoformat(), "jobs": sample.jobs, "open_jobs": open_jobs,
+        "items": [{**item, "index": index, "task_id": tasks.get(item["job"])} for index, item in enumerate(items)],
+        "passed": sum(item["verdict"] == "passed" for item in items),
+        "failed": sum(item["verdict"] == "failed" for item in items),
+        "pending": sum(item["verdict"] is None for item in items)}
+
+
+def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object]:
+    reviewers = pool(engagement)
+    jobs = list(acceptance_jobs(engagement).filter(state__in=OPEN_STATES).select_related("segment__task__data", "hub_acceptance")
+        .order_by("updated_date", "pk"))
+    validators = dict(HubJobReview.objects.filter(job__in=jobs).values_list("job_id", "reviewed_by"))
+    completed = Counter(HubAcceptanceAssignment.objects.filter(engagement=engagement, job__stage="acceptance",
+        job__state="completed").values_list("reviewer_id", flat=True))
+    rows = []
+    loads: Counter = Counter()
+    images: Counter = Counter()
+    for job in jobs:
+        assignment = getattr(job, "hub_acceptance", None)
+        holder = assignment.reviewer_id if assignment is not None and assignment.engagement_id == engagement.pk \
+            and assignment.reviewer_id in reviewers else None
+        count = len(relative_frames(job))
+        if holder is not None:
+            loads[holder] += 1
+            images[holder] += count
+        rows.append({"id": job.pk, "task_id": job.segment.task_id, "images": count, "state": job.state,
+            "annotator": job.assignee_id, "validator": validators.get(job.pk), "reviewer": holder,
+            "updated": job.updated_date.isoformat()})
+    names = people(set(reviewers) | {row["annotator"] for row in rows if row["annotator"]} |
+        {row["validator"] for row in rows if row["validator"]} | {request.user.pk})
+    sample = HubAcceptanceSample.objects.filter(engagement=engagement, reviewer_id=request.user.pk, closed_at=None).order_by("-pk").first()
+    return {"engagement_id": engagement.pk, "dataset_id": str(engagement.dataset_id), "me": request.user.pk,
+        "superuser": request.user.is_superuser, "auto_assign": engagement.acceptance_auto_assign,
+        "reviewers": [{"id": reviewer, "name": names.get(reviewer, str(reviewer)), "open_jobs": loads[reviewer],
+            "open_images": images[reviewer], "completed_jobs": completed[reviewer]} for reviewer in reviewers],
+        "candidates": candidates(), "people": names,
+        "unassigned_jobs": sum(row["reviewer"] is None for row in rows),
+        "completed_jobs": acceptance_jobs(engagement).filter(state="completed").count(),
+        "jobs": rows, "sample": sample_view(sample) if sample is not None else None}
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsAuthenticated])
+def acceptance(request: Request, engagement_id: int) -> Response:
+    require_administrator(request)
+    engagement = active_engagement(engagement_id)
+    if request.method == "PUT":
+        draft = Pool(data=request.data)
+        draft.is_valid(raise_exception=True)
+        wanted = list(dict.fromkeys(draft.validated_data["reviewers"]))
+        allowed = {row["id"] for row in candidates()}
+        if set(wanted) - allowed:
+            raise ValidationError("Acceptance reviewers must be active Hub administrators")
+        with capacity_transaction():
+            engagement = HubDatasetEngagement.objects.select_for_update().get(pk=engagement.pk, closed_at=None)
+            before = pool(engagement)
+            removed = set(before) - set(wanted)
+            HubAcceptanceReviewer.objects.filter(engagement=engagement, user_id__in=removed).delete()
+            HubAcceptanceReviewer.objects.bulk_create([HubAcceptanceReviewer(engagement=engagement, user_id=user,
+                added_by=request.user.pk) for user in wanted if user not in before])
+            # A removed administrator's open jobs return to the unassigned queue; accepted history stays.
+            released = HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=removed,
+                job__stage="acceptance", job__state__in=OPEN_STATES).delete()[0]
+            HubAcceptanceSample.objects.filter(engagement=engagement, reviewer_id__in=removed, closed_at=None).update(closed_at=timezone.now())
+            auto = draft.validated_data["auto_assign"]
+            if engagement.acceptance_auto_assign != auto:
+                engagement.acceptance_auto_assign = auto
+                engagement.save(update_fields=["acceptance_auto_assign"])
+            audit.record(request, "workflow", "acceptance.pool_changed", partner_id=engagement.partner_id,
+                target=f"engagement #{engagement.pk}", detail={"reviewers": {"before": before, "after": wanted},
+                    "released_jobs": released, "auto_assign": auto})
+    return Response(desk(request, engagement))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def distribute(request: Request, engagement_id: int) -> Response:
+    require_administrator(request)
+    draft = Distribution(data=request.data)
+    draft.is_valid(raise_exception=True)
+    values = draft.validated_data
+    with capacity_transaction():
+        engagement = active_engagement(engagement_id)
+        reviewers = pool(engagement)
+        if not reviewers:
+            raise CapacityConflict("Add acceptance administrators before distributing jobs")
+        jobs = list(unassigned_jobs(engagement, reviewers).values_list("pk", flat=True))
+        random.shuffle(jobs)
+        plan: list[tuple[int, int]] = []
+        if values["mode"] == "equal":
+            loads = open_loads(engagement, reviewers)
+            for job in jobs:
+                reviewer = least_loaded(loads, reviewers)
+                loads[reviewer] += 1
+                plan.append((job, reviewer))
+        else:
+            shares = {row["user_id"]: row["jobs"] for row in values["counts"] if row["jobs"]}
+            if set(shares) - set(reviewers):
+                raise ValidationError("Every share must name an administrator in the acceptance pool")
+            if sum(shares.values()) > len(jobs):
+                raise CapacityConflict(f"Only {len(jobs)} jobs are waiting; lower the requested shares")
+            queue = iter(jobs)
+            for reviewer, count in shares.items():
+                plan.extend((next(queue), reviewer) for _ in range(count))
+        now = timezone.now()
+        HubAcceptanceAssignment.objects.filter(job_id__in=[job for job, _ in plan]).delete()
+        HubAcceptanceAssignment.objects.bulk_create([HubAcceptanceAssignment(job_id=job, engagement=engagement,
+            reviewer_id=reviewer, assigned_by=request.user.pk, assigned_at=now) for job, reviewer in plan])
+        given = Counter(reviewer for _, reviewer in plan)
+        audit.record(request, "workflow", "acceptance.distributed", partner_id=engagement.partner_id,
+            target=f"engagement #{engagement.pk}", detail={"mode": values["mode"], "jobs": len(plan),
+                "per_reviewer": {str(key): value for key, value in given.items()}})
+    return Response(desk(request, engagement))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def transfer(request: Request, engagement_id: int) -> Response:
+    require_administrator(request)
+    draft = Transfer(data=request.data)
+    draft.is_valid(raise_exception=True)
+    values = draft.validated_data
+    job_ids = list(dict.fromkeys(values["job_ids"]))
+    with capacity_transaction():
+        engagement = active_engagement(engagement_id)
+        reviewers = pool(engagement)
+        target = values["user_id"]
+        if target not in reviewers:
+            raise ValidationError("Transfer jobs only to an administrator in the acceptance pool")
+        assignments = {row.job_id: row for row in HubAcceptanceAssignment.objects.select_for_update().filter(
+            engagement=engagement, job_id__in=job_ids, job__stage="acceptance", job__state__in=OPEN_STATES)}
+        missing = [job for job in job_ids if job not in assignments]
+        if missing:
+            raise CapacityConflict(f"Jobs are no longer waiting for acceptance or are unassigned: {missing[:20]}")
+        foreign = [job for job, row in assignments.items() if row.reviewer_id != request.user.pk]
+        if foreign and not request.user.is_superuser:
+            raise PermissionDenied(f"You may only transfer your own acceptance jobs: {foreign[:20]}")
+        previous = Counter(row.reviewer_id for row in assignments.values())
+        HubAcceptanceAssignment.objects.filter(job_id__in=job_ids).update(reviewer_id=target,
+            assigned_by=request.user.pk, assigned_at=timezone.now())
+        moved = set(job_ids)
+        for sample in HubAcceptanceSample.objects.select_for_update().filter(engagement=engagement, closed_at=None).exclude(reviewer_id=target):
+            if moved & set(sample.jobs):
+                sample.jobs = [job for job in sample.jobs if job not in moved]
+                sample.items = [item for item in sample.items if item["job"] not in moved]
+                sample.closed_at = None if sample.jobs else timezone.now()
+                sample.save(update_fields=["jobs", "items", "closed_at"])
+        audit.record(request, "workflow", "acceptance.transferred", partner_id=engagement.partner_id,
+            subject_id=target, target=f"engagement #{engagement.pk}", detail={"jobs": job_ids[:200], "count": len(job_ids),
+                "from": {str(key): value for key, value in previous.items()}, "to": target})
+    return Response(desk(request, engagement))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_sample(request: Request, engagement_id: int) -> Response:
+    require_administrator(request)
+    draft = SampleDraft(data=request.data)
+    draft.is_valid(raise_exception=True)
+    values = draft.validated_data
+    engagement = active_engagement(engagement_id)
+    mine = acceptance_jobs(engagement).filter(state__in=OPEN_STATES, hub_acceptance__engagement=engagement,
+        hub_acceptance__reviewer_id=request.user.pk).select_related("segment__task__data").order_by("pk")
+    jobs = list(mine if values["job_ids"] is None else mine.filter(pk__in=values["job_ids"]))
+    if values["job_ids"] is not None and len(jobs) != len(set(values["job_ids"])):
+        outside = sorted(set(values["job_ids"]) - {job.pk for job in jobs})
+        raise CapacityConflict(f"Sample only open acceptance jobs you hold: {outside[:20]}")
+    if not jobs:
+        raise CapacityConflict("You hold no open acceptance jobs to sample")
+    frames = [(job, frame) for job in jobs for frame in sorted(relative_frames(job))]
+    if not frames:
+        raise CapacityConflict("The selected jobs contain no images")
+    size = min(len(frames), MAX_SAMPLE_IMAGES, max(values["minimum"], math.ceil(len(frames) * values["percent"] / 100)))
+    chosen = sorted(random.sample(frames, size), key=lambda pair: (pair[0].pk, pair[1]))
+    by_job: dict[int, list[int]] = {}
+    owners = {job.pk: job for job in jobs}
+    for job, frame in chosen:
+        by_job.setdefault(job.pk, []).append(frame)
+    items = []
+    for job_id, sampled in by_job.items():
+        job = owners[job_id]
+        hashes = frame_hashes(job, set(sampled))
+        # The label fingerprint is taken when the image is judged, so drawing a large sample reads no labels.
+        items.extend({"job": job_id, "frame": frame, "fingerprint": None, "content_sha256": hashes.get(frame),
+            "annotator": job.assignee_id, "verdict": None, "note": ""} for frame in sampled)
+    with capacity_transaction():
+        HubAcceptanceSample.objects.filter(engagement=engagement, reviewer_id=request.user.pk, closed_at=None).update(closed_at=timezone.now())
+        sample = HubAcceptanceSample.objects.create(engagement=engagement, reviewer_id=request.user.pk,
+            jobs=[job.pk for job in jobs], items=items)
+        audit.record(request, "workflow", "acceptance.sampled", partner_id=engagement.partner_id,
+            target=f"engagement #{engagement.pk}", detail={"sample": sample.pk, "jobs": len(jobs),
+                "images": len(frames), "sampled": len(items), "percent": values["percent"]})
+    return Response(desk(request, engagement))
+
+
+def own_sample(request: Request, engagement_id: int, sample_id: int) -> tuple[HubDatasetEngagement, HubAcceptanceSample]:
+    engagement = active_engagement(engagement_id)
+    sample = get_object_or_404(HubAcceptanceSample.objects.select_for_update(), pk=sample_id, engagement=engagement,
+        closed_at=None)
+    if sample.reviewer_id != request.user.pk:
+        raise PermissionDenied("This sample belongs to another administrator")
+    return engagement, sample
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAuthenticated])
+def sample(request: Request, engagement_id: int, sample_id: int) -> Response:
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
+    require_administrator(request)
+    if request.method == "DELETE":
+        with capacity_transaction():
+            engagement, current = own_sample(request, engagement_id, sample_id)
+            current.closed_at = timezone.now()
+            current.save(update_fields=["closed_at"])
+        return Response(desk(request, engagement))
+    draft = Verdict(data=request.data)
+    draft.is_valid(raise_exception=True)
+    values = draft.validated_data
+    note = values["note"].strip()
+    if values["verdict"] == "failed" and not note:
+        raise ValidationError("Describe what is wrong with this image before failing it")
+    with capacity_transaction():
+        _, current = own_sample(request, engagement_id, sample_id)
+    if values["item"] >= len(current.items):
+        raise ValidationError("Sample item does not exist")
+    item = current.items[values["item"]]
+    fingerprint = None
+    if values["verdict"] is not None:
+        # Read the labels outside the shared capacity lock: this is the version the administrator judged.
+        job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=item["job"])
+        fingerprint = annotation_fingerprints(job).get(item["frame"])
+    with capacity_transaction():
+        _, current = own_sample(request, engagement_id, sample_id)
+        if values["item"] >= len(current.items) or current.items[values["item"]]["job"] != item["job"]:
+            raise CapacityConflict("The sample changed; refresh it")
+        current.items[values["item"]] = {**current.items[values["item"]], "verdict": values["verdict"],
+            "fingerprint": fingerprint, "note": note if values["verdict"] == "failed" else ""}
+        current.save(update_fields=["items"])
+    return Response(sample_view(current))
+
+
+def close_if_finished(current: HubAcceptanceSample) -> None:
+    if not Job.objects.filter(pk__in=current.jobs, stage="acceptance", state__in=OPEN_STATES).exists():
+        current.closed_at = timezone.now()
+        current.save(update_fields=["closed_at"])
+
+
+def error_text(error: Exception) -> str:
+    detail = getattr(error, "detail", None)
+    if isinstance(detail, list):
+        return "; ".join(str(part) for part in detail)
+    if isinstance(detail, dict):
+        return "; ".join(f"{key}: {value}" for key, value in detail.items())
+    return str(detail if detail is not None else error)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def accept_sample(request: Request, engagement_id: int, sample_id: int) -> Response:
+    """Accept a chunk of the sample's jobs. Each job is its own transaction, like an accept from CVAT."""
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
+    from cvat.apps.engine.serializers import JobWriteSerializer
+    require_administrator(request)
+    draft = JobBatch(data=request.data)
+    draft.is_valid(raise_exception=True)
+    with capacity_transaction():
+        engagement, current = own_sample(request, engagement_id, sample_id)
+    items = current.items
+    if any(item["verdict"] is None for item in items):
+        raise CapacityConflict("Mark every sampled image as passed or failed before accepting")
+    failed = {item["job"] for item in items if item["verdict"] == "failed"}
+    results = []
+    for job_id in dict.fromkeys(draft.validated_data["job_ids"]):
+        try:
+            if job_id not in current.jobs:
+                raise ValidationError("This job is not part of the sample")
+            if job_id in failed:
+                raise CapacityConflict("A sampled image failed; return this job for review instead")
+            job = Job.objects.select_related("segment__task__data").get(pk=job_id)
+            sampled = [item for item in items if item["job"] == job_id]
+            if sampled:
+                fingerprints = annotation_fingerprints(job)
+                if any(fingerprints.get(item["frame"]) != item["fingerprint"] for item in sampled):
+                    raise CapacityConflict("Labels changed after sampling; draw a new sample")
+            serializer = JobWriteSerializer(job, data={"state": "completed"}, partial=True,
+                context={"hub_actor_id": request.user.pk})
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            audit.record(request, "workflow", "job.accepted", partner_id=engagement.partner_id, job_id=job_id,
+                target=f"job #{job_id}", detail={"sample": current.pk, "sampled_images": len(sampled)})
+            results.append({"job": job_id, "ok": True, "error": None})
+        except (APIException, Job.DoesNotExist) as error:
+            results.append({"job": job_id, "ok": False, "error": error_text(error)})
+    with capacity_transaction():
+        current.refresh_from_db()
+        if current.closed_at is None:
+            close_if_finished(current)
+    return Response({"results": results})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def return_job(request: Request, engagement_id: int, sample_id: int) -> Response:
+    """Send a job with failed sample images back to validation, marking those images rejected with the notes."""
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
+    from cvat.apps.dataset_hub.work_notifications import notify_people
+    from cvat.apps.engine.serializers import JobWriteSerializer
+    require_administrator(request)
+    draft = ReturnedJob(data=request.data)
+    draft.is_valid(raise_exception=True)
+    job_id = draft.validated_data["job_id"]
+    with capacity_transaction():
+        engagement, current = own_sample(request, engagement_id, sample_id)
+        failures = [item for item in current.items if item["job"] == job_id and item["verdict"] == "failed"]
+        if not failures:
+            raise CapacityConflict("Only jobs with a failed sample image are returned from the sample")
+        job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id)
+        validator = HubJobReview.objects.filter(job=job).values_list("reviewed_by", flat=True).first()
+        serializer = JobWriteSerializer(job, data={"stage": "validation", "state": "new"}, partial=True,
+            context={"hub_actor_id": request.user.pk})
+        serializer.is_valid(raise_exception=True)
+        job = serializer.save()
+        storage = hub_application.state.storage
+        generation = storage.database.working_state(engagement.dataset_id).generation
+        fingerprints = annotation_fingerprints(job)
+        for item in failures:
+            if item["frame"] in fingerprints:
+                record_decision(job, item["frame"], fingerprints[item["frame"]], "rejected",
+                    RETURN_PREFIX + item["note"], request.user.pk, generation)
+        if validator is not None:
+            notify_people(job, request.user.pk, {validator}, HubWorkNotification.Kind.FRAME_REJECTED,
+                failures[0]["frame"], None, RETURN_PREFIX + "; ".join(item["note"] for item in failures))
+        audit.record(request, "workflow", "acceptance.returned", partner_id=engagement.partner_id, job_id=job_id,
+            target=f"job #{job_id}", detail={"sample": current.pk, "frames": [item["frame"] for item in failures],
+                "notes": [item["note"] for item in failures]})
+        close_if_finished(current)
+    return Response(sample_view(current))
