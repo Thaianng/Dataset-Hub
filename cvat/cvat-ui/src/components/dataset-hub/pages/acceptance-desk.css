@@ -1,5 +1,5 @@
 .acceptance-desk { display: grid; gap: 16px; }
-.acceptance-engagement { min-width: min(420px, 100%); }
+.acceptance-engagement { width: 420px; max-width: 100%; }
 .acceptance-panel {
   display: grid; gap: 12px; padding: 16px; border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); background: var(--color-surface);
@@ -7,7 +7,7 @@
 .acceptance-panel > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .acceptance-panel h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .acceptance-muted { color: var(--color-muted-foreground); font-size: 13px; }
-.acceptance-pool-select { min-width: min(480px, 100%); }
+.acceptance-pool-select { width: 480px; max-width: 100%; }
 .acceptance-load { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .acceptance-load th, .acceptance-load td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; }
 .acceptance-load th:first-child, .acceptance-load td:first-child { text-align: left; }
@@ -17,7 +17,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
 }
 .acceptance-job-toolbar { justify-content: space-between; }
-.acceptance-target { min-width: 200px; }
+.acceptance-target { width: 220px; max-width: 100%; }
 .acceptance-sample-buttons { margin-left: auto; }
 .acceptance-errors { margin: 0; padding-left: 18px; }
 .acceptance-sample-grid {

@@ -268,6 +268,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
           <span className="acceptance-muted">{translate("Chỉ người giữ job (hoặc superuser) được nghiệm thu hay trả lại job đó.")}</span></header>
         <Space wrap className="acceptance-pool">
           <Select mode="multiple" className="acceptance-pool-select" value={pool} onChange={setPool} optionFilterProp="label"
+            popupMatchSelectWidth={false} allowClear
             aria-label={translate("Chọn admin nghiệm thu")} placeholder={translate("Chọn admin nghiệm thu")}
             options={data.candidates.map((person) => ({ value: person.id, label: person.name }))} />
           <Space><Switch checked={autoAssign} onChange={setAutoAssign} id="acceptance-auto" />
