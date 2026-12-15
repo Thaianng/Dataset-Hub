@@ -6,6 +6,8 @@ the review gates of workforce_review.transition, notifications and the release w
 for a job accepted from CVAT.
 """
 
+import hashlib
+import json
 import math
 import random
 from collections import Counter
@@ -523,3 +525,78 @@ def return_job(request: Request, engagement_id: int, sample_id: int) -> Response
                 "notes": [item["note"] for item in failures]})
         close_if_finished(current)
     return Response(sample_view(current))
+
+
+# ── Single-job decisions for API clients (the Hub MCP endpoint) ────────────────────────────────────────────
+
+
+def labels_version(job: Job) -> str:
+    """One digest of every frame's saved labels, so a decision can prove it judged the current labels."""
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
+    fingerprints = annotation_fingerprints(job)
+    return hashlib.sha256(json.dumps(sorted(fingerprints.items())).encode()).hexdigest()[:32]
+
+
+def held_acceptance_job(job_id: int, actor: int) -> Job:
+    """An open acceptance job the actor may decide: Hub administrator or superuser, and holder of the job."""
+    from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
+    if not (is_superuser(actor) or is_hub_admin(actor)):
+        raise PermissionDenied("Only Hub administrators may accept or return acceptance jobs")
+    job = Job.objects.select_related("segment__task__data").filter(pk=job_id, type="annotation").first()
+    if job is None:
+        raise ValidationError(f"Job {job_id} does not exist")
+    if job.stage != "acceptance" or job.state not in OPEN_STATES:
+        raise CapacityConflict(f"Job {job_id} is not waiting for acceptance (stage={job.stage}, state={job.state})")
+    require_acceptance_holder(job, actor)
+    return job
+
+
+def accept_held_job(job_id: int, actor: int, reviewed_version: str, note: str) -> None:
+    """Accept one job whose labels are still the ones the caller reviewed; same path as an accept from CVAT."""
+    from cvat.apps.engine.serializers import JobWriteSerializer
+    job = held_acceptance_job(job_id, actor)
+    if labels_version(job) != reviewed_version:
+        raise CapacityConflict("Labels changed since they were reviewed; review the job again before accepting")
+    serializer = JobWriteSerializer(job, data={"state": "completed"}, partial=True, context={"hub_actor_id": actor})
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    engagement = HubDatasetEngagement.objects.filter(
+        dataset_id=hub_application.state.storage.database.cvat_task_dataset(job.segment.task_id), closed_at=None).first()
+    audit.record(None, "workflow", "job.accepted", actor_id=actor, job_id=job_id, target=f"job #{job_id}",
+        partner_id=engagement.partner_id if engagement else None, detail={"via": "mcp", "note": note[:2000]})
+
+
+def return_held_job(job_id: int, actor: int, problems: list[dict[str, object]]) -> None:
+    """Send one job back to validation, rejecting the given frames with their notes, as the desk does."""
+    from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
+    from cvat.apps.dataset_hub.work_notifications import notify_people
+    from cvat.apps.engine.serializers import JobWriteSerializer
+    with capacity_transaction():
+        job = held_acceptance_job(job_id, actor)
+        frames = relative_frames(job)
+        outside = sorted({int(item["frame"]) for item in problems} - frames)
+        if outside:
+            raise ValidationError(f"Frames {outside[:20]} are not in job {job_id}")
+        dataset_id = hub_application.state.storage.database.cvat_task_dataset(job.segment.task_id)
+        validator = HubJobReview.objects.filter(job=job).values_list("reviewed_by", flat=True).first()
+        serializer = JobWriteSerializer(job, data={"stage": "validation", "state": "new"}, partial=True,
+            context={"hub_actor_id": actor})
+        serializer.is_valid(raise_exception=True)
+        job = serializer.save()
+        generation = hub_application.state.storage.database.working_state(dataset_id).generation
+        fingerprints = annotation_fingerprints(job)
+        notes: dict[int, list[str]] = {}
+        for item in problems:
+            notes.setdefault(int(item["frame"]), []).append(str(item["note"]))
+        for frame, texts in sorted(notes.items()):
+            if frame in fingerprints:
+                record_decision(job, frame, fingerprints[frame], "rejected", RETURN_PREFIX + "; ".join(texts)[:1900],
+                    actor, generation)
+        if validator is not None:
+            first = min(notes)
+            notify_people(job, actor, {validator}, HubWorkNotification.Kind.FRAME_REJECTED, first, None,
+                RETURN_PREFIX + "; ".join(f"frame {frame}: {'; '.join(texts)}" for frame, texts in sorted(notes.items()))[:1900])
+        engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
+        audit.record(None, "workflow", "acceptance.returned", actor_id=actor, job_id=job_id, target=f"job #{job_id}",
+            partner_id=engagement.partner_id if engagement else None,
+            detail={"via": "mcp", "frames": sorted(notes), "notes": [text for texts in notes.values() for text in texts]})

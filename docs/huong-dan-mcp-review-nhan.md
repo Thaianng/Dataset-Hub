@@ -2,9 +2,9 @@
 
 Dataset Hub có sẵn một MCP server tại `https://datahub.vts-ai.space/v1/mcp`. Khi gắn vào Claude,
 Claude xem được ảnh và nhãn của các job CVAT, rồi trả lại danh sách lỗi kèm link mở đúng frame để sửa.
+Khi bạn yêu cầu, Claude còn **nhận** hoặc **trả** job đang chờ nghiệm thu thay bạn.
 
-MCP server **chỉ đọc**. Claude không sửa nhãn, không chuyển trạng thái job, không xoá gì. Việc sửa
-nhãn vẫn do người làm trong CVAT.
+Claude không sửa nhãn và không xoá gì. Việc sửa nhãn vẫn do người làm trong CVAT.
 
 ## 1. Cài đặt (làm một lần)
 
@@ -49,17 +49,37 @@ Claude kiểm tra:
 - chữ trong thuộc tính có khớp ảnh từng ký tự không (dấu, số, khoảng trắng);
 - có đối tượng nào bị bỏ sót hoặc khung nào bị trùng không.
 
-## 3. Lưu ý
+## 3. Nhận hoặc trả job
+
+Claude chỉ nhận hay trả job khi bạn nói rõ, ví dụ:
+
+- `Review job 12345, nếu không có lỗi thì nhận job`
+- `Review job 12345 rồi trả job kèm các lỗi tìm được`
+- `Review job 12345 và 12346; job nào sạch thì nhận, job nào có lỗi thì trả`
+
+Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động vào trạng thái job.
+
+- **Nhận job:** đánh dấu job hoàn thành, giống như bấm nhận trong CVAT. Nếu nhãn bị sửa sau lúc Claude
+  xem, việc nhận job bị từ chối. Khi đó bạn bảo Claude review lại.
+- **Trả job:** đưa job về bước kiểm duyệt. Mỗi frame có lỗi được đánh dấu "Không đạt", kèm ghi chú bắt
+  đầu bằng "Nghiệm thu: ". Người kiểm duyệt nhận thông báo, giống khi trả job từ bàn nghiệm thu.
+- **Ai được làm:** giống bàn nghiệm thu. Bạn phải là admin Hub và đang giữ job đó. Nếu job đang ở chỗ
+  người khác, nhờ họ chuyển job cho bạn trước. Tài khoản của API key cũng phải gắn với tài khoản CVAT.
+- **Xác nhận trước khi làm:** mỗi lần Claude định nhận hoặc trả job, Claude Code hỏi bạn có cho phép
+  không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này.
+- **Truy vết:** mọi lần nhận hoặc trả đều được ghi vào nhật ký hệ thống, kèm tên bạn và dấu `via: mcp`.
+
+## 4. Lưu ý
 
 - **Claude vẫn có thể sai.** Chỗ nào không chắc, Claude được dặn ghi "uncertain". Coi kết quả là
-  gợi ý để người kiểm lại, không phải quyết định nghiệm thu.
+  gợi ý để người kiểm lại. Người bấm đồng ý nhận hay trả job vẫn chịu trách nhiệm về quyết định đó.
 - **Chi phí.** Mỗi ảnh tốn khoảng 1.500–2.500 token, cộng thêm mỗi lần phóng to. Một job vài chục ảnh
   thì ổn. Không nên giao hàng nghìn ảnh trong một cuộc trò chuyện; chia theo job.
 - **Dữ liệu.** Ảnh sẽ được gửi lên Anthropic để Claude xem. Không dùng với dữ liệu mà hợp đồng hoặc
   quy định cấm đưa ra ngoài. Với tài khoản cá nhân, nên tắt tuỳ chọn cho phép dùng dữ liệu để cải thiện mô hình.
 - **Dùng key của chính mình.** Không chia sẻ API key và không dùng admin key.
 
-## 4. Danh sách tool (dành cho người tích hợp)
+## 5. Danh sách tool (dành cho người tích hợp)
 
 | Tool | Việc làm |
 |---|---|
@@ -69,6 +89,8 @@ Claude kiểm tra:
 | `find_datasets` | Tìm dataset theo tên |
 | `list_images` | Liệt kê ảnh của dataset |
 | `search_labels` | Tìm ảnh theo loại nhãn hoặc theo chữ trong nhãn |
+| `accept_job` | Nhận một job đang nghiệm thu; cần `labels_version` lấy từ `get_job` |
+| `return_job` | Trả một job về kiểm duyệt; `problems` là danh sách `{frame, note}` |
 
 Giao thức: MCP Streamable HTTP ở dạng stateless. Mỗi JSON-RPC request là một `POST /v1/mcp` và nhận
 về một JSON. Xác thực và phân quyền giống hệt REST API `/v1`. Code nằm ở
