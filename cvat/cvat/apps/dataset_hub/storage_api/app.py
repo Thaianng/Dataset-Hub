@@ -370,6 +370,8 @@ from storage_api.routers import training_scripts
 app.include_router(training.router)
 app.include_router(training_scripts.router)
 app.include_router(mlops.router)
+from storage_api.routers import mcp as mcp_routes
+app.include_router(mcp_routes.router)
 
 
 @app.exception_handler(IvpError)
