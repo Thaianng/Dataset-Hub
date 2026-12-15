@@ -1,9 +1,11 @@
-"""Read-only Model Context Protocol endpoint so Claude (or another MCP client) can review labels.
+"""Model Context Protocol endpoint so Claude (or another MCP client) can review labels and decide acceptance jobs.
 
 Streamable HTTP transport in its stateless form: every JSON-RPC request is a POST answered with one
 JSON body, no session and no server-sent stream. Authentication is the ordinary X-API-Key handled by
 the app middleware, and every tool goes through the same require_owner checks as the REST routes,
-so a key sees exactly the datasets it can already read. No tool writes anything.
+so a key sees exactly the datasets it can already read. Only accept_job and return_job change anything:
+they act as the API key's linked CVAT account, through the same acceptance-desk rules (Hub administrator,
+holder of the job) and the same JobWriteSerializer transition as a decision made in CVAT.
 """
 
 import base64
@@ -17,6 +19,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from PIL import ImageDraw
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
 from storage_api import label_review_render as render
 from storage_api.cvat_annotations import frame_hash
 from storage_api.deps import context, current_user, require_owner
@@ -35,11 +38,12 @@ router = APIRouter(route_class=NativeDatabaseRoute)
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_JOB_IMAGES = 2000
 INSTRUCTIONS = (
-    "Read-only access to Dataset Hub images and labels for label review. To review a CVAT job call get_job, "
+    "Dataset Hub images and labels for label review. To review a CVAT job call get_job, "
     "then for each image call view_image (numbered boxes drawn on the image) and get_labels (the same numbers "
     "with categories, boxes and attributes). Use view_image with crop_annotation=n to zoom into one box when text "
-    "must be read. Report findings with the CVAT link of the frame; people fix labels in CVAT, these tools "
-    "cannot change anything.")
+    "must be read. Report findings with the CVAT link of the frame; people fix labels in CVAT. "
+    "accept_job and return_job decide an acceptance job: call them only when the user has asked for that "
+    "decision on that job, never on your own initiative, and tell the user what you sent.")
 
 
 class ToolError(Exception):
@@ -57,6 +61,22 @@ class FindDatasets(Arguments):
 
 class GetJob(Arguments):
     job_id: Annotated[int, Field(ge=1, description="CVAT job id, as in /tasks/<task>/jobs/<job>")]
+
+
+class AcceptJob(GetJob):
+    labels_version: Annotated[str, Field(min_length=8, max_length=64,
+        description="labels_version from the get_job call whose images you reviewed")]
+    note: Annotated[str, Field(max_length=2000, description="Optional remark kept in the audit log")] = ""
+
+
+class Problem(Arguments):
+    frame: Annotated[int, Field(ge=0, description="Frame number from get_job")]
+    note: Annotated[str, Field(min_length=3, max_length=1000, description="What is wrong, for the annotator")]
+
+
+class ReturnJob(GetJob):
+    problems: Annotated[list[Problem], Field(min_length=1, max_length=200,
+        description="One entry per problem: frame and a note the annotator can act on")]
 
 
 class ListImages(Arguments):
@@ -138,10 +158,14 @@ def get_job(request: Request, args: GetJob) -> list[dict[str, Any]]:
 
         holder = get_user_model().objects.filter(pk=holder).values_list("username", flat=True).first()
     base = f"{site(request)}/tasks/{task_id}/jobs/{job.pk}"
+    version = None
+    if job.stage == "acceptance":
+        from cvat.apps.dataset_hub.acceptance_desk import labels_version
+        version = labels_version(job)
     return [json_text({
         "job_id": job.pk, "task_id": task_id, "task_name": job.segment.task.name, "dataset_id": str(dataset_id),
         "stage": job.stage, "state": job.state, "annotator": job.assignee.username if job.assignee else None,
-        "acceptance_holder": holder, "cvat_url": base,
+        "acceptance_holder": holder, "labels_version": version, "cvat_url": base,
         "images": [{"n": index, "frame": frame, "name": path, "content_sha256": frame_hash(path),
                     "cvat_url": f"{base}?frame={frame}"} for index, (frame, path) in enumerate(rows, start=1)],
     })]
@@ -241,6 +265,41 @@ def view_image(request: Request, args: ViewImage) -> list[dict[str, Any]]:
                        for number, _, annotation in shapes])]
 
 
+def acting_cvat_user(request: Request) -> int:
+    user = current_user(request)
+    cvat_user = context(request).database.cvat_user_id(user.user_id) if user is not None else None
+    if cvat_user is None:
+        raise ToolError("This API key's account is not linked to a CVAT account, so it cannot decide jobs")
+    return cvat_user
+
+
+def decided(action: Callable[[], None]) -> None:
+    from rest_framework.exceptions import APIException
+
+    from cvat.apps.dataset_hub.acceptance_desk import error_text
+    try:
+        action()
+    except APIException as error:
+        raise ToolError(error_text(error)) from error
+
+
+def accept_job(request: Request, args: AcceptJob) -> list[dict[str, Any]]:
+    from cvat.apps.dataset_hub.acceptance_desk import accept_held_job
+
+    actor = acting_cvat_user(request)
+    decided(lambda: accept_held_job(args.job_id, actor, args.labels_version, args.note))
+    return [text(f"Job {args.job_id} accepted.")]
+
+
+def return_job(request: Request, args: ReturnJob) -> list[dict[str, Any]]:
+    from cvat.apps.dataset_hub.acceptance_desk import return_held_job
+
+    actor = acting_cvat_user(request)
+    decided(lambda: return_held_job(args.job_id, actor, [item.model_dump() for item in args.problems]))
+    frames = sorted({item.frame for item in args.problems})
+    return [text(f"Job {args.job_id} returned to validation; frames {frames} marked rejected with your notes.")]
+
+
 TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[str, Any]]]]] = {
     "find_datasets": ("Find datasets by name; returns dataset_id for the other tools.", FindDatasets, find_datasets),
     "get_job": (("A CVAT job: its dataset, stage, annotator, acceptance holder and every image with its frame, "
@@ -254,7 +313,14 @@ TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[
                    "and their review status."), GetLabels, get_labels),
     "view_image": (("The image as annotators saw it (rotation corrected) with numbered label boxes. "
                    "crop_annotation=n zooms into one box so small text can be read."), ViewImage, view_image),
+    "accept_job": (("Accept an acceptance job (marks it completed). Only when the user asked to accept this job. "
+                    "Pass labels_version from get_job; it fails if labels changed since. You must hold the job."),
+                   AcceptJob, accept_job),
+    "return_job": (("Send an acceptance job back to validation for rework, rejecting the listed frames with notes "
+                    "the annotator will see. Only when the user asked to return this job. You must hold the job."),
+                   ReturnJob, return_job),
 }
+WRITES = {"accept_job", "return_job"}
 
 PROMPTS = {
     "review_job": ("Review every image of a CVAT job and report label errors.", ["job_id"],
@@ -265,7 +331,9 @@ PROMPTS = {
         "for character (diacritics, digits, spacing) - use view_image with crop_annotation=n when text is small. "
         "Also look for objects with no label and for duplicate boxes.\n"
         "3. Reply with one table of problems only: frame | n | category | problem | detail | CVAT link. "
-        "Then a one-line summary: images checked, images with problems. Write 'uncertain' instead of guessing.")),
+        "Then a one-line summary: images checked, images with problems. Write 'uncertain' instead of guessing.\n"
+        "4. Do not accept or return the job unless I asked for it. If I did: with no problems call accept_job "
+        "with the labels_version from get_job; otherwise call return_job with one problem per frame.")),
     "review_image_labels": ("Checklist for reviewing the labels of one image.", ["dataset_id", "content_sha256"],
         ("Review the labels of image {content_sha256} in dataset {dataset_id}. Call get_labels and view_image, "
         "check category, box tightness and text of each numbered annotation (crop_annotation=n for small text), "
@@ -321,7 +389,8 @@ def dispatch(request: Request, method: str, params: dict[str, Any]) -> dict[str,
         return {}
     if method == "tools/list":
         return {"tools": [{"name": name, "description": description, "inputSchema": schema(model),
-                           "annotations": {"readOnlyHint": True, "openWorldHint": False}}
+                           "annotations": {"readOnlyHint": name not in WRITES, "destructiveHint": name in WRITES,
+                                           "idempotentHint": name not in WRITES, "openWorldHint": False}}
                           for name, (description, model, _) in TOOLS.items()]}
     if method == "tools/call":
         return call_tool(request, params)
