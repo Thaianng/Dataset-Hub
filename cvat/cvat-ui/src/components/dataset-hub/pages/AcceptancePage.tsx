@@ -12,7 +12,10 @@ import "./partner-portal.css";
 
 export default function AcceptancePage(): JSX.Element {
   const desks = useQuery({ queryKey: ["my-acceptance-desks"], queryFn: ({ signal }) => getMyAcceptanceDesks(signal) });
-  const [chosen, setChosen] = useState<number | null>(null);
+  // The guide email links here with ?engagement=<id> so the reader lands on the right desk.
+  const [chosen, setChosen] = useState<number | null>(
+    () => Number(new URLSearchParams(window.location.search).get("engagement")) || null,
+  );
   const items = desks.data?.items ?? [];
   return <main className="partner-portal" data-testid="acceptance-page">
     <header className="partner-portal-heading"><div className="partner-heading-title">

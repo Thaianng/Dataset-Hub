@@ -8,7 +8,12 @@ Claude không sửa nhãn và không xoá gì. Việc sửa nhãn vẫn do ngư�
 
 ## 1. Cài đặt (làm một lần)
 
-1. Lấy API key cá nhân trong **Tài khoản → Dataset Hub User → API key**. Key có dạng `dh_...`.
+Admin có thể gửi phần cài đặt này cho cả nhóm nghiệm thu: ở tab **Nghiệm thu**, bấm **Gửi hướng dẫn**,
+chọn người nhận rồi gửi. Mỗi người nhận một email riêng, gồm link mở đúng bàn nghiệm thu, số job họ đang giữ,
+lệnh cài MCP và câu lệnh mẫu lấy số của chính job họ giữ. Email không chứa API key. Mỗi người nhận tính một
+email vào hạn mức gửi mail hằng ngày của Hub.
+
+1. Xin admin Hub cấp API key cá nhân (trang **Hồ sơ → Mật khẩu & API key** cũng ghi như vậy). Key có dạng `dh_...`.
    Claude chỉ thấy những dataset mà key của bạn được quyền xem.
 2. Gắn vào Claude Code:
 

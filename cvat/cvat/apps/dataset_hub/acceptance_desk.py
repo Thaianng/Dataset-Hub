@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import random
+import smtplib
 from collections import Counter
 
 from django.contrib.auth import get_user_model
@@ -77,6 +78,11 @@ class JobBatch(serializers.Serializer):
 
 class ReturnedJob(serializers.Serializer):
     job_id = serializers.IntegerField(min_value=1)
+
+
+class GuideMail(serializers.Serializer):
+    recipient_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=100)
+    preview = serializers.BooleanField(required=False, default=False)
 
 
 def is_superuser(user_id: int) -> bool:
@@ -241,7 +247,11 @@ def sample_view(sample: HubAcceptanceSample) -> dict[str, object]:
 
 
 def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object]:
-    reviewers = pool(engagement)
+    from cvat.apps.dataset_hub.daily_report import mail_configured
+    offered = candidates(engagement)
+    roles = {row["id"]: row["role"] for row in offered}
+    reviewers = [user for user in stored_pool(engagement) if user in roles]
+    emails = set(get_user_model().objects.filter(pk__in=reviewers).exclude(email="").values_list("pk", flat=True))
     jobs = list(acceptance_jobs(engagement).filter(state__in=OPEN_STATES).select_related("segment__task__data", "hub_acceptance")
         .order_by("updated_date", "pk"))
     validators = dict(HubJobReview.objects.filter(job__in=jobs).values_list("job_id", "reviewed_by"))
@@ -267,10 +277,11 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
     from cvat.apps.dataset_hub.partner_views import administrator
     return {"engagement_id": engagement.pk, "dataset_id": str(engagement.dataset_id), "me": request.user.pk,
         "superuser": request.user.is_superuser, "can_manage": administrator(request),
-        "auto_assign": engagement.acceptance_auto_assign,
-        "reviewers": [{"id": reviewer, "name": names.get(reviewer, str(reviewer)), "open_jobs": loads[reviewer],
-            "open_images": images[reviewer], "completed_jobs": completed[reviewer]} for reviewer in reviewers],
-        "candidates": candidates(engagement), "people": names,
+        "auto_assign": engagement.acceptance_auto_assign, "mail_ready": mail_configured(),
+        "reviewers": [{"id": reviewer, "name": names.get(reviewer, str(reviewer)), "role": roles[reviewer],
+            "has_email": reviewer in emails, "open_jobs": loads[reviewer], "open_images": images[reviewer],
+            "completed_jobs": completed[reviewer]} for reviewer in reviewers],
+        "candidates": offered, "people": names,
         "unassigned_jobs": sum(row["reviewer"] is None for row in rows),
         "completed_jobs": acceptance_jobs(engagement).filter(state="completed").count(),
         "jobs": rows, "sample": sample_view(sample) if sample is not None else None}
@@ -649,3 +660,67 @@ def return_held_job(job_id: int, actor: int, problems: list[dict[str, object]]) 
         audit.record(None, "workflow", "acceptance.returned", actor_id=actor, job_id=job_id, target=f"job #{job_id}",
             partner_id=engagement.partner_id if engagement else None,
             detail={"via": "mcp", "frames": sorted(notes), "notes": [text for texts in notes.values() for text in texts]})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def send_guide(request: Request, engagement_id: int) -> Response:
+    """Email pool members how to work the desk and review with Claude; preview=true returns the first message unsent."""
+    from django.core.mail import EmailMultiAlternatives
+
+    from cvat.apps.dataset_hub.acceptance_guide import GuideFacts, guide_html, guide_subject, guide_text
+    from cvat.apps.dataset_hub.daily_report import MailNotConfigured, mail_connection, mail_setting
+    engagement = active_engagement(engagement_id)
+    require_administrator(request)
+    draft = GuideMail(data=request.data)
+    draft.is_valid(raise_exception=True)
+    wanted = list(dict.fromkeys(draft.validated_data["recipient_ids"]))
+    state = desk(request, engagement)
+    members = {row["id"]: row for row in state["reviewers"]}
+    outside = [user for user in wanted if user not in members]
+    if outside:
+        raise ValidationError(f"Chỉ gửi được cho thành viên nhóm nghiệm thu: {outside}")
+    addresses = dict(get_user_model().objects.filter(pk__in=wanted, is_active=True).exclude(email="")
+        .values_list("pk", "email"))
+    missing = [members[user]["name"] for user in wanted if user not in addresses]
+    if missing and not draft.validated_data["preview"]:
+        raise ValidationError(f"Chưa có email: {', '.join(missing)}. Thêm email ở trang Tài khoản rồi gửi lại.")
+    with hub_application.state.storage.database.comparison_connection() as db:
+        row = db.execute("SELECT pretty_name FROM datasets WHERE dataset_id = %s", (engagement.dataset_id,)).fetchone()
+    first_job = {}
+    for job in state["jobs"]:
+        first_job.setdefault(job["reviewer"], job["id"])
+    sender = state["people"].get(request.user.pk, request.user.username)
+
+    def facts(user: int) -> GuideFacts:
+        return GuideFacts(name=members[user]["name"], dataset_name=row[0] if row else str(engagement.dataset_id),
+            partner_name=engagement.partner.name, open_jobs=members[user]["open_jobs"],
+            open_images=members[user]["open_images"], example_job=first_job.get(user),
+            desk_url=request.build_absolute_uri(f"/acceptance?engagement={engagement.pk}"),
+            mcp_url=request.build_absolute_uri("/v1/mcp"), sender=sender)
+    if draft.validated_data["preview"]:
+        sample = facts(wanted[0])
+        return Response({"subject": guide_subject(sample), "html": guide_html(sample), "missing_email": missing})
+    sent, failed = [], []
+    try:
+        with mail_connection() as connection:
+            for user in wanted:
+                message = facts(user)
+                mail = EmailMultiAlternatives(guide_subject(message), guide_text(message), mail_setting("MAIL_FROM"),
+                    [addresses[user]], connection=connection)
+                mail.attach_alternative(guide_html(message), "text/html")
+                try:
+                    mail.send()
+                    sent.append({"id": user, "name": members[user]["name"], "email": addresses[user]})
+                except (smtplib.SMTPException, OSError) as error:
+                    failed.append({"id": user, "name": members[user]["name"], "error": f"{type(error).__name__}: {error}"})
+    except MailNotConfigured as error:
+        raise ValidationError(str(error)) from error
+    except (smtplib.SMTPException, OSError) as error:
+        return Response({"detail": f"Máy chủ mail không gửi được: {type(error).__name__}: {error}"}, status=502)
+    if sent:
+        audit.record(request, "workflow", "acceptance.guide_sent", partner_id=engagement.partner_id,
+            target=f"engagement #{engagement.pk}", detail={"recipients": [item["id"] for item in sent], "failed": len(failed)})
+    if failed and not sent:
+        return Response({"detail": "Máy chủ mail không gửi được: " + "; ".join(item["error"] for item in failed[:3])}, status=502)
+    return Response({"sent": sent, "failed": failed})

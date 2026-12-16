@@ -123,6 +123,7 @@ urlpatterns = [
     path("dataset-hub/v1/engagements/<int:engagement_id>/quota", person_quota),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance", acceptance_desk.acceptance),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/distribute", acceptance_desk.distribute),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/guide", acceptance_desk.send_guide),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/transfer", acceptance_desk.transfer),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples", acceptance_desk.create_sample),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>", acceptance_desk.sample),
