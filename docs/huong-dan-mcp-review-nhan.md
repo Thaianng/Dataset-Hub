@@ -30,6 +30,7 @@ Nói với Claude bằng lời thường, ví dụ:
 - `Rà job 12345 và 12346, chỉ liệt kê ảnh có lỗi`
 - `Job 12345 frame 7: số hoá đơn đã nhập đúng chưa?`
 - `Trong dataset label-30k, tìm ảnh có nhãn "Số tiền", rà 20 ảnh đầu`
+- `Label-30k còn những ảnh nào cần sửa, đang chờ ai?`
 
 Trong Claude Code còn có lệnh dựng sẵn `/mcp__dataset-hub__review_job`. Lệnh này hỏi số job, sau đó
 rà lần lượt từng ảnh theo checklist.
@@ -89,6 +90,7 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
 | `find_datasets` | Tìm dataset theo tên |
 | `list_images` | Liệt kê ảnh của dataset |
 | `search_labels` | Tìm ảnh theo loại nhãn hoặc theo chữ trong nhãn |
+| `list_rework` | Các ảnh "Cần sửa" của dataset (khớp số trên trang đối tác), nhóm theo job: đang chờ annotator, reviewer hay nghiệm thu, ai cần làm, lý do |
 | `accept_job` | Nhận một job đang nghiệm thu; cần `labels_version` lấy từ `get_job` |
 | `return_job` | Trả một job về kiểm duyệt; `problems` là danh sách `{frame, note}` |
 

@@ -115,7 +115,7 @@ def test_mcp_review_flow():
         "clientInfo": {"name": "test", "version": "1"}})
     assert hello["protocolVersion"] == "2025-03-26" and "tools" in hello["capabilities"]
     tools = rpc(client, owner_key, "tools/list")["tools"]
-    readers = {"find_datasets", "get_job", "list_images", "search_labels", "get_labels", "view_image"}
+    readers = {"find_datasets", "get_job", "list_images", "search_labels", "get_labels", "view_image", "list_rework"}
     assert {item["name"] for item in tools} == readers | {"accept_job", "return_job"}
     assert all(item["annotations"]["readOnlyHint"] == (item["name"] in readers) for item in tools)
     prompt = rpc(client, owner_key, "prompts/get", {"name": "review_job", "arguments": {"job_id": str(job.pk)}})
@@ -297,3 +297,28 @@ def test_mcp_accept_and_return_jobs():
     notice = HubWorkNotification.objects.filter(job=jobs[1], recipient_id=users[4].pk, kind=HubWorkNotification.Kind.FRAME_REJECTED).latest("pk")
     assert "frame 3: Missing total" in notice.message
     assert HubAuditEvent.objects.filter(action="acceptance.returned", job_id=jobs[1].pk, detail__via="mcp").exists()
+
+    # list_rework shows the same rejected images the partner page counts, and who must act on them.
+    from cvat.apps.dataset_hub.partner_statistics import engagement_image_statistics
+    from cvat.apps.dataset_hub.partner_views import engagement_jobs
+    from cvat.apps.engine.models import HubDatasetEngagement
+    current = HubDatasetEngagement.objects.get(pk=engagement)
+    page_stats = engagement_image_statistics(current, list(engagement_jobs(current)),
+        database.working_state(dataset).generation, 4)[0]
+    from cvat.apps.engine.models import HubPartnerGroup, HubPartnerMember
+    group = HubPartnerGroup.objects.create(partner_id=partner["id"], name=f"Nhóm {uuid4().hex[:6]}")
+    group.reviewers.add(HubPartnerMember.objects.get(partner_id=partner["id"], user=users[4]))
+    Job.objects.filter(pk=jobs[1].pk).update(hub_group=group)
+    rework = json.loads(tool(client, keys[1], "list_rework", {"dataset_id": str(dataset)})["content"][0]["text"])
+    assert rework["rejected_images"] == page_stats.rejected == 2, (rework, page_stats)
+    assert rework["by_waiting_for"] == {"reviewer": {"jobs": 1, "images": 2}}
+    [entry] = rework["jobs"]
+    assert entry["job_id"] == jobs[1].pk and entry["waiting_for"] == "reviewer" and entry["annotator"] == users[3].username
+    assert entry["group"] == group.name and entry["waiting_people"] == [users[4].username]
+    assert [(image["frame"], image["reason"], image["rejected_by"]) for image in entry["images"]] == [
+        (2, "Nghiệm thu: Box misses the stamp; Wrong category", users[1].username), (3, "Nghiệm thu: Missing total", users[1].username)]
+    assert entry["images"][1]["content_sha256"] == hashes[3] and entry["images"][1]["cvat_url"].endswith(f"/jobs/{jobs[1].pk}?frame=3")
+    only_first = json.loads(tool(client, keys[1], "list_rework", {"dataset_id": str(dataset), "job_ids": [jobs[0].pk]})["content"][0]["text"])
+    assert only_first["rejected_images"] == 0 and only_first["jobs"] == []
+    stranger = tool(client, keys[2], "list_rework", {"dataset_id": str(uuid4())})
+    assert stranger["isError"]

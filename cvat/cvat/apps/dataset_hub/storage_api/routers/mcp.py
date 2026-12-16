@@ -79,6 +79,12 @@ class ReturnJob(GetJob):
         description="One entry per problem: frame and a note the annotator can act on")]
 
 
+class ListRework(Arguments):
+    dataset_id: UUID
+    job_ids: Annotated[list[int] | None, Field(max_length=500, description="Only these jobs; omit for the dataset")] = None
+    limit: Annotated[int, Field(ge=1, le=1000, description="Most images to list")] = 300
+
+
 class ListImages(Arguments):
     dataset_id: UUID
     query: Annotated[str, Field(max_length=500, description="Text in the file name")] = ""
@@ -265,6 +271,85 @@ def view_image(request: Request, args: ViewImage) -> list[dict[str, Any]]:
                        for number, _, annotation in shapes])]
 
 
+def list_rework(request: Request, args: ListRework) -> list[dict[str, Any]]:
+    """Images whose latest review is a rejection: the partner page's "Cần sửa" count, job by job."""
+    from django.contrib.auth import get_user_model
+
+    from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
+    from cvat.apps.engine.models import (
+        HubAcceptanceAssignment,
+        HubDatasetEngagement,
+        HubFrameReview,
+        HubJobReview,
+        HubPartnerGroup,
+        Image,
+    )
+
+    storage = context(request)
+    require_owner(storage, request, args.dataset_id, min_role="viewer")
+    generation = storage.database.working_state(args.dataset_id).generation
+    engagement = HubDatasetEngagement.objects.filter(dataset_id=args.dataset_id, closed_at=None).select_related("partner").first()
+    jobs = dataset_annotation_jobs(storage.database, args.dataset_id)
+    if args.job_ids:
+        jobs = jobs.filter(pk__in=args.job_ids)
+    # Same selection as partner_statistics.engagement_image_statistics, so the totals match the partner page.
+    rejected = HubFrameReview.objects.filter(job__in=jobs, decision="rejected", workspace_generation=generation)
+    if engagement is not None:
+        rejected = rejected.filter(reviewed_at__gte=engagement.created_at)
+    total = rejected.count()
+    rows = list(rejected.select_related("job__segment__task").order_by("job_id", "frame")[:args.limit])
+    job_rows = {row.job.pk: row.job for row in rows}
+    validators = dict(HubJobReview.objects.filter(job_id__in=job_rows).values_list("job_id", "reviewed_by"))
+    holders = dict(HubAcceptanceAssignment.objects.filter(job_id__in=job_rows).values_list("job_id", "reviewer_id"))
+    group_ids = {job.hub_group_id for job in job_rows.values()}
+    groups = dict(HubPartnerGroup.objects.filter(pk__in=group_ids).values_list("pk", "name"))
+    group_reviewers: dict[int, list[str]] = {}
+    for group, reviewer in HubPartnerGroup.objects.filter(pk__in=group_ids).exclude(reviewers=None).values_list(
+            "pk", "reviewers__user__username").order_by("pk", "reviewers__user__username"):
+        group_reviewers.setdefault(group, []).append(reviewer)
+    people = set(validators.values()) | set(holders.values()) | {job.assignee_id for job in job_rows.values()} | {
+        row.actor_id for row in rows} | {row.annotator_id for row in rows}
+    names = dict(get_user_model().objects.filter(pk__in=people - {None}).values_list("pk", "username"))
+    paths = {(data, frame): path for data, frame, path in Image.objects.filter(
+        data_id__in={job.segment.task.data_id for job in job_rows.values()},
+        frame__in={row.frame for row in rows}).values_list("data_id", "frame", "path")}
+
+    def waiting(job: Any) -> tuple[str, list[str]]:
+        def named(*ids: int | None) -> list[str]:
+            return [names[person] for person in ids if person in names]
+        if job.stage == "annotation" and job.state != "completed":
+            return "annotator", named(job.assignee_id)
+        if job.stage == "validation":
+            # Entering validation clears the job's reviewer; any partner reviewer may take it, the group's first.
+            return "reviewer", named(validators.get(job.pk)) or group_reviewers.get(job.hub_group_id, [])
+        if job.stage == "acceptance" and job.state != "completed":
+            return "acceptance", named(holders.get(job.pk))
+        return f"{job.stage}/{job.state}", []
+
+    listed: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        job = row.job
+        if job.pk not in listed:
+            who, person = waiting(job)
+            listed[job.pk] = {"job_id": job.pk, "task_id": job.segment.task_id, "group": groups.get(job.hub_group_id),
+                "annotator": names.get(job.assignee_id), "stage": job.stage, "state": job.state,
+                "waiting_for": who, "waiting_people": person,
+                "cvat_url": f"{site(request)}/tasks/{job.segment.task_id}/jobs/{job.pk}", "images": []}
+        path = paths.get((job.segment.task.data_id, row.frame))
+        listed[job.pk]["images"].append({"frame": row.frame, "name": path,
+            "content_sha256": frame_hash(path) if path else None, "reason": row.reason,
+            "rejected_by": names.get(row.actor_id), "annotator_then": names.get(row.annotator_id),
+            "rejected_at": row.reviewed_at, "cvat_url": f"{listed[job.pk]['cvat_url']}?frame={row.frame}"})
+    summary: dict[str, dict[str, int]] = {}
+    for item in listed.values():
+        bucket = summary.setdefault(item["waiting_for"], {"jobs": 0, "images": 0})
+        bucket["jobs"] += 1
+        bucket["images"] += len(item["images"])
+    return [json_text({"dataset_id": str(args.dataset_id),
+        "partner": engagement.partner.name if engagement is not None else None,
+        "rejected_images": total, "listed_images": len(rows), "by_waiting_for": summary, "jobs": list(listed.values())})]
+
+
 def acting_cvat_user(request: Request) -> int:
     user = current_user(request)
     cvat_user = context(request).database.cvat_user_id(user.user_id) if user is not None else None
@@ -313,6 +398,9 @@ TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[
                    "and their review status."), GetLabels, get_labels),
     "view_image": (("The image as annotators saw it (rotation corrected) with numbered label boxes. "
                    "crop_annotation=n zooms into one box so small text can be read."), ViewImage, view_image),
+    "list_rework": (("Images whose latest review is a rejection (the partner page's 'Cần sửa' image count), grouped "
+                     "by job, with who must act next (annotator, reviewer or acceptance), the reason and CVAT links."),
+                    ListRework, list_rework),
     "accept_job": (("Accept an acceptance job (marks it completed). Only when the user asked to accept this job. "
                     "Pass labels_version from get_job; it fails if labels changed since. You must hold the job."),
                    AcceptJob, accept_job),
