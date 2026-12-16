@@ -126,13 +126,21 @@ def test_handoff_baseline_survives_edits_and_sync() -> None:
         assert summary(second) == [([20.0, 30.0, 120.0, 180.0], ["clear"])], second
         print("PASS 3: after edits and the accepted sync the Hub shows 'clear', the hand-off still shows 'blurry'", flush=True)
 
-        # Access follows the job: its annotator and reviewer may compare, another annotator may not.
+        # Access follows the job: its reviewer may compare at any stage, its annotator only while annotating,
+        # and another annotator never.
         annotator, reviewer = accounts[-2], accounts[-1]
+        stage = Job.objects.get(pk=job).stage
         Job.objects.filter(pk=job).update(assignee=annotator)
+        sessions = {}
         for user in (annotator, reviewer):
-            session = requests.Session()
-            session.headers["Authorization"] = "Token " + Token.objects.get_or_create(user=user)[0].key
-            assert summary(handoff(session, job, page)) == summary(expected)
+            sessions[user.pk] = requests.Session()
+            sessions[user.pk].headers["Authorization"] = "Token " + Token.objects.get_or_create(user=user)[0].key
+        assert stage != "annotation", stage
+        assert summary(handoff(sessions[reviewer.pk], job, page)) == summary(expected)
+        handoff(sessions[annotator.pk], job, page, 403)
+        Job.objects.filter(pk=job).update(stage="annotation")
+        assert summary(handoff(sessions[annotator.pk], job, page)) == summary(expected)
+        Job.objects.filter(pk=job).update(stage=stage)
         outsider = get_user_model().objects.create_user(username=f"handoff-outsider-{uuid4().hex}",
             password=secrets.token_urlsafe(24))
         accounts.append(outsider)
@@ -147,7 +155,7 @@ def test_handoff_baseline_survives_edits_and_sync() -> None:
         assert stranger_code in {403, 404}, stranger_code
         handoff(api, job, "images/" + "0" * 64 + ".png", 404)
         handoff(api, job, "not-a-hub-frame.png", 422)
-        print(f"PASS 4: job annotator and reviewer can compare; another annotator gets {stranger_code}; foreign frames are refused",
+        print(f"PASS 4: job reviewer and annotating assignee can compare; another annotator gets {stranger_code}; foreign frames are refused",
               flush=True)
     finally:
         for attempt in range(5):

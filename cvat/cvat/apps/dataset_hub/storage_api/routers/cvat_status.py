@@ -74,8 +74,11 @@ def job_scope(storage: StorageContext, job_id: int, request: Request, action: st
             raise HTTPException(403, str(error)) from error
     team = team_for_job(job)
     reviewer = team is not None and native_id in team.reviewers
-    if storage.database.is_annotator(user.user_id) and (native_id is None or (job.assignee_id != native_id and not reviewer)):
-        raise HTTPException(403, f"Only the assigned annotator can {action}: job_id={job_id}")
+    if storage.database.is_annotator(user.user_id) and not reviewer:
+        if native_id is None or job.assignee_id != native_id:
+            raise HTTPException(403, f"Only the assigned annotator can {action}: job_id={job_id}")
+        if job.stage != "annotation":
+            raise HTTPException(403, f"Annotators can {action} only while the job is in annotation: job_id={job_id}")
     dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
     if dataset_id is not None and (native_id is None or (job.assignee_id != native_id and not reviewer)):
         require_owner(storage, request, dataset_id, min_role="viewer")
