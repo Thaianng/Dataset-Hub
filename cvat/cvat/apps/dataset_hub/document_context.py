@@ -17,13 +17,14 @@ from storage_api.workspace_models import WorkspaceSelection
 from cvat.apps.dataset_hub.job_frames import relative_frames
 from cvat.apps.engine.models import Job
 from cvat.apps.engine.permissions import JobPermission
+from cvat.apps.iam.permissions import get_iam_context
 
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def document_context(request: Request, job_id: int, frame: int) -> Response:
     job = get_object_or_404(Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
-    if not JobPermission.create_scope_view(request, job).check_access().allow:
+    if not JobPermission(**get_iam_context(request, job), obj=job, scope=JobPermission.Scopes.VIEW_ANNOTATIONS).check_access().allow:
         raise PermissionDenied("You cannot read this annotation job's document labels")
     storage: StorageContext = hub_application.state.storage
     dataset = storage.database.cvat_task_dataset(job.segment.task_id)

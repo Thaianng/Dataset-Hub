@@ -21694,5 +21694,9 @@
     "Tải job đã chọn": {
         "vi": "Tải job đã chọn",
         "en": "Download selected jobs"
+    },
+    "Job đã nộp. Bạn mở lại được khi job được trả về để sửa.": {
+        "vi": "Job đã nộp. Bạn mở lại được khi job được trả về để sửa.",
+        "en": "This job is submitted. You can open it again when it is returned for fixes."
     }
 }

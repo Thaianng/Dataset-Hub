@@ -16,7 +16,7 @@ from attrs import define, field
 from django.apps import AppConfig
 from django.conf import settings
 from django.db.models import Q, Value
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import MethodNotAllowed, PermissionDenied
 from rest_framework.permissions import BasePermission
 
 from cvat.apps.organizations.models import Membership, Organization
@@ -130,9 +130,9 @@ class OpenPolicyAgentPermission(metaclass=ABCMeta):
             assert all(scopes)
             return scopes
         except KeyError:
-            assert (
-                False
-            ), f"Permissions for the ({view.basename}, {view.action}, {request.method}) triplet are not defined"
+            # An undeclared (view, action, method) triplet, such as HEAD on job data, stays refused:
+            # answer 405 instead of failing an assertion with a 500.
+            raise MethodNotAllowed(request.method)
 
     @classmethod
     @abstractmethod

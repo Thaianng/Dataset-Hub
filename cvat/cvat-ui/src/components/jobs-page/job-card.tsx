@@ -10,6 +10,7 @@ import { useSelector } from 'react-redux';
 import { useHistory } from 'react-router';
 import Card from 'antd/lib/card';
 import Descriptions from 'antd/lib/descriptions';
+import message from 'antd/lib/message';
 import { MoreOutlined } from '@ant-design/icons';
 
 import { Job, JobType } from 'cvat-core-wrapper';
@@ -39,6 +40,10 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
     } = props;
 
     const deletes = useSelector((state: CombinedState) => state.jobs.activities.deletes);
+    const user = useSelector((state: CombinedState) => state.auth.user);
+    // Annotators open a job's images only while it is in annotation; the server refuses the rest.
+    const locked = !!user && user.accountType === 'annotator' && (!user.partner || user.partner.role === 'annotator') &&
+        job.stage !== 'annotation';
     const deleted = job.id in deletes ? deletes[job.id] === true : false;
 
     const history = useHistory();
@@ -46,7 +51,9 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
     const { itemRef, handleContextMenuClick, handleContextMenuCapture } = useContextMenuClick<HTMLDivElement>();
     const handleCardClick = useCallback((event: React.MouseEvent): void => {
         const cancel = onClick(event);
-        if (!cancel) {
+        if (!cancel && locked) {
+            message.info(translate('Job đã nộp. Bạn mở lại được khi job được trả về để sửa.'));
+        } else if (!cancel) {
             const url = `/tasks/${job.taskId}/jobs/${job.id}`;
             if (event.ctrlKey) {
                 window.open(url, '_blank', 'noopener noreferrer');
@@ -54,7 +61,7 @@ function JobCardComponent(props: Readonly<Props>): JSX.Element {
                 history.push(url);
             }
         }
-    }, [job, onClick]);
+    }, [job, onClick, locked]);
 
     const style = {};
     if (deleted) {

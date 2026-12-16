@@ -735,7 +735,8 @@ class TaskPermission(
         if self.obj is not None and self.obj.pk in review_task_ids(self.user_id):
             from cvat.apps.dataset_hub.partner_scope import partner_membership
             member = partner_membership(self.user_id)
-            if member is not None and not member.administrator and self.scope != "view":
+            # Partner members, administrators included, read task content through their jobs only.
+            if member is not None and self.scope != "view":
                 return PermissionResult(allow=False)
             return PermissionResult(allow=self.scope in {"view", "view:annotations", "view:data", "view:metadata"})
         if is_annotator(self.user_id) and self.obj is not None:
@@ -1067,10 +1068,13 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
                 and self.user_id in team.reviewers
             return PermissionResult(allow=readable or workflow or editing or (self.scope == "update:assignee" and self.user_id == team.manager_id))
         if is_annotator(self.user_id) and self.obj is not None:
-            return PermissionResult(allow=self.obj.assignee_id == self.user_id and self.scope in {
-                "view", "view:annotations", "view:data", "view:metadata", "view:validation_layout",
+            # Annotators open images and labels only while their job is in annotation; once it moves on
+            # to validation or acceptance they keep the job row but not its content.
+            working = self.obj.stage == "annotation" and self.scope in {
+                "view:annotations", "view:data", "view:metadata", "view:validation_layout",
                 "update:annotations", "delete:annotations", "update:state", "update:stage",
-            })
+            }
+            return PermissionResult(allow=self.obj.assignee_id == self.user_id and (self.scope == "view" or working))
         if self.obj is not None:
             roles = task_roles(self.user_id)
             task_id = self.obj.segment.task_id
