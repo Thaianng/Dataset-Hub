@@ -2185,14 +2185,19 @@ export type AcceptanceReviewer = {
   id: number; name: string; open_jobs: number; open_images: number; completed_jobs: number;
 };
 export type AcceptanceDesk = {
-  engagement_id: number; dataset_id: string; me: number; superuser: boolean; auto_assign: boolean;
-  reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string }[]; people: Record<string, string>;
+  engagement_id: number; dataset_id: string; me: number; superuser: boolean; can_manage: boolean; auto_assign: boolean;
+  reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string; role: "admin" | "editor" }[];
+  people: Record<string, string>;
   unassigned_jobs: number; completed_jobs: number; jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
 };
 export type AcceptanceResult = { job: number; ok: boolean; error: string | null };
 const acceptancePath = (id: number): string => `/v1/engagements/${id}/acceptance`;
 export function getAcceptanceDesk(id: number, signal: AbortSignal): Promise<AcceptanceDesk> {
   return request(acceptancePath(id), { signal });
+}
+export type AcceptanceDeskEngagement = Pick<DatasetEngagement, "id" | "dataset_id" | "dataset_name" | "partner_name" | "closed">;
+export function getMyAcceptanceDesks(signal: AbortSignal): Promise<{ items: AcceptanceDeskEngagement[] }> {
+  return request("/v1/acceptance/desks", { signal });
 }
 export function saveAcceptancePool(id: number, reviewers: number[], autoAssign: boolean): Promise<AcceptanceDesk> {
   return request(acceptancePath(id), { method: "PUT", body: JSON.stringify({ reviewers, auto_assign: autoAssign }) });

@@ -418,6 +418,9 @@ function HeaderComponent(props: Props): JSX.Element {
                 aria-current={location.pathname === '/docs/guide' ? 'page' : undefined}
                 onClick={() => history.push('/docs/guide')}>{translate('Hướng dẫn')}</Button>
             {(user.isSuperuser || user.accountType === 'admin_hub') && <Button type='link' className={getHubButtonClassName('/admin/partners')} data-testid='hub-partners' onClick={() => history.push('/admin/partners')}>{translate('Đối tác')}</Button>}
+            {!user.isSuperuser && user.accountType === 'user_hub' && <Button type='link' className={getHubButtonClassName('/acceptance')}
+                data-testid='hub-acceptance' aria-current={location.pathname === '/acceptance' ? 'page' : undefined}
+                onClick={() => history.push('/acceptance')}>{translate('Nghiệm thu')}</Button>}
             {user.isStaff && <Button type='link' className={getHubButtonClassName('/training')}
                 data-testid='hub-training'
                 aria-current={location.pathname === '/training' ? 'page' : undefined}

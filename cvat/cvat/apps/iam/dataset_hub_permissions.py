@@ -204,7 +204,7 @@ def can_review_job(user_id: int, job: "Job") -> bool:
 
 def job_review_access(user_id: int, jobs: list["Job"]) -> dict[int, JobReviewAccess]:
     """Read current grants once per serialization, never cache across requests."""
-    from cvat.apps.dataset_hub.workforce_review import teams_for_jobs, review_stage_allowed
+    from cvat.apps.dataset_hub.workforce_review import acceptance_member, teams_for_jobs, review_stage_allowed
     from django.contrib.auth import get_user_model
 
     if not jobs:
@@ -215,11 +215,15 @@ def job_review_access(user_id: int, jobs: list["Job"]) -> dict[int, JobReviewAcc
     administrator = kind == "admin_hub" or native_admin
     roles = task_roles(user_id) if kind != "annotator" and any(teams.get(job.pk) is None for job in jobs) else {}
     result: dict[int, JobReviewAccess] = {}
+    members: dict[object, bool] = {}
     for job in jobs:
         task = job.segment.task
         team = teams.get(job.pk)
         if team is not None:
-            allowed = review_stage_allowed(team, job, user_id, administrator)
+            if job.stage == "acceptance" and team.dataset_id not in members:
+                members[team.dataset_id] = acceptance_member(team, job, user_id, administrator)
+            allowed = review_stage_allowed(team, job, user_id, administrator,
+                job.stage == "acceptance" and members[team.dataset_id])
         elif kind == "annotator":
             allowed = False
         elif task.pk in roles:

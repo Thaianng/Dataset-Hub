@@ -16,7 +16,7 @@ import {
   distributeAcceptance, getAcceptanceDesk, getDatasetExport, markAcceptanceSample, returnSampleJob,
   saveAcceptancePool, transferAcceptanceJobs,
   type AcceptanceDesk as Desk, type AcceptanceJob, type AcceptanceResult, type AcceptanceSample,
-  type AcceptanceSampleItem, type DatasetEngagement,
+  type AcceptanceDeskEngagement, type AcceptanceSampleItem,
 } from "../api/client";
 import type { DatasetExportStatus } from "../api/types";
 import { useAuthenticatedThumbnail } from "../api/useAuthenticatedThumbnail";
@@ -109,7 +109,7 @@ function SampleCard({
 }
 
 export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
-  engagements: DatasetEngagement[]; chosen: number | null; onChoose: (id: number) => void;
+  engagements: AcceptanceDeskEngagement[]; chosen: number | null; onChoose: (id: number) => void;
 }): JSX.Element {
   const client = useQueryClient();
   const active = engagements.filter((item) => !item.closed);
@@ -266,19 +266,22 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       <section className="acceptance-panel">
         <header><h2>{translate("Người nghiệm thu")}</h2>
           <span className="acceptance-muted">{translate("Chỉ người giữ job (hoặc superuser) được nghiệm thu hay trả lại job đó.")}</span></header>
-        <Space wrap className="acceptance-pool">
+        {data.can_manage && <Space wrap className="acceptance-pool">
           <Select mode="multiple" className="acceptance-pool-select" value={pool} onChange={setPool} optionFilterProp="label"
             popupMatchSelectWidth={false} allowClear
-            aria-label={translate("Chọn admin nghiệm thu")} placeholder={translate("Chọn admin nghiệm thu")}
-            options={data.candidates.map((person) => ({ value: person.id, label: person.name }))} />
+            aria-label={translate("Chọn người nghiệm thu")} placeholder={translate("Chọn người nghiệm thu")}
+            options={data.candidates.map((person) => ({
+              value: person.id,
+              label: person.role === "editor" ? formatMessage("{0} (quyền sửa dataset)", [person.name]) : person.name,
+            }))} />
           <Space><Switch checked={autoAssign} onChange={setAutoAssign} id="acceptance-auto" />
             <label htmlFor="acceptance-auto">{translate("Tự chia job mới vào nghiệm thu")}</label></Space>
           <Button type="primary" loading={busy === "pool"} onClick={() => {
             void run("pool", () => saveAcceptancePool(data.engagement_id, pool, autoAssign)).then((value) => value && store(value));
           }}>{translate("Lưu")}</Button>
-        </Space>
+        </Space>}
         {data.reviewers.length > 0 && <table className="acceptance-load">
-          <thead><tr><th>{translate("Admin")}</th><th>{translate("Job đang giữ")}</th><th>{translate("Ảnh")}</th>
+          <thead><tr><th>{translate("Người nghiệm thu")}</th><th>{translate("Job đang giữ")}</th><th>{translate("Ảnh")}</th>
             <th>{translate("Đã nghiệm thu")}</th>{mode === "counts" && <th>{translate("Nhận thêm")}</th>}</tr></thead>
           <tbody>{data.reviewers.map((reviewer) => <tr key={reviewer.id}>
             <td>{reviewer.name}{reviewer.id === data.me && <Tag className="acceptance-me">{translate("Bạn")}</Tag>}</td>
@@ -289,7 +292,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               onChange={(value) => setShares({ ...shares, [reviewer.id]: Number(value ?? 0) })} /></td>}
           </tr>)}</tbody>
         </table>}
-        <div className="acceptance-distribute">
+        {data.can_manage && <div className="acceptance-distribute">
           <span>{formatMessage("{0} job đang chờ chia", [count(data.unassigned_jobs)])}</span>
           <Radio.Group value={mode} onChange={(event) => setMode(event.target.value)} optionType="button" options={[
             { value: "equal", label: translate("Chia đều") }, { value: "counts", label: translate("Ngẫu nhiên theo số lượng") },
@@ -302,7 +305,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               .then((value) => { if (value) { store(value); setShares({}); } });
           }}>{mode === "equal" ? formatMessage("Chia {0} job", [count(data.unassigned_jobs)]) :
               formatMessage("Chia {0} job", [count(shareTotal)])}</Button>
-        </div>
+        </div>}
       </section>
 
       <section className="acceptance-panel">

@@ -64,8 +64,10 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
   xem, việc nhận job bị từ chối. Khi đó bạn bảo Claude review lại.
 - **Trả job:** đưa job về bước kiểm duyệt. Mỗi frame có lỗi được đánh dấu "Không đạt", kèm ghi chú bắt
   đầu bằng "Nghiệm thu: ". Người kiểm duyệt nhận thông báo, giống khi trả job từ bàn nghiệm thu.
-- **Ai được làm:** giống bàn nghiệm thu. Bạn phải là admin Hub và đang giữ job đó. Nếu job đang ở chỗ
-  người khác, nhờ họ chuyển job cho bạn trước. Tài khoản của API key cũng phải gắn với tài khoản CVAT.
+- **Ai được làm:** giống bàn nghiệm thu. Bạn phải là admin Hub, hoặc người có quyền sửa dataset đó và
+  đã được admin thêm vào nhóm nghiệm thu, và đang giữ job đó. Nếu job đang ở chỗ người khác, nhờ họ
+  chuyển job cho bạn trước. Tài khoản của API key cũng phải gắn với tài khoản CVAT. Nếu bị gỡ quyền sửa
+  dataset, bạn mất quyền nghiệm thu ngay.
 - **Xác nhận trước khi làm:** mỗi lần Claude định nhận hoặc trả job, Claude Code hỏi bạn có cho phép
   không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này.
 - **Truy vết:** mọi lần nhận hoặc trả đều được ghi vào nhật ký hệ thống, kèm tên bạn và dấu `via: mcp`.

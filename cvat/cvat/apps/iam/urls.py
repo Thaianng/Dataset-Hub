@@ -128,6 +128,7 @@ urlpatterns = [
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>", acceptance_desk.sample),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>/accept", acceptance_desk.accept_sample),
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>/return", acceptance_desk.return_job),
+    path("dataset-hub/v1/acceptance/desks", acceptance_desk.my_desks),
     path("dataset-hub/v1/engagements/<int:engagement_id>/activity", engagement_activity),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report", daily_report_views.daily_report),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/preview", daily_report_views.daily_report_preview),

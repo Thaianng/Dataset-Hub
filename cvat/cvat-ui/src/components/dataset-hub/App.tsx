@@ -1,6 +1,7 @@
 import { Route, Switch } from "react-router-dom";
 import { ConfigProvider } from "antd";
 import PartnerManagementPage from "./pages/PartnerManagementPage";
+import AcceptancePage from "./pages/AcceptancePage";
 import "./styles/theme.css";
 import "./index.css";
 import ApiKeyGate from "./components/ApiKeyGate";
@@ -53,6 +54,7 @@ export default function App(): React.JSX.Element {
                 (Header.tsx/DatasetListPage.tsx qua useCurrentUser()), nhưng gõ
                 thẳng URL vẫn phải bị chặn đúng ở backend, không phải ở route. */}
             <Route exact path="/admin/partners"><Page className="catalog-page"><PartnerManagementPage /></Page></Route>
+            <Route exact path="/acceptance"><Page className="catalog-page"><AcceptancePage /></Page></Route>
             <Route exact path="/admin/users"><Page className="catalog-page"><AdminUsersPage /></Page></Route>
             <Route exact path="/admin/audit"><Page className="catalog-page"><AuditLogPage /></Page></Route>
             <Route exact path="/docs/data-dictionary"><Page className="catalog-page"><DataDictionaryPage /></Page></Route>
