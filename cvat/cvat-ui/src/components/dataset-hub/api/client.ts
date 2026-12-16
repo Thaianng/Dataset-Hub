@@ -2182,11 +2182,12 @@ export type AcceptanceSample = {
   passed: number; failed: number; pending: number;
 };
 export type AcceptanceReviewer = {
-  id: number; name: string; open_jobs: number; open_images: number; completed_jobs: number;
+  id: number; name: string; role: "admin" | "editor"; has_email: boolean;
+  open_jobs: number; open_images: number; completed_jobs: number;
 };
 export type AcceptanceDesk = {
   engagement_id: number; dataset_id: string; me: number; superuser: boolean; can_manage: boolean; auto_assign: boolean;
-  reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string; role: "admin" | "editor" }[];
+  mail_ready: boolean; reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string; role: "admin" | "editor" }[];
   people: Record<string, string>;
   unassigned_jobs: number; completed_jobs: number; jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
 };
@@ -2198,6 +2199,18 @@ export function getAcceptanceDesk(id: number, signal: AbortSignal): Promise<Acce
 export type AcceptanceDeskEngagement = Pick<DatasetEngagement, "id" | "dataset_id" | "dataset_name" | "partner_name" | "closed">;
 export function getMyAcceptanceDesks(signal: AbortSignal): Promise<{ items: AcceptanceDeskEngagement[] }> {
   return request("/v1/acceptance/desks", { signal });
+}
+export type AcceptanceGuidePreview = { subject: string; html: string; missing_email: string[] };
+export type AcceptanceGuideSent = {
+  sent: { id: number; name: string; email: string }[]; failed: { id: number; name: string; error: string }[];
+};
+export function previewAcceptanceGuide(id: number, recipients: number[]): Promise<AcceptanceGuidePreview> {
+  return request(`${acceptancePath(id)}/guide`, {
+    method: "POST", body: JSON.stringify({ recipient_ids: recipients, preview: true }),
+  });
+}
+export function sendAcceptanceGuide(id: number, recipients: number[]): Promise<AcceptanceGuideSent> {
+  return request(`${acceptancePath(id)}/guide`, { method: "POST", body: JSON.stringify({ recipient_ids: recipients }) });
 }
 export function saveAcceptancePool(id: number, reviewers: number[], autoAssign: boolean): Promise<AcceptanceDesk> {
   return request(acceptancePath(id), { method: "PUT", body: JSON.stringify({ reviewers, auto_assign: autoAssign }) });

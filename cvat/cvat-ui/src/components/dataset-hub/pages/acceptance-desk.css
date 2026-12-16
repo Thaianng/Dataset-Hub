@@ -1,23 +1,95 @@
-.acceptance-desk { display: grid; gap: 16px; }
+/* minmax(0, 1fr) and min-width: 0 keep a wide jobs table from stretching the page past a phone screen. */
+.acceptance-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.acceptance-desk > *, .acceptance-panel > * { min-width: 0; }
 .acceptance-engagement { width: 420px; max-width: 100%; }
-.acceptance-panel {
-  display: grid; gap: 12px; padding: 16px; border: 1px solid var(--color-border);
+.acceptance-muted { margin: 0; color: var(--color-muted-foreground); font-size: 13px; line-height: 1.5; }
+
+/* Overview: four counts and the share of jobs already accepted. */
+.acceptance-summary {
+  display: grid; gap: 10px; padding: 12px; border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); background: var(--color-surface);
 }
-.acceptance-panel > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.acceptance-panel h2 { margin: 0; font-size: 15px; font-weight: 650; }
-.acceptance-muted { color: var(--color-muted-foreground); font-size: 13px; }
-.acceptance-pool-select { width: 480px; max-width: 100%; }
-.acceptance-load { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.acceptance-load th, .acceptance-load td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: right; }
-.acceptance-load th:first-child, .acceptance-load td:first-child { text-align: left; }
-.acceptance-load th { color: var(--color-muted-foreground); font-weight: 550; font-size: 13px; }
-.acceptance-me { margin-left: 8px; }
-.acceptance-distribute, .acceptance-job-toolbar, .acceptance-sample-summary {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+.acceptance-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.acceptance-metric {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px;
+  border-radius: var(--radius-md); background: var(--color-background);
 }
-.acceptance-job-toolbar { justify-content: space-between; }
-.acceptance-target { width: 220px; max-width: 100%; }
+.acceptance-metric > span { color: var(--color-muted-foreground); font-size: 12px; line-height: 1.4; }
+.acceptance-metric > strong {
+  margin-top: 4px; font-size: clamp(20px, 2.2vw, 28px); line-height: 1.1; font-weight: 650;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.acceptance-metric > small { color: var(--color-muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.acceptance-metric[data-tone="mine"] { background: var(--color-primary-subtle); }
+.acceptance-metric[data-tone="mine"] > strong { color: var(--color-primary-active); }
+.acceptance-metric[data-tone="warning"] { background: var(--color-warning-subtle); }
+.acceptance-metric[data-tone="warning"] > strong { color: var(--color-warning); }
+.acceptance-metric[data-tone="success"] > strong { color: var(--color-success); }
+.acceptance-summary .ant-progress { margin: 0; }
+
+/* Panels */
+.acceptance-panel {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg); background: var(--color-surface);
+}
+.acceptance-panel > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+.acceptance-panel > header > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.acceptance-panel h2 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.4; }
+.acceptance-panel-actions { max-width: 100%; }
+.acceptance-auto-tag { margin-inline-end: 0; }
+
+/* Pool editor */
+.acceptance-pool {
+  display: grid; gap: 10px; padding: 12px; border: 1px solid var(--color-primary-subtle-border);
+  border-radius: var(--radius-md); background: var(--color-primary-subtle);
+}
+.acceptance-pool-select { width: 100%; }
+.acceptance-pool-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+
+/* Who holds what */
+.acceptance-load-scroll { min-width: 0; overflow-x: auto; }
+.acceptance-load { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.acceptance-load th, .acceptance-load td {
+  padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: right; white-space: nowrap;
+}
+.acceptance-load th:first-child { width: 40%; text-align: left; font-weight: 400; }
+.acceptance-load thead th { color: var(--color-muted-foreground); font-weight: 550; font-size: 12px; }
+.acceptance-load thead th:first-child { font-weight: 550; }
+.acceptance-load tbody tr:last-child > * { border-bottom: 0; }
+.acceptance-load tbody tr[data-me] > * { background: var(--color-primary-subtle); }
+.acceptance-person { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-width: 100%; }
+.acceptance-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acceptance-person .ant-tag { margin-inline-end: 0; }
+.acceptance-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.acceptance-share-bar {
+  display: block; width: 96px; height: 6px; overflow: hidden; border-radius: 999px; background: var(--color-surface-sunken);
+}
+.acceptance-share-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.acceptance-distribute {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px;
+  border-top: 1px dashed var(--color-border);
+}
+.acceptance-distribute > span { margin-inline-end: auto; }
+
+/* Sample */
+.acceptance-steps { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.acceptance-steps > li { display: inline-flex; align-items: center; gap: 8px; color: var(--color-muted-foreground); }
+.acceptance-steps > li[data-state="current"] { color: var(--color-foreground); font-weight: 600; }
+.acceptance-steps > li[data-state="done"] { color: var(--color-success); }
+.acceptance-step-index {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border-radius: 999px;
+  border: 1px solid var(--color-border); background: var(--color-background); font-size: 12px; font-weight: 600;
+}
+.acceptance-steps > li[data-state="current"] .acceptance-step-index {
+  border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary);
+}
+.acceptance-steps > li[data-state="done"] .acceptance-step-index {
+  border-color: var(--color-success); background: var(--color-success-subtle); color: var(--color-success);
+}
+.acceptance-sample-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.acceptance-field { display: grid; gap: 4px; font-size: 12px; color: var(--color-muted-foreground); }
+.acceptance-sample-form > .acceptance-muted { align-self: flex-end; padding-bottom: 6px; }
+.acceptance-sample-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .acceptance-sample-buttons { margin-left: auto; }
 .acceptance-errors { margin: 0; padding-left: 18px; }
 .acceptance-sample-grid {
@@ -29,6 +101,8 @@
 }
 .acceptance-sample-card[data-verdict="passed"] { border-color: var(--color-success); background: var(--color-success-subtle); }
 .acceptance-sample-card[data-verdict="failed"] { border-color: var(--color-destructive); background: var(--color-destructive-subtle); }
+/* "Đạt" reads as success, not as the brand-red primary. */
+.acceptance-sample-card[data-verdict="passed"] .ant-btn-primary { border-color: var(--color-success); background: var(--color-success); }
 .acceptance-sample-image {
   display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
   border-radius: var(--radius-sm); background: var(--color-surface-sunken);
@@ -40,3 +114,31 @@
 .acceptance-sample-note { color: var(--color-destructive); white-space: normal !important; }
 .acceptance-sample-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .acceptance-sample-actions > a { margin-left: auto; font-size: 13px; }
+
+/* Jobs */
+.acceptance-job-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.acceptance-target { width: 220px; max-width: 100%; }
+
+/* Guide email dialog */
+.acceptance-guide { display: grid; gap: 12px; }
+.acceptance-guide-people {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; padding: 12px;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+}
+.acceptance-guide-people .ant-checkbox-wrapper { align-self: start; align-items: flex-start; min-width: 0; margin-inline-start: 0; }
+.acceptance-guide-people .ant-checkbox { align-self: flex-start; margin-top: 3px; }
+.acceptance-guide-name { margin-inline-end: 6px; overflow-wrap: anywhere; }
+.acceptance-guide-preview { display: grid; gap: 6px; margin: 0; }
+.acceptance-guide-preview > figcaption { font-weight: 600; overflow-wrap: anywhere; }
+.acceptance-guide-preview > iframe {
+  width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-background);
+}
+
+@media (max-width: 720px) {
+  .acceptance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acceptance-share-bar { display: none; }
+  .acceptance-load th, .acceptance-load td { padding: 8px 6px; white-space: normal; }
+  .acceptance-load th:first-child { width: auto; }
+  .acceptance-person-name { white-space: normal; overflow-wrap: anywhere; }
+  .acceptance-sample-buttons { margin-left: 0; }
+}

@@ -19,7 +19,7 @@ from cvat.apps.engine.models import Data, HubAcceptanceAssignment, Image, Job, L
 from storage_api.app import app
 
 
-def test_dataset_editor_in_acceptance_pool():
+def test_dataset_editor_in_acceptance_pool(monkeypatch):
     storage = storage_context()
     app.state.storage = storage
     database = storage.database
@@ -121,6 +121,40 @@ def test_dataset_editor_in_acceptance_pool():
     holder = dict(HubAcceptanceAssignment.objects.filter(job__in=jobs).values_list("job_id", "reviewer_id"))
     editor_jobs = [job for job in jobs if holder[job.pk] == users[2].pk]
     admin_job = next(job for job in jobs if holder[job.pk] == users[1].pk)
+
+    # Guide email: administrators only, pool members only, everyone addressed, one personal message each.
+    state = desk(1)
+    assert {row["id"]: row["role"] for row in state["reviewers"]} == {users[1].pk: "admin", users[2].pk: "editor"}
+    assert not any(row["has_email"] for row in state["reviewers"])
+    guide = lambda actor, body, status: call(views.send_guide, actor, "post", body, status, engagement_id=engagement)
+    guide(2, {"recipient_ids": [users[2].pk]}, 403)
+    guide(1, {"recipient_ids": [users[5].pk]}, 400)
+    preview = guide(1, {"recipient_ids": [users[2].pk, users[1].pk], "preview": True}, 200)
+    assert preview["subject"] == "[Dataset Hub] Hướng dẫn nghiệm thu Editors fixture"
+    assert f"/acceptance?engagement={engagement}" in preview["html"] and "/v1/mcp" in preview["html"]
+    assert f"Review job {editor_jobs[0].pk}" in preview["html"] and "X-API-Key: &lt;API key của bạn&gt;" in preview["html"]
+    assert len(preview["missing_email"]) == 2
+    assert "Chưa có email" in str(guide(1, {"recipient_ids": [users[2].pk]}, 400))
+    for index in (1, 2):
+        users[index].email = f"{users[index].username}@example.test"
+        users[index].save(update_fields=["email"])
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    assert "SMTP_HOST" in str(guide(1, {"recipient_ids": [users[2].pk]}, 400))
+    from django.core import mail
+    from django.core.mail import get_connection
+    monkeypatch.setenv("MAIL_FROM", "hub@datahub.example.test")
+    monkeypatch.setattr("cvat.apps.dataset_hub.daily_report.mail_connection",
+        lambda: get_connection("django.core.mail.backends.locmem.EmailBackend"))
+    mail.outbox = []
+    sent = guide(1, {"recipient_ids": [users[2].pk, users[1].pk]}, 200)
+    assert [row["id"] for row in sent["sent"]] == [users[2].pk, users[1].pk] and sent["failed"] == []
+    assert [message.to for message in mail.outbox] == [[users[2].email], [users[1].email]]
+    editor_mail = mail.outbox[0]
+    assert editor_mail.from_email == "hub@datahub.example.test"
+    assert f"đang giữ {len(editor_jobs)} job" in editor_mail.body and f"Review job {editor_jobs[0].pk}" in editor_mail.body
+    assert f"Review job {admin_job.pk}" in mail.outbox[1].body
+    assert "dh_" not in editor_mail.body and editor_mail.alternatives[0][1] == "text/html"
+    assert desk(1)["reviewers"][0]["has_email"] is True
 
     # The editor may not touch the administrator's job, in CVAT or on the desk.
     assert as_user(2).patch(f"/api/jobs/{admin_job.pk}", {"state": "completed"}, format="json").status_code == 403

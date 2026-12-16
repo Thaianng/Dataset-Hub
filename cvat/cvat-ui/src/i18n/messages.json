@@ -21554,5 +21554,145 @@
     "Bạn chưa ở nhóm nghiệm thu nào. Admin thêm bạn vào nhóm nghiệm thu của dataset bạn có quyền sửa.": {
         "vi": "Bạn chưa ở nhóm nghiệm thu nào. Admin thêm bạn vào nhóm nghiệm thu của dataset bạn có quyền sửa.",
         "en": "You are not in any acceptance pool yet. An administrator can add you to the pool of a dataset you can edit."
+    },
+    "Bạn chưa giữ job nào.": {
+        "vi": "Bạn chưa giữ job nào.",
+        "en": "You hold no jobs yet."
+    },
+    "Bạn chưa ở nhóm nghiệm thu của đợt này.": {
+        "vi": "Bạn chưa ở nhóm nghiệm thu của đợt này.",
+        "en": "You are not in this engagement's acceptance pool."
+    },
+    "Chưa có ai trong nhóm nghiệm thu": {
+        "vi": "Chưa có ai trong nhóm nghiệm thu",
+        "en": "Nobody is in the acceptance pool yet"
+    },
+    "Chưa có ai trong nhóm nghiệm thu. Bấm \"Sửa nhóm\" để thêm.": {
+        "vi": "Chưa có ai trong nhóm nghiệm thu. Bấm \"Sửa nhóm\" để thêm.",
+        "en": "Nobody is in the acceptance pool yet. Click \"Edit pool\" to add people."
+    },
+    "Chưa có email": {
+        "vi": "Chưa có email",
+        "en": "No email"
+    },
+    "Các bước nghiệm thu": {
+        "vi": "Các bước nghiệm thu",
+        "en": "Acceptance steps"
+    },
+    "Của tôi": {
+        "vi": "Của tôi",
+        "en": "Mine"
+    },
+    "Gửi cho {0} người": {
+        "vi": "Gửi cho {0} người",
+        "en": "Send to {0} people"
+    },
+    "Gửi hướng dẫn": {
+        "vi": "Gửi hướng dẫn",
+        "en": "Send guide"
+    },
+    "Gửi hướng dẫn nghiệm thu qua email": {
+        "vi": "Gửi hướng dẫn nghiệm thu qua email",
+        "en": "Email the acceptance guide"
+    },
+    "Khoảng {0} / {1} ảnh sẽ được lấy mẫu": {
+        "vi": "Khoảng {0} / {1} ảnh sẽ được lấy mẫu",
+        "en": "About {0} of {1} images will be sampled"
+    },
+    "Lấy mẫu": {
+        "vi": "Lấy mẫu",
+        "en": "Draw a sample"
+    },
+    "Máy chủ chưa cấu hình gửi mail (SMTP_HOST, MAIL_FROM). Chỉ xem trước được.": {
+        "vi": "Máy chủ chưa cấu hình gửi mail (SMTP_HOST, MAIL_FROM). Chỉ xem trước được.",
+        "en": "Mail is not configured on the server (SMTP_HOST, MAIL_FROM). Preview only."
+    },
+    "Mỗi người chỉ nghiệm thu hoặc trả job mình đang giữ.": {
+        "vi": "Mỗi người chỉ nghiệm thu hoặc trả job mình đang giữ.",
+        "en": "Each person accepts or returns only the jobs they hold."
+    },
+    "Mỗi người nhận một email riêng: cách nghiệm thu trên Hub, số job họ đang giữ, và cách cài MCP để nhờ Claude review nhãn. Email không chứa API key.": {
+        "vi": "Mỗi người nhận một email riêng: cách nghiệm thu trên Hub, số job họ đang giữ, và cách cài MCP để nhờ Claude review nhãn. Email không chứa API key.",
+        "en": "Each person gets their own email: how to accept on the Hub, how many jobs they hold, and how to set up MCP to review labels with Claude. The email contains no API key."
+    },
+    "Mỗi người nhận tính 1 email vào hạn mức gửi mail hằng ngày của Hub. Thêm email cho người còn thiếu ở trang Tài khoản.": {
+        "vi": "Mỗi người nhận tính 1 email vào hạn mức gửi mail hằng ngày của Hub. Thêm email cho người còn thiếu ở trang Tài khoản.",
+        "en": "Each recipient uses one email of the Hub's daily sending quota. Add missing addresses on the Accounts page."
+    },
+    "Nghiệm thu hoặc trả job": {
+        "vi": "Nghiệm thu hoặc trả job",
+        "en": "Accept or return jobs"
+    },
+    "Nhóm nghiệm thu": {
+        "vi": "Nhóm nghiệm thu",
+        "en": "Acceptance pool"
+    },
+    "Quyền sửa dataset": {
+        "vi": "Quyền sửa dataset",
+        "en": "Dataset editor"
+    },
+    "Tiến độ nghiệm thu": {
+        "vi": "Tiến độ nghiệm thu",
+        "en": "Acceptance progress"
+    },
+    "Tiến độ xem ảnh mẫu": {
+        "vi": "Tiến độ xem ảnh mẫu",
+        "en": "Sample review progress"
+    },
+    "Tổng quan nghiệm thu": {
+        "vi": "Tổng quan nghiệm thu",
+        "en": "Acceptance overview"
+    },
+    "Tự chia job mới: bật": {
+        "vi": "Tự chia job mới: bật",
+        "en": "Auto-assign new jobs: on"
+    },
+    "Tự chia job mới: tắt": {
+        "vi": "Tự chia job mới: tắt",
+        "en": "Auto-assign new jobs: off"
+    },
+    "Xem trước": {
+        "vi": "Xem trước",
+        "en": "Preview"
+    },
+    "Xem trước email": {
+        "vi": "Xem trước email",
+        "en": "Email preview"
+    },
+    "job chưa có người nghiệm thu": {
+        "vi": "job chưa có người nghiệm thu",
+        "en": "jobs without a reviewer"
+    },
+    "job đang chờ chia": {
+        "vi": "job đang chờ chia",
+        "en": "jobs waiting to be assigned"
+    },
+    "{0}% số job": {
+        "vi": "{0}% số job",
+        "en": "{0}% of jobs"
+    },
+    "Đánh dấu Đạt hoặc Lỗi từng ảnh": {
+        "vi": "Đánh dấu Đạt hoặc Lỗi từng ảnh",
+        "en": "Mark each image Pass or Fail"
+    },
+    "Đã chọn {0} job": {
+        "vi": "Đã chọn {0} job",
+        "en": "{0} jobs selected"
+    },
+    "Đã gửi {0} email": {
+        "vi": "Đã gửi {0} email",
+        "en": "Sent {0} emails"
+    },
+    "đã chia hết": {
+        "vi": "đã chia hết",
+        "en": "all assigned"
+    },
+    "Chuyển job": {
+        "vi": "Chuyển job",
+        "en": "Transfer jobs"
+    },
+    "Tải job đã chọn": {
+        "vi": "Tải job đã chọn",
+        "en": "Download selected jobs"
     }
 }

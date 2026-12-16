@@ -9,7 +9,8 @@ import {
   type TableColumnsType,
 } from "antd";
 import {
-  CheckOutlined, CloseOutlined, DownloadOutlined, ExportOutlined, ReloadOutlined, RollbackOutlined, SwapOutlined,
+  CheckOutlined, CloseOutlined, DownloadOutlined, EditOutlined, ExportOutlined, MailOutlined, ReloadOutlined,
+  RollbackOutlined, SwapOutlined,
 } from "@ant-design/icons";
 import {
   acceptSampleJobs, cancelAcceptanceSample, cancelDatasetExport, createAcceptanceSample, createDatasetExport,
@@ -20,6 +21,7 @@ import {
 } from "../api/client";
 import type { DatasetExportStatus } from "../api/types";
 import { useAuthenticatedThumbnail } from "../api/useAuthenticatedThumbnail";
+import AcceptanceGuideMail from "./AcceptanceGuideMail";
 import "./acceptance-desk.css";
 
 const ACCEPT_CHUNK = 10;
@@ -135,6 +137,8 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [results, setResults] = useState<AcceptanceResult[]>([]);
   const [download, setDownload] = useState<DatasetExportStatus | null>(null);
+  const [editingPool, setEditingPool] = useState(false);
+  const [mailing, setMailing] = useState(false);
 
   useEffect(() => {
     if (data) {
@@ -143,6 +147,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
     }
   }, [data?.engagement_id, data?.reviewers.map((reviewer) => reviewer.id).join(","), data?.auto_assign]);
   useEffect(() => { setSelected([]); setResults([]); }, [engagementId, filter]);
+  useEffect(() => { setEditingPool(false); }, [engagementId]);
 
   function store(value: Desk): void {
     client.setQueryData(["acceptance-desk", engagementId], value);
@@ -173,6 +178,17 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   const acceptable = sample?.open_jobs.filter((job) => !failedJobs.has(job)) ?? [];
   const returnable = sample?.open_jobs.filter((job) => failedJobs.has(job)) ?? [];
   const shareTotal = Object.values(shares).reduce((sum, value) => sum + value, 0);
+  const mineImages = mine.reduce((sum, job) => sum + job.images, 0);
+  const waitingImages = (data?.jobs ?? []).reduce((sum, job) => sum + job.images, 0);
+  const sampleJobs = filter === "mine" && selected.length ? mine.filter((job) => selected.includes(job.id)) : mine;
+  const sampleImages = sampleJobs.reduce((sum, job) => sum + job.images, 0);
+  const sampleSize = Math.min(sampleImages, 2000, Math.max(minimum, Math.ceil((sampleImages * percent) / 100)));
+  const heaviest = Math.max(1, ...(data?.reviewers ?? []).map((reviewer) => reviewer.open_jobs));
+  const savedPool = data?.reviewers.map((reviewer) => reviewer.id) ?? [];
+  const poolChanged = data !== undefined && (autoAssign !== data.auto_assign ||
+    pool.length !== savedPool.length || pool.some((id, index) => id !== savedPool[index]));
+  const decided = (data?.completed_jobs ?? 0) + (data?.jobs.length ?? 0);
+  const step = !sample ? 1 : sample.pending > 0 ? 2 : 3;
 
   async function startDownload(ids: number[]): Promise<void> {
     if (!data || !ids.length) return;
@@ -255,18 +271,53 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
         aria-label={translate("Đợt giao")}
         options={active.map((item) => ({ value: item.id, label: `${item.dataset_name} · ${item.partner_name}` }))} />
       <Button icon={<ReloadOutlined />} loading={desk.isFetching} onClick={() => { void desk.refetch(); }}>{translate("Làm mới")}</Button>
-      {data && <span role="status">{formatMessage("{0} job chờ nghiệm thu · {1} job đã nghiệm thu",
-        [count(data.jobs.length), count(data.completed_jobs)])}</span>}
     </div>
     {(error || desk.error) && <Alert type="error" showIcon closable message={error ?? errorText(desk.error)} onClose={() => setError(null)} />}
     {download && data && (
       <ExportStatus datasetId={data.dataset_id} initial={download} onClose={() => setDownload(null)} />
     )}
     {data && <>
+      <section className="acceptance-summary" aria-label={translate("Tổng quan nghiệm thu")} role="status">
+        <div className="acceptance-metrics">
+          <div className="acceptance-metric">
+            <span>{translate("Chờ nghiệm thu")}</span>
+            <strong>{count(data.jobs.length)}</strong>
+            <small>{formatMessage("{0} ảnh", [count(waitingImages)])}</small>
+          </div>
+          <div className="acceptance-metric" data-tone="mine">
+            <span>{translate("Của tôi")}</span>
+            <strong>{count(mine.length)}</strong>
+            <small>{formatMessage("{0} ảnh", [count(mineImages)])}</small>
+          </div>
+          <div className="acceptance-metric" data-tone={data.unassigned_jobs ? "warning" : undefined}>
+            <span>{translate("Chưa chia")}</span>
+            <strong>{count(data.unassigned_jobs)}</strong>
+            <small>{data.unassigned_jobs ? translate("job chưa có người nghiệm thu") : translate("đã chia hết")}</small>
+          </div>
+          <div className="acceptance-metric" data-tone="success">
+            <span>{translate("Đã nghiệm thu")}</span>
+            <strong>{count(data.completed_jobs)}</strong>
+            <small>{formatMessage("{0}% số job", [decided ? String(Math.floor((data.completed_jobs / decided) * 100)) : "0"])}</small>
+          </div>
+        </div>
+        <Progress percent={decided ? (data.completed_jobs / decided) * 100 : 0} showInfo={false} size="small"
+          strokeColor="var(--color-success)" aria-label={translate("Tiến độ nghiệm thu")} />
+      </section>
+
       <section className="acceptance-panel">
-        <header><h2>{translate("Người nghiệm thu")}</h2>
-          <span className="acceptance-muted">{translate("Chỉ người giữ job (hoặc superuser) được nghiệm thu hay trả lại job đó.")}</span></header>
-        {data.can_manage && <Space wrap className="acceptance-pool">
+        <header>
+          <div><h2>{translate("Nhóm nghiệm thu")}</h2>
+            <p className="acceptance-muted">{translate("Mỗi người chỉ nghiệm thu hoặc trả job mình đang giữ.")}</p></div>
+          {data.can_manage && <Space wrap className="acceptance-panel-actions">
+            <Tag className="acceptance-auto-tag" color={data.auto_assign ? "success" : undefined}>
+              {data.auto_assign ? translate("Tự chia job mới: bật") : translate("Tự chia job mới: tắt")}</Tag>
+            <Button icon={<MailOutlined />} disabled={!data.reviewers.length} onClick={() => setMailing(true)}>
+              {translate("Gửi hướng dẫn")}</Button>
+            <Button icon={<EditOutlined />} type={editingPool ? "primary" : "default"} ghost={editingPool}
+              aria-expanded={editingPool} onClick={() => setEditingPool(!editingPool)}>{translate("Sửa nhóm")}</Button>
+          </Space>}
+        </header>
+        {data.can_manage && editingPool && <div className="acceptance-pool">
           <Select mode="multiple" className="acceptance-pool-select" value={pool} onChange={setPool} optionFilterProp="label"
             popupMatchSelectWidth={false} allowClear
             aria-label={translate("Chọn người nghiệm thu")} placeholder={translate("Chọn người nghiệm thu")}
@@ -274,30 +325,52 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               value: person.id,
               label: person.role === "editor" ? formatMessage("{0} (quyền sửa dataset)", [person.name]) : person.name,
             }))} />
-          <Space><Switch checked={autoAssign} onChange={setAutoAssign} id="acceptance-auto" />
-            <label htmlFor="acceptance-auto">{translate("Tự chia job mới vào nghiệm thu")}</label></Space>
-          <Button type="primary" loading={busy === "pool"} onClick={() => {
-            void run("pool", () => saveAcceptancePool(data.engagement_id, pool, autoAssign)).then((value) => value && store(value));
-          }}>{translate("Lưu")}</Button>
-        </Space>}
-        {data.reviewers.length > 0 && <table className="acceptance-load">
-          <thead><tr><th>{translate("Người nghiệm thu")}</th><th>{translate("Job đang giữ")}</th><th>{translate("Ảnh")}</th>
-            <th>{translate("Đã nghiệm thu")}</th>{mode === "counts" && <th>{translate("Nhận thêm")}</th>}</tr></thead>
-          <tbody>{data.reviewers.map((reviewer) => <tr key={reviewer.id}>
-            <td>{reviewer.name}{reviewer.id === data.me && <Tag className="acceptance-me">{translate("Bạn")}</Tag>}</td>
-            <td>{count(reviewer.open_jobs)}</td><td>{count(reviewer.open_images)}</td>
+          <div className="acceptance-pool-footer">
+            <Space><Switch checked={autoAssign} onChange={setAutoAssign} id="acceptance-auto" />
+              <label htmlFor="acceptance-auto">{translate("Tự chia job mới vào nghiệm thu")}</label></Space>
+            <Space>
+              <Button onClick={() => {
+                setPool(savedPool);
+                setAutoAssign(data.auto_assign);
+                setEditingPool(false);
+              }}>{translate("Huỷ")}</Button>
+              <Button type="primary" disabled={!poolChanged} loading={busy === "pool"} onClick={() => {
+                void run("pool", () => saveAcceptancePool(data.engagement_id, pool, autoAssign)).then((value) => {
+                  if (value) { store(value); setEditingPool(false); }
+                });
+              }}>{translate("Lưu")}</Button>
+            </Space>
+          </div>
+        </div>}
+        {data.reviewers.length > 0 ? <div className="acceptance-load-scroll"><table className="acceptance-load">
+          <thead><tr><th scope="col">{translate("Người nghiệm thu")}</th><th scope="col">{translate("Job đang giữ")}</th>
+            <th scope="col">{translate("Ảnh")}</th><th scope="col">{translate("Đã nghiệm thu")}</th>
+            {mode === "counts" && <th scope="col">{translate("Nhận thêm")}</th>}</tr></thead>
+          <tbody>{data.reviewers.map((reviewer) => <tr key={reviewer.id} data-me={reviewer.id === data.me || undefined}>
+            <th scope="row"><span className="acceptance-person">
+              <span className="acceptance-person-name">{reviewer.name}</span>
+              {reviewer.id === data.me && <Tag className="acceptance-me" color="red">{translate("Bạn")}</Tag>}
+              {reviewer.role === "editor" && <Tag>{translate("Quyền sửa dataset")}</Tag>}
+            </span></th>
+            <td><span className="acceptance-share">
+              <span className="acceptance-share-bar" aria-hidden="true">
+                <span style={{ width: `${(reviewer.open_jobs / heaviest) * 100}%` }} /></span>
+              {count(reviewer.open_jobs)}</span></td>
+            <td>{count(reviewer.open_images)}</td>
             <td>{count(reviewer.completed_jobs)}</td>
             {mode === "counts" && <td><InputNumber min={0} max={data.unassigned_jobs} value={shares[reviewer.id] ?? 0}
               aria-label={formatMessage("Số job giao thêm cho {0}", [reviewer.name])}
               onChange={(value) => setShares({ ...shares, [reviewer.id]: Number(value ?? 0) })} /></td>}
           </tr>)}</tbody>
-        </table>}
-        {data.can_manage && <div className="acceptance-distribute">
-          <span>{formatMessage("{0} job đang chờ chia", [count(data.unassigned_jobs)])}</span>
+        </table></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={data.can_manage ?
+          translate("Chưa có ai trong nhóm nghiệm thu. Bấm \"Sửa nhóm\" để thêm.") :
+          translate("Chưa có ai trong nhóm nghiệm thu")} />}
+        {data.can_manage && data.unassigned_jobs > 0 && <div className="acceptance-distribute">
+          <span><strong>{count(data.unassigned_jobs)}</strong>{` ${translate("job đang chờ chia")}`}</span>
           <Radio.Group value={mode} onChange={(event) => setMode(event.target.value)} optionType="button" options={[
             { value: "equal", label: translate("Chia đều") }, { value: "counts", label: translate("Ngẫu nhiên theo số lượng") },
           ]} />
-          <Button type="primary" disabled={!data.unassigned_jobs || !data.reviewers.length ||
+          <Button type="primary" disabled={!data.reviewers.length ||
             (mode === "counts" && (shareTotal === 0 || shareTotal > data.unassigned_jobs))}
           loading={busy === "distribute"} onClick={() => {
             void run("distribute", () => distributeAcceptance(data.engagement_id, mode, Object.entries(shares)
@@ -309,30 +382,39 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       </section>
 
       <section className="acceptance-panel">
-        <header><h2>{translate("Mẫu kiểm tra")}</h2>
-          <span className="acceptance-muted">{translate("Lấy ngẫu nhiên ảnh trong các job của bạn; mọi ảnh mẫu đạt thì nghiệm thu cả lô.")}</span></header>
-        {!sample ? <Space wrap>
-          <span>{translate("Tỉ lệ ảnh mẫu (%)")}</span>
-          <InputNumber min={0.1} max={100} step={1} value={percent} onChange={(value) => setPercent(Number(value ?? 5))}
-            aria-label={translate("Tỉ lệ ảnh mẫu (%)")} />
-          <span>{translate("Tối thiểu")}</span>
-          <InputNumber min={1} max={2000} value={minimum} onChange={(value) => setMinimum(Number(value ?? 1))}
-            aria-label={translate("Số ảnh mẫu tối thiểu")} />
+        <header>
+          <div><h2>{translate("Mẫu kiểm tra")}</h2>
+            <p className="acceptance-muted">{translate("Lấy ngẫu nhiên ảnh trong các job của bạn; mọi ảnh mẫu đạt thì nghiệm thu cả lô.")}</p></div>
+        </header>
+        <ol className="acceptance-steps" aria-label={translate("Các bước nghiệm thu")}>
+          {[translate("Lấy mẫu"), translate("Đánh dấu Đạt hoặc Lỗi từng ảnh"), translate("Nghiệm thu hoặc trả job")]
+            .map((label, index) => <li key={label} data-state={index + 1 < step ? "done" : index + 1 === step ? "current" : undefined}
+              aria-current={index + 1 === step ? "step" : undefined}>
+              <span className="acceptance-step-index">{index + 1 < step ? <CheckOutlined /> : index + 1}</span>{label}</li>)}
+        </ol>
+        {!sample ? <div className="acceptance-sample-form">
+          <label className="acceptance-field"><span>{translate("Tỉ lệ ảnh mẫu (%)")}</span>
+            <InputNumber min={0.1} max={100} step={1} value={percent}
+              onChange={(value) => setPercent(Number(value ?? 5))}
+              aria-label={translate("Tỉ lệ ảnh mẫu (%)")} /></label>
+          <label className="acceptance-field"><span>{translate("Tối thiểu")}</span>
+            <InputNumber min={1} max={2000} value={minimum} onChange={(value) => setMinimum(Number(value ?? 1))}
+              aria-label={translate("Số ảnh mẫu tối thiểu")} /></label>
           <Button type="primary" disabled={!inPool || (!mine.length)} loading={busy === "sample"} onClick={() => {
             const ids = filter === "mine" && selected.length ? selected : null;
             void run("sample", () => createAcceptanceSample(data.engagement_id, ids, percent, minimum)).then((value) => value && store(value));
           }}>{filter === "mine" && selected.length ? formatMessage("Lấy mẫu từ {0} job đã chọn", [count(selected.length)]) :
               formatMessage("Lấy mẫu từ {0} job của tôi", [count(mine.length)])}</Button>
-        </Space> : <>
+          <span className="acceptance-muted">{!inPool ? translate("Bạn chưa ở nhóm nghiệm thu của đợt này.") :
+            !mine.length ? translate("Bạn chưa giữ job nào.") :
+              formatMessage("Khoảng {0} / {1} ảnh sẽ được lấy mẫu", [count(sampleSize), count(sampleImages)])}</span>
+        </div> : <>
           <div className="acceptance-sample-summary">
             <span>{formatMessage("{0} job · {1} ảnh mẫu", [count(sample.jobs.length), count(sample.items.length)])}</span>
             <Tag color="success">{formatMessage("{0} đạt", [count(sample.passed)])}</Tag>
             <Tag color="error">{formatMessage("{0} lỗi", [count(sample.failed)])}</Tag>
             <Tag>{formatMessage("{0} chưa xem", [count(sample.pending)])}</Tag>
             <Space wrap className="acceptance-sample-buttons">
-              <Button type="primary" disabled={sample.pending > 0 || !acceptable.length || busy !== null}
-                loading={busy === "accept"} onClick={() => { void acceptAll(); }}>
-                {formatMessage("Nghiệm thu {0} job", [count(acceptable.length)])}</Button>
               <Button disabled={busy !== null} onClick={() => {
                 Modal.confirm({
                   title: translate("Huỷ mẫu này?"),
@@ -340,8 +422,14 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
                   onOk: () => run("cancel", () => cancelAcceptanceSample(data.engagement_id, sample.id)).then((value) => value && store(value)),
                 });
               }}>{translate("Huỷ mẫu")}</Button>
+              <Button type="primary" disabled={sample.pending > 0 || !acceptable.length || busy !== null}
+                loading={busy === "accept"} onClick={() => { void acceptAll(); }}>
+                {formatMessage("Nghiệm thu {0} job", [count(acceptable.length)])}</Button>
             </Space>
           </div>
+          <Progress percent={sample.items.length ? ((sample.passed + sample.failed) / sample.items.length) * 100 : 0}
+            success={{ percent: sample.items.length ? (sample.passed / sample.items.length) * 100 : 0, strokeColor: "var(--color-success)" }}
+            strokeColor="var(--color-destructive)" showInfo={false} size="small" aria-label={translate("Tiến độ xem ảnh mẫu")} />
           {progress && <Progress percent={Math.round((progress.done / progress.total) * 100)}
             format={() => `${progress.done}/${progress.total}`} />}
           {results.length > 0 && <Alert type="warning" showIcon message={formatMessage("{0} job chưa nghiệm thu được", [count(results.length)])}
@@ -360,7 +448,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       </section>
 
       <section className="acceptance-panel">
-        <header><h2>{translate("Job chờ nghiệm thu")}</h2></header>
+        <header><div><h2>{translate("Job chờ nghiệm thu")}</h2></div></header>
         <div className="acceptance-job-toolbar">
           <Segmented<Filter> value={filter} onChange={setFilter} options={[
             { value: "mine", label: formatMessage("Của tôi ({0})", [count(mine.length)]) },
@@ -368,6 +456,8 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
             { value: "unassigned", label: formatMessage("Chưa chia ({0})", [count(data.unassigned_jobs)]) },
           ]} />
           <Space wrap>
+            {selectable && selected.length > 0 && <span className="acceptance-muted" role="status">
+              {formatMessage("Đã chọn {0} job", [count(selected.length)])}</span>}
             <Select className="acceptance-target" value={target ?? undefined} onChange={setTarget} allowClear
               placeholder={translate("Chuyển cho…")} aria-label={translate("Chuyển cho…")}
               options={data.reviewers.filter((reviewer) => reviewer.id !== data.me || data.superuser)
@@ -376,19 +466,23 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               loading={busy === "transfer"} onClick={() => {
                 void run("transfer", () => transferAcceptanceJobs(data.engagement_id, selected, target!))
                   .then((value) => { if (value) { store(value); setSelected([]); } });
-              }}>{formatMessage("Chuyển {0} job", [count(selected.length)])}</Button>
+              }}>{selected.length ? formatMessage("Chuyển {0} job", [count(selected.length)]) : translate("Chuyển job")}</Button>
             <Button icon={<DownloadOutlined />} disabled={!selected.length || busy !== null || download !== null}
-              onClick={() => { void startDownload(selected); }}>{formatMessage("Tải {0} job đã chọn", [count(selected.length)])}</Button>
+              onClick={() => { void startDownload(selected); }}>
+              {selected.length ? formatMessage("Tải {0} job đã chọn", [count(selected.length)]) :
+                translate("Tải job đã chọn")}</Button>
             <Button icon={<DownloadOutlined />} disabled={!mine.length || busy !== null || download !== null}
               onClick={() => { void startDownload(mine.map((job) => job.id)); }}>{formatMessage("Tải toàn bộ {0} job của tôi", [count(mine.length)])}</Button>
           </Space>
         </div>
         <Table<AcceptanceJob> rowKey="id" size="small" dataSource={jobs} columns={columns} loading={desk.isLoading}
+          scroll={{ x: "max-content" }}
           rowSelection={selectable ?
             { selectedRowKeys: selected, onChange: (keys) => setSelected(keys.map(Number)) } : undefined}
           pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false }}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={translate("Không có job")} /> }} />
       </section>
+      {data.can_manage && <AcceptanceGuideMail desk={data} open={mailing} onClose={() => setMailing(false)} />}
     </>}
     <Modal open={failing !== null} title={failing ? formatMessage("Ảnh {0} của job #{1} lỗi gì?", [String(failing.item.frame),
       String(failing.item.job)]) : ""} okText={translate("Đánh dấu lỗi")} okButtonProps={{ disabled: !failing?.note.trim() }}
