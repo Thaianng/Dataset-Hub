@@ -21538,5 +21538,21 @@
     "Mở nghiệm thu": {
         "vi": "Mở nghiệm thu",
         "en": "Open acceptance"
+    },
+    "Chọn người nghiệm thu": {
+        "vi": "Chọn người nghiệm thu",
+        "en": "Choose acceptance reviewers"
+    },
+    "{0} (quyền sửa dataset)": {
+        "vi": "{0} (quyền sửa dataset)",
+        "en": "{0} (dataset editor)"
+    },
+    "Các đợt giao bạn được thêm vào nhóm nghiệm thu": {
+        "vi": "Các đợt giao bạn được thêm vào nhóm nghiệm thu",
+        "en": "Engagements whose acceptance pool includes you"
+    },
+    "Bạn chưa ở nhóm nghiệm thu nào. Admin thêm bạn vào nhóm nghiệm thu của dataset bạn có quyền sửa.": {
+        "vi": "Bạn chưa ở nhóm nghiệm thu nào. Admin thêm bạn vào nhóm nghiệm thu của dataset bạn có quyền sửa.",
+        "en": "You are not in any acceptance pool yet. An administrator can add you to the pool of a dataset you can edit."
     }
 }

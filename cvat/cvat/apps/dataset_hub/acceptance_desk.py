@@ -98,9 +98,28 @@ def acceptance_jobs(engagement: HubDatasetEngagement):
     return engagement_jobs(engagement).filter(stage="acceptance")
 
 
-def pool(engagement: HubDatasetEngagement) -> list[int]:
+def stored_pool(engagement: HubDatasetEngagement) -> list[int]:
     return list(HubAcceptanceReviewer.objects.filter(engagement=engagement).order_by("added_at", "pk")
         .values_list("user_id", flat=True))
+
+
+def pool(engagement: HubDatasetEngagement) -> list[int]:
+    """Pool members who may still accept: an editor whose dataset grant was withdrawn drops out on the spot."""
+    eligible = {row["id"] for row in candidates(engagement)}
+    return [user for user in stored_pool(engagement) if user in eligible]
+
+
+def require_desk_access(request: Request, engagement: HubDatasetEngagement) -> None:
+    """Administrators run every desk; an eligible pool member works the desk of their engagement only."""
+    from cvat.apps.dataset_hub.partner_views import administrator
+    if administrator(request) or request.user.pk in pool(engagement):
+        return
+    raise PermissionDenied("Only Hub administrators or members of this acceptance pool may use this acceptance desk")
+
+
+def is_acceptance_member(dataset_id, user_id: int) -> bool:
+    engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
+    return engagement is not None and user_id in pool(engagement)
 
 
 def held_by(engagement: HubDatasetEngagement, reviewers: list[int]) -> Q:
@@ -144,6 +163,24 @@ def route_to_reviewer(job: Job, dataset_id, actor: int) -> None:
         "reviewer_id": reviewer, "assigned_by": None, "assigned_at": timezone.now()})
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_desks(request: Request) -> Response:
+    """Open engagements whose acceptance desk the caller may work: all for administrators, else their pools."""
+    from cvat.apps.dataset_hub.partner_views import administrator
+    engagements = HubDatasetEngagement.objects.filter(closed_at=None).select_related("partner").order_by("-created_at")
+    if not administrator(request):
+        engagements = [item for item in engagements.filter(acceptance_reviewers__user_id=request.user.pk).distinct()
+            if request.user.pk in pool(item)]
+    engagements = list(engagements)
+    with hub_application.state.storage.database.comparison_connection() as db:
+        names = dict(db.execute("SELECT dataset_id, pretty_name FROM datasets WHERE dataset_id = ANY(%s)",
+            ([item.dataset_id for item in engagements],)).fetchall())
+    return Response({"items": [{"id": item.pk, "dataset_id": str(item.dataset_id),
+        "dataset_name": names.get(item.dataset_id, str(item.dataset_id)), "partner_name": item.partner.name, "closed": False}
+        for item in engagements]})
+
+
 def require_acceptance_holder(job: Job, actor: int) -> None:
     """Only the administrator holding an acceptance job (or a superuser) may move it on."""
     holder = HubAcceptanceAssignment.objects.filter(job=job, engagement__closed_at=None).values_list("reviewer_id", flat=True).first()
@@ -162,13 +199,21 @@ def people(ids: set[int]) -> dict[int, str]:
     return {key: str(value) for key, value in names.items()}
 
 
-def candidates() -> list[dict[str, object]]:
+def candidates(engagement: HubDatasetEngagement) -> list[dict[str, object]]:
+    """Who may join the pool: Hub administrators, superusers, and the dataset's owner and editors."""
     with hub_application.state.storage.database.comparison_connection() as db:
-        admins = {int(row[0]): row[1] for row in db.execute(
-            "SELECT cvat_user_id,display_name FROM users WHERE is_admin AND disabled_at IS NULL AND cvat_user_id IS NOT NULL").fetchall()}
+        rows = db.execute("""SELECT u.cvat_user_id, u.display_name, u.is_admin FROM users u
+            WHERE u.disabled_at IS NULL AND u.cvat_user_id IS NOT NULL AND NOT u.is_annotator AND (u.is_admin
+                OR u.user_id = (SELECT owner_id FROM datasets WHERE dataset_id = %s)
+                OR EXISTS (SELECT 1 FROM dataset_members m
+                    WHERE m.dataset_id = %s AND m.user_id = u.user_id AND m.role = 'editor'))""",
+            (engagement.dataset_id, engagement.dataset_id)).fetchall()
+    people = {int(row[0]): {"id": int(row[0]), "name": row[1], "role": "admin" if row[2] else "editor"} for row in rows}
+    active = set(get_user_model().objects.filter(pk__in=people, is_active=True).values_list("pk", flat=True))
+    people = {pk: row for pk, row in people.items() if pk in active}
     for pk, username in get_user_model().objects.filter(is_superuser=True, is_active=True).values_list("pk", "username"):
-        admins.setdefault(pk, username)
-    return sorted(({"id": pk, "name": name} for pk, name in admins.items()), key=lambda row: str(row["name"]).lower())
+        people[pk] = {"id": pk, "name": people.get(pk, {}).get("name", username), "role": "admin"}
+    return sorted(people.values(), key=lambda row: str(row["name"]).lower())
 
 
 def frame_hashes(job: Job, frames: set[int]) -> dict[int, str | None]:
@@ -219,11 +264,13 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
     names = people(set(reviewers) | {row["annotator"] for row in rows if row["annotator"]} |
         {row["validator"] for row in rows if row["validator"]} | {request.user.pk})
     sample = HubAcceptanceSample.objects.filter(engagement=engagement, reviewer_id=request.user.pk, closed_at=None).order_by("-pk").first()
+    from cvat.apps.dataset_hub.partner_views import administrator
     return {"engagement_id": engagement.pk, "dataset_id": str(engagement.dataset_id), "me": request.user.pk,
-        "superuser": request.user.is_superuser, "auto_assign": engagement.acceptance_auto_assign,
+        "superuser": request.user.is_superuser, "can_manage": administrator(request),
+        "auto_assign": engagement.acceptance_auto_assign,
         "reviewers": [{"id": reviewer, "name": names.get(reviewer, str(reviewer)), "open_jobs": loads[reviewer],
             "open_images": images[reviewer], "completed_jobs": completed[reviewer]} for reviewer in reviewers],
-        "candidates": candidates(), "people": names,
+        "candidates": candidates(engagement), "people": names,
         "unassigned_jobs": sum(row["reviewer"] is None for row in rows),
         "completed_jobs": acceptance_jobs(engagement).filter(state="completed").count(),
         "jobs": rows, "sample": sample_view(sample) if sample is not None else None}
@@ -232,18 +279,19 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
 @api_view(["GET", "PUT"])
 @permission_classes([IsAuthenticated])
 def acceptance(request: Request, engagement_id: int) -> Response:
-    require_administrator(request)
     engagement = active_engagement(engagement_id)
+    require_desk_access(request, engagement)
     if request.method == "PUT":
+        require_administrator(request)
         draft = Pool(data=request.data)
         draft.is_valid(raise_exception=True)
         wanted = list(dict.fromkeys(draft.validated_data["reviewers"]))
-        allowed = {row["id"] for row in candidates()}
+        allowed = {row["id"] for row in candidates(engagement)}
         if set(wanted) - allowed:
-            raise ValidationError("Acceptance reviewers must be active Hub administrators")
+            raise ValidationError("Acceptance reviewers must be active Hub administrators or editors of this dataset")
         with capacity_transaction():
             engagement = HubDatasetEngagement.objects.select_for_update().get(pk=engagement.pk, closed_at=None)
-            before = pool(engagement)
+            before = stored_pool(engagement)
             removed = set(before) - set(wanted)
             HubAcceptanceReviewer.objects.filter(engagement=engagement, user_id__in=removed).delete()
             HubAcceptanceReviewer.objects.bulk_create([HubAcceptanceReviewer(engagement=engagement, user_id=user,
@@ -306,7 +354,7 @@ def distribute(request: Request, engagement_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def transfer(request: Request, engagement_id: int) -> Response:
-    require_administrator(request)
+    require_desk_access(request, active_engagement(engagement_id))
     draft = Transfer(data=request.data)
     draft.is_valid(raise_exception=True)
     values = draft.validated_data
@@ -316,7 +364,7 @@ def transfer(request: Request, engagement_id: int) -> Response:
         reviewers = pool(engagement)
         target = values["user_id"]
         if target not in reviewers:
-            raise ValidationError("Transfer jobs only to an administrator in the acceptance pool")
+            raise ValidationError("Transfer jobs only to a member of the acceptance pool")
         assignments = {row.job_id: row for row in HubAcceptanceAssignment.objects.select_for_update().filter(
             engagement=engagement, job_id__in=job_ids, job__stage="acceptance", job__state__in=OPEN_STATES)}
         missing = [job for job in job_ids if job not in assignments]
@@ -344,7 +392,7 @@ def transfer(request: Request, engagement_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_sample(request: Request, engagement_id: int) -> Response:
-    require_administrator(request)
+    require_desk_access(request, active_engagement(engagement_id))
     draft = SampleDraft(data=request.data)
     draft.is_valid(raise_exception=True)
     values = draft.validated_data
@@ -396,7 +444,7 @@ def own_sample(request: Request, engagement_id: int, sample_id: int) -> tuple[Hu
 @permission_classes([IsAuthenticated])
 def sample(request: Request, engagement_id: int, sample_id: int) -> Response:
     from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
-    require_administrator(request)
+    require_desk_access(request, active_engagement(engagement_id))
     if request.method == "DELETE":
         with capacity_transaction():
             engagement, current = own_sample(request, engagement_id, sample_id)
@@ -450,7 +498,7 @@ def accept_sample(request: Request, engagement_id: int, sample_id: int) -> Respo
     """Accept a chunk of the sample's jobs. Each job is its own transaction, like an accept from CVAT."""
     from cvat.apps.dataset_hub.frame_review import annotation_fingerprints
     from cvat.apps.engine.serializers import JobWriteSerializer
-    require_administrator(request)
+    require_desk_access(request, active_engagement(engagement_id))
     draft = JobBatch(data=request.data)
     draft.is_valid(raise_exception=True)
     with capacity_transaction():
@@ -495,7 +543,7 @@ def return_job(request: Request, engagement_id: int, sample_id: int) -> Response
     from cvat.apps.dataset_hub.frame_review import annotation_fingerprints, record_decision
     from cvat.apps.dataset_hub.work_notifications import notify_people
     from cvat.apps.engine.serializers import JobWriteSerializer
-    require_administrator(request)
+    require_desk_access(request, active_engagement(engagement_id))
     draft = ReturnedJob(data=request.data)
     draft.is_valid(raise_exception=True)
     job_id = draft.validated_data["job_id"]
@@ -538,13 +586,14 @@ def labels_version(job: Job) -> str:
 
 
 def held_acceptance_job(job_id: int, actor: int) -> Job:
-    """An open acceptance job the actor may decide: Hub administrator or superuser, and holder of the job."""
+    """An open acceptance job the actor may decide: administrator or pool member, and holder of the job."""
     from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
-    if not (is_superuser(actor) or is_hub_admin(actor)):
-        raise PermissionDenied("Only Hub administrators may accept or return acceptance jobs")
     job = Job.objects.select_related("segment__task__data").filter(pk=job_id, type="annotation").first()
     if job is None:
         raise ValidationError(f"Job {job_id} does not exist")
+    dataset_id = hub_application.state.storage.database.cvat_task_dataset(job.segment.task_id)
+    if not (is_superuser(actor) or is_hub_admin(actor) or is_acceptance_member(dataset_id, actor)):
+        raise PermissionDenied("Only Hub administrators or members of this dataset's acceptance pool may accept or return jobs")
     if job.stage != "acceptance" or job.state not in OPEN_STATES:
         raise CapacityConflict(f"Job {job_id} is not waiting for acceptance (stage={job.stage}, state={job.state})")
     require_acceptance_holder(job, actor)

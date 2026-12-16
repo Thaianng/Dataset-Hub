@@ -92,14 +92,22 @@ def can_review(team: ReviewTeam, job: "Job", actor: int) -> bool:
     from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
     from django.contrib.auth import get_user_model
     administrator = is_hub_admin(actor) or get_user_model().objects.filter(pk=actor, is_superuser=True).exists()
-    return review_stage_allowed(team, job, actor, administrator)
+    return review_stage_allowed(team, job, actor, administrator, acceptance_member(team, job, actor, administrator))
 
 
-def review_stage_allowed(team: ReviewTeam, job: "Job", actor: int, administrator: bool) -> bool:
+def acceptance_member(team: ReviewTeam, job: "Job", actor: int, administrator: bool) -> bool:
+    """A dataset editor in the acceptance pool decides acceptance jobs like an administrator."""
+    if administrator or job.stage != "acceptance":
+        return False
+    from cvat.apps.dataset_hub.acceptance_desk import is_acceptance_member
+    return is_acceptance_member(team.dataset_id, actor)
+
+
+def review_stage_allowed(team: ReviewTeam, job: "Job", actor: int, administrator: bool, acceptor: bool = False) -> bool:
     if job.stage == "validation":
         return actor in team.reviewers or administrator
     if job.stage == "acceptance":
-        return administrator
+        return administrator or acceptor
     return False
 
 
