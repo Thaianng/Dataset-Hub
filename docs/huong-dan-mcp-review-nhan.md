@@ -2,9 +2,10 @@
 
 Dataset Hub có sẵn một MCP server tại `https://datahub.vts-ai.space/v1/mcp`. Khi gắn vào Claude,
 Claude xem được ảnh và nhãn của các job CVAT, rồi trả lại danh sách lỗi kèm link mở đúng frame để sửa.
-Khi bạn yêu cầu, Claude còn **nhận** hoặc **trả** job đang chờ nghiệm thu thay bạn.
+Khi bạn yêu cầu, Claude còn **nhận** hoặc **trả** job đang chờ nghiệm thu, và **gán hoặc sửa nhãn** của một
+frame thay bạn.
 
-Claude không sửa nhãn và không xoá gì. Việc sửa nhãn vẫn do người làm trong CVAT.
+Claude chỉ ghi nhãn khi bạn bảo, và chỉ trong phạm vi tài khoản CVAT của bạn được sửa (xem mục 4).
 
 ## 1. Cài đặt (làm một lần)
 
@@ -13,9 +14,16 @@ chọn người nhận rồi gửi. Mỗi người nhận một email riêng, g�
 lệnh cài MCP và câu lệnh mẫu lấy số của chính job họ giữ. Email không chứa API key. Mỗi người nhận tính một
 email vào hạn mức gửi mail hằng ngày của Hub.
 
-1. Xin admin Hub cấp API key cá nhân (trang **Hồ sơ → Mật khẩu & API key** cũng ghi như vậy). Key có dạng `dh_...`.
+1. Lấy một trong hai loại key:
+   - **Token MCP tạm thời (khuyên dùng).** Mở **Hồ sơ → Mật khẩu & API key**, ở thẻ **Token MCP tạm thời**
+     đặt tên gợi nhớ rồi bấm **Tạo token**. Trang hiện sẵn lệnh cài ở bước 2, chép là xong. Token có dạng
+     `dhmcp_...`, chỉ hiện một lần, hết hạn sau 7 ngày, chỉ mở được MCP và thu hồi được ngay trên trang đó.
+     Mỗi người giữ tối đa 5 token. Thẻ này chỉ hiện với admin Hub, chủ dataset và người có quyền sửa ít nhất
+     một dataset; tài khoản annotator không có.
+   - **API key cá nhân** `dh_...` do admin Hub cấp, dùng lâu dài.
+
    Claude chỉ thấy những dataset mà key của bạn được quyền xem.
-2. Gắn vào Claude Code:
+2. Gắn vào Claude Code (thay `dh_xxx` bằng token hoặc key của bạn):
 
    ```bash
    claude mcp add --transport http dataset-hub https://datahub.vts-ai.space/v1/mcp \
@@ -77,7 +85,26 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
   không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này.
 - **Truy vết:** mọi lần nhận hoặc trả đều được ghi vào nhật ký hệ thống, kèm tên bạn và dấu `via: mcp`.
 
-## 4. Lưu ý
+## 4. Gán hoặc sửa nhãn
+
+Claude dùng hai tool: `get_frame` xem ảnh và nhãn hiện có của một frame (mỗi khung có `id`), rồi `save_labels`
+thêm khung mới, sửa khung theo `id` (đổi loại nhãn, toạ độ, thuộc tính) hoặc xoá khung theo `id`. Ví dụ:
+
+- `Job 12345 frame 7: thêm khung "Số tiền" quanh dòng tổng cộng, nhập đúng chữ trong ảnh`
+- `Job 12345 frame 7: khung số 3 bị cắt mất chữ, nới ra cho ôm đủ`
+- `Job 12345 frame 7: xoá khung số 5 vì trùng với khung số 4`
+
+- **Chỉ khi bạn bảo.** Claude được dặn chỉ ghi đúng những gì bạn yêu cầu và báo lại đã sửa gì. Xoá khung
+  phải có lời bảo rõ ràng. Claude Code hỏi bạn trước mỗi lần lưu, giống nhận và trả job.
+- **Đúng quyền của bạn trong CVAT.** Việc lưu đi qua đúng đường lưu của trình sửa CVAT, dưới tên tài khoản
+  CVAT của bạn. Job của nhóm gán nhãn thì phải là người đang giữ job (hoặc reviewer ở bước kiểm duyệt);
+  job đã khoá sprint hay đã phát hành thì không sửa được; tiến độ và trạng thái duyệt frame cập nhật như khi
+  sửa tay. Claude không vượt được quyền nào mà bạn không có.
+- **Nhãn Claude thêm** được đánh dấu nguồn `auto` trong CVAT. Mỗi lần lưu được ghi nhật ký hệ thống
+  (`labels.saved_via_mcp`) kèm số khung thêm, sửa, xoá.
+- **Mỗi lần lưu tối đa 200 khung** mỗi loại thao tác, chỉ khung chữ nhật và đa giác.
+
+## 5. Lưu ý
 
 - **Claude vẫn có thể sai.** Chỗ nào không chắc, Claude được dặn ghi "uncertain". Coi kết quả là
   gợi ý để người kiểm lại. Người bấm đồng ý nhận hay trả job vẫn chịu trách nhiệm về quyết định đó.
@@ -85,9 +112,10 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
   thì ổn. Không nên giao hàng nghìn ảnh trong một cuộc trò chuyện; chia theo job.
 - **Dữ liệu.** Ảnh sẽ được gửi lên Anthropic để Claude xem. Không dùng với dữ liệu mà hợp đồng hoặc
   quy định cấm đưa ra ngoài. Với tài khoản cá nhân, nên tắt tuỳ chọn cho phép dùng dữ liệu để cải thiện mô hình.
-- **Dùng key của chính mình.** Không chia sẻ API key và không dùng admin key.
+- **Dùng key của chính mình.** Không chia sẻ API key hay token và không dùng admin key. Lỡ để lộ token
+  thì thu hồi ngay ở trang Hồ sơ.
 
-## 5. Danh sách tool (dành cho người tích hợp)
+## 6. Danh sách tool (dành cho người tích hợp)
 
 | Tool | Việc làm |
 |---|---|
@@ -98,9 +126,12 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
 | `list_images` | Liệt kê ảnh của dataset |
 | `search_labels` | Tìm ảnh theo loại nhãn hoặc theo chữ trong nhãn |
 | `list_rework` | Các ảnh "Cần sửa" của dataset (khớp số trên trang đối tác), nhóm theo job: đang chờ annotator, reviewer hay nghiệm thu, ai cần làm, lý do |
+| `get_frame` | Ảnh một frame của job với khung đánh số, `id` từng khung, nhãn, toạ độ, thuộc tính, và danh sách nhãn/giá trị thuộc tính job cho phép |
+| `save_labels` | Thêm (`add`), sửa theo `id` (`update`) hoặc xoá theo `id` (`delete`) khung của một frame, qua đường lưu của CVAT |
 | `accept_job` | Nhận một job đang nghiệm thu; cần `labels_version` lấy từ `get_job` |
 | `return_job` | Trả một job về kiểm duyệt; `problems` là danh sách `{frame, note}` |
 
 Giao thức: MCP Streamable HTTP ở dạng stateless. Mỗi JSON-RPC request là một `POST /v1/mcp` và nhận
-về một JSON. Xác thực và phân quyền giống hệt REST API `/v1`. Code nằm ở
-`cvat/cvat/apps/dataset_hub/storage_api/routers/mcp.py`.
+về một JSON. Xác thực và phân quyền giống hệt REST API `/v1`; token `dhmcp_` chỉ được gọi `/v1/mcp`.
+Code nằm ở `cvat/cvat/apps/dataset_hub/storage_api/routers/mcp.py`, phần ghi nhãn ở
+`cvat/cvat/apps/dataset_hub/mcp_labels.py`, token ở `storage_api/mcp_tokens.py`.

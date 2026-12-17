@@ -21722,5 +21722,57 @@
     "Người được chọn không nhận job tự chia hay \"Chia đều\"; họ chỉ có job khi bạn chuyển cho họ.": {
         "vi": "Người được chọn không nhận job tự chia hay \"Chia đều\"; họ chỉ có job khi bạn chuyển cho họ.",
         "en": "Selected people get no jobs from automatic routing or \"Split evenly\"; they only receive jobs you transfer to them."
+    },
+    "Token MCP tạm thời": {
+        "vi": "Token MCP tạm thời",
+        "en": "Temporary MCP tokens"
+    },
+    "Kết nối Claude với Dataset Hub để xem, review và gán nhãn job. Token chỉ mở được MCP, hết hạn sau {0} ngày và dùng đúng quyền của bạn.": {
+        "vi": "Kết nối Claude với Dataset Hub để xem, review và gán nhãn job. Token chỉ mở được MCP, hết hạn sau {0} ngày và dùng đúng quyền của bạn.",
+        "en": "Connect Claude to Dataset Hub to view, review and label jobs. A token opens MCP only, expires after {0} days and has exactly your permissions."
+    },
+    "Token chỉ hiện một lần. Chạy lệnh này trong terminal để thêm vào Claude Code:": {
+        "vi": "Token chỉ hiện một lần. Chạy lệnh này trong terminal để thêm vào Claude Code:",
+        "en": "The token is shown once. Run this in a terminal to add it to Claude Code:"
+    },
+    "Hết hạn lúc {0}. Không gửi token cho người khác.": {
+        "vi": "Hết hạn lúc {0}. Không gửi token cho người khác.",
+        "en": "Expires at {0}. Do not share the token."
+    },
+    "Tên gợi nhớ, ví dụ: Laptop công ty": {
+        "vi": "Tên gợi nhớ, ví dụ: Laptop công ty",
+        "en": "A name to recognise it, e.g. Work laptop"
+    },
+    "Tên token": {
+        "vi": "Tên token",
+        "en": "Token name"
+    },
+    "Tạo token": {
+        "vi": "Tạo token",
+        "en": "Create token"
+    },
+    "Chưa có token nào đang dùng": {
+        "vi": "Chưa có token nào đang dùng",
+        "en": "No active tokens"
+    },
+    "Thu hồi token này? Claude dùng token này sẽ mất kết nối ngay.": {
+        "vi": "Thu hồi token này? Claude dùng token này sẽ mất kết nối ngay.",
+        "en": "Revoke this token? Claude using it loses access at once."
+    },
+    "Không tên": {
+        "vi": "Không tên",
+        "en": "Unnamed"
+    },
+    "Tạo {0} · hết hạn {1} · {2}": {
+        "vi": "Tạo {0} · hết hạn {1} · {2}",
+        "en": "Created {0} · expires {1} · {2}"
+    },
+    "dùng lần cuối {0}": {
+        "vi": "dùng lần cuối {0}",
+        "en": "last used {0}"
+    },
+    "chưa dùng": {
+        "vi": "chưa dùng",
+        "en": "not used yet"
     }
 }

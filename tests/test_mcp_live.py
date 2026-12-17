@@ -115,8 +115,9 @@ def test_mcp_review_flow():
         "clientInfo": {"name": "test", "version": "1"}})
     assert hello["protocolVersion"] == "2025-03-26" and "tools" in hello["capabilities"]
     tools = rpc(client, owner_key, "tools/list")["tools"]
-    readers = {"find_datasets", "get_job", "list_images", "search_labels", "get_labels", "view_image", "list_rework"}
-    assert {item["name"] for item in tools} == readers | {"accept_job", "return_job"}
+    readers = {"find_datasets", "get_job", "list_images", "search_labels", "get_labels", "view_image", "list_rework",
+               "get_frame"}
+    assert {item["name"] for item in tools} == readers | {"accept_job", "return_job", "save_labels"}
     assert all(item["annotations"]["readOnlyHint"] == (item["name"] in readers) for item in tools)
     prompt = rpc(client, owner_key, "prompts/get", {"name": "review_job", "arguments": {"job_id": str(job.pk)}})
     assert str(job.pk) in prompt["messages"][0]["content"]["text"]

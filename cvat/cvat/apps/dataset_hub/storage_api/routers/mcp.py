@@ -12,7 +12,7 @@ import base64
 import json
 import logging
 from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -43,7 +43,9 @@ INSTRUCTIONS = (
     "with categories, boxes and attributes). Use view_image with crop_annotation=n to zoom into one box when text "
     "must be read. Report findings with the CVAT link of the frame; people fix labels in CVAT. "
     "accept_job and return_job decide an acceptance job: call them only when the user has asked for that "
-    "decision on that job, never on your own initiative, and tell the user what you sent.")
+    "decision on that job, never on your own initiative, and tell the user what you sent. "
+    "To label or fix a frame call get_frame, then save_labels with the changes; save only what the user asked "
+    "for and report what you changed.")
 
 
 class ToolError(Exception):
@@ -112,6 +114,36 @@ class ViewImage(GetLabels):
     draw_labels: bool = True
     crop_annotation: Annotated[int | None, Field(ge=1, description="Zoom into annotation n from get_labels")] = None
     max_side: Annotated[int, Field(ge=256, le=render.MAX_SIDE)] = render.MAX_SIDE
+
+
+class GetFrame(Arguments):
+    job_id: Annotated[int, Field(ge=1)]
+    frame: Annotated[int, Field(ge=0, description="Frame number from get_job")]
+    view: Annotated[bool, Field(description="Include the image with numbered shapes")] = True
+    max_side: Annotated[int, Field(ge=256, le=render.MAX_SIDE)] = render.MAX_SIDE
+
+
+class NewShape(Arguments):
+    label: Annotated[str, Field(min_length=1, max_length=128, description="A label name from get_frame")]
+    type: Literal["rectangle", "polygon"] = "rectangle"
+    points: Annotated[list[float], Field(min_length=4, max_length=2000,
+        description="rectangle: [x1, y1, x2, y2]; polygon: [x1, y1, x2, y2, x3, y3, ...] in image pixels")]
+    attributes: Annotated[dict[str, str], Field(description="Attribute name to value; omitted ones take defaults")] = {}
+
+
+class ShapeChange(Arguments):
+    id: Annotated[int, Field(ge=1, description="Shape id from get_frame")]
+    label: Annotated[str | None, Field(max_length=128)] = None
+    points: Annotated[list[float] | None, Field(min_length=4, max_length=2000)] = None
+    attributes: Annotated[dict[str, str], Field(description="Only the attributes to change")] = {}
+
+
+class SaveLabels(Arguments):
+    job_id: Annotated[int, Field(ge=1)]
+    frame: Annotated[int, Field(ge=0)]
+    add: Annotated[list[NewShape], Field(max_length=200)] = []
+    update: Annotated[list[ShapeChange], Field(max_length=200)] = []
+    delete: Annotated[list[int], Field(max_length=200, description="Shape ids to remove")] = []
 
 
 def text(value: str) -> dict[str, Any]:
@@ -350,11 +382,89 @@ def list_rework(request: Request, args: ListRework) -> list[dict[str, Any]]:
         "rejected_images": total, "listed_images": len(rows), "by_waiting_for": summary, "jobs": list(listed.values())})]
 
 
+def job_frame(request: Request, job_id: int, frame: int):
+    """The job, its dataset and the frame's image hash, after the caller's dataset read check."""
+    from cvat.apps.dataset_hub.job_frames import relative_frames
+    from cvat.apps.engine.models import Image, Job
+
+    storage = context(request)
+    unavailable = ToolError(f"Job {job_id} does not exist or this key cannot read its dataset")
+    job = Job.objects.select_related("segment__task__data").filter(pk=job_id, type="annotation", hub_retired=False).first()
+    if job is None:
+        raise unavailable
+    dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
+    if dataset_id is None:
+        raise unavailable
+    try:
+        require_owner(storage, request, dataset_id, min_role="viewer")
+    except HTTPException as error:
+        raise unavailable from error
+    if frame not in relative_frames(job):
+        raise ToolError(f"Frame {frame} is not in job {job_id}; use the frame numbers from get_job")
+    path = Image.objects.filter(data_id=job.segment.task.data_id, frame=frame).values_list("path", flat=True).first()
+    return job, dataset_id, frame_hash(path) if path else None
+
+
+def get_frame(request: Request, args: GetFrame) -> list[dict[str, Any]]:
+    from cvat.apps.dataset_hub import mcp_labels
+
+    storage = context(request)
+    job, dataset_id, content_hash = job_frame(request, args.job_id, args.frame)
+    shapes = mcp_labels.frame_shapes(job, args.frame)
+    listed = mcp_labels.readable(job, shapes)
+    facts = {"job_id": job.pk, "frame": args.frame, "stage": job.stage, "state": job.state,
+             "cvat_url": f"{site(request)}/tasks/{job.segment.task_id}/jobs/{job.pk}?frame={args.frame}",
+             "labels": mcp_labels.describe_labels(mcp_labels.label_spec(job)), "shapes": listed}
+    if not args.view or content_hash is None:
+        return [json_text(facts)]
+    orientation = storage.database.image_orientations(dataset_id, [bytes.fromhex(content_hash)]).get(content_hash, 1)
+    meta = get_image(content_hash, request)
+    content = storage.s3.read_object(meta.s3_bucket, meta.s3_key, storage.settings.max_image_bytes, "MAX_IMAGE_BYTES")
+    image = render.upright(content, orientation)
+    drawn = []
+    for row, shape in zip(listed, shapes):
+        points = shape["points"]
+        xs, ys = points[0::2], points[1::2]
+        annotation: dict[str, Any] = {"category_name": row["label"],
+                                      "bbox": [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]}
+        if shape["type"] == "polygon":
+            annotation["segmentation"] = [points]
+        drawn.append(render.shape(row["n"], annotation))
+    image = render.draw_shapes(image, drawn)
+    facts["image"] = {"width": image.width, "height": image.height, "orientation": orientation}
+    return [{"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(render.jpeg(image, args.max_side)).decode()},
+            text("Numbers on the image are 'n' below; change shapes by their 'id'. Coordinates are in image pixels."),
+            json_text(facts)]
+
+
+def save_labels(request: Request, args: SaveLabels) -> list[dict[str, Any]]:
+    from django.contrib.auth import get_user_model
+
+    from cvat.apps.dataset_hub import mcp_labels
+
+    if not (args.add or args.update or args.delete):
+        raise ToolError("Nothing to save: pass add, update or delete")
+    job, dataset_id, _ = job_frame(request, args.job_id, args.frame)
+    actor = acting_cvat_user(request)
+    cvat_user = get_user_model().objects.get(pk=actor)
+    try:
+        counts = mcp_labels.save(job, args.frame, cvat_user, [item.model_dump() for item in args.add],
+            [item.model_dump() for item in args.update], list(args.delete))
+    except mcp_labels.LabelError as error:
+        raise ToolError(f"{error}. Call get_frame to see what is saved now.") from error
+    user = current_user(request)
+    context(request).database.record_audit(user.user_id if user else None, "labels.saved_via_mcp", dataset_id,
+        {"job_id": job.pk, "frame": args.frame, **counts})
+    shapes = mcp_labels.readable(job, mcp_labels.frame_shapes(job, args.frame))
+    return [text(f"Saved frame {args.frame} of job {job.pk}: {counts['added']} added, {counts['updated']} updated, "
+                 f"{counts['deleted']} deleted."), json_text({"shapes": shapes})]
+
+
 def acting_cvat_user(request: Request) -> int:
     user = current_user(request)
     cvat_user = context(request).database.cvat_user_id(user.user_id) if user is not None else None
     if cvat_user is None:
-        raise ToolError("This API key's account is not linked to a CVAT account, so it cannot decide jobs")
+        raise ToolError("This API key's account is not linked to a CVAT account, so it cannot act on jobs")
     return cvat_user
 
 
@@ -401,6 +511,13 @@ TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[
     "list_rework": (("Images whose latest review is a rejection (the partner page's 'Cần sửa' image count), grouped "
                      "by job, with who must act next (annotator, reviewer or acceptance), the reason and CVAT links."),
                     ListRework, list_rework),
+    "get_frame": (("Live CVAT labels of one job frame: the image with numbered shapes, each shape's id, label, "
+                   "points and attributes, and the labels and attribute values this job allows. Use before save_labels."),
+                  GetFrame, get_frame),
+    "save_labels": (("Change the labels of one job frame in CVAT as you: add shapes, update shapes by id (label, "
+                     "points, attributes) or delete shapes by id. Only when the user asked you to label or fix this "
+                     "frame; the same CVAT rules apply as in the editor (your job, its stage). Say what you saved."),
+                    SaveLabels, save_labels),
     "accept_job": (("Accept an acceptance job (marks it completed). Only when the user asked to accept this job. "
                     "Pass labels_version from get_job; it fails if labels changed since. You must hold the job."),
                    AcceptJob, accept_job),
@@ -408,7 +525,7 @@ TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[
                     "the annotator will see. Only when the user asked to return this job. You must hold the job."),
                    ReturnJob, return_job),
 }
-WRITES = {"accept_job", "return_job"}
+WRITES = {"accept_job", "return_job", "save_labels"}
 
 PROMPTS = {
     "review_job": ("Review every image of a CVAT job and report label errors.", ["job_id"],
@@ -516,6 +633,62 @@ def mcp_endpoint(request: Request, message: Annotated[Any, Body()] = None) -> Re
         logger.exception("MCP request failed", extra={"method": message["method"]})
         return rpc_error(identifier, -32603, "Internal error; see the Dataset Hub server log")
     return JSONResponse({"jsonrpc": "2.0", "id": identifier, "result": result})
+
+
+class TokenDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Annotated[str, Field(max_length=100)] = ""
+
+
+def token_owner(request: Request):
+    from storage_api import mcp_tokens
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403, "Sign in to manage MCP tokens")
+    if not mcp_tokens.eligible(context(request).database._pool, user.user_id):
+        raise HTTPException(403, "MCP tokens are for Hub administrators and people who can edit a dataset")
+    return user
+
+
+@router.get("/v1/me/mcp-tokens")
+def list_mcp_tokens(request: Request) -> dict[str, Any]:
+    from storage_api import mcp_tokens
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403, "Sign in to manage MCP tokens")
+    pool = context(request).database._pool
+    allowed = mcp_tokens.eligible(pool, user.user_id)
+    return {"eligible": allowed, "lifetime_days": mcp_tokens.TOKEN_LIFETIME.days, "max_active": mcp_tokens.MAX_ACTIVE_TOKENS,
+            "tokens": mcp_tokens.listed(pool, user.user_id) if allowed else []}
+
+
+@router.post("/v1/me/mcp-tokens")
+def create_mcp_token(request: Request, body: TokenDraft) -> JSONResponse:
+    from storage_api import mcp_tokens
+    user = token_owner(request)
+    storage = context(request)
+    try:
+        row, raw = mcp_tokens.create(storage.database._pool, user.user_id, body.label.strip())
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    storage.database.record_audit(user.user_id, "user.mcp_token_created", None,
+        {"token_id": str(row["token_id"]), "label": row["label"], "expires_at": row["expires_at"].isoformat()})
+    payload = {**{key: (value.isoformat() if hasattr(value, "isoformat") else (str(value) if value is not None else None))
+                  for key, value in row.items()}, "token": raw, "mcp_url": f"{site(request)}/v1/mcp"}
+    return JSONResponse(payload, status_code=201, headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/v1/me/mcp-tokens/{token_id}")
+def revoke_mcp_token(token_id: UUID, request: Request) -> Response:
+    from storage_api import mcp_tokens
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403, "Sign in to manage MCP tokens")
+    storage = context(request)
+    if not mcp_tokens.revoke(storage.database._pool, user.user_id, token_id):
+        raise HTTPException(404, "No active MCP token with this id")
+    storage.database.record_audit(user.user_id, "user.mcp_token_revoked", None, {"token_id": str(token_id)})
+    return Response(status_code=204)
 
 
 @router.get("/v1/mcp")

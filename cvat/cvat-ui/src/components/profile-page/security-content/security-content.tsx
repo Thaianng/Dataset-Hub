@@ -10,6 +10,7 @@ import { Card, Typography, Button } from 'antd';
 import { CombinedState } from 'reducers';
 import PasswordChangeCard from './password-change-card';
 import ApiTokensCard from './api-tokens-card';
+import McpTokensCard from './mcp-tokens-card';
 
 interface Props {
     isPasswordChangeEnabled: boolean;
@@ -30,6 +31,7 @@ function SecurityContent({ isPasswordChangeEnabled }: Props): JSX.Element {
                 {user?.isStaff && <Link to='/admin/users' className='ant-btn ant-btn-default' data-testid='profile-api-key-accounts'>{translate('Quản lý API key')}</Link>}
                 <Button href='/api/dataset-hub/v1/client/python' data-testid='profile-download-cli'>{translate('Tải CLI')}</Button>
             </Card>}
+            {user?.accountType !== 'annotator' && <McpTokensCard />}
             {user?.accountType !== 'annotator' && <details className='hub-profile-advanced' onToggle={(event) => setShowCvatTokens(event.currentTarget.open)}>
                 <summary data-testid='profile-cvat-tokens-toggle'>{translate('Nâng cao · Token API CVAT')}</summary>
                 <Typography.Paragraph type='secondary'>{translate('Token này dùng cho tích hợp trực tiếp API CVAT. CLI Dataset Hub dùng API key ở mục bên trên.')}</Typography.Paragraph>

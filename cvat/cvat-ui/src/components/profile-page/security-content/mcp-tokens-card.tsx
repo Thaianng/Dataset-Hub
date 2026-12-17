@@ -1,0 +1,117 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+import { formatMessage, translate } from 'i18n';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+    Alert, Button, Card, Input, List, Popconfirm, Space, Typography, message,
+} from 'antd';
+import {
+    McpTokenCreated, McpTokenList, createMcpToken, getMcpTokens, revokeMcpToken,
+} from 'components/dataset-hub/api/client';
+
+const when = (value: string): string => new Date(value).toLocaleString('vi-VN');
+
+function McpTokensCard(): JSX.Element | null {
+    const [state, setState] = useState<McpTokenList | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [label, setLabel] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [created, setCreated] = useState<McpTokenCreated | null>(null);
+
+    const load = useCallback((signal?: AbortSignal) => {
+        getMcpTokens(signal).then((value) => { setState(value); setError(null); })
+            .catch((reason: Error) => { if (!signal?.aborted) setError(reason.message); });
+    }, []);
+    useEffect(() => {
+        const controller = new AbortController();
+        load(controller.signal);
+        return () => controller.abort();
+    }, [load]);
+
+    if (state !== null && !state.eligible) return null;
+    const command = created ?
+        `claude mcp add --transport http dataset-hub ${created.mcp_url} --header "X-API-Key: ${created.token}"` : '';
+    return (
+        <Card title={translate('Token MCP tạm thời')} data-testid='profile-mcp-tokens'>
+            <Typography.Paragraph>
+                {formatMessage('Kết nối Claude với Dataset Hub để xem, review và gán nhãn job. Token chỉ mở được MCP, hết hạn sau {0} ngày và dùng đúng quyền của bạn.', [String(state?.lifetime_days ?? 7)])}
+            </Typography.Paragraph>
+            {error && <Alert type='error' showIcon message={error} />}
+            {created && (
+                <Alert
+                    type='success'
+                    showIcon
+                    data-testid='profile-mcp-token-created'
+                    message={translate('Token chỉ hiện một lần. Chạy lệnh này trong terminal để thêm vào Claude Code:')}
+                    description={(
+                        <Space direction='vertical' style={{ width: '100%' }}>
+                            <Typography.Paragraph code copyable={{ text: command }} style={{ wordBreak: 'break-all', margin: 0 }}>
+                                {command}
+                            </Typography.Paragraph>
+                            <Typography.Text type='secondary'>
+                                {formatMessage('Hết hạn lúc {0}. Không gửi token cho người khác.', [when(created.expires_at)])}
+                            </Typography.Text>
+                        </Space>
+                    )}
+                    closable
+                    onClose={() => setCreated(null)}
+                />
+            )}
+            <Space.Compact style={{ width: '100%', maxWidth: 520, margin: '12px 0' }}>
+                <Input
+                    value={label}
+                    maxLength={100}
+                    onChange={(event) => setLabel(event.target.value)}
+                    placeholder={translate('Tên gợi nhớ, ví dụ: Laptop công ty')}
+                    aria-label={translate('Tên token')}
+                />
+                <Button
+                    type='primary'
+                    loading={busy}
+                    data-testid='profile-mcp-token-create'
+                    disabled={state !== null && state.tokens.length >= state.max_active}
+                    onClick={() => {
+                        setBusy(true);
+                        createMcpToken(label.trim())
+                            .then((value) => { setCreated(value); setLabel(''); load(); })
+                            .catch((reason: Error) => message.error(reason.message))
+                            .finally(() => setBusy(false));
+                    }}
+                >
+                    {translate('Tạo token')}
+                </Button>
+            </Space.Compact>
+            <List
+                size='small'
+                locale={{ emptyText: translate('Chưa có token nào đang dùng') }}
+                dataSource={state?.tokens ?? []}
+                renderItem={(token) => (
+                    <List.Item actions={[
+                        <Popconfirm
+                            key='revoke'
+                            title={translate('Thu hồi token này? Claude dùng token này sẽ mất kết nối ngay.')}
+                            okText={translate('Thu hồi')}
+                            cancelText={translate('Huỷ')}
+                            onConfirm={() => revokeMcpToken(token.token_id).then(() => load())
+                                .catch((reason: Error) => message.error(reason.message))}
+                        >
+                            <Button danger size='small'>{translate('Thu hồi')}</Button>
+                        </Popconfirm>,
+                    ]}
+                    >
+                        <List.Item.Meta
+                            title={token.label || translate('Không tên')}
+                            description={formatMessage('Tạo {0} · hết hạn {1} · {2}', [when(token.created_at), when(token.expires_at),
+                                token.last_used_at ? formatMessage('dùng lần cuối {0}', [when(token.last_used_at)]) :
+                                    translate('chưa dùng')])}
+                        />
+                    </List.Item>
+                )}
+            />
+        </Card>
+    );
+}
+
+export default React.memo(McpTokensCard);
