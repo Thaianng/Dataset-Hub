@@ -47,6 +47,8 @@ def execute(request: Request, engagement_id: int) -> Response:
     values = body.validated_data
     engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
     require_reviewer(request, engagement)
+    from cvat.apps.dataset_hub.sprint_lock import require_engagement_unlocked
+    require_engagement_unlocked(request.user.pk, engagement)
     database = hub_application.state.storage.database
     lock = database.acquire_dataset_version_lock(engagement.dataset_id, LOCK_WAIT_SECONDS)
     if lock is None:

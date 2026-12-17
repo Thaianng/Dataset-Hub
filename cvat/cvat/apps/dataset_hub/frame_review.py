@@ -46,6 +46,16 @@ def require_complete_review(job: Job) -> None:
         raise CapacityConflict(f"Job #{job.pk}: {len(missing)}/{len(fingerprints)} images still require approval; review every image before acceptance")
 
 
+def require_acceptable_review(job: Job) -> None:
+    """Acceptance needs every image approved by the partner, except jobs handed over when their sprint ended:
+    those the acceptance pool fixes itself, so only open issues still block them."""
+    from cvat.apps.dataset_hub.sprint_lock import handed_over
+    if handed_over(job):
+        require_resolved_issues(job, set(annotation_fingerprints(job)))
+    else:
+        require_complete_review(job)
+
+
 def require_resolved_issues(job: Job, frames: set[int]) -> None:
     issues = list(job.issues.filter(frame__in=frames, resolved=False).values_list("id", "frame"))
     if issues:
@@ -62,7 +72,10 @@ def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> N
     decisions.delete()
     if frames:
         HubJobReview.objects.filter(job=job).delete()
-        Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new")
+        # A job handed over at sprint end is fixed in acceptance; it has no partner review to go back to.
+        from cvat.apps.engine.models import HubJobHandover
+        if not HubJobHandover.objects.filter(job=job).exists():
+            Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new")
 
 
 def reopen_job_return(job: Job, actor: int) -> None:

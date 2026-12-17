@@ -244,6 +244,11 @@ export default function PartnerSprints({
           {management && <Button icon={<EditOutlined />} data-testid="sprint-edit"
             onClick={() => openEditor(item)}>{translate("Chỉnh sửa")}</Button>}
         </div>
+        {item.locked && <Alert type="info" showIcon data-testid="sprint-locked" message={translate("Sprint đã khoá")}
+          description={item.handover ?
+            formatMessage("Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.",
+              [String(item.handover.jobs), dayjs(item.handover.at).format("HH:mm DD/MM/YYYY")]) :
+            translate("Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.")} />}
         <p>{formatMessage("{0} dataset đã giao", [String(item.engagements.length)])}</p>
         <div className="partner-sprint-datasets">{item.engagements.map((row) => <Tag key={row.id}>{row.name} · #{row.id}</Tag>)}</div>
       </div>

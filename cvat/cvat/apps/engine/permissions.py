@@ -1058,6 +1058,10 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
         from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
         if self.obj is not None and is_hub_admin(self.user_id):
             return PermissionResult(allow=True)
+        if self.obj is not None and not self.scope.startswith("view"):
+            from cvat.apps.dataset_hub.sprint_lock import task_locked
+            if task_locked(self.user_id, self.obj.segment.task_id):
+                return PermissionResult(allow=False)
         team = team_for_job(self.obj) if self.obj is not None else None
         if team is not None and self.user_id in [team.manager_id, *team.reviewers]:
             readable = self.scope in {"view", "view:annotations", "view:data", "view:metadata", "view:validation_layout"}
@@ -1260,6 +1264,10 @@ class CommentPermission(OpenPolicyAgentPermission):
             issue = self.obj.issue
         elif self.scope.startswith("create@"):
             issue = get_object_or_404(Issue, pk=self.issue_id)
+        if issue is not None and self.scope not in {"view", "list"}:
+            from cvat.apps.dataset_hub.sprint_lock import task_locked
+            if task_locked(self.user_id, issue.job.segment.task_id):
+                return PermissionResult(allow=False)
         if issue is not None:
             from cvat.apps.dataset_hub.issue_review import issue_role
             role = issue_role(issue.job, self.user_id)
@@ -1376,6 +1384,10 @@ class IssuePermission(OpenPolicyAgentPermission):
             job = self.obj.job
         elif self.scope.startswith("create@"):
             job = get_object_or_404(Job, pk=self.job_id)
+        if job is not None and self.scope not in {"view", "list"}:
+            from cvat.apps.dataset_hub.sprint_lock import task_locked
+            if task_locked(self.user_id, job.segment.task_id):
+                return PermissionResult(allow=False)
         if job is not None:
             from cvat.apps.dataset_hub.issue_review import issue_role
             role = issue_role(job, self.user_id)

@@ -21698,5 +21698,17 @@
     "Job đã nộp. Bạn mở lại được khi job được trả về để sửa.": {
         "vi": "Job đã nộp. Bạn mở lại được khi job được trả về để sửa.",
         "en": "This job is submitted. You can open it again when it is returned for fixes."
+    },
+    "Sprint đã khoá": {
+        "vi": "Sprint đã khoá",
+        "en": "Sprint locked"
+    },
+    "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.": {
+        "vi": "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.",
+        "en": "The partner can only view now. {0} unfinished jobs moved to acceptance at {1}."
+    },
+    "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.": {
+        "vi": "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.",
+        "en": "The partner can only view now. Unfinished jobs will move to acceptance within a few minutes."
     }
 }

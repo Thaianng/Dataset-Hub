@@ -255,6 +255,9 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
     with capacity_transaction():
         engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
         require_reviewer(request, engagement)
+        if request.method != "DELETE":
+            from cvat.apps.dataset_hub.sprint_lock import require_engagement_unlocked
+            require_engagement_unlocked(request.user.pk, engagement)
         if request.method == "PUT":
             from cvat.apps.dataset_hub.partner_scope import partner_membership
             member = partner_membership(request.user.pk)

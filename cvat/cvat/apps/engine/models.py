@@ -2199,3 +2199,24 @@ class HubAcceptanceSample(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["engagement", "reviewer_id", "closed_at"], name="hub_acceptance_sample_idx")]
+
+
+class HubSprintHandover(models.Model):
+    """One engagement handed to acceptance after its sprint ended; the worker acts once per pair."""
+
+    sprint = models.ForeignKey(HubPartnerSprint, on_delete=models.CASCADE, related_name="handovers")
+    engagement = models.ForeignKey(HubDatasetEngagement, on_delete=models.CASCADE, related_name="sprint_handovers")
+    job_ids = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sprint", "engagement"], name="hub_sprint_handover_unique")]
+
+
+class HubJobHandover(models.Model):
+    """A job moved to acceptance unfinished when its sprint ended: acceptance may complete it without partner approvals."""
+
+    job = models.OneToOneField(Job, on_delete=models.CASCADE, primary_key=True, related_name="hub_handover")
+    sprint = models.ForeignKey(HubPartnerSprint, on_delete=models.CASCADE, related_name="job_handovers")
+    previous_stage = models.CharField(max_length=32)
+    created_at = models.DateTimeField(auto_now_add=True)

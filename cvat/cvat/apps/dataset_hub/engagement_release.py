@@ -11,7 +11,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 
 from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
-from cvat.apps.dataset_hub.frame_review import require_complete_review
+from cvat.apps.dataset_hub.frame_review import require_acceptable_review
 from cvat.apps.dataset_hub.workforce_capacity import capacity_transaction
 from cvat.apps.engine.models import HubDatasetEngagement, Job
 from storage_api.cvat_sync import checkpoint_cvat, native_task_revision
@@ -66,7 +66,7 @@ def release_engagement(storage: StorageContext, engagement_id: int) -> None:
             if not jobs or any((job.stage, job.state) != ("acceptance", "completed") for job in jobs):
                 raise ConflictError("Jobs changed during publication; complete admin acceptance again")
             for job in jobs:
-                require_complete_review(job)
+                require_acceptable_review(job)
             revision = assert_checkpoint_current(storage, engagement.dataset_id)
             actor = storage.database.resolve_cvat_user(engagement.accepted_by) if engagement.accepted_by is not None else None
             if actor is None or not (actor.is_admin or get_user_model().objects.filter(pk=engagement.accepted_by, is_active=True, is_superuser=True).exists()):
