@@ -71,6 +71,6 @@ def test_freeze_route_keeps_every_guard(guard: str) -> None:
 
 def test_engagement_release_keeps_publication_guards() -> None:
     source = (ROOT / "engagement_release.py").read_text(encoding="utf-8")
-    for guard in ("try_acquire_dataset_version_lock", "active_prelabel_run_for_dataset", "checkpoint_cvat",
-                  "capacity_transaction", "require_complete_review", "assert_checkpoint_current"):
+    for guard in ("acquire_dataset_version_lock", "active_prelabel_run_for_dataset", "checkpoint_cvat",
+                  "capacity_transaction", "require_acceptable_review", "assert_checkpoint_current"):
         assert guard in source

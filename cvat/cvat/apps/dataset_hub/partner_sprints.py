@@ -54,10 +54,25 @@ class SprintDetail(serializers.ModelSerializer):
     partner_name = serializers.CharField(source="partner.name")
     engagements = serializers.SerializerMethodField()
     state = serializers.SerializerMethodField()
+    locked = serializers.SerializerMethodField()
+    handover = serializers.SerializerMethodField()
 
     class Meta:
         model = HubPartnerSprint
-        fields = ["id", "partner_id", "partner_name", "name", "starts_on", "ends_on", "engagements", "state"]
+        fields = ["id", "partner_id", "partner_name", "name", "starts_on", "ends_on", "engagements", "state",
+                  "locked", "handover"]
+
+    def get_locked(self, sprint: HubPartnerSprint) -> bool:
+        """Ended with no newer sprint covering its datasets: partner accounts are read-only on them."""
+        from cvat.apps.dataset_hub.sprint_lock import engagement_locked
+        today = self.context["today"]
+        return today > sprint.ends_on and any(engagement_locked(engagement.pk, today) for engagement in sprint.engagements.all())
+
+    def get_handover(self, sprint: HubPartnerSprint) -> dict[str, object] | None:
+        rows = list(sprint.handovers.all())
+        if not rows:
+            return None
+        return {"jobs": sum(len(row.job_ids) for row in rows), "at": max(row.created_at for row in rows).isoformat()}
 
     def get_engagements(self, sprint: HubPartnerSprint) -> list[dict[str, int | str]]:
         names = self.context["names"]
@@ -112,7 +127,7 @@ def sprints(request: Request) -> Response:
                 detail={"sprint_id": sprint.pk, **sprint_fields(sprint)})
         return Response({"id": sprint.pk}, status=status.HTTP_201_CREATED)
 
-    items = list(rows.prefetch_related("engagements").order_by("-starts_on", "-id"))
+    items = list(rows.prefetch_related("engagements", "handovers").order_by("-starts_on", "-id"))
     dataset_ids = {engagement.dataset_id for sprint in items for engagement in sprint.engagements.all()}
     names = {}
     if dataset_ids:

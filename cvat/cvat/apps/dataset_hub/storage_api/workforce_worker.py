@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 RELEASE_RETRY_SECONDS = 30
 RELEASE_RETRY_MAX_SECONDS = 120
 WORKER_LOCK = "dataset-hub:allocation-worker"
+HANDOVER_INTERVAL_SECONDS = 60
 
 
 def run_allocation(storage: StorageContext, stopped: Event) -> None:
@@ -22,6 +23,7 @@ def run_allocation(storage: StorageContext, stopped: Event) -> None:
 
     # A failing publication re-runs the CVAT checkpoint of every task; back off instead of every 5 seconds.
     retry_at: dict[int, tuple[float, float, str]] = {}
+    handover_at = 0.0
     # One allocator across every server process and pod: each pass takes the global capacity lock,
     # so extra copies only queue behind one another (and behind annotators' saves) on it.
     leader = WorkerLeader(storage.database, WORKER_LOCK)
@@ -33,6 +35,14 @@ def run_allocation(storage: StorageContext, stopped: Event) -> None:
                 close_old_connections()
                 from cvat.apps.dataset_hub.workforce_review import sync_project_managers
                 sync_project_managers()
+                if time.monotonic() >= handover_at:
+                    # Sprint ends are by date: checking once a minute is plenty.
+                    handover_at = time.monotonic() + HANDOVER_INTERVAL_SECONDS
+                    try:
+                        from cvat.apps.dataset_hub.sprint_lock import hand_over_ended_sprints
+                        hand_over_ended_sprints()
+                    except Exception:
+                        logger.exception("Sprint handover failed; retrying")
                 for engagement_id, recorded in HubDatasetEngagement.objects.filter(closed_at=None, released_version=None) \
                         .values_list("pk", "release_error"):
                     if stopped.is_set():

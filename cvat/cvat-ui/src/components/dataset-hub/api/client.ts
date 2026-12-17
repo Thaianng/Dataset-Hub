@@ -1858,6 +1858,8 @@ export type PartnerSprint = {
   id: number; partner_id: number; partner_name: string; name: string;
   starts_on: string; ends_on: string; engagements: { id: number; name: string }[];
   state: "upcoming" | "active" | "ended";
+  // Ended with no newer sprint: partner accounts are read-only and unfinished jobs went to acceptance.
+  locked: boolean; handover: { jobs: number; at: string } | null;
 };
 export type SprintDraft = Pick<PartnerSprint, "partner_id" | "name" | "starts_on" | "ends_on"> & { engagement_ids: number[] };
 
@@ -1868,7 +1870,8 @@ export async function getPartnerSprints(signal: AbortSignal): Promise<PartnerSpr
   if (!Array.isArray(rows) || rows.some((row) => (
     !row || !isId(row.id) || !isId(row.partner_id) || typeof row.name !== "string" || typeof row.partner_name !== "string" ||
     !isDate(row.starts_on) || !isDate(row.ends_on) || row.starts_on > row.ends_on ||
-    !["upcoming", "active", "ended"].includes(row.state) || !Array.isArray(row.engagements) ||
+    !["upcoming", "active", "ended"].includes(row.state) || !Array.isArray(row.engagements) || typeof row.locked !== "boolean" ||
+    (row.handover !== null && (!row.handover || !Number.isSafeInteger(row.handover.jobs) || typeof row.handover.at !== "string")) ||
     row.engagements.some((engagement) => !engagement || !isId(engagement.id) || typeof engagement.name !== "string")
   ))) {
     throw new Error(translate("Phản hồi danh sách Sprint không hợp lệ."));

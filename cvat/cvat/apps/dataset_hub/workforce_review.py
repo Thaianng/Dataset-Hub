@@ -235,11 +235,12 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     elif job.stage == "acceptance" and target == ("acceptance", "completed"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only the dataset manager may complete acceptance")
-        from cvat.apps.dataset_hub.frame_review import require_complete_review
-        require_complete_review(job)
+        from cvat.apps.dataset_hub.frame_review import require_acceptable_review
+        require_acceptable_review(job)
         from cvat.apps.engine.models import HubDatasetEngagement
         HubDatasetEngagement.objects.filter(dataset_id=team.dataset_id, closed_at=None).update(accepted_by=actor)
-        if not HubJobReview.objects.filter(job=job).exists():
+        from cvat.apps.dataset_hub.sprint_lock import handed_over
+        if not HubJobReview.objects.filter(job=job).exists() and not handed_over(job):
             raise CapacityConflict("Reviewer approval is missing or its reviewer left the team; return this job for review first")
     elif job.stage == "acceptance" and target == ("validation", "new"):
         if not can_review(team, job, actor):
@@ -248,6 +249,9 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
         from cvat.apps.dataset_hub.job_frames import relative_frames
         invalidate_reviews(job, relative_frames(job), actor, "Administrator requested another review")
         HubJobReview.objects.filter(job=job).delete()
+        # A returned job is partner work again: the next acceptance needs the partner's approvals.
+        from cvat.apps.engine.models import HubJobHandover
+        HubJobHandover.objects.filter(job=job).delete()
     elif stage == job.stage and stage in {"validation", "acceptance"} and state in {"new", "in progress"}:
         if not can_review(team, job, actor) or job.state == "completed":
             raise PermissionDenied("Only the reviewer for this stage may change review progress")
