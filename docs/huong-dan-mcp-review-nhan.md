@@ -23,17 +23,58 @@ email vào hạn mức gửi mail hằng ngày của Hub.
    - **API key cá nhân** `dh_...` do admin Hub cấp, dùng lâu dài.
 
    Claude chỉ thấy những dataset mà key của bạn được quyền xem.
-2. Gắn vào Claude Code (thay `dh_xxx` bằng token hoặc key của bạn):
+2. Gắn vào **Claude Code** (thay `dhmcp_xxx` bằng token hoặc key của bạn):
 
    ```bash
-   claude mcp add --transport http dataset-hub https://datahub.vts-ai.space/v1/mcp \
-     --header "X-API-Key: dh_xxx"
+   claude mcp add --scope user --transport http dataset-hub https://datahub.vts-ai.space/v1/mcp \
+     --header "X-API-Key: dhmcp_xxx"
    ```
 
-   Kiểm tra bằng `claude mcp list`. Dòng `dataset-hub` phải báo `✔ Connected`.
+   `--scope user` để dùng được ở mọi thư mục. Thiếu nó, server chỉ có trong đúng thư mục nơi bạn chạy lệnh,
+   mở Claude Code ở chỗ khác sẽ không thấy `dataset-hub`.
 
-   Claude Desktop cũng dùng được: khai báo server dùng HTTP với URL và header `X-API-Key` như trên.
-   Riêng connector của claude.ai bản web cần đăng nhập OAuth, nên hiện chưa gắn được.
+   Mở **phiên Claude Code mới**, rồi kiểm tra bằng `claude mcp list`. Dòng `dataset-hub` phải báo `✔ Connected`.
+
+3. Hoặc gắn vào app **Claude Desktop** (Windows, macOS). `claude mcp add` không cài vào Desktop, và Desktop
+   không gửi được header cho server từ xa, nên phải đi qua cầu nối `mcp-remote`:
+
+   - Cài [Node.js](https://nodejs.org) (bản LTS).
+   - Trong Claude Desktop mở **Settings → Developer → Edit Config**. File là
+     `%APPDATA%\Claude\claude_desktop_config.json` trên Windows,
+     `~/Library/Application Support/Claude/claude_desktop_config.json` trên macOS.
+   - Dán đoạn sau (nếu file đã có `mcpServers` thì thêm mục `dataset-hub` vào đó):
+
+     ```json
+     {
+       "mcpServers": {
+         "dataset-hub": {
+           "command": "npx",
+           "args": ["-y", "mcp-remote", "https://datahub.vts-ai.space/v1/mcp", "--header", "X-API-Key:dhmcp_xxx"]
+         }
+       }
+     }
+     ```
+
+     Viết `X-API-Key:dhmcp_xxx` liền, không dấu cách: trên Windows dấu cách làm tách sai tham số và mất header.
+     Khi tạo token, trang Hồ sơ hiện sẵn đoạn này với token của bạn trong mục "Dùng app Claude Desktop".
+   - Thoát hẳn Claude Desktop (cả biểu tượng ở khay hệ thống) rồi mở lại. Biểu tượng công cụ trong ô chat
+     phải có `dataset-hub`.
+
+   **claude.ai bản web** cần đăng nhập OAuth nên hiện chưa gắn được.
+
+### Không thấy dataset-hub hoặc Claude báo không tìm được
+
+| Dấu hiệu | Nguyên nhân thường gặp | Cách sửa |
+|---|---|---|
+| `claude mcp list` không có `dataset-hub` | Cài ở thư mục khác, không có `--scope user` | `claude mcp remove dataset-hub` rồi cài lại có `--scope user` |
+| Đã cài nhưng Claude không có tool | Phiên Claude cũ, chưa nạp server mới | Mở phiên Claude Code mới, hoặc thoát hẳn rồi mở lại Desktop |
+| Dùng claude.ai trên trình duyệt hoặc Desktop mà đã chạy `claude mcp add` | Lệnh đó chỉ cài cho Claude Code | Desktop: làm theo bước 3. Web: chưa hỗ trợ |
+| `dataset-hub` báo lỗi kết nối hoặc 401 | Token gõ thiếu, đã hết hạn 7 ngày hoặc đã bị thu hồi | Tạo token mới ở trang Hồ sơ rồi cài lại |
+| Desktop báo `npx` không tồn tại | Chưa cài Node.js | Cài Node.js rồi mở lại Desktop |
+| Tìm được dataset nhưng không thấy job hay dataset cần | Tài khoản không có quyền xem dataset đó | Nhờ admin hoặc chủ dataset thêm quyền |
+
+Vẫn không được thì gửi admin Hub kết quả `claude mcp list` (che token) và giờ thử. Server ghi lại mọi lần
+gọi, nên admin biết được request có tới Hub hay không.
 
 ## 2. Cách dùng
 

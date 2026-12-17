@@ -52,12 +52,15 @@ def prompts(facts: GuideFacts) -> list[str]:
 
 
 def install_command(facts: GuideFacts) -> str:
-    return f"claude mcp add --transport http dataset-hub {facts.mcp_url} --header \"X-API-Key: <API key của bạn>\""
+    return (f"claude mcp add --scope user --transport http dataset-hub {facts.mcp_url} "
+            "--header \"X-API-Key: <token MCP của bạn>\"")
 
 
-CLAUDE_INTRO = ("Claude xem ảnh và nhãn của job rồi liệt kê chỗ sai kèm link CVAT. Bạn cần cài Claude Code và có API key "
-    "Dataset Hub của riêng bạn (chưa có thì xin admin Hub; không đưa key cho người khác).")
-CLAUDE_CHECK = "Mở Claude Code, gõ /mcp: thấy dataset-hub ở trạng thái connected là xong."
+CLAUDE_INTRO = ("Claude xem ảnh và nhãn của job rồi liệt kê chỗ sai kèm link CVAT. Bạn cần cài Claude Code và một token "
+    "MCP của riêng bạn: vào Dataset Hub → Hồ sơ → Mật khẩu & API key, thẻ Token MCP tạm thời, bấm Tạo token "
+    "(token dùng 7 ngày; không đưa token cho người khác).")
+CLAUDE_CHECK = ("Mở phiên Claude Code mới, chạy claude mcp list: thấy dataset-hub báo Connected là xong. "
+    "Dùng app Claude Desktop thay cho Claude Code thì làm theo phần Claude Desktop hiện ngay dưới token vừa tạo.")
 CLAUDE_NOTES = ("Claude chỉ nhận hoặc trả job khi bạn nói rõ, và Claude Code hỏi bạn trước khi gửi. Claude có thể sai: "
     "đọc kết quả trước khi đồng ý. Ảnh được gửi lên Anthropic để Claude xem. Bạn chỉ nhận hoặc trả được job mình đang giữ.")
 

@@ -31,8 +31,18 @@ function McpTokensCard(): JSX.Element | null {
     }, [load]);
 
     if (state !== null && !state.eligible) return null;
-    const command = created ?
-        `claude mcp add --transport http dataset-hub ${created.mcp_url} --header "X-API-Key: ${created.token}"` : '';
+    const command = created ? 'claude mcp add --scope user --transport http dataset-hub ' +
+        `${created.mcp_url} --header "X-API-Key: ${created.token}"` : '';
+    // Claude Desktop takes no headers for remote servers; mcp-remote bridges them. No space after the colon:
+    // on Windows a space splits the argument and the header is lost.
+    const desktopConfig = created ? JSON.stringify({
+        mcpServers: {
+            'dataset-hub': {
+                command: 'npx',
+                args: ['-y', 'mcp-remote', created.mcp_url, '--header', `X-API-Key:${created.token}`],
+            },
+        },
+    }, null, 2) : '';
     return (
         <Card title={translate('Token MCP tạm thời')} data-testid='profile-mcp-tokens'>
             <Typography.Paragraph>
@@ -50,6 +60,18 @@ function McpTokensCard(): JSX.Element | null {
                             <Typography.Paragraph code copyable={{ text: command }} style={{ wordBreak: 'break-all', margin: 0 }}>
                                 {command}
                             </Typography.Paragraph>
+                            <Typography.Text type='secondary'>
+                                {translate('Sau đó mở phiên Claude Code mới và chạy "claude mcp list": dòng dataset-hub phải báo Connected.')}
+                            </Typography.Text>
+                            <details data-testid='profile-mcp-token-desktop'>
+                                <summary>{translate('Dùng app Claude Desktop thay cho Claude Code?')}</summary>
+                                <Typography.Paragraph type='secondary' style={{ margin: '8px 0' }}>
+                                    {translate('Cần cài Node.js. Trong Claude Desktop mở Settings → Developer → Edit Config, dán nội dung này vào file claude_desktop_config.json (gộp vào mcpServers nếu đã có), rồi thoát hẳn và mở lại app. claude.ai bản web chưa dùng được.')}
+                                </Typography.Paragraph>
+                                <Typography.Paragraph copyable={{ text: desktopConfig }} style={{ margin: 0 }}>
+                                    <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{desktopConfig}</pre>
+                                </Typography.Paragraph>
+                            </details>
                             <Typography.Text type='secondary'>
                                 {formatMessage('Hết hạn lúc {0}. Không gửi token cho người khác.', [when(created.expires_at)])}
                             </Typography.Text>

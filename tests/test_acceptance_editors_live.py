@@ -132,7 +132,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     preview = guide(1, {"recipient_ids": [users[2].pk, users[1].pk], "preview": True}, 200)
     assert preview["subject"] == "[Dataset Hub] Hướng dẫn nghiệm thu Editors fixture"
     assert f"/acceptance?engagement={engagement}" in preview["html"] and "/v1/mcp" in preview["html"]
-    assert f"Review job {editor_jobs[0].pk}" in preview["html"] and "X-API-Key: &lt;API key của bạn&gt;" in preview["html"]
+    assert f"Review job {editor_jobs[0].pk}" in preview["html"] and "X-API-Key: &lt;token MCP của bạn&gt;" in preview["html"] and "--scope user" in preview["html"]
     assert len(preview["missing_email"]) == 2
     assert "Chưa có email" in str(guide(1, {"recipient_ids": [users[2].pk]}, 400))
     for index in (1, 2):
