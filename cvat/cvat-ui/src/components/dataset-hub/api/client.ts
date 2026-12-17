@@ -2185,7 +2185,7 @@ export type AcceptanceSample = {
   passed: number; failed: number; pending: number;
 };
 export type AcceptanceReviewer = {
-  id: number; name: string; role: "admin" | "editor"; has_email: boolean;
+  id: number; name: string; role: "admin" | "editor"; has_email: boolean; auto_assign: boolean;
   open_jobs: number; open_images: number; completed_jobs: number;
 };
 export type AcceptanceDesk = {
@@ -2215,8 +2215,12 @@ export function previewAcceptanceGuide(id: number, recipients: number[]): Promis
 export function sendAcceptanceGuide(id: number, recipients: number[]): Promise<AcceptanceGuideSent> {
   return request(`${acceptancePath(id)}/guide`, { method: "POST", body: JSON.stringify({ recipient_ids: recipients }) });
 }
-export function saveAcceptancePool(id: number, reviewers: number[], autoAssign: boolean): Promise<AcceptanceDesk> {
-  return request(acceptancePath(id), { method: "PUT", body: JSON.stringify({ reviewers, auto_assign: autoAssign }) });
+export function saveAcceptancePool(
+  id: number, reviewers: number[], autoAssign: boolean, manualOnly: number[],
+): Promise<AcceptanceDesk> {
+  return request(acceptancePath(id), {
+    method: "PUT", body: JSON.stringify({ reviewers, auto_assign: autoAssign, manual_only: manualOnly }),
+  });
 }
 export function distributeAcceptance(
   id: number, mode: "equal" | "counts", counts: { user_id: number; jobs: number }[],

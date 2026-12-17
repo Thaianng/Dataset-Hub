@@ -2168,6 +2168,8 @@ class HubAcceptanceReviewer(models.Model):
     user_id = models.PositiveIntegerField()
     added_by = models.PositiveIntegerField()
     added_at = models.DateTimeField(auto_now_add=True)
+    # False: the member receives jobs only when an administrator transfers them, never from automatic routing.
+    auto_assign = models.BooleanField(default=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["engagement", "user_id"], name="hub_acceptance_reviewer_unique")]

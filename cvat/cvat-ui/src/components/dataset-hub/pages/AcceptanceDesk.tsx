@@ -5,7 +5,8 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Alert, Button, Empty, Input, InputNumber, Modal, Progress, Radio, Segmented, Select, Space, Switch, Table, Tag,
+  Alert, Button, Checkbox, Empty, Input, InputNumber, Modal, Progress, Radio, Segmented, Select, Space, Switch,
+  Table, Tag,
   type TableColumnsType,
 } from "antd";
 import {
@@ -126,6 +127,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [pool, setPool] = useState<number[]>([]);
   const [autoAssign, setAutoAssign] = useState(true);
+  const [manualOnly, setManualOnly] = useState<number[]>([]);
   const [mode, setMode] = useState<"equal" | "counts">("equal");
   const [shares, setShares] = useState<Record<number, number>>({});
   const [filter, setFilter] = useState<Filter>("mine");
@@ -144,8 +146,10 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
     if (data) {
       setPool(data.reviewers.map((reviewer) => reviewer.id));
       setAutoAssign(data.auto_assign);
+      setManualOnly(data.reviewers.filter((reviewer) => !reviewer.auto_assign).map((reviewer) => reviewer.id));
     }
-  }, [data?.engagement_id, data?.reviewers.map((reviewer) => reviewer.id).join(","), data?.auto_assign]);
+  }, [data?.engagement_id, data?.reviewers.map((reviewer) => `${reviewer.id}:${reviewer.auto_assign}`).join(","),
+    data?.auto_assign]);
   useEffect(() => { setSelected([]); setResults([]); }, [engagementId, filter]);
   useEffect(() => { setEditingPool(false); }, [engagementId]);
 
@@ -183,10 +187,14 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   const sampleJobs = filter === "mine" && selected.length ? mine.filter((job) => selected.includes(job.id)) : mine;
   const sampleImages = sampleJobs.reduce((sum, job) => sum + job.images, 0);
   const sampleSize = Math.min(sampleImages, 2000, Math.max(minimum, Math.ceil((sampleImages * percent) / 100)));
-  const heaviest = Math.max(1, ...(data?.reviewers ?? []).map((reviewer) => reviewer.open_jobs));
+  const heaviest = Math.max(1, ...(data?.reviewers ?? []).map((reviewer) => reviewer.open_images));
   const savedPool = data?.reviewers.map((reviewer) => reviewer.id) ?? [];
+  const savedManual = data?.reviewers.filter((reviewer) => !reviewer.auto_assign).map((reviewer) => reviewer.id) ?? [];
+  const manualInPool = manualOnly.filter((id) => pool.includes(id));
   const poolChanged = data !== undefined && (autoAssign !== data.auto_assign ||
-    pool.length !== savedPool.length || pool.some((id, index) => id !== savedPool[index]));
+    pool.length !== savedPool.length || pool.some((id, index) => id !== savedPool[index]) ||
+    manualInPool.length !== savedManual.length || manualInPool.some((id) => !savedManual.includes(id)));
+  const poolNames = new Map((data?.candidates ?? []).map((person) => [person.id, person.name]));
   const decided = (data?.completed_jobs ?? 0) + (data?.jobs.length ?? 0);
   const step = !sample ? 1 : sample.pending > 0 ? 2 : 3;
 
@@ -325,6 +333,12 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               value: person.id,
               label: person.role === "editor" ? formatMessage("{0} (quyền sửa dataset)", [person.name]) : person.name,
             }))} />
+          {pool.length > 0 && <fieldset className="acceptance-manual">
+            <legend>{translate("Chỉ nhận job được chuyển tay")}</legend>
+            <p>{translate("Người được chọn không nhận job tự chia hay \"Chia đều\"; họ chỉ có job khi bạn chuyển cho họ.")}</p>
+            <Checkbox.Group value={manualInPool} onChange={(value) => setManualOnly(value as number[])}
+              options={pool.map((id) => ({ value: id, label: poolNames.get(id) ?? `#${id}` }))} />
+          </fieldset>}
           <div className="acceptance-pool-footer">
             <Space><Switch checked={autoAssign} onChange={setAutoAssign} id="acceptance-auto" />
               <label htmlFor="acceptance-auto">{translate("Tự chia job mới vào nghiệm thu")}</label></Space>
@@ -332,10 +346,11 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               <Button onClick={() => {
                 setPool(savedPool);
                 setAutoAssign(data.auto_assign);
+                setManualOnly(savedManual);
                 setEditingPool(false);
               }}>{translate("Huỷ")}</Button>
               <Button type="primary" disabled={!poolChanged} loading={busy === "pool"} onClick={() => {
-                void run("pool", () => saveAcceptancePool(data.engagement_id, pool, autoAssign)).then((value) => {
+                void run("pool", () => saveAcceptancePool(data.engagement_id, pool, autoAssign, manualInPool)).then((value) => {
                   if (value) { store(value); setEditingPool(false); }
                 });
               }}>{translate("Lưu")}</Button>
@@ -343,20 +358,21 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
           </div>
         </div>}
         {data.reviewers.length > 0 ? <div className="acceptance-load-scroll"><table className="acceptance-load">
-          <thead><tr><th scope="col">{translate("Người nghiệm thu")}</th><th scope="col">{translate("Job đang giữ")}</th>
-            <th scope="col">{translate("Ảnh")}</th><th scope="col">{translate("Đã nghiệm thu")}</th>
+          <thead><tr><th scope="col">{translate("Người nghiệm thu")}</th><th scope="col">{translate("Ảnh đang giữ")}</th>
+            <th scope="col">{translate("Job đang giữ")}</th><th scope="col">{translate("Đã nghiệm thu")}</th>
             {mode === "counts" && <th scope="col">{translate("Nhận thêm")}</th>}</tr></thead>
           <tbody>{data.reviewers.map((reviewer) => <tr key={reviewer.id} data-me={reviewer.id === data.me || undefined}>
             <th scope="row"><span className="acceptance-person">
               <span className="acceptance-person-name">{reviewer.name}</span>
               {reviewer.id === data.me && <Tag className="acceptance-me" color="red">{translate("Bạn")}</Tag>}
               {reviewer.role === "editor" && <Tag>{translate("Quyền sửa dataset")}</Tag>}
+              {!reviewer.auto_assign && <Tag>{translate("Chỉ nhận job chuyển tay")}</Tag>}
             </span></th>
             <td><span className="acceptance-share">
               <span className="acceptance-share-bar" aria-hidden="true">
-                <span style={{ width: `${(reviewer.open_jobs / heaviest) * 100}%` }} /></span>
-              {count(reviewer.open_jobs)}</span></td>
-            <td>{count(reviewer.open_images)}</td>
+                <span style={{ width: `${(reviewer.open_images / heaviest) * 100}%` }} /></span>
+              {count(reviewer.open_images)}</span></td>
+            <td>{count(reviewer.open_jobs)}</td>
             <td>{count(reviewer.completed_jobs)}</td>
             {mode === "counts" && <td><InputNumber min={0} max={data.unassigned_jobs} value={shares[reviewer.id] ?? 0}
               aria-label={formatMessage("Số job giao thêm cho {0}", [reviewer.name])}
