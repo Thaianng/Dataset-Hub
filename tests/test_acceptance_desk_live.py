@@ -140,9 +140,18 @@ def test_acceptance_desk():
     assert state["unassigned_jobs"] == 0 and loads == {users[1].pk: 1, users[2].pk: 1}, state["reviewers"]
 
     # With routing on, the next job goes to an administrator of the pool on entering acceptance.
-    call(views.acceptance, 0, "put", {"reviewers": [users[1].pk, users[2].pk], "auto_assign": True}, 200, engagement_id=engagement)
+    # A member limited to transferred jobs is skipped by routing; leaving manual_only out keeps the setting.
+    pair = [users[1].pk, users[2].pk]
+    call(views.acceptance, 0, "put", {"reviewers": pair, "auto_assign": True, "manual_only": [users[5].pk]}, 400,
+        engagement_id=engagement)
+    state = call(views.acceptance, 0, "put", {"reviewers": pair, "auto_assign": True, "manual_only": [users[1].pk]}, 200,
+        engagement_id=engagement)
+    assert {row["id"]: row["auto_assign"] for row in state["reviewers"]} == {users[1].pk: False, users[2].pk: True}
+    state = call(views.acceptance, 0, "put", {"reviewers": pair, "auto_assign": True}, 200, engagement_id=engagement)
+    assert {row["id"]: row["auto_assign"] for row in state["reviewers"]} == {users[1].pk: False, users[2].pk: True}
     to_acceptance(jobs[2])
-    assert HubAcceptanceAssignment.objects.get(job=jobs[2]).reviewer_id in {users[1].pk, users[2].pk}
+    assert HubAcceptanceAssignment.objects.get(job=jobs[2]).reviewer_id == users[2].pk
+    call(views.acceptance, 0, "put", {"reviewers": pair, "auto_assign": True, "manual_only": []}, 200, engagement_id=engagement)
 
     holder = {job.pk: HubAcceptanceAssignment.objects.get(job=job).reviewer_id for job in jobs}
     first = next(job for job in jobs if holder[job.pk] == users[1].pk)

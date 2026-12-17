@@ -21710,5 +21710,17 @@
     "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.": {
         "vi": "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.",
         "en": "The partner can only view now. Unfinished jobs will move to acceptance within a few minutes."
+    },
+    "Chỉ nhận job được chuyển tay": {
+        "vi": "Chỉ nhận job được chuyển tay",
+        "en": "Takes transferred jobs only"
+    },
+    "Chỉ nhận job chuyển tay": {
+        "vi": "Chỉ nhận job chuyển tay",
+        "en": "Transferred jobs only"
+    },
+    "Người được chọn không nhận job tự chia hay \"Chia đều\"; họ chỉ có job khi bạn chuyển cho họ.": {
+        "vi": "Người được chọn không nhận job tự chia hay \"Chia đều\"; họ chỉ có job khi bạn chuyển cho họ.",
+        "en": "Selected people get no jobs from automatic routing or \"Split evenly\"; they only receive jobs you transfer to them."
     }
 }

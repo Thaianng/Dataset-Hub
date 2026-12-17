@@ -44,6 +44,10 @@
   border-radius: var(--radius-md); background: var(--color-primary-subtle);
 }
 .acceptance-pool-select { width: 100%; }
+.acceptance-manual { margin: 0; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); min-width: 0; }
+.acceptance-manual legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.acceptance-manual p { margin: 0 0 8px; color: var(--color-muted-foreground); font-size: 13px; }
+.acceptance-manual .ant-checkbox-group { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .acceptance-pool-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 
 /* Who holds what */

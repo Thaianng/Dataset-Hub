@@ -42,6 +42,8 @@ RETURN_PREFIX = "Nghiệm thu: "
 class Pool(serializers.Serializer):
     reviewers = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=100)
     auto_assign = serializers.BooleanField()
+    # Members who take jobs only by transfer; omitted keeps each member's current setting.
+    manual_only = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=100, required=False)
 
 
 class Share(serializers.Serializer):
@@ -115,6 +117,12 @@ def pool(engagement: HubDatasetEngagement) -> list[int]:
     return [user for user in stored_pool(engagement) if user in eligible]
 
 
+def auto_pool(engagement: HubDatasetEngagement) -> list[int]:
+    """Pool members who receive jobs from automatic routing and equal distribution."""
+    manual = set(HubAcceptanceReviewer.objects.filter(engagement=engagement, auto_assign=False).values_list("user_id", flat=True))
+    return [user for user in pool(engagement) if user not in manual]
+
+
 def require_desk_access(request: Request, engagement: HubDatasetEngagement) -> None:
     """Administrators run every desk; an eligible pool member works the desk of their engagement only."""
     from cvat.apps.dataset_hub.partner_views import administrator
@@ -138,9 +146,12 @@ def unassigned_jobs(engagement: HubDatasetEngagement, reviewers: list[int]):
 
 
 def open_loads(engagement: HubDatasetEngagement, reviewers: list[int]) -> Counter:
+    """Open images each reviewer holds; acceptance work is balanced by images, not by jobs."""
     loads = Counter({reviewer: 0 for reviewer in reviewers})
-    loads.update(HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=reviewers,
-        job__stage="acceptance", job__state__in=OPEN_STATES, job__hub_retired=False).values_list("reviewer_id", flat=True))
+    for reviewer, start, stop in HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=reviewers,
+            job__stage="acceptance", job__state__in=OPEN_STATES, job__hub_retired=False).values_list(
+            "reviewer_id", "job__segment__start_frame", "job__segment__stop_frame"):
+        loads[reviewer] += stop - start + 1
     return loads
 
 
@@ -158,11 +169,11 @@ def route_to_reviewer(job: Job, dataset_id, actor: int) -> None:
     engagement = HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None).first()
     if engagement is None or not engagement.acceptance_auto_assign:
         return
-    reviewers = pool(engagement)
-    if not reviewers:
-        return
     current = HubAcceptanceAssignment.objects.filter(job=job).first()
-    if current is not None and current.engagement_id == engagement.pk and current.reviewer_id in reviewers:
+    if current is not None and current.engagement_id == engagement.pk and current.reviewer_id in pool(engagement):
+        return
+    reviewers = auto_pool(engagement)
+    if not reviewers:
         return
     reviewer = least_loaded(open_loads(engagement, reviewers), reviewers)
     HubAcceptanceAssignment.objects.update_or_create(job=job, defaults={"engagement": engagement,
@@ -252,6 +263,7 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
     roles = {row["id"]: row["role"] for row in offered}
     reviewers = [user for user in stored_pool(engagement) if user in roles]
     emails = set(get_user_model().objects.filter(pk__in=reviewers).exclude(email="").values_list("pk", flat=True))
+    manual = set(HubAcceptanceReviewer.objects.filter(engagement=engagement, auto_assign=False).values_list("user_id", flat=True))
     jobs = list(acceptance_jobs(engagement).filter(state__in=OPEN_STATES).select_related("segment__task__data", "hub_acceptance")
         .order_by("updated_date", "pk"))
     validators = dict(HubJobReview.objects.filter(job__in=jobs).values_list("job_id", "reviewed_by"))
@@ -279,7 +291,8 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
         "superuser": request.user.is_superuser, "can_manage": administrator(request),
         "auto_assign": engagement.acceptance_auto_assign, "mail_ready": mail_configured(),
         "reviewers": [{"id": reviewer, "name": names.get(reviewer, str(reviewer)), "role": roles[reviewer],
-            "has_email": reviewer in emails, "open_jobs": loads[reviewer], "open_images": images[reviewer],
+            "has_email": reviewer in emails, "auto_assign": reviewer not in manual,
+            "open_jobs": loads[reviewer], "open_images": images[reviewer],
             "completed_jobs": completed[reviewer]} for reviewer in reviewers],
         "candidates": offered, "people": names,
         "unassigned_jobs": sum(row["reviewer"] is None for row in rows),
@@ -311,13 +324,19 @@ def acceptance(request: Request, engagement_id: int) -> Response:
             released = HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=removed,
                 job__stage="acceptance", job__state__in=OPEN_STATES).delete()[0]
             HubAcceptanceSample.objects.filter(engagement=engagement, reviewer_id__in=removed, closed_at=None).update(closed_at=timezone.now())
+            manual_only = draft.validated_data.get("manual_only")
+            if manual_only is not None:
+                if set(manual_only) - set(wanted):
+                    raise ValidationError("Only acceptance pool members can be limited to transferred jobs")
+                HubAcceptanceReviewer.objects.filter(engagement=engagement).update(auto_assign=True)
+                HubAcceptanceReviewer.objects.filter(engagement=engagement, user_id__in=manual_only).update(auto_assign=False)
             auto = draft.validated_data["auto_assign"]
             if engagement.acceptance_auto_assign != auto:
                 engagement.acceptance_auto_assign = auto
                 engagement.save(update_fields=["acceptance_auto_assign"])
             audit.record(request, "workflow", "acceptance.pool_changed", partner_id=engagement.partner_id,
                 target=f"engagement #{engagement.pk}", detail={"reviewers": {"before": before, "after": wanted},
-                    "released_jobs": released, "auto_assign": auto})
+                    "released_jobs": released, "auto_assign": auto, "manual_only": manual_only})
     return Response(desk(request, engagement))
 
 
@@ -333,14 +352,19 @@ def distribute(request: Request, engagement_id: int) -> Response:
         reviewers = pool(engagement)
         if not reviewers:
             raise CapacityConflict("Add acceptance administrators before distributing jobs")
-        jobs = list(unassigned_jobs(engagement, reviewers).values_list("pk", flat=True))
-        random.shuffle(jobs)
+        waiting = list(unassigned_jobs(engagement, reviewers).values_list("pk", "segment__start_frame", "segment__stop_frame"))
+        random.shuffle(waiting)
+        jobs = [job for job, _, _ in waiting]
         plan: list[tuple[int, int]] = []
         if values["mode"] == "equal":
-            loads = open_loads(engagement, reviewers)
-            for job in jobs:
-                reviewer = least_loaded(loads, reviewers)
-                loads[reviewer] += 1
+            sharing = auto_pool(engagement)
+            if not sharing:
+                raise CapacityConflict("Every pool member takes transferred jobs only; transfer jobs or enter shares instead")
+            loads = open_loads(engagement, sharing)
+            # Largest jobs first keeps the image totals close.
+            for job, start, stop in sorted(waiting, key=lambda row: row[1] - row[2]):
+                reviewer = least_loaded(loads, sharing)
+                loads[reviewer] += stop - start + 1
                 plan.append((job, reviewer))
         else:
             shares = {row["user_id"]: row["jobs"] for row in values["counts"] if row["jobs"]}
