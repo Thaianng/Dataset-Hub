@@ -4,6 +4,7 @@ from storage_api.ivp import IvpAuthenticationError, IvpError
 from storage_api.coder_client import CoderConnectionError
 from storage_api.openai_infer import InferError
 from storage_api.training_scripts import SYNC_TOKEN_PREFIX, resolve_sync_token, sync_token_allows
+from storage_api.mcp_tokens import MCP_TOKEN_PREFIX, resolve as resolve_mcp_token
 from storage_api.training_tokens import RUN_TOKEN_PREFIX, resolve_run_token, run_token_allows
 import hmac
 import logging
@@ -278,6 +279,14 @@ async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-
         if not run_token_allows(request.method, path, pairs):
             return JSONResponse(status_code=403, content={"detail": "training run token cannot access this path"})
         request.state.current_user = run_user
+        return await call_next(request)
+    if raw_key and raw_key.startswith(MCP_TOKEN_PREFIX):
+        mcp_user = resolve_mcp_token(storage.database._pool, raw_key)
+        if mcp_user is None:
+            return JSONResponse(status_code=401, content={"detail": "MCP token is invalid, expired or revoked"})
+        if path != "/v1/mcp":
+            return JSONResponse(status_code=403, content={"detail": "MCP tokens open the /v1/mcp endpoint only"})
+        request.state.current_user = mcp_user
         return await call_next(request)
     user_row = storage.database.resolve_api_key(hash_api_key(raw_key)) if raw_key else None
     if user_row is None:

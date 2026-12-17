@@ -2388,3 +2388,16 @@ BEGIN
                        'REFERENCES blobs (content_sha256) NOT VALID', link.tbl, link.conname);
     END LOOP;
 END $$;
+
+-- Token MCP tạm thời (7 ngày) do người dùng tự tạo: chỉ mở được /v1/mcp, thu hồi được.
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    token_id     UUID PRIMARY KEY,
+    user_id      UUID NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    token_hash   BYTEA NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    label        TEXT NOT NULL DEFAULT '' CHECK (char_length(label) <= 100),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    revoked_at   TIMESTAMPTZ,
+    last_used_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS mcp_tokens_user_idx ON mcp_tokens (user_id, created_at DESC);

@@ -2261,3 +2261,29 @@ export function returnSampleJob(id: number, sample: number, jobId: number): Prom
     method: "POST", body: JSON.stringify({ job_id: jobId }),
   });
 }
+
+// ── Temporary MCP tokens (profile page) ─────────────────────────────────────────────────────────────
+
+export type McpToken = {
+  token_id: string; label: string; created_at: string; expires_at: string; last_used_at: string | null;
+};
+export type McpTokenList = { eligible: boolean; lifetime_days: number; max_active: number; tokens: McpToken[] };
+export type McpTokenCreated = McpToken & { token: string; mcp_url: string };
+
+export function getMcpTokens(signal?: AbortSignal): Promise<McpTokenList> {
+  return request("/v1/me/mcp-tokens", { signal });
+}
+
+export function createMcpToken(label: string): Promise<McpTokenCreated> {
+  return request("/v1/me/mcp-tokens", { method: "POST", body: JSON.stringify({ label }) });
+}
+
+export async function revokeMcpToken(id: string): Promise<void> {
+  const apiKey = getStoredApiKey();
+  const response = await hubFetch(`/v1/me/mcp-tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {},
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, await responseErrorMessage(response));
+  }
+}
