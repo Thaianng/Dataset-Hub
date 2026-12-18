@@ -56,6 +56,9 @@ const MODIFIERS = new Set(['Meta', 'OS', 'Shift', 'Control', 'Alt']);
  * starts with it, the page has no use for it, and some browsers never set metaKey for it. The key is
  * tracked by name for the same reason. Bare PrintScreen, which Windows 11 binds to the Snipping Tool,
  * is captured by the system before the page hears anything.
+ *
+ * Ctrl+Shift+S opens the browser's own page capture (Edge Web Capture, Firefox Screenshots). Browsers hand
+ * that key to the page first, so it is cancelled there, the page is covered for a moment and it is reported.
  */
 export function watchCapture(
     view: Window, callbacks: CaptureCallbacks, notice: string, revealDelay = 800,
@@ -97,6 +100,14 @@ export function watchCapture(
             } else if (!MODIFIERS.has(event.key)) {
                 chordUsed = true;
             }
+            return;
+        }
+        if (event.ctrlKey && event.shiftKey && !event.altKey && (event.code === 'KeyS' || event.key.toLowerCase() === 's')) {
+            event.preventDefault();
+            event.stopPropagation();
+            hideNow();
+            callbacks.report('capture_shortcut');
+            revealLater();
             return;
         }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') {
