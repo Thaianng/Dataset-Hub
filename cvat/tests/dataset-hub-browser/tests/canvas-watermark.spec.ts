@@ -35,3 +35,60 @@ test('every account gets a tiled do-not-share watermark that names them and neve
   expect(result.svg).toContain('ann&#60;o&#62;&#38;&#34;tator');
   if (process.env.WATERMARK_SHOT) await page.locator('#stage').screenshot({ path: process.env.WATERMARK_SHOT });
 });
+
+test('capture shortcuts cover the page and are reported; app shortcuts and print are told apart', async ({ page }) => {
+  await page.goto('/auth/login');
+  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark.ts', import.meta.url), 'utf8'));
+  await page.evaluate(() => (document.body as HTMLElement).focus());
+  const result = await page.evaluate(async (code) => {
+    const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark');
+    URL.revokeObjectURL(moduleUrl);
+    const log: string[] = [];
+    const stop = model.watchCapture(window, {
+      hide: () => log.push('hide'), reveal: () => log.push('reveal'), report: (kind) => log.push(`report:${kind}`),
+    }, 'notice', 50);
+    const press = (type: 'keydown' | 'keyup', key: string, mods: KeyboardEventInit = {}) =>
+      window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...mods }));
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 120));
+    const steps: Record<string, string[]> = {};
+    const step = async (name: string, run: () => void) => { log.length = 0; run(); await wait(); steps[name] = [...log]; };
+    // Win+Shift+S: the system takes S, so only modifiers reach the page.
+    await step('system', () => { press('keydown', 'Meta', { metaKey: true }); press('keydown', 'Shift', { metaKey: true, shiftKey: true });
+      press('keyup', 'Shift', { metaKey: true }); press('keyup', 'Meta'); });
+    // Cmd+Shift+Z (redo) reaches the page: covered for a moment, not reported.
+    await step('redo', () => { press('keydown', 'Meta', { metaKey: true }); press('keydown', 'Shift', { metaKey: true, shiftKey: true });
+      press('keydown', 'z', { metaKey: true, shiftKey: true }); press('keyup', 'Shift', { metaKey: true }); press('keyup', 'Meta'); });
+    await step('printscreen', () => press('keyup', 'PrintScreen'));
+    let printBlocked = false;
+    await step('print', () => { printBlocked = !window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true })); });
+    await step('typing', () => { press('keydown', 'a'); press('keydown', 'S', { shiftKey: true }); });
+    stop();
+    await step('stopped', () => press('keyup', 'PrintScreen'));
+
+    const mark = document.createElement('div');
+    Object.assign(mark.style, { position: 'absolute', inset: '0', zIndex: '10', width: '100px', height: '100px' }, model.watermarkBackground(['a', 'b']));
+    document.body.append(mark);
+    const baseline = model.watermarkState(mark);
+    const same = model.watermarkState(mark) === baseline;
+    mark.style.opacity = '0';
+    const hiddenByOpacity = model.watermarkState(mark) !== baseline;
+    mark.style.opacity = '';
+    const sheet = document.createElement('style');
+    sheet.textContent = 'div { background-image: none !important; }';
+    document.head.append(sheet);
+    const hiddenBySheet = model.watermarkState(mark) !== baseline;
+    sheet.remove();
+    mark.remove();
+    const removed = model.watermarkState(mark) === null;
+    return { steps, printBlocked, same, hiddenByOpacity, hiddenBySheet, removed };
+  }, source);
+  expect(result.steps.system).toEqual(['hide', 'report:capture_shortcut', 'reveal']);
+  expect(result.steps.redo).toEqual(['hide', 'reveal']);
+  expect(result.steps.printscreen).toEqual(['hide', 'report:print_screen', 'reveal']);
+  expect(result.steps.print).toEqual(['report:print']);
+  expect(result.printBlocked).toBe(true);
+  expect(result.steps.typing).toEqual([]);
+  expect(result.steps.stopped).toEqual([]);
+  expect(result).toMatchObject({ same: true, hiddenByOpacity: true, hiddenBySheet: true, removed: true });
+});

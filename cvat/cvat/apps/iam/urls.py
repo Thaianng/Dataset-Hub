@@ -22,6 +22,7 @@ from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_
 from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password, update_own_email
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
+from cvat.apps.dataset_hub import capture_guard
 from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.frame_orientation import frame_orientation
 from cvat.apps.dataset_hub.work_notification_views import inbox, read_notification, read_inbox
@@ -138,6 +139,7 @@ urlpatterns = [
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/exports/<uuid:export_id>/download", dataset_zip_download),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples", dataset_examples.examples),
     path("dataset-hub/v1/cvat/jobs/<int:job_id>/example-library", dataset_examples.job_library),
+    path("dataset-hub/v1/cvat/jobs/<int:job_id>/capture-attempt", capture_guard.capture_attempt),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples/<str:content_hash>", dataset_examples.example),
     path("dataset-hub/v1/datasets/<uuid:dataset_id>/examples/<str:content_hash>/image", dataset_examples.example_image),
     path("dataset-hub/v1/profile/email", update_own_email),

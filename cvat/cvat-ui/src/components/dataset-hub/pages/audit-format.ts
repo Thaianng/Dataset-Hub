@@ -55,6 +55,7 @@ const actionLabels: Record<string, Message> = {
   "user.created": "Tạo tài khoản",
   "user.updated": "Sửa tài khoản",
   "user.email_changed": "Tự đổi email",
+  "screen.capture_attempt": "Thử chụp màn hình job",
   "user.disabled": "Khóa tài khoản",
   "user.api_key_rotated": "Cấp lại API key",
   "dataset.merged": "Gộp dataset",

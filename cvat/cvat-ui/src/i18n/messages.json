@@ -21814,5 +21814,17 @@
     "Tuyệt đối không chia sẻ tài liệu này": {
         "vi": "Tuyệt đối không chia sẻ tài liệu này",
         "en": "Do not share this document"
+    },
+    "Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.": {
+        "vi": "Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.",
+        "en": "The page's protection was changed. Reload the page to keep working."
+    },
+    "Nội dung tạm ẩn. Quay lại cửa sổ này để tiếp tục.": {
+        "vi": "Nội dung tạm ẩn. Quay lại cửa sổ này để tiếp tục.",
+        "en": "Content hidden for now. Return to this window to continue."
+    },
+    "Thử chụp màn hình job": {
+        "vi": "Thử chụp màn hình job",
+        "en": "Screen capture attempt in a job"
     }
 }
