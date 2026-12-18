@@ -29,8 +29,8 @@ from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.job_frames import image_count, image_count_fields, relative_frames
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
 from cvat.apps.engine.models import (
-    HubAcceptanceAssignment, HubAcceptanceReviewer, HubAcceptanceSample, HubDatasetEngagement, HubJobReview,
-    HubWorkNotification, Image, Job,
+    HubAcceptanceAssignment, HubAcceptanceReviewer, HubAcceptanceSample, HubAuditEvent, HubDatasetEngagement,
+    HubJobReview, HubWorkNotification, Image, Job,
 )
 
 OPEN_STATES = ("new", "in progress")
@@ -694,6 +694,37 @@ def return_held_job(job_id: int, actor: int, problems: list[dict[str, object]]) 
         audit.record(None, "workflow", "acceptance.returned", actor_id=actor, job_id=job_id, target=f"job #{job_id}",
             partner_id=engagement.partner_id if engagement else None,
             detail={"via": "mcp", "frames": sorted(notes), "notes": [text for texts in notes.values() for text in texts]})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def accepted(request: Request, engagement_id: int) -> Response:
+    """Jobs of the engagement already accepted: who accepted each, when, how and with what note.
+
+    The latest job.accepted audit row says who and how (a sample on the desk, MCP); a job accepted in CVAT
+    without one falls back to its holder and its last update time.
+    """
+    engagement = active_engagement(engagement_id)
+    require_desk_access(request, engagement)
+    rows = list(acceptance_jobs(engagement).filter(state="completed").order_by("pk").values_list(
+        "pk", "segment__task_id", "assignee_id", "updated_date", *image_count_fields()))
+    ids = [row[0] for row in rows]
+    events: dict[int, tuple[int | None, object, dict]] = {}
+    for job_id, actor, at, detail in HubAuditEvent.objects.filter(action="job.accepted", job_id__in=ids).order_by(
+            "at", "pk").values_list("job_id", "actor_id", "at", "detail"):
+        events[job_id] = (actor, at, detail or {})
+    holders = dict(HubAcceptanceAssignment.objects.filter(job_id__in=ids).values_list("job_id", "reviewer_id"))
+    validators = dict(HubJobReview.objects.filter(job_id__in=ids).values_list("job_id", "reviewed_by"))
+    jobs = []
+    for job_id, task_id, annotator, updated, *segment in rows:
+        actor, at, detail = events.get(job_id, (None, None, {}))
+        via = "mcp" if detail.get("via") == "mcp" else "sample" if "sample" in detail else "cvat"
+        jobs.append({"id": job_id, "task_id": task_id, "images": image_count(*segment), "annotator": annotator,
+            "validator": validators.get(job_id), "accepted_by": actor or holders.get(job_id),
+            "accepted_at": (at or updated).isoformat(), "via": via, "note": str(detail.get("note") or "")})
+    names = people({person for job in jobs for person in (job["annotator"], job["validator"], job["accepted_by"])
+        if person is not None})
+    return Response({"jobs": jobs, "people": names})
 
 
 @api_view(["POST"])

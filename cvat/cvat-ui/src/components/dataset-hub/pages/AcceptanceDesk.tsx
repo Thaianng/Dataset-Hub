@@ -23,11 +23,12 @@ import {
 import type { DatasetExportStatus } from "../api/types";
 import { useAuthenticatedThumbnail } from "../api/useAuthenticatedThumbnail";
 import AcceptanceGuideMail from "./AcceptanceGuideMail";
+import AcceptedJobs from "./AcceptedJobs";
 import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 import "./acceptance-desk.css";
 
 const ACCEPT_CHUNK = 10;
-type Filter = "mine" | "all" | "unassigned";
+type Filter = "mine" | "all" | "unassigned" | "accepted";
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -478,7 +479,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       </section>
 
       <section className="acceptance-panel">
-        <header><div><h2>{translate("Job chờ nghiệm thu")}</h2></div></header>
+        <header><div><h2>{translate(filter === "accepted" ? "Job đã nghiệm thu" : "Job chờ nghiệm thu")}</h2></div></header>
         <div className="acceptance-job-toolbar">
           <Space wrap>
             <Input.Search className="acceptance-job-search" data-testid="acceptance-job-search" allowClear
@@ -488,9 +489,10 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               { value: "mine", label: formatMessage("Của tôi ({0})", [count(mine.length)]) },
               { value: "all", label: formatMessage("Tất cả ({0})", [count(data.jobs.length)]) },
               { value: "unassigned", label: formatMessage("Chưa chia ({0})", [count(data.unassigned_jobs)]) },
+              { value: "accepted", label: formatMessage("Đã nghiệm thu ({0})", [count(data.completed_jobs)]) },
             ]} />
           </Space>
-          <Space wrap>
+          {filter !== "accepted" && <Space wrap>
             {selectable && selected.length > 0 && <span className="acceptance-muted" role="status">
               {formatMessage("Đã chọn {0} job", [count(selected.length)])}</span>}
             <Select className="acceptance-target" value={target ?? undefined} onChange={setTarget} allowClear
@@ -508,14 +510,14 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
                 translate("Tải job đã chọn")}</Button>
             <Button icon={<DownloadOutlined />} disabled={!mine.length || busy !== null || download !== null}
               onClick={() => { void startDownload(mine.map((job) => job.id)); }}>{formatMessage("Tải toàn bộ {0} job của tôi", [count(mine.length)])}</Button>
-          </Space>
+          </Space>}
         </div>
-        <Table<AcceptanceJob> rowKey="id" size="small" dataSource={jobs} columns={columns} loading={desk.isLoading}
+        {filter === "accepted" ? <AcceptedJobs engagementId={data.engagement_id} search={search} /> : <Table<AcceptanceJob> rowKey="id" size="small" dataSource={jobs} columns={columns} loading={desk.isLoading}
           scroll={{ x: "max-content" }}
           rowSelection={selectable ?
             { selectedRowKeys: selected, onChange: (keys) => setSelected(keys.map(Number)) } : undefined}
           pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false }}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={translate("Không có job")} /> }} />
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={translate("Không có job")} /> }} />}
       </section>
       {data.can_manage && <AcceptanceGuideMail desk={data} open={mailing} onClose={() => setMailing(false)} />}
     </>}
