@@ -33,7 +33,10 @@ HUB = BASE + "/dataset-hub/v1"
 def put_shapes(session: requests.Session, job: int, shapes: list[dict]) -> requests.Response:
     url = BASE + f"/jobs/{job}/annotations"
     for _ in range(10):
-        loaded = checked(session.get(url, timeout=30), 200)
+        loaded = session.get(url, timeout=30)
+        if loaded.status_code == 403:
+            return loaded  # an annotator cannot even open a job once it has left the annotation stage
+        checked(loaded, 200)
         guards = {"X-Hub-Generation": loaded.headers["X-Hub-Generation"], "X-Hub-Assignment": loaded.headers["X-Hub-Assignment"]}
         saved = session.put(url, headers=guards, json={"version": 0, "tags": [], "tracks": [], "shapes": shapes}, timeout=30)
         if saved.status_code != 409:
