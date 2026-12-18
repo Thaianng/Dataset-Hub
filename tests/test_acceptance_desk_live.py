@@ -213,6 +213,14 @@ def test_acceptance_desk():
         assert (job.stage, job.state) == ("acceptance", "completed")
     assert HubDatasetEngagement.objects.get(pk=engagement).accepted_by == users[2].pk
 
+    # The accepted list names who accepted each job and how; the open list no longer shows them.
+    call(views.accepted, 3, "get", {}, 403, engagement_id=engagement)
+    done = call(views.accepted, 1, "get", {}, 200, engagement_id=engagement)
+    assert [row["id"] for row in done["jobs"]] == sorted([jobs[0].pk, jobs[2].pk])
+    assert {row["accepted_by"] for row in done["jobs"]} == {users[2].pk} and {row["via"] for row in done["jobs"]} == {"sample"}
+    assert all(row["images"] == 2 and row["annotator"] == users[3].pk and row["validator"] == users[4].pk for row in done["jobs"])
+    assert done["people"][users[2].pk] and not {jobs[0].pk, jobs[2].pk} & {row["id"] for row in desk(2)["jobs"]}
+
     # The failed job returns to validation with the sampled image rejected under the administrator's note.
     call(views.return_job, 2, "post", {"job_id": jobs[0].pk}, 409, engagement_id=engagement, sample_id=sample["id"])
     call(views.return_job, 2, "post", {"job_id": jobs[1].pk}, 200, engagement_id=engagement, sample_id=sample["id"])

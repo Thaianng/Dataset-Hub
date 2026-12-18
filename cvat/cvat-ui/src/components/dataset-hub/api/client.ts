@@ -2195,6 +2195,15 @@ export type AcceptanceDesk = {
   unassigned_jobs: number; completed_jobs: number; jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
 };
 export type AcceptanceResult = { job: number; ok: boolean; error: string | null };
+export type AcceptedJob = {
+  id: number; task_id: number; images: number; annotator: number | null; validator: number | null;
+  accepted_by: number | null; accepted_at: string; via: "sample" | "mcp" | "cvat"; note: string;
+};
+export function getAcceptedJobs(
+  id: number, signal: AbortSignal,
+): Promise<{ jobs: AcceptedJob[]; people: Record<string, string> }> {
+  return request(`/v1/engagements/${id}/acceptance/accepted`, { signal });
+}
 const acceptancePath = (id: number): string => `/v1/engagements/${id}/acceptance`;
 export function getAcceptanceDesk(id: number, signal: AbortSignal): Promise<AcceptanceDesk> {
   return request(acceptancePath(id), { signal });

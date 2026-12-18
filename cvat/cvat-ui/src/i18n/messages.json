@@ -21834,5 +21834,33 @@
     "Mã job, vd 1493, 1443": {
         "vi": "Mã job, vd 1493, 1443",
         "en": "Job id, e.g. 1493, 1443"
+    },
+    "Claude (MCP)": {
+        "vi": "Claude (MCP)",
+        "en": "Claude (MCP)"
+    },
+    "Trên CVAT": {
+        "vi": "Trên CVAT",
+        "en": "In CVAT"
+    },
+    "Nghiệm thu lúc": {
+        "vi": "Nghiệm thu lúc",
+        "en": "Accepted at"
+    },
+    "Cách nghiệm thu": {
+        "vi": "Cách nghiệm thu",
+        "en": "Accepted via"
+    },
+    "{0} job · {1} ảnh đã nghiệm thu": {
+        "vi": "{0} job · {1} ảnh đã nghiệm thu",
+        "en": "{0} jobs · {1} images accepted"
+    },
+    "Chưa có job nào được nghiệm thu": {
+        "vi": "Chưa có job nào được nghiệm thu",
+        "en": "No job accepted yet"
+    },
+    "Đã nghiệm thu ({0})": {
+        "vi": "Đã nghiệm thu ({0})",
+        "en": "Accepted ({0})"
     }
 }
