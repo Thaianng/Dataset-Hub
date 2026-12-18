@@ -51,11 +51,21 @@ const MODIFIERS = new Set(['Meta', 'OS', 'Shift', 'Control', 'Alt']);
  * page before the chord ends, the system took it, and the attempt is reported. PrintScreen is covered and
  * reported, and the clipboard is overwritten with the notice. Losing focus (a capture tool opening, another
  * window) covers the page too, without a report.
+ *
+ * On Windows the Windows key alone covers the page: every Windows capture shortcut but bare PrintScreen
+ * starts with it, the page has no use for it, and some browsers never set metaKey for it. The key is
+ * tracked by name for the same reason. Bare PrintScreen, which Windows 11 binds to the Snipping Tool,
+ * is captured by the system before the page hears anything.
  */
-export function watchCapture(view: Window, callbacks: CaptureCallbacks, notice: string, revealDelay = 800): () => void {
+export function watchCapture(
+    view: Window, callbacks: CaptureCallbacks, notice: string, revealDelay = 800,
+    platform: string = view.navigator.userAgent,
+): () => void {
+    const windows = /Windows/i.test(platform);
     let timer: number | undefined;
     let chord = false;
     let chordUsed = false;
+    let metaHeld = false;
     const hideNow = (): void => {
         view.clearTimeout(timer);
         callbacks.hide();
@@ -63,7 +73,7 @@ export function watchCapture(view: Window, callbacks: CaptureCallbacks, notice: 
     const revealLater = (): void => {
         view.clearTimeout(timer);
         timer = view.setTimeout(() => {
-            if (!chord && view.document.hasFocus() && !view.document.hidden) callbacks.reveal();
+            if (!chord && !metaHeld && view.document.hasFocus() && !view.document.hidden) callbacks.reveal();
         }, revealDelay);
     };
     const endChord = (): void => {
@@ -75,7 +85,11 @@ export function watchCapture(view: Window, callbacks: CaptureCallbacks, notice: 
             hideNow();
             return;
         }
-        if (event.metaKey && event.shiftKey) {
+        if (event.key === 'Meta' || event.key === 'OS') {
+            metaHeld = true;
+            if (windows) hideNow();
+        }
+        if ((event.metaKey || metaHeld) && event.shiftKey) {
             if (!chord) {
                 chord = true;
                 chordUsed = false;
@@ -99,14 +113,19 @@ export function watchCapture(view: Window, callbacks: CaptureCallbacks, notice: 
             revealLater();
             return;
         }
-        if (chord && !(event.metaKey && event.shiftKey)) {
+        const metaReleased = event.key === 'Meta' || event.key === 'OS';
+        if (metaReleased) metaHeld = false;
+        if (chord && !((event.metaKey || metaHeld) && event.shiftKey)) {
             endChord();
+            revealLater();
+        } else if (windows && metaReleased) {
             revealLater();
         }
     };
     const onBlur = (): void => {
         hideNow();
         endChord();
+        metaHeld = false;
     };
     const onVisibility = (): void => {
         if (view.document.hidden) hideNow();
