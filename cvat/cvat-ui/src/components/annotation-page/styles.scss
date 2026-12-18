@@ -422,6 +422,15 @@
     }
 }
 
+.cvat-canvas-watermark {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    user-select: none;
+    background-repeat: repeat;
+}
+
 .cvat-canvas-image-setups-trigger {
     position: absolute;
     background: $background-color-2;

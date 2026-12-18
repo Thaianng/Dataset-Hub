@@ -21810,5 +21810,9 @@
     "Bảng này có bảng con. Chọn từng bảng con trong danh sách để sửa ô; muốn đổi cấu trúc bảng ngoài thì sửa HTML ở chế độ Raw.": {
         "vi": "Bảng này có bảng con. Chọn từng bảng con trong danh sách để sửa ô; muốn đổi cấu trúc bảng ngoài thì sửa HTML ở chế độ Raw.",
         "en": "This table holds inner tables. Pick each inner table from the list to edit its cells; change the outer table's structure as HTML in Raw view."
+    },
+    "Tuyệt đối không chia sẻ tài liệu này": {
+        "vi": "Tuyệt đối không chia sẻ tài liệu này",
+        "en": "Do not share this document"
     }
 }
