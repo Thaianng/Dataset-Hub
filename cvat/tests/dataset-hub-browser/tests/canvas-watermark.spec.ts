@@ -62,6 +62,9 @@ test('capture shortcuts cover the page and are reported; app shortcuts and print
     await step('printscreen', () => press('keyup', 'PrintScreen'));
     let printBlocked = false;
     await step('print', () => { printBlocked = !window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true })); });
+    let captureBlocked = false;
+    await step('browser capture', () => { captureBlocked = !window.dispatchEvent(new KeyboardEvent('keydown', { key: 'S', code: 'KeyS',
+      ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); });
     await step('typing', () => { press('keydown', 'a'); press('keydown', 'S', { shiftKey: true }); });
     stop();
     await step('stopped', () => press('keyup', 'PrintScreen'));
@@ -81,13 +84,15 @@ test('capture shortcuts cover the page and are reported; app shortcuts and print
     sheet.remove();
     mark.remove();
     const removed = model.watermarkState(mark) === null;
-    return { steps, printBlocked, same, hiddenByOpacity, hiddenBySheet, removed };
+    return { steps, printBlocked, captureBlocked, same, hiddenByOpacity, hiddenBySheet, removed };
   }, source);
   expect(result.steps.system).toEqual(['hide', 'report:capture_shortcut', 'reveal']);
   expect(result.steps.redo).toEqual(['hide', 'reveal']);
   expect(result.steps.printscreen).toEqual(['hide', 'report:print_screen', 'reveal']);
   expect(result.steps.print).toEqual(['report:print']);
   expect(result.printBlocked).toBe(true);
+  expect(result.steps['browser capture']).toEqual(['hide', 'report:capture_shortcut', 'reveal']);
+  expect(result.captureBlocked).toBe(true);
   expect(result.steps.typing).toEqual([]);
   expect(result.steps.stopped).toEqual([]);
   expect(result).toMatchObject({ same: true, hiddenByOpacity: true, hiddenBySheet: true, removed: true });
@@ -121,6 +126,10 @@ test('on Windows the Windows key alone covers the page, even when the browser le
       // On a Mac, Cmd alone (Cmd+C, Cmd+Z) leaves the page alone.
       macCmd: await run(mac, [['keydown', 'Meta', { metaKey: true }], ['keydown', 'c', { metaKey: true }],
         ['keyup', 'c', { metaKey: true }], ['keyup', 'Meta']]),
+      // Ctrl+Shift+S opens Edge Web Capture or Firefox Screenshots: cancelled, covered and reported.
+      browserCapture: await run(windows, [['keydown', 'Control', { ctrlKey: true }],
+        ['keydown', 'S', { ctrlKey: true, shiftKey: true, code: 'KeyS' }], ['keyup', 'S', { ctrlKey: true, shiftKey: true }],
+        ['keyup', 'Control']]),
       // Ctrl shortcuts on Windows are untouched.
       winCtrl: await run(windows, [['keydown', 'Control', { ctrlKey: true }], ['keydown', 'z', { ctrlKey: true }],
         ['keyup', 'z', { ctrlKey: true }], ['keyup', 'Control']]),
@@ -131,4 +140,5 @@ test('on Windows the Windows key alone covers the page, even when the browser le
   expect(result.winAlone).toEqual(['hide', 'reveal']);
   expect(result.macCmd).toEqual([]);
   expect(result.winCtrl).toEqual([]);
+  expect(result.browserCapture).toEqual(['hide', 'report:capture_shortcut', 'reveal']);
 });
