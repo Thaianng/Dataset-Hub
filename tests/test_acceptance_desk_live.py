@@ -38,6 +38,29 @@ def storage_context() -> StorageContext:
     return StorageContext(settings, database, s3, iceberg)
 
 
+def test_image_count_matches_segment_membership():
+    """Acceptance balancing reads image counts from columns; they must equal the frames CVAT puts in each job."""
+    from cvat.apps.dataset_hub.job_frames import image_count, image_count_fields, relative_frames
+
+    owner = get_user_model().objects.create_user(username=f"image-count-{uuid4().hex[:10]}")
+    cases = [  # (data start, data stop, frame filter, [(segment type, start, stop, frames)])
+        (0, 9, "", [("range", 0, 3, []), ("range", 8, 12, []), ("specific_frames", 0, 9, [1, 3, 3, 5, 40])]),
+        (1, 19, "step=2", [("range", 0, 4, []), ("range", 7, 12, []), ("specific_frames", 0, 9, [1, 3, 4, 7, 19, 21])]),
+    ]
+    jobs = []
+    for data_start, data_stop, frame_filter, segments in cases:
+        data = Data.objects.create(size=data_stop + 1, start_frame=data_start, stop_frame=data_stop, frame_filter=frame_filter,
+            image_quality=100, chunk_size=2)
+        task = Task.objects.create(name="image count", owner=owner, data=data, mode="annotation", media_type="image")
+        made = Segment.objects.bulk_create([Segment(task=task, type=kind, start_frame=start, stop_frame=stop, frames=frames)
+            for kind, start, stop, frames in segments])
+        jobs += [Job.objects.create(segment=segment, type="annotation", stage="acceptance", state="new") for segment in made]
+    counted = {pk: image_count(*segment) for pk, *segment in
+        Job.objects.filter(pk__in=[job.pk for job in jobs]).values_list("pk", *image_count_fields())}
+    expected = {job.pk: len(relative_frames(Job.objects.select_related("segment__task__data").get(pk=job.pk))) for job in jobs}
+    assert counted == expected and sorted(expected.values()) != [4] * len(jobs), (counted, expected)
+
+
 def test_acceptance_desk():
     from django.conf import settings as django_settings
     assert django_settings.DATABASES["default"]["NAME"] == "partner_review_cvat_test"
@@ -138,6 +161,9 @@ def test_acceptance_desk():
     state = call(views.distribute, 0, "post", {"mode": "equal"}, 200, engagement_id=engagement)
     loads = {row["id"]: row["open_jobs"] for row in state["reviewers"]}
     assert state["unassigned_jobs"] == 0 and loads == {users[1].pk: 1, users[2].pk: 1}, state["reviewers"]
+    # Balancing counts the images the desk shows, not the segment's frame range.
+    assert views.open_loads(HubDatasetEngagement.objects.get(pk=engagement), [users[1].pk, users[2].pk]) == {
+        row["id"]: row["open_images"] for row in state["reviewers"]} == {users[1].pk: 2, users[2].pk: 2}
 
     # With routing on, the next job goes to an administrator of the pool on entering acceptance.
     # A member limited to transferred jobs is skipped by routing; leaving manual_only out keeps the setting.

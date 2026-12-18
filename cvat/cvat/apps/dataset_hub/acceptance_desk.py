@@ -26,7 +26,7 @@ from rest_framework.response import Response
 
 from storage_api.app import app as hub_application
 from cvat.apps.dataset_hub import audit
-from cvat.apps.dataset_hub.job_frames import relative_frames
+from cvat.apps.dataset_hub.job_frames import image_count, image_count_fields, relative_frames
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
 from cvat.apps.engine.models import (
     HubAcceptanceAssignment, HubAcceptanceReviewer, HubAcceptanceSample, HubDatasetEngagement, HubJobReview,
@@ -148,10 +148,10 @@ def unassigned_jobs(engagement: HubDatasetEngagement, reviewers: list[int]):
 def open_loads(engagement: HubDatasetEngagement, reviewers: list[int]) -> Counter:
     """Open images each reviewer holds; acceptance work is balanced by images, not by jobs."""
     loads = Counter({reviewer: 0 for reviewer in reviewers})
-    for reviewer, start, stop in HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=reviewers,
+    for reviewer, *segment in HubAcceptanceAssignment.objects.filter(engagement=engagement, reviewer_id__in=reviewers,
             job__stage="acceptance", job__state__in=OPEN_STATES, job__hub_retired=False).values_list(
-            "reviewer_id", "job__segment__start_frame", "job__segment__stop_frame"):
-        loads[reviewer] += stop - start + 1
+            "reviewer_id", *image_count_fields("job__")):
+        loads[reviewer] += image_count(*segment)
     return loads
 
 
@@ -161,7 +161,7 @@ def least_loaded(loads: Counter, reviewers: list[int]) -> int:
 
 
 def route_to_reviewer(job: Job, dataset_id, actor: int) -> None:
-    """Give a job entering acceptance to the pool member with the fewest open jobs.
+    """Give a job entering acceptance to the pool member with the fewest open images.
 
     Called by workforce_review.transition under the capacity lock. A job returning to acceptance goes back
     to the administrator who held it, if they are still in the pool.
@@ -352,9 +352,10 @@ def distribute(request: Request, engagement_id: int) -> Response:
         reviewers = pool(engagement)
         if not reviewers:
             raise CapacityConflict("Add acceptance administrators before distributing jobs")
-        waiting = list(unassigned_jobs(engagement, reviewers).values_list("pk", "segment__start_frame", "segment__stop_frame"))
+        waiting = [(job, image_count(*segment)) for job, *segment in
+            unassigned_jobs(engagement, reviewers).values_list("pk", *image_count_fields())]
         random.shuffle(waiting)
-        jobs = [job for job, _, _ in waiting]
+        jobs = [job for job, _ in waiting]
         plan: list[tuple[int, int]] = []
         if values["mode"] == "equal":
             sharing = auto_pool(engagement)
@@ -362,9 +363,9 @@ def distribute(request: Request, engagement_id: int) -> Response:
                 raise CapacityConflict("Every pool member takes transferred jobs only; transfer jobs or enter shares instead")
             loads = open_loads(engagement, sharing)
             # Largest jobs first keeps the image totals close.
-            for job, start, stop in sorted(waiting, key=lambda row: row[1] - row[2]):
+            for job, images in sorted(waiting, key=lambda row: -row[1]):
                 reviewer = least_loaded(loads, sharing)
-                loads[reviewer] += stop - start + 1
+                loads[reviewer] += images
                 plan.append((job, reviewer))
         else:
             shares = {row["user_id"]: row["jobs"] for row in values["counts"] if row["jobs"]}
