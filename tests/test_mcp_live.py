@@ -116,7 +116,7 @@ def test_mcp_review_flow():
     assert hello["protocolVersion"] == "2025-03-26" and "tools" in hello["capabilities"]
     tools = rpc(client, owner_key, "tools/list")["tools"]
     readers = {"find_datasets", "get_job", "list_images", "search_labels", "get_labels", "view_image", "list_rework",
-               "get_frame"}
+               "get_frame", "count_acceptance"}
     assert {item["name"] for item in tools} == readers | {"accept_job", "return_job", "save_labels"}
     assert all(item["annotations"]["readOnlyHint"] == (item["name"] in readers) for item in tools)
     prompt = rpc(client, owner_key, "prompts/get", {"name": "review_job", "arguments": {"job_id": str(job.pk)}})
@@ -257,6 +257,19 @@ def test_mcp_accept_and_return_jobs():
     tools = {item["name"]: item for item in rpc(client, keys[1], "tools/list")["tools"]}
     assert tools["accept_job"]["annotations"]["destructiveHint"] and not tools["accept_job"]["annotations"]["readOnlyHint"]
     assert tools["get_job"]["annotations"]["readOnlyHint"]
+
+    # count_acceptance gives the desk's numbers: both jobs open, held by users[1], none for users[2].
+    def counted(key, **args):
+        return json.loads(tool(client, key, "count_acceptance", args)["content"][0]["text"])
+    held = counted(keys[1], dataset_id=str(dataset))
+    [entry] = held["datasets"]
+    assert (held["open_jobs"], held["open_images"], held["accepted_images"]) == (2, 4, 0), held
+    assert entry["partner"] == partner_name and entry["dataset_name"] == "MCP decisions"
+    assert entry["holders"] == [{"name": users[1].username, "jobs": 2, "images": 4}] and entry["mine"] == {"jobs": 2, "images": 4}
+    assert entry["unassigned"] == {"jobs": 0, "images": 0}
+    assert counted(keys[2], dataset_id=str(dataset))["datasets"][0]["mine"] == {"jobs": 0, "images": 0}
+    everywhere = counted(keys[1])
+    assert next(item for item in everywhere["datasets"] if item["dataset_id"] == str(dataset)) == entry
     detail = json.loads(tool(client, keys[1], "get_job", {"job_id": jobs[0].pk})["content"][0]["text"])
     assert detail["stage"] == "acceptance" and detail["acceptance_holder"] == users[1].username and detail["labels_version"]
 
@@ -298,6 +311,8 @@ def test_mcp_accept_and_return_jobs():
     notice = HubWorkNotification.objects.filter(job=jobs[1], recipient_id=users[4].pk, kind=HubWorkNotification.Kind.FRAME_REJECTED).latest("pk")
     assert "frame 3: Missing total" in notice.message
     assert HubAuditEvent.objects.filter(action="acceptance.returned", job_id=jobs[1].pk, detail__via="mcp").exists()
+    after = counted(keys[1], dataset_id=str(dataset))
+    assert (after["open_images"], after["accepted_jobs"], after["accepted_images"]) == (0, 1, 2), after
 
     # list_rework shows the same rejected images the partner page counts, and who must act on them.
     from cvat.apps.dataset_hub.partner_statistics import engagement_image_statistics

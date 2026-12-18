@@ -11,6 +11,7 @@ holder of the job) and the same JobWriteSerializer transition as a decision made
 import base64
 import json
 import logging
+from collections import Counter
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -45,7 +46,7 @@ INSTRUCTIONS = (
     "accept_job and return_job decide an acceptance job: call them only when the user has asked for that "
     "decision on that job, never on your own initiative, and tell the user what you sent. "
     "To label or fix a frame call get_frame, then save_labels with the changes; save only what the user asked "
-    "for and report what you changed.")
+    "for and report what you changed. count_acceptance counts the images waiting for acceptance.")
 
 
 class ToolError(Exception):
@@ -85,6 +86,10 @@ class ListRework(Arguments):
     dataset_id: UUID
     job_ids: Annotated[list[int] | None, Field(max_length=500, description="Only these jobs; omit for the dataset")] = None
     limit: Annotated[int, Field(ge=1, le=1000, description="Most images to list")] = 300
+
+
+class CountAcceptance(Arguments):
+    dataset_id: Annotated[UUID | None, Field(description="Only this dataset; omit for every dataset this key can read")] = None
 
 
 class ListImages(Arguments):
@@ -382,6 +387,88 @@ def list_rework(request: Request, args: ListRework) -> list[dict[str, Any]]:
         "rejected_images": total, "listed_images": len(rows), "by_waiting_for": summary, "jobs": list(listed.values())})]
 
 
+def count_acceptance(request: Request, args: CountAcceptance) -> list[dict[str, Any]]:
+    """Images waiting for acceptance and already accepted, per dataset and per holder, as the acceptance desk counts them."""
+    from cvat.apps.dataset_hub.acceptance_desk import OPEN_STATES, people, pool
+    from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
+    from cvat.apps.dataset_hub.job_frames import relative_frames
+    from cvat.apps.engine.models import HubAcceptanceAssignment, HubDatasetEngagement, Job
+
+    storage = context(request)
+    if args.dataset_id is not None:
+        require_owner(storage, request, args.dataset_id, min_role="viewer")
+        jobs = dataset_annotation_jobs(storage.database, args.dataset_id)
+    else:
+        jobs = Job.objects.filter(type="annotation", hub_retired=False)
+    jobs = list(jobs.filter(stage="acceptance").select_related("segment__task__data").order_by("pk"))
+    datasets = storage.database.cvat_task_datasets(sorted({job.segment.task_id for job in jobs}))
+    readable: dict[UUID, bool] = {}
+
+    def can_read(dataset_id: UUID) -> bool:
+        if dataset_id not in readable:
+            try:
+                require_owner(storage, request, dataset_id, min_role="viewer")
+                readable[dataset_id] = True
+            except HTTPException:
+                readable[dataset_id] = False
+        return readable[dataset_id]
+
+    by_dataset: dict[UUID, list[Any]] = {}
+    for job in jobs:
+        row = datasets.get(job.segment.task_id)
+        if row is not None and can_read(row["dataset_id"]):
+            by_dataset.setdefault(row["dataset_id"], []).append(job)
+    engagements = {item.dataset_id: item for item in HubDatasetEngagement.objects.filter(
+        dataset_id__in=by_dataset, closed_at=None).select_related("partner")}
+    pools = {item.pk: set(pool(item)) for item in engagements.values()}
+    holders = {job_id: (engagement_id, reviewer) for job_id, engagement_id, reviewer in HubAcceptanceAssignment.objects.filter(
+        job_id__in=[job.pk for job in jobs]).values_list("job_id", "engagement_id", "reviewer_id")}
+    user = current_user(request)
+    me = storage.database.cvat_user_id(user.user_id) if user is not None else None
+    names = {row["task_id"]: row["pretty_name"] for row in datasets.values()}
+
+    report = []
+    total: Counter = Counter()
+    for dataset_id, members in by_dataset.items():
+        engagement = engagements.get(dataset_id)
+        counts: Counter = Counter()
+        held: dict[int | None, Counter] = {}
+        for job in members:
+            images = len(relative_frames(job))
+            if job.state == "completed":
+                counts["accepted_jobs"] += 1
+                counts["accepted_images"] += images
+                continue
+            if job.state not in OPEN_STATES:
+                continue
+            counts["open_jobs"] += 1
+            counts["open_images"] += images
+            # Same rule as the desk: a holder outside the current pool leaves the job unassigned.
+            engagement_id, reviewer = holders.get(job.pk, (None, None))
+            if engagement is None or engagement_id != engagement.pk or reviewer not in pools[engagement.pk]:
+                reviewer = None
+            bucket = held.setdefault(reviewer, Counter())
+            bucket["jobs"] += 1
+            bucket["images"] += images
+        total.update(counts)
+        named = people({reviewer for reviewer in held if reviewer is not None})
+        unassigned = held.pop(None, Counter())
+        entry = {"dataset_id": str(dataset_id), "dataset_name": names.get(members[0].segment.task_id),
+            "partner": engagement.partner.name if engagement is not None else None,
+            "open_jobs": counts["open_jobs"], "open_images": counts["open_images"],
+            "accepted_jobs": counts["accepted_jobs"], "accepted_images": counts["accepted_images"],
+            "unassigned": {"jobs": unassigned["jobs"], "images": unassigned["images"]},
+            "holders": sorted(({"name": named.get(reviewer, str(reviewer)), "jobs": bucket["jobs"],
+                "images": bucket["images"]} for reviewer, bucket in held.items()), key=lambda item: -item["images"])}
+        if me is not None:
+            mine = held.get(me, Counter())
+            entry["mine"] = {"jobs": mine["jobs"], "images": mine["images"]}
+        report.append(entry)
+    report.sort(key=lambda item: -item["open_images"])
+    return [json_text({"open_images": total["open_images"], "open_jobs": total["open_jobs"],
+        "accepted_images": total["accepted_images"], "accepted_jobs": total["accepted_jobs"], "datasets": report})]
+
+
 def job_frame(request: Request, job_id: int, frame: int):
     """The job, its dataset and the frame's image hash, after the caller's dataset read check."""
     from cvat.apps.dataset_hub.job_frames import relative_frames
@@ -511,6 +598,10 @@ TOOLS: dict[str, tuple[str, type[Arguments], Callable[[Request, Any], list[dict[
     "list_rework": (("Images whose latest review is a rejection (the partner page's 'Cần sửa' image count), grouped "
                      "by job, with who must act next (annotator, reviewer or acceptance), the reason and CVAT links."),
                     ListRework, list_rework),
+    "count_acceptance": (("Count images waiting for acceptance (open acceptance jobs) and already accepted, per dataset, "
+                          "with each holder's open jobs and images, the unassigned ones and yours ('mine'). "
+                          "Same numbers as the acceptance desk. Omit dataset_id for every dataset you can read."),
+                         CountAcceptance, count_acceptance),
     "get_frame": (("Live CVAT labels of one job frame: the image with numbered shapes, each shape's id, label, "
                    "points and attributes, and the labels and attribute values this job allows. Use before save_labels."),
                   GetFrame, get_frame),

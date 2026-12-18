@@ -85,6 +85,7 @@ Nói với Claude bằng lời thường, ví dụ:
 - `Job 12345 frame 7: số hoá đơn đã nhập đúng chưa?`
 - `Trong dataset label-30k, tìm ảnh có nhãn "Số tiền", rà 20 ảnh đầu`
 - `Label-30k còn những ảnh nào cần sửa, đang chờ ai?`
+- `Đang có bao nhiêu ảnh chờ nghiệm thu, tôi còn bao nhiêu?`
 
 Trong Claude Code còn có lệnh dựng sẵn `/mcp__dataset-hub__review_job`. Lệnh này hỏi số job, sau đó
 rà lần lượt từng ảnh theo checklist.
@@ -167,6 +168,7 @@ thêm khung mới, sửa khung theo `id` (đổi loại nhãn, toạ độ, thu�
 | `list_images` | Liệt kê ảnh của dataset |
 | `search_labels` | Tìm ảnh theo loại nhãn hoặc theo chữ trong nhãn |
 | `list_rework` | Các ảnh "Cần sửa" của dataset (khớp số trên trang đối tác), nhóm theo job: đang chờ annotator, reviewer hay nghiệm thu, ai cần làm, lý do |
+| `count_acceptance` | Đếm ảnh đang chờ nghiệm thu và đã nghiệm thu theo dataset (khớp tab Nghiệm thu): mỗi người giữ bao nhiêu job/ảnh, phần chưa giao, phần của bạn (`mine`); bỏ `dataset_id` để đếm mọi dataset bạn đọc được |
 | `get_frame` | Ảnh một frame của job với khung đánh số, `id` từng khung, nhãn, toạ độ, thuộc tính, và danh sách nhãn/giá trị thuộc tính job cho phép |
 | `save_labels` | Thêm (`add`), sửa theo `id` (`update`) hoặc xoá theo `id` (`delete`) khung của một frame, qua đường lưu của CVAT |
 | `accept_job` | Nhận một job đang nghiệm thu; cần `labels_version` lấy từ `get_job` |
