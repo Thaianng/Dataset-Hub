@@ -27,6 +27,8 @@ const actionLabels: Record<string, Message> = {
   "engagement.daily_report_sent": "Gửi thử báo cáo ngày",
   "engagement.jobs_requested": "Yêu cầu tạo job",
   "job.assigned": "Gán job",
+  "job.accepted": "Nghiệm thu job",
+  "acceptance.returned": "Trả job từ nghiệm thu",
   "quota.person_changed": "Đổi hạn mức cá nhân",
   "group.created": "Tạo nhóm",
   "group.updated": "Sửa nhóm",

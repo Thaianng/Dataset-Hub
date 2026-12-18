@@ -8,7 +8,7 @@ import {
 import { getAcceptedJobs, type AcceptedJob } from "../api/client";
 import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 
-const via = {
+export const acceptanceVia = {
   sample: "Mẫu kiểm tra",
   mcp: "Claude (MCP)",
   cvat: "Trên CVAT",
@@ -55,7 +55,7 @@ export default function AcceptedJobs({ engagementId, search }: { engagementId: n
     {
       title: translate("Cách nghiệm thu"),
       key: "via",
-      render: (_, job) => <Tag>{translate(via[job.via])}</Tag>,
+      render: (_, job) => <Tag>{translate(acceptanceVia[job.via])}</Tag>,
     },
     {
       title: translate("Ghi chú"),

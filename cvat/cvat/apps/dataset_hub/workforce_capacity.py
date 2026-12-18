@@ -98,7 +98,11 @@ def guard_job_capacity(
             actor = request.user.pk if request is not None else serializer.context.get("hub_actor_id")
             requested_assignee = "assignee" in values
             if serializer.context.get("hub_version_restore") is not True:
+                held_stage = instance.stage
                 values = transition(instance, values, actor)
+                if request is not None and held_stage == "acceptance" and values.get("stage", held_stage) != held_stage:
+                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
+                    record_cvat_return(request, instance, [])
             # A rejection keeps the annotator only while they have room; otherwise the job waits for allocation.
             returned = not requested_assignee and values.get("state") == "rejected" and values.get("assignee") is not None
             if values.get("state") in {"in progress", "completed", "rejected"} or values.get("stage") in {"validation", "acceptance"}:

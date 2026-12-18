@@ -245,9 +245,9 @@ def transition(job: "Job", values: dict[str, object], actor: int | None) -> dict
     elif job.stage == "acceptance" and target == ("validation", "new"):
         if not can_review(team, job, actor):
             raise PermissionDenied("Only a Hub administrator may request another review")
-        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        from cvat.apps.dataset_hub.frame_review import ANOTHER_REVIEW, invalidate_reviews
         from cvat.apps.dataset_hub.job_frames import relative_frames
-        invalidate_reviews(job, relative_frames(job), actor, "Administrator requested another review")
+        invalidate_reviews(job, relative_frames(job), actor, ANOTHER_REVIEW)
         HubJobReview.objects.filter(job=job).delete()
         # A returned job is partner work again: the next acceptance needs the partner's approvals.
         from cvat.apps.engine.models import HubJobHandover

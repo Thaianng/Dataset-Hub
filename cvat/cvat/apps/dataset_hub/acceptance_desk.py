@@ -26,6 +26,7 @@ from rest_framework.response import Response
 
 from storage_api.app import app as hub_application
 from cvat.apps.dataset_hub import audit
+from cvat.apps.dataset_hub.acceptance_returns import returned_jobs
 from cvat.apps.dataset_hub.job_frames import image_count, image_count_fields, relative_frames
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction
 from cvat.apps.engine.models import (
@@ -297,6 +298,7 @@ def desk(request: Request, engagement: HubDatasetEngagement) -> dict[str, object
         "candidates": offered, "people": names,
         "unassigned_jobs": sum(row["reviewer"] is None for row in rows),
         "completed_jobs": acceptance_jobs(engagement).filter(state="completed").count(),
+        "returned_jobs": returned_jobs(engagement).count(),
         "jobs": rows, "sample": sample_view(sample) if sample is not None else None}
 
 

@@ -10,6 +10,7 @@ from cvat.apps.dataset_hub.job_frames import relative_frames
 
 # Reason prefix of the decisions written when a reviewer returns a whole job at once.
 JOB_RETURN_PREFIX = "Trả cả job: "
+ANOTHER_REVIEW = "Administrator requested another review"
 
 
 def empty_annotation_fingerprint(generation: int) -> str:
@@ -63,7 +64,8 @@ def require_resolved_issues(job: Job, frames: set[int]) -> None:
             ", ".join(f"issue #{identifier} (frame {frame})" for identifier, frame in issues))
 
 
-def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> None:
+def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> bool:
+    """Drop the frames' decisions; True when that sent the job from acceptance back to validation."""
     decisions = HubFrameReview.objects.filter(job=job, frame__in=frames)
     HubFrameReviewEvent.objects.bulk_create([
         HubFrameReviewEvent(job=job, frame=row.frame, fingerprint=row.fingerprint,
@@ -75,7 +77,8 @@ def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> N
         # A job handed over at sprint end is fixed in acceptance; it has no partner review to go back to.
         from cvat.apps.engine.models import HubJobHandover
         if not HubJobHandover.objects.filter(job=job).exists():
-            Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new")
+            return bool(Job.objects.filter(pk=job.pk, stage="acceptance").update(stage="validation", state="new"))
+    return False
 
 
 def reopen_job_return(job: Job, actor: int) -> None:
