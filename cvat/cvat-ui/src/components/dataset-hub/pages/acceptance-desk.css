@@ -146,3 +146,4 @@
   .acceptance-person-name { white-space: normal; overflow-wrap: anywhere; }
   .acceptance-sample-buttons { margin-left: 0; }
 }
+.acceptance-job-search { width: 220px; max-width: 100%; }
