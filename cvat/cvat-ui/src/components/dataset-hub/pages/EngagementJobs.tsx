@@ -2,7 +2,7 @@ import { formatMessage, translate } from "i18n";
 import { intlLocale } from "i18n/language";
 import { useState, type Key } from "react";
 import {
-  Button, Empty, Grid, Select, Table, type TableColumnsType,
+  Button, Empty, Grid, Input, Select, Table, type TableColumnsType,
 } from "antd";
 import { AppstoreAddOutlined, ArrowRightOutlined, RetweetOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import { JobStatus } from "./PartnerStatus";
 import GroupJobBoard from "./GroupJobBoard";
+import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 
 type Props = {
   item: DatasetEngagement;
@@ -34,13 +35,16 @@ export default function EngagementJobs({
   const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
   const [filter, setFilter] = useState("all");
   const [assigneeFilter, setAssigneeFilter] = useState<number | "all" | "none">("all");
+  const [search, setSearch] = useState("");
+  const terms = jobSearchTerms(search);
   const [board, setBoard] = useState(false);
   const canAllocate = canManage && !item.closed && !item.released_version;
   const groups = item.groups.map((group) => ({ value: group.id, label: group.name }));
   const groupJobs = item.jobs.filter((job) => groupFilter === "all" ||
     (groupFilter === "none" ? job.group_id === null : job.group_id === groupFilter));
-  const groupRows = groupJobs.filter((job) => assigneeFilter === "all" ||
-    (assigneeFilter === "none" ? job.assignee_id === null : job.assignee_id === assigneeFilter));
+  const groupRows = groupJobs.filter((job) => (assigneeFilter === "all" ||
+    (assigneeFilter === "none" ? job.assignee_id === null : job.assignee_id === assigneeFilter)) &&
+    matchesJobSearch(job.id, terms));
   const assigned = (id: number | null): number => groupJobs.filter((job) => job.assignee_id === id).length;
   const assignees = [
     { value: "all" as const, label: `${translate("Tất cả người gán")} (${groupJobs.length})` },
@@ -49,7 +53,7 @@ export default function EngagementJobs({
       .sort((left, right) => left.name.localeCompare(right.name))
       .map((member) => ({ value: member.id, label: `${member.name} (${assigned(member.id)})` })),
   ];
-  const rows = groupRows.filter((job) => filter === "all" || job.stage === filter);
+  const rows = groupRows.filter((job) => filter === "all" || job.stage === filter).sort(byJobId);
   const stages = [
     ["all", "Tất cả"], ["annotation", "Gán nhãn / cần sửa"], ["validation", "Chờ review"], ["acceptance", "Nghiệm thu"],
   ] as const;
@@ -90,10 +94,20 @@ export default function EngagementJobs({
     </div>,
   }] : [
     {
-      title: translate("Job"), key: "job", width: 140, render: (_, job) => identity(job),
+      title: translate("Job"),
+      key: "job",
+      width: 140,
+      render: (_, job) => identity(job),
+      sorter: byJobId,
+      defaultSortOrder: "ascend",
+      sortDirections: ["ascend", "descend", "ascend"],
     },
     ...jobCounts.map(([key, label]) => ({
-      title: translate(label), key, align: "right" as const, render: (_: string, job: EngagementJob) => count(job, key),
+      title: translate(label),
+      key,
+      align: "right" as const,
+      render: (_: string, job: EngagementJob) => count(job, key),
+      sorter: (left: EngagementJob, right: EngagementJob) => (left[key] ?? -1) - (right[key] ?? -1),
     })),
     { title: translate("Trạng thái"), key: "status", render: (_, job) => <JobStatus job={job} /> },
     {
@@ -104,6 +118,12 @@ export default function EngagementJobs({
   return <section className="partner-jobs">
     <div className="partner-job-toolbar">
       <div className="partner-job-filters">
+        <div className="partner-filter-field">
+          <label htmlFor={`engagement-job-search-${item.id}`}>{translate("Tìm job")}</label>
+          <Input id={`engagement-job-search-${item.id}`} data-testid="engagement-job-search" allowClear
+            inputMode="numeric" placeholder={translate("Mã job, vd 1493, 1443")} value={search}
+            onChange={(event) => { setSearch(event.target.value); setSelection([]); }} />
+        </div>
         <div className="partner-filter-field">
           <label htmlFor={`engagement-stage-${item.id}`}>{translate("Trạng thái")}</label>
           <Select id={`engagement-stage-${item.id}`} data-testid="engagement-stage-filter" value={filter}

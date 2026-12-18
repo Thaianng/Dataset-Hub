@@ -21826,5 +21826,13 @@
     "Thử chụp màn hình job": {
         "vi": "Thử chụp màn hình job",
         "en": "Screen capture attempt in a job"
+    },
+    "Tìm job": {
+        "vi": "Tìm job",
+        "en": "Find job"
+    },
+    "Mã job, vd 1493, 1443": {
+        "vi": "Mã job, vd 1493, 1443",
+        "en": "Job id, e.g. 1493, 1443"
     }
 }

@@ -23,6 +23,7 @@ import {
 import type { DatasetExportStatus } from "../api/types";
 import { useAuthenticatedThumbnail } from "../api/useAuthenticatedThumbnail";
 import AcceptanceGuideMail from "./AcceptanceGuideMail";
+import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 import "./acceptance-desk.css";
 
 const ACCEPT_CHUNK = 10;
@@ -131,6 +132,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   const [mode, setMode] = useState<"equal" | "counts">("equal");
   const [shares, setShares] = useState<Record<number, number>>({});
   const [filter, setFilter] = useState<Filter>("mine");
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [target, setTarget] = useState<number | null>(null);
   const [percent, setPercent] = useState(5);
@@ -173,8 +175,12 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
   }
 
   const name = (id: number | null): string => (id === null ? "—" : data?.people[String(id)] ?? `#${id}`);
-  const jobs = useMemo(() => (data?.jobs ?? []).filter((job) => (
-    filter === "all" || (filter === "mine" ? job.reviewer === data?.me : job.reviewer === null))), [data, filter]);
+  const jobs = useMemo(() => {
+    const terms = jobSearchTerms(search);
+    return (data?.jobs ?? []).filter((job) => (
+      filter === "all" || (filter === "mine" ? job.reviewer === data?.me : job.reviewer === null)) &&
+      matchesJobSearch(job.id, terms)).sort(byJobId);
+  }, [data, filter, search]);
   const mine = (data?.jobs ?? []).filter((job) => job.reviewer === data?.me);
   const inPool = data?.reviewers.some((reviewer) => reviewer.id === data.me) ?? false;
   const sample = data?.sample ?? null;
@@ -246,9 +252,16 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       key: "job",
       render: (_, job) => <a href={`/tasks/${job.task_id}/jobs/${job.id}`} target="_blank"
         rel="noopener noreferrer">{`#${job.id}`}</a>,
+      sorter: byJobId,
+      defaultSortOrder: "ascend",
+      sortDirections: ["ascend", "descend", "ascend"],
     },
     {
-      title: translate("Ảnh"), dataIndex: "images", align: "right", render: (value: number) => count(value),
+      title: translate("Ảnh"),
+      dataIndex: "images",
+      align: "right",
+      render: (value: number) => count(value),
+      sorter: (left, right) => left.images - right.images,
     },
     { title: translate("Người gán nhãn"), key: "annotator", render: (_, job) => name(job.annotator) },
     { title: translate("Người kiểm duyệt"), key: "validator", render: (_, job) => name(job.validator) },
@@ -260,6 +273,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
     {
       title: translate("Vào nghiệm thu"),
       dataIndex: "updated",
+      sorter: (left, right) => left.updated.localeCompare(right.updated),
       render: (value: string) => new Date(value).toLocaleString(intlLocale, { dateStyle: "short", timeStyle: "short" }),
     },
     {
@@ -466,11 +480,16 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       <section className="acceptance-panel">
         <header><div><h2>{translate("Job chờ nghiệm thu")}</h2></div></header>
         <div className="acceptance-job-toolbar">
-          <Segmented<Filter> value={filter} onChange={setFilter} options={[
-            { value: "mine", label: formatMessage("Của tôi ({0})", [count(mine.length)]) },
-            { value: "all", label: formatMessage("Tất cả ({0})", [count(data.jobs.length)]) },
-            { value: "unassigned", label: formatMessage("Chưa chia ({0})", [count(data.unassigned_jobs)]) },
-          ]} />
+          <Space wrap>
+            <Input.Search className="acceptance-job-search" data-testid="acceptance-job-search" allowClear
+              inputMode="numeric" aria-label={translate("Tìm job")} placeholder={translate("Mã job, vd 1493, 1443")}
+              value={search} onChange={(event) => setSearch(event.target.value)} />
+            <Segmented<Filter> value={filter} onChange={setFilter} options={[
+              { value: "mine", label: formatMessage("Của tôi ({0})", [count(mine.length)]) },
+              { value: "all", label: formatMessage("Tất cả ({0})", [count(data.jobs.length)]) },
+              { value: "unassigned", label: formatMessage("Chưa chia ({0})", [count(data.unassigned_jobs)]) },
+            ]} />
+          </Space>
           <Space wrap>
             {selectable && selected.length > 0 && <span className="acceptance-muted" role="status">
               {formatMessage("Đã chọn {0} job", [count(selected.length)])}</span>}
