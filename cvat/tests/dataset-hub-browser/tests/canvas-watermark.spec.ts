@@ -92,3 +92,43 @@ test('capture shortcuts cover the page and are reported; app shortcuts and print
   expect(result.steps.stopped).toEqual([]);
   expect(result).toMatchObject({ same: true, hiddenByOpacity: true, hiddenBySheet: true, removed: true });
 });
+
+test('on Windows the Windows key alone covers the page, even when the browser leaves metaKey unset', async ({ page }) => {
+  await page.goto('/auth/login');
+  const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark.ts', import.meta.url), 'utf8'));
+  const result = await page.evaluate(async (code) => {
+    const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark');
+    URL.revokeObjectURL(moduleUrl);
+    const run = async (platform: string, keys: [string, string, KeyboardEventInit?][]) => {
+      const log: string[] = [];
+      const stop = model.watchCapture(window, {
+        hide: () => log.push('hide'), reveal: () => log.push('reveal'), report: (kind) => log.push(`report:${kind}`),
+      }, 'notice', 50, platform);
+      for (const [type, key, mods] of keys) window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...mods }));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      stop();
+      return log;
+    };
+    const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)';
+    return {
+      // Win+Shift+S with metaKey left false: covered at the Windows key, reported when the system takes S.
+      winShiftS: await run(windows, [['keydown', 'Meta'], ['keydown', 'Shift', { shiftKey: true }],
+        ['keyup', 'Shift'], ['keyup', 'Meta']]),
+      // Win+PrintScreen: the Windows key alone covers the page; nothing to report.
+      winAlone: await run(windows, [['keydown', 'Meta', { metaKey: true }], ['keyup', 'Meta']]),
+      // On a Mac, Cmd alone (Cmd+C, Cmd+Z) leaves the page alone.
+      macCmd: await run(mac, [['keydown', 'Meta', { metaKey: true }], ['keydown', 'c', { metaKey: true }],
+        ['keyup', 'c', { metaKey: true }], ['keyup', 'Meta']]),
+      // Ctrl shortcuts on Windows are untouched.
+      winCtrl: await run(windows, [['keydown', 'Control', { ctrlKey: true }], ['keydown', 'z', { ctrlKey: true }],
+        ['keyup', 'z', { ctrlKey: true }], ['keyup', 'Control']]),
+    };
+  }, source);
+  // Covered at the Windows key, and again when Shift completes the chord.
+  expect(result.winShiftS).toEqual(['hide', 'hide', 'report:capture_shortcut', 'reveal']);
+  expect(result.winAlone).toEqual(['hide', 'reveal']);
+  expect(result.macCmd).toEqual([]);
+  expect(result.winCtrl).toEqual([]);
+});
