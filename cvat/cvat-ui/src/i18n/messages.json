@@ -21786,5 +21786,29 @@
     "Cần cài Node.js. Trong Claude Desktop mở Settings → Developer → Edit Config, dán nội dung này vào file claude_desktop_config.json (gộp vào mcpServers nếu đã có), rồi thoát hẳn và mở lại app. claude.ai bản web chưa dùng được.": {
         "vi": "Cần cài Node.js. Trong Claude Desktop mở Settings → Developer → Edit Config, dán nội dung này vào file claude_desktop_config.json (gộp vào mcpServers nếu đã có), rồi thoát hẳn và mở lại app. claude.ai bản web chưa dùng được.",
         "en": "Node.js is required. In Claude Desktop open Settings → Developer → Edit Config, paste this into claude_desktop_config.json (merge into mcpServers if it exists), then quit the app fully and reopen it. claude.ai on the web is not supported yet."
+    },
+    "Ô này chứa bảng con. Sửa ô của bảng con, hoặc sửa HTML ở chế độ Raw.": {
+        "vi": "Ô này chứa bảng con. Sửa ô của bảng con, hoặc sửa HTML ở chế độ Raw.",
+        "en": "This cell holds an inner table. Edit the inner table's cells, or edit the HTML in Raw view."
+    },
+    "Không xác định được bảng cần sửa.": {
+        "vi": "Không xác định được bảng cần sửa.",
+        "en": "Could not find the table to edit."
+    },
+    "Bảng này chứa bảng con nên không sửa theo ô được. Chọn bảng con trong danh sách, hoặc sửa HTML ở chế độ Raw.": {
+        "vi": "Bảng này chứa bảng con nên không sửa theo ô được. Chọn bảng con trong danh sách, hoặc sửa HTML ở chế độ Raw.",
+        "en": "This table holds an inner table, so its cells cannot be edited here. Pick an inner table from the list, or edit the HTML in Raw view."
+    },
+    "Bảng phải có từ 1 đến 1000 hàng. Bảng dài hơn thì sửa HTML ở chế độ Raw.": {
+        "vi": "Bảng phải có từ 1 đến 1000 hàng. Bảng dài hơn thì sửa HTML ở chế độ Raw.",
+        "en": "A table must have 1 to 1000 rows. Edit longer tables as HTML in Raw view."
+    },
+    "Các ô gộp đang chồng lên nhau. Sửa rowspan/colspan ở chế độ Raw rồi mở lại.": {
+        "vi": "Các ô gộp đang chồng lên nhau. Sửa rowspan/colspan ở chế độ Raw rồi mở lại.",
+        "en": "Merged cells overlap. Fix rowspan/colspan in Raw view, then reopen."
+    },
+    "Bảng này có bảng con. Chọn từng bảng con trong danh sách để sửa ô; muốn đổi cấu trúc bảng ngoài thì sửa HTML ở chế độ Raw.": {
+        "vi": "Bảng này có bảng con. Chọn từng bảng con trong danh sách để sửa ô; muốn đổi cấu trúc bảng ngoài thì sửa HTML ở chế độ Raw.",
+        "en": "This table holds inner tables. Pick each inner table from the list to edit its cells; change the outer table's structure as HTML in Raw view."
     }
 }

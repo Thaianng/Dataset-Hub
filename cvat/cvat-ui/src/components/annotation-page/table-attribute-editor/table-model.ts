@@ -16,6 +16,8 @@ export interface TableCell {
 export interface EditableTable {
     caption: string;
     rows: TableCell[][];
+    // Holds another table inside one of its cells: its cells are edited through that inner table instead.
+    nested: boolean;
 }
 
 function parseHtml(html: string): HTMLTemplateElement {
@@ -39,9 +41,6 @@ export function readTables(html: string): EditableTable[] {
     const template = parseHtml(html);
     const tables = Array.from(template.content.querySelectorAll('table'));
     if (!tables.length) throw new Error(translate('Không tìm thấy bảng HTML trong thuộc tính này.'));
-    if (tables.some((table) => table.querySelector('table'))) {
-        throw new Error(translate('Bảng lồng nhau chưa hỗ trợ sửa theo ô. Hãy sửa trong ô HTML gốc.'));
-    }
     const indexes = new Map(Array.from(template.content.querySelectorAll('th, td'), (cell, index) => [cell, index]));
     return tables.map((table) => ({
         caption: table.caption?.textContent || '',
@@ -53,7 +52,13 @@ export function readTables(html: string): EditableTable[] {
             rowSpan: cell.rowSpan,
             colSpan: cell.colSpan,
         }))),
+        nested: table.querySelector('table') !== null,
     }));
+}
+
+/** The first table whose cells can be edited directly, i.e. one that holds no other table. */
+export function firstEditableTable(tables: EditableTable[]): number {
+    return Math.max(0, tables.findIndex((table) => !table.nested));
 }
 
 export function updateTableCells(html: string, changes: Readonly<Record<number, string>>): string {
@@ -67,6 +72,9 @@ export function updateTableCells(html: string, changes: Readonly<Record<number, 
         const cell = cells[index];
         if (!cell || !original.has(index)) throw new Error(formatMessage('Ô bảng không tồn tại: {0}. Mở lại trình sửa bảng.', [String(key)]));
         if (value === original.get(index)?.html) continue;
+        if (cell.querySelector('table')) {
+            throw new Error(translate('Ô này chứa bảng con. Sửa ô của bảng con, hoặc sửa HTML ở chế độ Raw.'));
+        }
         const content = annotationFragment(value);
         if (content.querySelector('table, tr, th, td')) {
             throw new Error(translate('Không thể dán bảng lồng vào một ô. Chỉ dán nội dung văn bản của ô.'));
