@@ -21862,5 +21862,61 @@
     "Đã nghiệm thu ({0})": {
         "vi": "Đã nghiệm thu ({0})",
         "en": "Accepted ({0})"
+    },
+    "Job đã trả về": {
+        "vi": "Job đã trả về",
+        "en": "Returned jobs"
+    },
+    "Đã trả về ({0})": {
+        "vi": "Đã trả về ({0})",
+        "en": "Returned ({0})"
+    },
+    "Đang gán lại": {
+        "vi": "Đang gán lại",
+        "en": "Being relabelled"
+    },
+    "Đang kiểm duyệt lại": {
+        "vi": "Đang kiểm duyệt lại",
+        "en": "Back in review"
+    },
+    "Đã nộp lại, chờ nghiệm thu": {
+        "vi": "Đã nộp lại, chờ nghiệm thu",
+        "en": "Resubmitted, awaiting acceptance"
+    },
+    "Hiện tại": {
+        "vi": "Hiện tại",
+        "en": "Now"
+    },
+    "Người trả": {
+        "vi": "Người trả",
+        "en": "Returned by"
+    },
+    "Trả lúc": {
+        "vi": "Trả lúc",
+        "en": "Returned at"
+    },
+    "Cách trả": {
+        "vi": "Cách trả",
+        "en": "Returned via"
+    },
+    "Ảnh {0}": {
+        "vi": "Ảnh {0}",
+        "en": "Image {0}"
+    },
+    "Xem thêm {0} lỗi": {
+        "vi": "Xem thêm {0} lỗi",
+        "en": "Show {0} more"
+    },
+    "Chưa có job nào bị trả về": {
+        "vi": "Chưa có job nào bị trả về",
+        "en": "No job returned yet"
+    },
+    "{0} job đã trả về · {1} job đối tác đang sửa": {
+        "vi": "{0} job đã trả về · {1} job đối tác đang sửa",
+        "en": "{0} jobs returned · {1} being reworked by the partner"
+    },
+    "Trả job từ nghiệm thu": {
+        "vi": "Trả job từ nghiệm thu",
+        "en": "Return job from acceptance"
     }
 }

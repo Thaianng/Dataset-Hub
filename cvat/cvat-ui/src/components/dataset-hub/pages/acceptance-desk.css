@@ -147,3 +147,8 @@
   .acceptance-sample-buttons { margin-left: 0; }
 }
 .acceptance-job-search { width: 220px; max-width: 100%; }
+.acceptance-return-notes { margin: 0; padding: 0; list-style: none; width: 360px; }
+.acceptance-return-notes li { overflow-wrap: anywhere; }
+.acceptance-return-notes a { margin-right: 8px; white-space: nowrap; }
+.acceptance-job-toolbar > .ant-space, .acceptance-job-toolbar > .ant-space > .ant-space-item { min-width: 0; max-width: 100%; }
+.acceptance-job-toolbar .ant-segmented { max-width: 100%; overflow-x: auto; }

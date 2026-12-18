@@ -2192,7 +2192,8 @@ export type AcceptanceDesk = {
   engagement_id: number; dataset_id: string; me: number; superuser: boolean; can_manage: boolean; auto_assign: boolean;
   mail_ready: boolean; reviewers: AcceptanceReviewer[]; candidates: { id: number; name: string; role: "admin" | "editor" }[];
   people: Record<string, string>;
-  unassigned_jobs: number; completed_jobs: number; jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
+  unassigned_jobs: number; completed_jobs: number; returned_jobs: number;
+  jobs: AcceptanceJob[]; sample: AcceptanceSample | null;
 };
 export type AcceptanceResult = { job: number; ok: boolean; error: string | null };
 export type AcceptedJob = {
@@ -2203,6 +2204,15 @@ export function getAcceptedJobs(
   id: number, signal: AbortSignal,
 ): Promise<{ jobs: AcceptedJob[]; people: Record<string, string> }> {
   return request(`/v1/engagements/${id}/acceptance/accepted`, { signal });
+}
+export type ReturnedJob = {
+  id: number; task_id: number; images: number; annotator: number | null; stage: string; state: string;
+  returned_by: number | null; returned_at: string; via: AcceptedJob["via"]; notes: { frame: number | null; text: string }[];
+};
+export function getReturnedJobs(
+  id: number, signal: AbortSignal,
+): Promise<{ jobs: ReturnedJob[]; people: Record<string, string> }> {
+  return request(`/v1/engagements/${id}/acceptance/returned`, { signal });
 }
 const acceptancePath = (id: number): string => `/v1/engagements/${id}/acceptance`;
 export function getAcceptanceDesk(id: number, signal: AbortSignal): Promise<AcceptanceDesk> {

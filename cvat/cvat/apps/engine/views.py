@@ -2971,7 +2971,9 @@ class IssueViewSet(
             self.validate_review_assignee(serializer, job, role)
             issue = serializer.save(owner=self.request.user)
             if role is not None and not issue.resolved:
-                invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Opened issue #{issue.pk}")
+                if invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Opened issue #{issue.pk}"):
+                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
+                    record_cvat_return(self.request, job, [(issue.frame, serializer.validated_data["message"])])
                 from cvat.apps.dataset_hub.work_notifications import notify_issue
                 from cvat.apps.engine.models import HubWorkNotification
                 notify_issue(issue, self.request.user.pk, HubWorkNotification.Kind.ISSUE_OPENED,
@@ -3000,7 +3002,9 @@ class IssueViewSet(
             was_resolved = serializer.instance.resolved
             issue = serializer.save()
             if role is not None and was_resolved and not issue.resolved:
-                invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Reopened issue #{issue.pk}")
+                if invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Reopened issue #{issue.pk}"):
+                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
+                    record_cvat_return(self.request, job, [])
             if role is not None and was_resolved != issue.resolved:
                 from cvat.apps.dataset_hub.work_notifications import notify_issue
                 from cvat.apps.engine.models import HubWorkNotification
@@ -3012,7 +3016,9 @@ class IssueViewSet(
         from cvat.apps.dataset_hub.frame_review import invalidate_reviews
         with issue_transaction(instance.job_id, self.request.user.pk) as (job, role):
             if role is not None:
-                invalidate_reviews(job, {instance.frame}, self.request.user.pk, f"Removed issue #{instance.pk}")
+                if invalidate_reviews(job, {instance.frame}, self.request.user.pk, f"Removed issue #{instance.pk}"):
+                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
+                    record_cvat_return(self.request, job, [])
             instance.delete()
 
 

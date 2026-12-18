@@ -24,11 +24,13 @@ import type { DatasetExportStatus } from "../api/types";
 import { useAuthenticatedThumbnail } from "../api/useAuthenticatedThumbnail";
 import AcceptanceGuideMail from "./AcceptanceGuideMail";
 import AcceptedJobs from "./AcceptedJobs";
+import ReturnedJobs from "./ReturnedJobs";
 import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 import "./acceptance-desk.css";
 
 const ACCEPT_CHUNK = 10;
-type Filter = "mine" | "all" | "unassigned" | "accepted";
+type Filter = "mine" | "all" | "unassigned" | "accepted" | "returned";
+const listTitle = { accepted: "Job đã nghiệm thu", returned: "Job đã trả về" } as const;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -286,6 +288,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
         onClick={() => { void startDownload([job.id]); }} />,
     },
   ];
+  const history = filter === "accepted" || filter === "returned" ? filter : null;
   const selectable = filter === "mine" || data?.superuser;
 
   return <div className="acceptance-desk" data-testid="acceptance-desk">
@@ -293,7 +296,11 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       <Select className="acceptance-engagement" value={engagementId ?? undefined} onChange={onChoose}
         aria-label={translate("Đợt giao")}
         options={active.map((item) => ({ value: item.id, label: `${item.dataset_name} · ${item.partner_name}` }))} />
-      <Button icon={<ReloadOutlined />} loading={desk.isFetching} onClick={() => { void desk.refetch(); }}>{translate("Làm mới")}</Button>
+      <Button icon={<ReloadOutlined />} loading={desk.isFetching} onClick={() => {
+        void desk.refetch();
+        void client.invalidateQueries({ queryKey: ["acceptance-accepted", engagementId] });
+        void client.invalidateQueries({ queryKey: ["acceptance-returned", engagementId] });
+      }}>{translate("Làm mới")}</Button>
     </div>
     {(error || desk.error) && <Alert type="error" showIcon closable message={error ?? errorText(desk.error)} onClose={() => setError(null)} />}
     {download && data && (
@@ -479,7 +486,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
       </section>
 
       <section className="acceptance-panel">
-        <header><div><h2>{translate(filter === "accepted" ? "Job đã nghiệm thu" : "Job chờ nghiệm thu")}</h2></div></header>
+        <header><div><h2>{translate(history ? listTitle[history] : "Job chờ nghiệm thu")}</h2></div></header>
         <div className="acceptance-job-toolbar">
           <Space wrap>
             <Input.Search className="acceptance-job-search" data-testid="acceptance-job-search" allowClear
@@ -490,9 +497,10 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               { value: "all", label: formatMessage("Tất cả ({0})", [count(data.jobs.length)]) },
               { value: "unassigned", label: formatMessage("Chưa chia ({0})", [count(data.unassigned_jobs)]) },
               { value: "accepted", label: formatMessage("Đã nghiệm thu ({0})", [count(data.completed_jobs)]) },
+              { value: "returned", label: formatMessage("Đã trả về ({0})", [count(data.returned_jobs)]) },
             ]} />
           </Space>
-          {filter !== "accepted" && <Space wrap>
+          {history === null && <Space wrap>
             {selectable && selected.length > 0 && <span className="acceptance-muted" role="status">
               {formatMessage("Đã chọn {0} job", [count(selected.length)])}</span>}
             <Select className="acceptance-target" value={target ?? undefined} onChange={setTarget} allowClear
@@ -512,8 +520,10 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
               onClick={() => { void startDownload(mine.map((job) => job.id)); }}>{formatMessage("Tải toàn bộ {0} job của tôi", [count(mine.length)])}</Button>
           </Space>}
         </div>
-        {filter === "accepted" ? <AcceptedJobs engagementId={data.engagement_id} search={search} /> : <Table<AcceptanceJob> rowKey="id" size="small" dataSource={jobs} columns={columns} loading={desk.isLoading}
-          scroll={{ x: "max-content" }}
+        {history === "accepted" && <AcceptedJobs engagementId={data.engagement_id} search={search} />}
+        {history === "returned" && <ReturnedJobs engagementId={data.engagement_id} search={search} />}
+        {history === null && <Table<AcceptanceJob> rowKey="id" size="small" dataSource={jobs} columns={columns}
+          loading={desk.isLoading} scroll={{ x: "max-content" }}
           rowSelection={selectable ?
             { selectedRowKeys: selected, onChange: (keys) => setSelected(keys.map(Number)) } : undefined}
           pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false }}

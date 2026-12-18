@@ -14,10 +14,11 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from cvat.apps.dataset_hub import acceptance_desk as views
+from cvat.apps.dataset_hub.acceptance_returns import returned
 from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.partner_views import engagements, manage_engagement, partners
 from cvat.apps.engine.models import (
-    Data, HubAcceptanceAssignment, HubAcceptanceSample, HubDatasetEngagement, HubFrameReview, Image, Job, Label, Segment, Task,
+    Data, HubAcceptanceAssignment, HubAcceptanceSample, HubAuditEvent, HubDatasetEngagement, HubFrameReview, Image, Job, Label, Segment, Task,
 )
 from storage_api.app import DatabaseConnector, IcebergConnector, S3Connector, StorageContext, app, sql_catalog
 from storage_api.settings import load_settings
@@ -231,12 +232,52 @@ def test_acceptance_desk():
     assert HubAcceptanceSample.objects.get(pk=sample["id"]).closed_at is not None
     assert desk(2)["sample"] is None
 
-    # Back in acceptance, the job returns to the administrator who held it.
-    for frame in range(jobs[1].segment.start_frame, jobs[1].segment.stop_frame + 1):
-        review = call(frame_review, 4, "get", {}, 200, job_id=jobs[1].pk, frame=frame)
-        call(frame_review, 4, "post", {"revision": review["revision"], "action": "accepted", "reason": ""}, 200, job_id=jobs[1].pk, frame=frame)
-    patch(4, jobs[1], {"stage": "acceptance", "state": "new"}, 200)
+    def approve_again():
+        for frame in range(jobs[1].segment.start_frame, jobs[1].segment.stop_frame + 1):
+            review = call(frame_review, 4, "get", {}, 200, job_id=jobs[1].pk, frame=frame)
+            call(frame_review, 4, "post", {"revision": review["revision"], "action": "accepted", "reason": ""}, 200,
+                job_id=jobs[1].pk, frame=frame)
+        patch(4, jobs[1], {"stage": "acceptance", "state": "new"}, 200)
+
+    def returned_row():
+        listed = call(returned, 1, "get", {}, 200, engagement_id=engagement)
+        assert [row["id"] for row in listed["jobs"]] == [jobs[1].pk] and desk(1)["returned_jobs"] == 1
+        row = listed["jobs"][0]
+        assert row["returned_by"] == users[2].pk and listed["people"][users[2].pk] and row["images"] == 2
+        return row["via"], row["stage"], [(note["frame"], note["text"]) for note in row["notes"]]
+
+    call(returned, 3, "get", {}, 403, engagement_id=engagement)
+    assert returned_row() == ("sample", "validation", [(bad["frame"], "Box misses the stamp")])
+
+    # Back in acceptance, the job returns to the administrator who held it and stays on the returned list.
+    approve_again()
     assert HubAcceptanceAssignment.objects.get(job=jobs[1]).reviewer_id == users[2].pk
+    assert returned_row()[:2] == ("sample", "acceptance")
+
+    # Returns made in CVAT are audited once each: asking for another review, opening an issue, rejecting the job.
+    audited = lambda: HubAuditEvent.objects.filter(action="acceptance.returned", job_id=jobs[1].pk).count()
+    patch(2, jobs[1], {"stage": "validation", "state": "new"}, 200)
+    assert returned_row() == ("cvat", "validation", []) and audited() == 2
+    approve_again()
+    client = APIClient()
+    client.force_authenticate(user=users[2])
+    frame = jobs[1].segment.start_frame
+    response = client.post("/api/issues", {"job": jobs[1].pk, "frame": frame, "position": [0, 0, 5, 5],
+        "message": "Table is cut"}, format="json")
+    assert response.status_code == 201, response.content
+    jobs[1].refresh_from_db()
+    assert returned_row() == ("cvat", "validation", [(frame, "Table is cut")]) and audited() == 3
+    # The returner then rejects the whole job at validation: still one return, with that reason added.
+    review = call(frame_review, 2, "get", {}, 200, job_id=jobs[1].pk, frame=frame)
+    call(frame_review, 2, "post", {"revision": review["revision"], "action": "reject_all", "reason": "Redo the tables"}, 200,
+        job_id=jobs[1].pk, frame=frame)
+    patch(2, jobs[1], {"state": "rejected"}, 200)
+    assert returned_row() == ("cvat", "annotation", [(frame, "Table is cut"), (None, "Redo the tables")]) and audited() == 3
+    assert client.patch(f"/api/issues/{response.json()['id']}", {"resolved": True}, format="json").status_code == 200
+    if jobs[1].assignee_id is None:
+        call(manage_engagement, 0, "post", {"job_id": jobs[1].pk, "user_id": users[3].pk}, 200, engagement_id=engagement)
+    patch(3, jobs[1], {"stage": "validation", "state": "new"}, 200)
+    approve_again()
     # Removing an administrator from the pool releases their open jobs; a superuser may still act on any job.
     state = call(views.acceptance, 0, "put", {"reviewers": [users[1].pk], "auto_assign": True}, 200, engagement_id=engagement)
     assert state["unassigned_jobs"] == 1 and not HubAcceptanceAssignment.objects.filter(job=jobs[1]).exists()
