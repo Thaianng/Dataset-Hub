@@ -28,14 +28,18 @@ function parseGrid(html: string, tableIndex: number): ParsedGrid {
     template.innerHTML = html;
     const tables = Array.from(template.content.querySelectorAll('table'));
     const table = tables[tableIndex];
-    if (!table || tables.some((entry) => entry.querySelector('table'))) {
-        throw new Error(translate('Cần một bảng không lồng nhau để chỉnh sửa cấu trúc.'));
+    if (!table) throw new Error(translate('Không xác định được bảng cần sửa.'));
+    if (table.querySelector('table')) {
+        // Only the outer table of a nested pair is refused; each inner table is edited on its own.
+        throw new Error(translate('Bảng này chứa bảng con nên không sửa theo ô được. Chọn bảng con trong danh sách, hoặc sửa HTML ở chế độ Raw.'));
     }
     const allCells = Array.from(template.content.querySelectorAll('th, td'));
     const indexes = new Map(allCells.map((cell, index) => [cell, index]));
     const elements = new Map<number, HTMLTableCellElement>();
     const rows = Array.from(table.rows);
-    if (!rows.length || rows.length > 1000) throw new Error(translate('Bảng phải có từ 1 đến 1000 hàng.'));
+    if (!rows.length || rows.length > 1000) {
+        throw new Error(translate('Bảng phải có từ 1 đến 1000 hàng. Bảng dài hơn thì sửa HTML ở chế độ Raw.'));
+    }
     const occupied: boolean[][] = rows.map(() => []);
     const cells: GridCell[] = [];
     rows.forEach((row, r) => {
@@ -51,7 +55,9 @@ function parseGrid(html: string, tableIndex: number): ParsedGrid {
             }
             for (let y = r; y < r + height; y++) {
                 for (let x = column; x < column + width; x++) {
-                    if (occupied[y][x]) throw new Error(translate('Các ô gộp đang chồng lên nhau. Kiểm tra HTML gốc.'));
+                    if (occupied[y][x]) {
+                        throw new Error(translate('Các ô gộp đang chồng lên nhau. Sửa rowspan/colspan ở chế độ Raw rồi mở lại.'));
+                    }
                     occupied[y][x] = true;
                 }
             }

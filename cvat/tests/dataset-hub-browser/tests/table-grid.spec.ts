@@ -110,3 +110,35 @@ test('rowspans past their row group are trimmed and short rows are filled, as th
       trimmed: 0, padded: 0 },
   });
 });
+
+test('inner tables of a nested layout are edited on their own; the outer table and its holding cell are refused', async ({ page }) => {
+  await page.goto('/auth/login');
+  const gridSource = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid.ts', import.meta.url), 'utf8')));
+  const source = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model.ts', import.meta.url), 'utf8')));
+  const htmlSource = localizedSource(stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/common/annotation-html.ts', import.meta.url), 'utf8')));
+  const result = await page.evaluate(async ({ gridCode, code, htmlCode }) => {
+    const gridUrl = URL.createObjectURL(new Blob([gridCode], { type: 'text/javascript' }));
+    const htmlUrl = URL.createObjectURL(new Blob([htmlCode], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([code.replace('components/common/annotation-html', htmlUrl)], { type: 'text/javascript' }));
+    const grid = await import(gridUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-grid');
+    const model = await import(url) as typeof import('../../../cvat-ui/src/components/annotation-page/table-attribute-editor/table-model');
+    const html = '<table><tr><td>Outer A</td><td><table><tr><td>In 1</td><td>In 2</td></tr></table></td></tr><tr><td>Outer B</td><td>Outer C</td></tr></table>';
+    const tables = model.readTables(html);
+    const first = model.firstEditableTable(tables);
+    const refused = (action: () => unknown): boolean => { try { action(); return false; } catch { return true; } };
+    const inner = grid.tableGrid(html, first);
+    const edited = model.updateTableCells(html, { [tables[first].rows[0][1].index]: 'In 2 fixed' });
+    const holder = tables[0].rows[0].find((cell) => cell.html.includes('<table'));
+    const widened = grid.insertTableColumn(html, first, 2);
+    return {
+      nested: tables.map((table) => table.nested), first, inner: [inner.rows, inner.columns],
+      outerRefused: refused(() => grid.tableGrid(html, 0)),
+      holderRefused: refused(() => model.updateTableCells(html, { [holder!.index]: 'x' })),
+      editedTexts: model.readTables(edited)[first].rows[0].map((cell) => cell.text),
+      outerKept: model.readTables(edited)[0].rows[1].map((cell) => cell.text),
+      widened: [grid.tableGrid(widened, first).columns, model.readTables(widened)[0].rows[0].length],
+    };
+  }, { gridCode: gridSource, code: source, htmlCode: htmlSource });
+  expect(result).toEqual({ nested: [true, false], first: 1, inner: [1, 2], outerRefused: true, holderRefused: true,
+    editedTexts: ['In 1', 'In 2 fixed'], outerKept: ['Outer B', 'Outer C'], widened: [3, 2] });
+});

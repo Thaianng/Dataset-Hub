@@ -66,8 +66,8 @@ def record_changes(job: Job, before: dict[int, str], actor_id: int) -> None:
     now = timezone.now()
     corrected = job.stage in {"validation", "acceptance"} and job.assignee_id is not None and actor_id != job.assignee_id
     if job.stage == "acceptance":
-        # Only a Hub administrator may save at acceptance, and that is the person accepting the job: their fix is
-        # the accepted result, so the job stays at acceptance and each changed image keeps its verdict.
+        # Only a Hub administrator or the pool member holding the job may save at acceptance, and that is the person
+        # accepting it: their fix is the accepted result, so the job stays at acceptance and each image keeps its verdict.
         fingerprints = annotation_fingerprints(job)
         for decision in HubFrameReview.objects.filter(job=job, frame__in=changed):
             decision.fingerprint = fingerprints.get(decision.frame, decision.fingerprint)

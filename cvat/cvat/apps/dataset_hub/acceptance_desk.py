@@ -620,6 +620,15 @@ def labels_version(job: Job) -> str:
     return hashlib.sha256(json.dumps(sorted(fingerprints.items())).encode()).hexdigest()[:32]
 
 
+def holds_open_acceptance_job(job: Job, user_id: int) -> bool:
+    """The user is in the job's acceptance pool and holds the job while it still waits for acceptance."""
+    if job.stage != "acceptance" or job.state not in OPEN_STATES:
+        return False
+    assignment = HubAcceptanceAssignment.objects.select_related("engagement").filter(
+        job=job, reviewer_id=user_id, engagement__closed_at=None).first()
+    return assignment is not None and user_id in pool(assignment.engagement)
+
+
 def held_acceptance_job(job_id: int, actor: int) -> Job:
     """An open acceptance job the actor may decide: administrator or pool member, and holder of the job."""
     from cvat.apps.iam.dataset_hub_permissions import is_hub_admin

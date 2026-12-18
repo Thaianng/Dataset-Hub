@@ -156,6 +156,21 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     assert "dh_" not in editor_mail.body and editor_mail.alternatives[0][1] == "text/html"
     assert desk(1)["reviewers"][0]["has_email"] is True
 
+    # The editor fixes labels of an acceptance job they hold, as an administrator would; the job stays at acceptance.
+    def save_shape(actor, job):
+        job.refresh_from_db()
+        shape = {"type": "rectangle", "frame": job.segment.start_frame, "label_id": label.pk, "points": [2, 2, 12, 12],
+            "occluded": False, "outside": False, "z_order": 0, "rotation": 0, "group": 0, "attributes": []}
+        return as_user(actor).patch(f"/api/jobs/{job.pk}/annotations?action=create",
+            {"version": 0, "tags": [], "shapes": [shape], "tracks": []}, format="json",
+            HTTP_X_HUB_ASSIGNMENT=str(job.hub_assignment_revision or ""))
+    fixed = save_shape(2, editor_jobs[1])
+    assert fixed.status_code == 200, fixed.content
+    editor_jobs[1].refresh_from_db()
+    assert (editor_jobs[1].stage, editor_jobs[1].state) == ("acceptance", "new")
+    refused = save_shape(2, admin_job)
+    assert refused.status_code == 403 and "locked for this review stage" in str(refused.content), refused.content
+
     # The editor may not touch the administrator's job, in CVAT or on the desk.
     assert as_user(2).patch(f"/api/jobs/{admin_job.pk}", {"state": "completed"}, format="json").status_code == 403
     call(views.transfer, 2, "post", {"job_ids": [admin_job.pk], "user_id": users[2].pk}, 403, engagement_id=engagement)
@@ -171,6 +186,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     assert results == [{"job": editor_jobs[0].pk, "ok": True, "error": None}], results
     editor_jobs[0].refresh_from_db()
     assert (editor_jobs[0].stage, editor_jobs[0].state) == ("acceptance", "completed")
+    assert save_shape(2, editor_jobs[0]).status_code == 403  # accepted: no longer the holder's to change
 
     # Return through MCP with the editor's own API key.
     client = TestClient(app)

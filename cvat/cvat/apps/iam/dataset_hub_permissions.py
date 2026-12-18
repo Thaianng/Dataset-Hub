@@ -67,14 +67,17 @@ def filter_jobs(queryset: QuerySet, native_queryset: QuerySet, roles: dict[int, 
 
 def labels_editable(user, job, administrator: bool) -> bool:
     """Who may change a team job's labels now: the annotator while annotating, its reviewers while annotating or
-    reviewing (they fix in place), and Hub administrators at any stage, acceptance included."""
+    reviewing (they fix in place), the acceptance pool member holding an open acceptance job (they fix in place too,
+    as administrators do), and Hub administrators at any stage, acceptance included."""
     if administrator:
         return True
+    from cvat.apps.dataset_hub.acceptance_desk import holds_open_acceptance_job
     from cvat.apps.dataset_hub.workforce_review import team_for_job
     job_team = team_for_job(job)
     reviewer = job_team is not None and user.pk in job_team.reviewers
     allowed = not job.hub_retired and ((job.stage == "annotation" and (job.assignee_id == user.pk or reviewer))
-        or (job.stage == "validation" and reviewer))
+        or (job.stage == "validation" and reviewer)
+        or (job.stage == "acceptance" and holds_open_acceptance_job(job, user.pk)))
     initial = job.stage == "annotation" and job.state == "new" and job.assignee_id is None and job.hub_started_at is None
     return allowed or (initial and user.is_superuser)
 

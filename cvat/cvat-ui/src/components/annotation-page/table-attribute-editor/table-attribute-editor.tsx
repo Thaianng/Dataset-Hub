@@ -14,7 +14,9 @@ import {
 } from '@ant-design/icons';
 import { AnnotationTextInput, AnnotationTextToolbar } from 'components/common/annotation-text-editor';
 import { annotationHtml, annotationTextHtml, hasAnnotationHtml } from 'components/common/annotation-html';
-import { readTables, updateTableCells, validateTableAttribute } from './table-model';
+import {
+    firstEditableTable, readTables, updateTableCells, validateTableAttribute,
+} from './table-model';
 import {
     tableGrid, repairTableSpans, rectangularSelection, insertTableRow, deleteTableRow, insertTableColumn,
     deleteTableColumn, mergeTableCells, splitTableCell,
@@ -48,11 +50,14 @@ export default function TableAttributeEditor({
     const trigger = useRef<HTMLButtonElement>(null);
     const parsed = useMemo(() => {
         if (!draft.html) return { tables: [], grid: null, problem: null };
+        let tables: ReturnType<typeof readTables> = [];
         try {
-            return { tables: readTables(draft.html), grid: tableGrid(draft.html, tableIndex), problem: null };
+            tables = readTables(draft.html);
+            return { tables, grid: tableGrid(draft.html, tableIndex), problem: null };
         } catch (reason) {
             if (!(reason instanceof Error)) throw reason;
-            return { tables: [], grid: null, problem: reason.message };
+            // Keep the table list so the picker still offers the inner tables of a nested layout.
+            return { tables, grid: null, problem: reason.message };
         }
     }, [draft.html, tableIndex]);
     const hasTable = /<table[\s>]/i.test(value);
@@ -62,6 +67,8 @@ export default function TableAttributeEditor({
     const locked = disabled || stale;
     const active = parsed.grid?.cells.find((cell) => cell.index === selection[0]);
     const table = parsed.tables[tableIndex];
+    const editableTables = parsed.tables.map((entry, index) => ({ entry, index })).filter(({ entry }) => !entry.nested);
+    const hasNested = parsed.tables.some((entry) => entry.nested);
     const columnWidths = Array.from({ length: parsed.grid?.columns || 0 }, () => 6);
     const textByIndex = new Map<number, string>(table?.rows.flat().map((cell): [number, string] => [cell.index,
         cell.text]) || []);
@@ -80,7 +87,13 @@ export default function TableAttributeEditor({
         const html = hasTable ? fixed.html : `<table><tbody><tr><td>${hasAnnotationHtml(value) ? annotationHtml(value) :
             annotationTextHtml(value)}</td><td></td></tr><tr><td></td><td></td></tr></tbody></table>`;
         setSource(value); setDraft({ html, changes: {} }); setPast([]);
-        setTableIndex(0); setSelection([]); setSelecting(false); setError(null);
+        let first = 0;
+        try {
+            first = firstEditableTable(readTables(html));
+        } catch (reason) {
+            if (!(reason instanceof Error)) throw reason;
+        }
+        setTableIndex(first); setSelection([]); setSelecting(false); setError(null);
         setRepaired({ trimmed: fixed.trimmed, padded: fixed.padded });
     };
     const close = (): void => {
@@ -167,6 +180,12 @@ export default function TableAttributeEditor({
             </div></div>}>
             {error && <Alert type='error' showIcon message={error} />}
             {parsed.problem && <Alert type='error' showIcon message={parsed.problem} />}
+            {hasNested && <Alert
+                type='info'
+                showIcon
+                data-testid='table-nested-info'
+                message={translate('Bảng này có bảng con. Chọn từng bảng con trong danh sách để sửa ô; muốn đổi cấu trúc bảng ngoài thì sửa HTML ở chế độ Raw.')}
+            />}
             {(repaired.trimmed > 0 || repaired.padded > 0) && (
                 <Alert
                     type='info'
@@ -184,11 +203,11 @@ export default function TableAttributeEditor({
                 <TableReferenceImage clientID={clientID} />
                 <section className='cvat-table-editor-data' aria-label={translate('Bảng chỉnh sửa')}>
                     <div className='cvat-table-pane-heading'><strong>{translate('Bảng chỉnh sửa')}</strong>
-                        {parsed.tables.length > 1 && <Select aria-label={translate('Chọn bảng')} value={tableIndex}
-                            options={parsed.tables.map((entry, index) => ({
+                        {editableTables.length > 1 && <Select aria-label={translate('Chọn bảng')} value={tableIndex}
+                            options={editableTables.map(({ entry, index }, position) => ({
                                 value: index,
                                 label: entry.caption ||
-                                 formatMessage('Bảng {0}', [String(index + 1)]),
+                                 formatMessage('Bảng {0}', [String(position + 1)]),
                             }))}
                             onChange={(index) => { setTableIndex(index); setSelection([]); }} />}
                         <span>{parsed.grid?.rows || 0}{` ${translate('hàng ·')} `}{parsed.grid?.columns || 0}{` ${translate('cột')}`}</span>
