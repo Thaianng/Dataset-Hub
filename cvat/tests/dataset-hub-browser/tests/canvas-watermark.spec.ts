@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { test, expect } from '@playwright/test';
 
-test('the labelling team gets a tiled do-not-share watermark that names them and never blocks the canvas', async ({ page }) => {
+test('every account gets a tiled do-not-share watermark that names them and never blocks the canvas', async ({ page }) => {
   await page.goto('/auth/login');
   const source = stripTypeScriptTypes(readFileSync(new URL('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark.ts', import.meta.url), 'utf8'));
   await page.setViewportSize({ width: 1200, height: 760 });
@@ -10,13 +10,6 @@ test('the labelling team gets a tiled do-not-share watermark that names them and
     const moduleUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
     const model = await import(moduleUrl) as typeof import('../../../cvat-ui/src/components/annotation-page/canvas/views/canvas2d/watermark');
     URL.revokeObjectURL(moduleUrl);
-    const shown = [
-      model.showsWatermark({ accountType: 'annotator' }),
-      model.showsWatermark({ accountType: 'user_hub', partner: { id: 3, role: 'reviewer' } }),
-      model.showsWatermark({ accountType: 'admin_hub' }),
-      model.showsWatermark({ accountType: 'user_hub' }),
-      model.showsWatermark(null),
-    ];
     const background = model.watermarkBackground(['Tuyệt đối không chia sẻ tài liệu này', 'ann<o>&"tator']);
     document.body.innerHTML = `<div id="stage" style="position:relative;width:1200px;height:760px;background:#fff;overflow:hidden;font:13px Arial">
       <div style="padding:24px 32px;width:640px"><h3 style="margin:0 0 8px">HÓA ĐƠN GIÁ TRỊ GIA TĂNG</h3>
@@ -34,9 +27,8 @@ test('the labelling team gets a tiled do-not-share watermark that names them and
     const box = under.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + 5, box.top + 5);
     const svg = decodeURIComponent(image.src.split(',')[1]);
-    return { shown, decoded: image.naturalWidth, hitsButton: hit === under, svg };
+    return { decoded: image.naturalWidth, hitsButton: hit === under, svg };
   }, source);
-  expect(result.shown).toEqual([true, true, false, false, false]);
   expect(result.decoded).toBeGreaterThan(0);
   expect(result.hitsButton).toBe(true);
   expect(result.svg).toContain('Tuyệt đối không chia sẻ tài liệu này');

@@ -4,16 +4,6 @@
 
 export const WATERMARK_TILE = { width: 440, height: 260 };
 
-interface WatermarkUser {
-    accountType?: string;
-    partner?: unknown;
-}
-
-/** Annotators and partner members see the watermark; Hub staff working on the same job do not. */
-export function showsWatermark(user: WatermarkUser | null | undefined): boolean {
-    return !!user && (user.accountType === 'annotator' || !!user.partner);
-}
-
 function escaped(value: string): string {
     return value.replace(/[<>&'"]/g, (character) => `&#${character.charCodeAt(0)};`);
 }
