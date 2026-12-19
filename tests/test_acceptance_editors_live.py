@@ -14,6 +14,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from cvat.apps.dataset_hub import acceptance_desk as views
 from cvat.apps.dataset_hub.frame_review_views import frame_review
+from cvat.apps.dataset_hub.progress_views import progress
 from cvat.apps.dataset_hub.partner_views import engagements, manage_engagement, partners
 from cvat.apps.engine.models import Data, HubAcceptanceAssignment, Image, Job, Label, Segment, Task
 from storage_api.app import app
@@ -156,6 +157,20 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     assert "dh_" not in editor_mail.body and editor_mail.alternatives[0][1] == "text/html"
     assert desk(1)["reviewers"][0]["has_email"] is True
 
+    # The review panel of the job page opens for the pool: deciding is offered only on an open job they hold.
+    def panel(actor, job, status=200):
+        at = {"job_id": job.pk, "frame": job.segment.start_frame}
+        shown = call(frame_review, actor, "get", {}, status, **at)
+        call(progress, actor, "get", {}, status, **at)
+        return (shown["can_review"], shown["can_accept"]) if status == 200 else None
+    assert panel(2, editor_jobs[1]) == (False, True)
+    assert panel(2, admin_job) == (False, False)
+    panel(5, editor_jobs[1], 403)
+    panel(6, editor_jobs[1], 403)
+    review = call(frame_review, 2, "get", {}, 200, job_id=editor_jobs[1].pk, frame=editor_jobs[1].segment.start_frame)
+    call(frame_review, 2, "post", {"revision": review["revision"], "action": "reject_all", "reason": "x"}, 403,
+        job_id=editor_jobs[1].pk, frame=editor_jobs[1].segment.start_frame)
+
     # The editor fixes labels of an acceptance job they hold, as an administrator would; the job stays at acceptance.
     def save_shape(actor, job):
         job.refresh_from_db()
@@ -187,6 +202,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     editor_jobs[0].refresh_from_db()
     assert (editor_jobs[0].stage, editor_jobs[0].state) == ("acceptance", "completed")
     assert save_shape(2, editor_jobs[0]).status_code == 403  # accepted: no longer the holder's to change
+    assert panel(2, editor_jobs[0]) == (False, False)
 
     # Return through MCP with the editor's own API key.
     client = TestClient(app)
@@ -220,6 +236,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
     with database.comparison_connection() as db:
         db.execute("DELETE FROM dataset_members WHERE dataset_id=%s AND user_id=%s", (dataset, hub_ids[2]))
     desk(2, 403)
+    panel(2, admin_job, 403)
     assert call(views.my_desks, 2, "get", {}, 200)["items"] == []
     assert users[2].pk not in [row["id"] for row in desk(1)["reviewers"]]
     revoked = tool("accept_job", {"job_id": admin_job.pk, "labels_version": "0" * 32})

@@ -15,6 +15,7 @@ from cvat.apps.engine.models import HubFrameReview, HubFrameReviewEvent, Job, Ta
 from cvat.apps.dataset_hub.frame_review import (
     JOB_RETURN_PREFIX, annotation_fingerprints, record_decision, require_resolved_issues,
 )
+from cvat.apps.dataset_hub.acceptance_desk import holds_open_acceptance_job, is_acceptance_member
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_job
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
@@ -48,7 +49,8 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
             return Response(None)
         administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
         reviewer = request.user.pk in team.reviewers
-        if not (administrator or reviewer or request.user.pk == job.assignee_id):
+        if not (administrator or reviewer or request.user.pk == job.assignee_id
+                or is_acceptance_member(team.dataset_id, request.user.pk)):
             raise PermissionDenied("This job is outside your assigned review team")
         storage = hub_application.state.storage
         state = storage.database.working_state(team.dataset_id)
@@ -118,7 +120,8 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
             "decision": event.decision, "reason": event.reason, "at": event.created_at.isoformat()} for event in events],
             "revision": revision, "status": decision.decision if decision else "pending",
             "reason": decision.reason if decision else "", "can_review": can_review,
-            "can_approve_all": can_review and administrator, "accepted": accepted,
+            "can_approve_all": can_review and administrator,
+            "can_accept": holds_open_acceptance_job(job, request.user.pk), "accepted": accepted,
             "rejected": rejected, "pending": pending, "total": len(fingerprints),
             "open_issues": open_issues,
             "job_stage": job.stage, "job_state": job.state,

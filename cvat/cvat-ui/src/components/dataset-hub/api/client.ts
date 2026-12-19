@@ -1730,7 +1730,7 @@ export function mergeDatasets(body: DatasetMergeRequest): Promise<DatasetRespons
 export type FrameReview = {
   revision: string; status: "pending" | "accepted" | "rejected"; reason: string;
   history: { id: number; actor: string; decision: string; reason: string; at: string }[];
-  can_review: boolean; can_approve_all: boolean; accepted: number;
+  can_review: boolean; can_approve_all: boolean; can_accept: boolean; accepted: number;
   rejected: number[]; pending: number[]; total: number; actor_id: number | null; reviewed_at: string | null;
   open_issues: { id: number; frame: number }[];
   job_stage: "annotation" | "validation" | "acceptance";
