@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied
 
+from cvat.apps.dataset_hub.acceptance_desk import reports_acceptance_issues
 from cvat.apps.dataset_hub.partner_scope import require_partner_task
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_job
@@ -31,7 +32,9 @@ def issue_role(job: Job, actor: int) -> IssueRole | None:
         return "reviewer"
     if actor == job.assignee_id and actor in team.annotators:
         return "annotator"
-    raise PermissionDenied("Only this job's annotator, dataset reviewers and Hub administrators may access its issues")
+    if reports_acceptance_issues(job, actor):
+        return "reviewer"
+    raise PermissionDenied("Only this job's annotator, dataset reviewers, its acceptance reviewer and Hub administrators may access its issues")
 
 
 @contextmanager
