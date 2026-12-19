@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from storage_api.app import app as hub_application
 from storage_api.deps import StorageContext
 
+from cvat.apps.dataset_hub.acceptance_desk import is_acceptance_member
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_progress import frame_status, initialize_progress
 from cvat.apps.dataset_hub.workforce_review import team_for_job
@@ -51,8 +52,9 @@ def progress(request: Request, job_id: int, frame: int) -> Response:
         administrator = request.user.is_superuser or is_hub_admin(request.user.pk)
         assigned = job.assignee_id == request.user.pk and (team is None or request.user.pk in team.annotators)
         reviewer = team is not None and request.user.pk in team.reviewers
-        if not (assigned or administrator or reviewer or role == "admin"):
-            raise PermissionDenied("Only the assigned annotator or dataset reviewers can inspect frame progress")
+        if not (assigned or administrator or reviewer or role == "admin"
+                or is_acceptance_member(dataset, request.user.pk)):
+            raise PermissionDenied("Only the assigned annotator, dataset reviewers or acceptance reviewers can inspect frame progress")
         data = job.segment.task.data
         absolute_frame = data.start_frame + frame * data.get_frame_step()
         if absolute_frame not in job.segment.frame_set:

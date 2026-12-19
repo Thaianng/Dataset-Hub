@@ -32,7 +32,9 @@ export default function JobReviewButtons(): JSX.Element | null {
     const pending = currentStage !== JobStage.ANNOTATION && !approved;
     const disabled = busy || saving || !!preview || (job.twoLevelReview && frameReview.isFetching);
     const administrator = user?.isSuperuser || user?.accountType === 'admin_hub';
-    const canReview = job.twoLevelReview ? administrator || frameReview.data?.can_review : job.canReview;
+    // A dataset editor in the acceptance pool decides the acceptance jobs they hold, as an administrator does.
+    const acceptor = administrator || !!frameReview.data?.can_accept;
+    const canReview = job.twoLevelReview ? acceptor || frameReview.data?.can_review : job.canReview;
 
     const transition = (title: string, stage: JobStage, state: JobState): void => {
         Modal.confirm({
@@ -72,13 +74,13 @@ export default function JobReviewButtons(): JSX.Element | null {
                 <Button size='small' icon={<SendOutlined />} disabled={disabled} data-testid='job-submit-review'
                     onClick={() => transition(translate('Gửi job để duyệt'), JobStage.VALIDATION, JobState.NEW)}>{translate('Gửi duyệt')}</Button>
             )}
-            {canReview && pending && (!job.twoLevelReview || administrator) && !(
+            {canReview && pending && (!job.twoLevelReview || acceptor) && !(
                 job.twoLevelReview && currentStage === JobStage.VALIDATION
             ) && (
                 <Button size='small' icon={<CheckOutlined />} disabled={disabled} data-testid='job-approve'
                     onClick={() => transition(translate('Nghiệm thu job'), JobStage.ACCEPTANCE, JobState.COMPLETED)}>{translate('Nghiệm thu')}</Button>
             )}
-            {administrator && canReview && job.twoLevelReview && currentStage === JobStage.ACCEPTANCE && (
+            {acceptor && job.twoLevelReview && currentStage === JobStage.ACCEPTANCE && (
                 <Button size='small' disabled={disabled} data-testid='job-reopen-review'
                     onClick={() => transition(translate('Yêu cầu review lại'), JobStage.VALIDATION, JobState.NEW)}>{translate('Review lại')}</Button>
             )}
