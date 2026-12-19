@@ -214,11 +214,39 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
         return response.json()["result"]
     foreign = tool("accept_job", {"job_id": admin_job.pk, "labels_version": "0" * 32})
     assert foreign["isError"] and "another administrator" in foreign["content"][0]["text"], foreign
+    # Reporting in CVAT: the first issue returns the job, and its holder keeps describing the other errors there.
     frame = editor_jobs[1].segment.start_frame
+
+    def report(actor, job, number, status):
+        response = as_user(actor).post("/api/issues", {"job": job.pk, "frame": number, "position": [0, 0, 5, 5],
+            "message": f"Wrong text on {number}"}, format="json")
+        assert response.status_code == status, (status, response.status_code, response.content)
+        return response.json().get("id") if status == 201 else None
+    report(2, admin_job, admin_job.segment.start_frame, 403)
+    report(5, editor_jobs[1], frame, 403)
+    issues = [report(2, editor_jobs[1], number, 201) for number in (frame, frame, editor_jobs[1].segment.stop_frame)]
+    editor_jobs[1].refresh_from_db()
+    assert (editor_jobs[1].stage, editor_jobs[1].state) == ("validation", "new")
+    comment = as_user(2).post("/api/comments", {"issue": issues[0], "message": "See the last column"}, format="json")
+    assert comment.status_code == 201, comment.content
+    for issue in issues:
+        response = as_user(2).patch(f"/api/issues/{issue}", {"resolved": True}, format="json")
+        assert response.status_code == 200, response.content
+    for again in (frame, editor_jobs[1].segment.stop_frame):
+        review = call(frame_review, 4, "get", {}, 200, job_id=editor_jobs[1].pk, frame=again)
+        call(frame_review, 4, "post", {"revision": review["revision"], "action": "accepted", "reason": ""}, 200,
+            job_id=editor_jobs[1].pk, frame=again)
+    assert as_user(4).patch(f"/api/jobs/{editor_jobs[1].pk}", {"stage": "acceptance", "state": "new"}, format="json").status_code == 200
+
     returned = tool("return_job", {"job_id": editor_jobs[1].pk, "problems": [{"frame": frame, "note": "Box too loose"}]})
     assert not returned["isError"], returned
     editor_jobs[1].refresh_from_db()
     assert (editor_jobs[1].stage, editor_jobs[1].state) == ("validation", "new")
+
+    # While the partner relabels, the acceptance holder no longer adds issues.
+    Job.objects.filter(pk=editor_jobs[1].pk).update(stage="annotation", state="rejected")
+    report(2, editor_jobs[1], frame, 403)
+    Job.objects.filter(pk=editor_jobs[1].pk).update(stage="validation", state="new")
 
     # The job comes back to acceptance; the editor accepts it straight from CVAT.
     for again in (frame, editor_jobs[1].segment.stop_frame):

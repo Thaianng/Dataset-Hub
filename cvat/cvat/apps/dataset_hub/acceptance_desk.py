@@ -625,8 +625,17 @@ def labels_version(job: Job) -> str:
 
 def holds_open_acceptance_job(job: Job, user_id: int) -> bool:
     """The user is in the job's acceptance pool and holds the job while it still waits for acceptance."""
-    if job.stage != "acceptance" or job.state not in OPEN_STATES:
-        return False
+    return job.stage == "acceptance" and job.state in OPEN_STATES and holds_acceptance_job(job, user_id)
+
+
+def reports_acceptance_issues(job: Job, user_id: int) -> bool:
+    """The acceptance holder may describe errors on the job. The first issue sends the job back to validation, so
+    they keep reporting there; once the partner relabels the job, its issues are the partner's again."""
+    return (job.stage == "validation" or (job.stage == "acceptance" and job.state in OPEN_STATES)) \
+        and holds_acceptance_job(job, user_id)
+
+
+def holds_acceptance_job(job: Job, user_id: int) -> bool:
     assignment = HubAcceptanceAssignment.objects.select_related("engagement").filter(
         job=job, reviewer_id=user_id, engagement__closed_at=None).first()
     return assignment is not None and user_id in pool(assignment.engagement)
