@@ -182,7 +182,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .cvat-workspace-craft .hf-scope .ant-tabs-tabpane-active,
   .cvat-workspace-craft .partner-portal .ant-tabs-tabpane-active { animation: craft-pane-in 160ms ease-out; }
-  .cvat-workspace-craft :is(.ant-btn, .hf-scope .btn):enabled:active { transform: translateY(1px); }
   @supports (animation-timeline: scroll()) {
     .cvat-workspace-craft .detail-page .detail-header {
       animation: craft-scroll-edge linear both;

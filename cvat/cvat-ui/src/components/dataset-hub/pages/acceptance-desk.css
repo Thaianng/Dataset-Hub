@@ -96,7 +96,9 @@
 .acceptance-sample-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .acceptance-sample-buttons { margin-left: auto; }
 .acceptance-errors { margin: 0; padding-left: 18px; }
+/* Scroll anchoring moved the page by up to 2,600px when a card changed style under the pointer, so clicks missed the button. */
 .acceptance-sample-grid {
+  overflow-anchor: none;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none;
 }
 .acceptance-sample-card {
