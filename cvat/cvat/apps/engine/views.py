@@ -2962,18 +2962,16 @@ class IssueViewSet(
             return IssueWriteSerializer
 
     def perform_create(self, serializer, **kwargs):
-        from cvat.apps.dataset_hub.issue_review import issue_transaction
+        from cvat.apps.dataset_hub.issue_review import issue_transaction, withdraw_approval
         from cvat.apps.dataset_hub.job_frames import relative_frames
-        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
         with issue_transaction(serializer.validated_data["job"].pk, self.request.user.pk) as (job, role):
             if serializer.validated_data["frame"] not in relative_frames(job):
                 raise ValidationError("The issue frame must belong to this job")
             self.validate_review_assignee(serializer, job, role)
             issue = serializer.save(owner=self.request.user)
             if role is not None and not issue.resolved:
-                if invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Opened issue #{issue.pk}"):
-                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
-                    record_cvat_return(self.request, job, [(issue.frame, serializer.validated_data["message"])])
+                withdraw_approval(self.request, job, issue.frame, f"Opened issue #{issue.pk}",
+                    [(issue.frame, serializer.validated_data["message"])])
                 from cvat.apps.dataset_hub.work_notifications import notify_issue
                 from cvat.apps.engine.models import HubWorkNotification
                 notify_issue(issue, self.request.user.pk, HubWorkNotification.Kind.ISSUE_OPENED,
@@ -2992,8 +2990,7 @@ class IssueViewSet(
                 raise ValidationError("Assign review issues to a member of this dataset's annotation team")
 
     def perform_update(self, serializer):
-        from cvat.apps.dataset_hub.issue_review import issue_transaction
-        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        from cvat.apps.dataset_hub.issue_review import issue_transaction, withdraw_approval
         with issue_transaction(serializer.instance.job_id, self.request.user.pk) as (job, role):
             serializer.instance.refresh_from_db()
             if role == "annotator" and serializer.instance.owner_id != self.request.user.pk and set(serializer.validated_data) - {"resolved"}:
@@ -3002,9 +2999,7 @@ class IssueViewSet(
             was_resolved = serializer.instance.resolved
             issue = serializer.save()
             if role is not None and was_resolved and not issue.resolved:
-                if invalidate_reviews(job, {issue.frame}, self.request.user.pk, f"Reopened issue #{issue.pk}"):
-                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
-                    record_cvat_return(self.request, job, [])
+                withdraw_approval(self.request, job, issue.frame, f"Reopened issue #{issue.pk}", [])
             if role is not None and was_resolved != issue.resolved:
                 from cvat.apps.dataset_hub.work_notifications import notify_issue
                 from cvat.apps.engine.models import HubWorkNotification
@@ -3012,13 +3007,10 @@ class IssueViewSet(
                     else HubWorkNotification.Kind.ISSUE_REOPENED, "")
 
     def perform_destroy(self, instance):
-        from cvat.apps.dataset_hub.issue_review import issue_transaction
-        from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+        from cvat.apps.dataset_hub.issue_review import issue_transaction, withdraw_approval
         with issue_transaction(instance.job_id, self.request.user.pk) as (job, role):
             if role is not None:
-                if invalidate_reviews(job, {instance.frame}, self.request.user.pk, f"Removed issue #{instance.pk}"):
-                    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
-                    record_cvat_return(self.request, job, [])
+                withdraw_approval(self.request, job, instance.frame, f"Removed issue #{instance.pk}", [])
             instance.delete()
 
 

@@ -36,10 +36,19 @@ export default function JobReviewButtons(): JSX.Element | null {
     const acceptor = administrator || !!frameReview.data?.can_accept;
     const canReview = job.twoLevelReview ? acceptor || frameReview.data?.can_review : job.canReview;
 
+    const openIssues = frameReview.data?.open_issues.length ?? 0;
+    const explanation = (stage: JobStage, state: JobState): string => {
+        if (state === JobState.REJECTED && job.twoLevelReview) return translate('Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, reviewer chọn người nhận thay thế.');
+        if (currentStage === JobStage.ACCEPTANCE && stage === JobStage.VALIDATION) {
+            return formatMessage('Job quay về cho đối tác duyệt và sửa, kèm {0} báo lỗi chưa xử lý. Sau bước này bạn không sửa nhãn của job được nữa, nên hãy lưu trước các thay đổi đang làm.', [String(openIssues)]);
+        }
+        return translate('Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.');
+    };
+
     const transition = (title: string, stage: JobStage, state: JobState): void => {
         Modal.confirm({
             title,
-            content: state === JobState.REJECTED && job.twoLevelReview ? translate('Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, reviewer chọn người nhận thay thế.') : translate('Chuyển job sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.'),
+            content: explanation(stage, state),
             okText: translate('Xác nhận'),
             okButtonProps: { id: 'job-review-confirm' },
             cancelText: translate('Hủy'),

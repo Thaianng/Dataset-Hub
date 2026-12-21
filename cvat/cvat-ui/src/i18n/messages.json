@@ -2391,6 +2391,42 @@
         "vi": "Chuyển công việc sang bước tiếp theo. Hãy lưu các thay đổi nhãn trước khi gửi duyệt.",
         "en": "Move the job to the next stage. Save annotation changes before submitting for review."
     },
+    "Job #{0} đang chờ duyệt": {
+        "vi": "Công việc #{0} đang chờ duyệt",
+        "en": "Job #{0} is waiting for review"
+    },
+    "Job #{0} đang chờ nghiệm thu": {
+        "vi": "Công việc #{0} đang chờ nghiệm thu",
+        "en": "Job #{0} is waiting for acceptance"
+    },
+    "Job #{0} đã được nghiệm thu": {
+        "vi": "Công việc #{0} đã được nghiệm thu",
+        "en": "Job #{0} has been accepted"
+    },
+    "Job này đã xong, bạn không cần làm gì thêm.": {
+        "vi": "Công việc này đã xong, bạn không cần làm gì thêm.",
+        "en": "This job is done. There is nothing more for you to do."
+    },
+    "Bạn đã nộp job này nên hiện chưa mở lại được. Nếu cần sửa, job sẽ được trả về cho bạn kèm thông báo, khi đó bạn mở và sửa như bình thường.": {
+        "vi": "Bạn đã nộp công việc này nên hiện chưa mở lại được. Nếu cần sửa, công việc sẽ được trả về cho bạn kèm thông báo, khi đó bạn mở và sửa như bình thường.",
+        "en": "You have submitted this job, so it cannot be opened for now. If it needs corrections, it comes back to you with a notification and you can open and edit it as usual."
+    },
+    "Job quay về cho đối tác duyệt và sửa, kèm {0} báo lỗi chưa xử lý. Sau bước này bạn không sửa nhãn của job được nữa, nên hãy lưu trước các thay đổi đang làm.": {
+        "vi": "Công việc quay về cho đối tác duyệt và sửa, kèm {0} báo lỗi chưa xử lý. Sau bước này bạn không sửa nhãn của công việc được nữa, nên hãy lưu trước các thay đổi đang làm.",
+        "en": "The job goes back to the partner for review and correction, with {0} open issues. You cannot edit its labels after this step, so save your current changes first."
+    },
+    "Còn {0} báo lỗi chưa xử lý nên chưa nghiệm thu được": {
+        "vi": "Còn {0} báo lỗi chưa xử lý nên chưa nghiệm thu được",
+        "en": "{0} open issues block acceptance"
+    },
+    "Báo lỗi ở bước này chỉ là ghi chú, job vẫn ở lại với bạn": {
+        "vi": "Báo lỗi ở bước này chỉ là ghi chú, công việc vẫn ở lại với bạn",
+        "en": "Issues at this stage are notes; the job stays with you"
+    },
+    "Sửa được thì sửa nhãn, bấm Lưu rồi đánh dấu báo lỗi đã xử lý. Cần đối tác sửa thì bấm Duyệt lại, các báo lỗi còn mở sẽ được gửi kèm.": {
+        "vi": "Sửa được thì sửa nhãn, bấm Lưu rồi đánh dấu báo lỗi đã xử lý. Cần đối tác sửa thì bấm Duyệt lại, các báo lỗi còn mở sẽ được gửi kèm.",
+        "en": "If you can fix it, edit the labels, save and resolve the issue. If the partner must fix it, press Review again; the open issues go with the job."
+    },
     "Xác nhận": {
         "vi": "Xác nhận",
         "en": "Confirm"

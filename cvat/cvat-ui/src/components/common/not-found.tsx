@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-import { translate } from 'i18n';
+import { formatMessage, translate, type Message } from 'i18n';
 import React from 'react';
 import Result from 'antd/lib/result';
 import Button from 'antd/lib/button';
 import { useHistory } from 'react-router-dom';
+import type { SubmittedJob } from 'components/dataset-hub/api/errors';
 
 function useReturnButton(fallbackPath: string): () => void {
     const history = useHistory();
@@ -28,6 +29,27 @@ export const JobNotFoundComponent = React.memo((): JSX.Element => {
             status='404'
             title={translate('Sorry, but this job was not found')}
             subTitle={translate('Please, be sure information you tried to get exist and you have access')}
+            extra={<Button type='primary' onClick={handleReturn}>{translate('Return to Previous Page')}</Button>}
+        />
+    );
+});
+
+const submittedTitles: Record<SubmittedJob, Message> = {
+    review: 'Job #{0} đang chờ duyệt',
+    acceptance: 'Job #{0} đang chờ nghiệm thu',
+    accepted: 'Job #{0} đã được nghiệm thu',
+};
+
+export const JobSubmittedComponent = React.memo(({ jobID, submitted }: { jobID: number; submitted: SubmittedJob }): JSX.Element => {
+    const handleReturn = useReturnButton('/jobs');
+    return (
+        <Result
+            className='cvat-job-submitted'
+            status={submitted === 'accepted' ? 'success' : 'info'}
+            title={formatMessage(submittedTitles[submitted], [String(jobID)])}
+            subTitle={translate(submitted === 'accepted' ?
+                'Job này đã xong, bạn không cần làm gì thêm.' :
+                'Bạn đã nộp job này nên hiện chưa mở lại được. Nếu cần sửa, job sẽ được trả về cho bạn kèm thông báo, khi đó bạn mở và sửa như bình thường.')}
             extra={<Button type='primary' onClick={handleReturn}>{translate('Return to Previous Page')}</Button>}
         />
     );

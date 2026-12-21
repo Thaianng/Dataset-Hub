@@ -35,6 +35,15 @@ def review_notes(reasons: Iterable[tuple[int, str]]) -> list[Note]:
     return list(dict.fromkeys(notes))
 
 
+def open_issue_notes(job: Job) -> list[Note]:
+    """The first message of every open issue: what the person returning the job found wrong."""
+    notes: dict[int, Note] = {}
+    for issue, frame, message in Comment.objects.filter(issue__job=job, issue__resolved=False).order_by("pk").values_list(
+            "issue_id", "issue__frame", "message"):
+        notes.setdefault(issue, (frame, message))
+    return list(notes.values())
+
+
 def record_cvat_return(request: Request, job: Job, notes: list[Note]) -> None:
     """Audit a return made in CVAT; the desk and MCP write their own row with their sample or notes."""
     from cvat.apps.dataset_hub.workforce_review import team_for_job

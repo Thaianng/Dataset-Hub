@@ -189,6 +189,18 @@ export function responseErrorDetail(body: string, statusText: string): string {
   return detailLines(value, []).join("\n") || body;
 }
 
+export type SubmittedJob = "review" | "acceptance" | "accepted";
+
+/** Where a job the annotator already submitted is now; null when the error has another cause. */
+export function submittedJob(error: unknown): SubmittedJob | null {
+  // The client appends the request path to the server's text, so the state is not at the end.
+  const match = error instanceof ApiError && error.status === 403 ?
+    /only while the job is in annotation: job_id=\d+, stage=(\w+), state=(\w+)/.exec(error.detail) : null;
+  if (match === null) return null;
+  if (match[1] !== "acceptance") return "review";
+  return match[2] === "completed" ? "accepted" : "acceptance";
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;

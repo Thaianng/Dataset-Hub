@@ -78,7 +78,8 @@ def job_scope(storage: StorageContext, job_id: int, request: Request, action: st
         if native_id is None or job.assignee_id != native_id:
             raise HTTPException(403, f"Only the assigned annotator can {action}: job_id={job_id}")
         if job.stage != "annotation":
-            raise HTTPException(403, f"Annotators can {action} only while the job is in annotation: job_id={job_id}")
+            raise HTTPException(403, f"Annotators can {action} only while the job is in annotation: "
+                f"job_id={job_id}, stage={job.stage}, state={job.state}")
     dataset_id = storage.database.cvat_task_dataset(job.segment.task_id)
     if dataset_id is not None and (native_id is None or (job.assignee_id != native_id and not reviewer)):
         require_owner(storage, request, dataset_id, min_role="viewer")

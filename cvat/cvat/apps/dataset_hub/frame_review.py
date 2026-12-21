@@ -64,8 +64,7 @@ def require_resolved_issues(job: Job, frames: set[int]) -> None:
             ", ".join(f"issue #{identifier} (frame {frame})" for identifier, frame in issues))
 
 
-def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> bool:
-    """Drop the frames' decisions; True when that sent the job from acceptance back to validation."""
+def drop_decisions(job: Job, frames: set[int], actor: int, reason: str) -> None:
     decisions = HubFrameReview.objects.filter(job=job, frame__in=frames)
     HubFrameReviewEvent.objects.bulk_create([
         HubFrameReviewEvent(job=job, frame=row.frame, fingerprint=row.fingerprint,
@@ -74,6 +73,12 @@ def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> b
     decisions.delete()
     if frames:
         HubJobReview.objects.filter(job=job).delete()
+
+
+def invalidate_reviews(job: Job, frames: set[int], actor: int, reason: str) -> bool:
+    """Drop the frames' decisions; True when that sent the job from acceptance back to validation."""
+    drop_decisions(job, frames, actor, reason)
+    if frames:
         # A job handed over at sprint end is fixed in acceptance; it has no partner review to go back to.
         from cvat.apps.engine.models import HubJobHandover
         if not HubJobHandover.objects.filter(job=job).exists():

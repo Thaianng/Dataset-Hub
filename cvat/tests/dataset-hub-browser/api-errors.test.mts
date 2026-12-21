@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ApiError, errorHelp, responseErrorDetail } from '../../cvat-ui/src/components/dataset-hub/api/errors.ts';
+import { ApiError, errorHelp, responseErrorDetail, submittedJob } from '../../cvat-ui/src/components/dataset-hub/api/errors.ts';
 
 test('API failures preserve causes and identify invalid fields without echoing request input', () => {
     const validation = JSON.stringify({ detail: [
@@ -48,4 +48,15 @@ test('durable provisioning failures explain page identity and retain partial-tas
     assert.match(errorHelp('CVATAnnotationError: Reserved category KIE requires document_annotation.kind and key: annotation_id=25', null).action, /document_scope/);
     assert.match(errorHelp('Dataset is being updated or versioned', 409).action, /Phiên bản/);
     assert.match(errorHelp('Unrecognized upstream failure', 504).action, /vẫn đang xử lý/);
+});
+
+test('a job the annotator already submitted is told apart from other refusals', () => {
+    const refused = (stage: string, state: string, status = 403) => new ApiError(status,
+        `Annotators can prepare CVAT objects only while the job is in annotation: job_id=7, stage=${stage}, state=${state} Đường dẫn: /api/dataset-hub/v1/cvat/jobs/7/objects`);
+    assert.equal(submittedJob(refused('validation', 'new')), 'review');
+    assert.equal(submittedJob(refused('acceptance', 'in progress')), 'acceptance');
+    assert.equal(submittedJob(refused('acceptance', 'completed')), 'accepted');
+    assert.equal(submittedJob(refused('validation', 'new', 409)), null);
+    assert.equal(submittedJob(new ApiError(403, 'Only the assigned annotator can prepare CVAT objects: job_id=7')), null);
+    assert.equal(submittedJob(new Error('Network error')), null);
 });

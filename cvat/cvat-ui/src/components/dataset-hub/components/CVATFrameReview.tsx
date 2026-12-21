@@ -66,7 +66,14 @@ export default function CVATFrameReview(): JSX.Element | null {
           disabled={disabled || nextRejected === undefined}
           onClick={() => { if (nextRejected !== undefined) dispatch(changeFrameAsync(nextRejected)); }} />
       </Space.Compact>
-      {frameIssues.length > 0 && <Alert type="warning" showIcon data-testid="frame-review-open-issues"
+      {review.job_stage === JobStage.ACCEPTANCE && review.job_state !== JobState.COMPLETED && (
+        review.can_accept || review.open_issues.length > 0) && <Alert type={review.open_issues.length ? "warning" : "info"} showIcon
+        data-testid="acceptance-issue-note"
+        message={review.open_issues.length ?
+          formatMessage("Còn {0} báo lỗi chưa xử lý nên chưa nghiệm thu được", [String(review.open_issues.length)]) :
+          translate("Báo lỗi ở bước này chỉ là ghi chú, job vẫn ở lại với bạn")}
+        description={translate("Sửa được thì sửa nhãn, bấm Lưu rồi đánh dấu báo lỗi đã xử lý. Cần đối tác sửa thì bấm Duyệt lại, các báo lỗi còn mở sẽ được gửi kèm.")} />}
+      {frameIssues.length > 0 && review.job_stage !== JobStage.ACCEPTANCE && <Alert type="warning" showIcon data-testid="frame-review-open-issues"
         message={formatMessage("Cần xử lý {0} issue trước khi duyệt ảnh", [String(frameIssues.length)])} />}
       {review.reason && <Alert type="warning" message={review.reason} />}
       {review.history.length > 0 && <details><summary>{translate("Lịch sử duyệt ảnh")}</summary><ul>

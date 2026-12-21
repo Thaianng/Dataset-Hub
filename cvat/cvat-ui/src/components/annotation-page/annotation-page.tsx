@@ -19,7 +19,8 @@ import StandardWorkspaceComponent from 'components/annotation-page/standard-work
 import StandardWorkspace3DComponent from 'components/annotation-page/standard3D-workspace/standard3D-workspace';
 import TagAnnotationWorkspace from 'components/annotation-page/tag-annotation-workspace/tag-annotation-workspace';
 import FiltersModalComponent from 'components/annotation-page/top-bar/filters-modal';
-import { JobNotFoundComponent } from 'components/common/not-found';
+import { JobNotFoundComponent, JobSubmittedComponent } from 'components/common/not-found';
+import type { SubmittedJob } from 'components/dataset-hub/api/errors';
 import StatisticsModalComponent from 'components/annotation-page/top-bar/statistics-modal';
 import AnnotationTopBarContainer from 'containers/annotation-page/top-bar/top-bar';
 import AudioAnnotationPage from 'audio/components/annotation-page/audio-annotation-page';
@@ -32,6 +33,8 @@ import SearchFramesModal from './top-bar/search-modal';
 
 interface Props {
     job: Job | null | undefined;
+    jobID: number;
+    submitted: SubmittedJob | null;
     fetching: boolean;
     annotationsInitialized: boolean;
     frameNumber: number;
@@ -44,7 +47,7 @@ interface Props {
 
 export default function AnnotationPageComponent(props: Props): JSX.Element {
     const {
-        job, fetching, annotationsInitialized, workspace, frameNumber,
+        job, jobID, submitted, fetching, annotationsInitialized, workspace, frameNumber,
         getJob, closeJob, saveLogs, changeFrame,
     } = props;
     const prevJob = usePrevious(job);
@@ -127,12 +130,13 @@ export default function AnnotationPageComponent(props: Props): JSX.Element {
         }
     }, [job, workspace]);
 
-    if (job === null || !annotationsInitialized) {
-        return <Spin size='large' className='cvat-spinner' />;
+    // A job that failed to load never gets annotations, so this comes before the spinner.
+    if (typeof job === 'undefined') {
+        return submitted ? <JobSubmittedComponent jobID={jobID} submitted={submitted} /> : <JobNotFoundComponent />;
     }
 
-    if (typeof job === 'undefined') {
-        return <JobNotFoundComponent />;
+    if (job === null || !annotationsInitialized) {
+        return <Spin size='large' className='cvat-spinner' />;
     }
 
     if (workspace === Workspace.AUDIO) {
