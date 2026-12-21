@@ -254,7 +254,7 @@ def test_acceptance_desk():
     assert HubAcceptanceAssignment.objects.get(job=jobs[1]).reviewer_id == users[2].pk
     assert returned_row()[:2] == ("sample", "acceptance")
 
-    # Returns made in CVAT are audited once each: asking for another review, opening an issue, rejecting the job.
+    # Returns made in CVAT are audited once each: asking for another review, with the open issues as its reasons, then rejecting the job.
     audited = lambda: HubAuditEvent.objects.filter(action="acceptance.returned", job_id=jobs[1].pk).count()
     patch(2, jobs[1], {"stage": "validation", "state": "new"}, 200)
     assert returned_row() == ("cvat", "validation", []) and audited() == 2
@@ -266,6 +266,9 @@ def test_acceptance_desk():
         "message": "Table is cut"}, format="json")
     assert response.status_code == 201, response.content
     jobs[1].refresh_from_db()
+    assert jobs[1].stage == "acceptance" and audited() == 2, "an issue noted during acceptance does not return the job"
+    patch(2, jobs[1], {"state": "completed"}, 409)
+    patch(2, jobs[1], {"stage": "validation", "state": "new"}, 200)
     assert returned_row() == ("cvat", "validation", [(frame, "Table is cut")]) and audited() == 3
     # The returner then rejects the whole job at validation: still one return, with that reason added.
     review = call(frame_review, 2, "get", {}, 200, job_id=jobs[1].pk, frame=frame)

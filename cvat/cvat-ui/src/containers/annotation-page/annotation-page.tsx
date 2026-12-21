@@ -7,6 +7,7 @@ import { connect } from 'react-redux';
 import { withRouter } from 'react-router-dom';
 import { RouteComponentProps } from 'react-router';
 
+import type { SubmittedJob } from 'components/dataset-hub/api/errors';
 import AnnotationPageComponent from 'components/annotation-page/annotation-page';
 import {
     getJobAsync, saveLogsAsync, changeFrameAsync,
@@ -23,6 +24,8 @@ type OwnProps = RouteComponentProps<{
 interface StateToProps {
     job: any | null | undefined;
     frameNumber: number;
+    jobID: number;
+    submitted: SubmittedJob | null;
     fetching: boolean;
     annotationsInitialized: boolean;
     workspace: Workspace;
@@ -40,7 +43,9 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
     const jobID = +params.jid;
     const {
         annotation: {
-            job: { requestedId, instance: job, fetching },
+            job: {
+                requestedId, instance: job, fetching, submitted,
+            },
             workspace,
             player: {
                 frame: {
@@ -55,6 +60,8 @@ function mapStateToProps(state: CombinedState, own: OwnProps): StateToProps {
 
     return {
         job: jobID === requestedId || (Number.isNaN(jobID) && Number.isNaN(requestedId)) ? job : null,
+        jobID,
+        submitted,
         fetching,
         workspace,
         frameNumber,

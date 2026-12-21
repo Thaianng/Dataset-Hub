@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from cvat.apps.dataset_hub.workforce_metadata import metadata_connection
 from cvat.apps.dataset_hub.workforce_review import team_for_job
-from cvat.apps.engine.models import HubWorkNotification, Issue, Job
+from cvat.apps.engine.models import HubAcceptanceAssignment, HubWorkNotification, Issue, Job
 
 
 def notify_people(job: Job, actor: int, recipients: set[int], kind: str,
@@ -27,6 +27,11 @@ def notify_issue(issue: Issue, actor: int, kind: str, message: str) -> None:
         return
     recipients = {person for person in [*team.reviewers, job.assignee_id, issue.owner_id, issue.assignee_id]
         if person is not None and person in {*team.reviewers, *team.annotators}}
+    from cvat.apps.dataset_hub.acceptance_desk import awaits_acceptance
+    if awaits_acceptance(job):
+        # A note for whoever accepts the job: the partner cannot act on it until the job is returned.
+        holder = HubAcceptanceAssignment.objects.filter(job=job).values_list("reviewer_id", flat=True).first()
+        recipients = {person for person in (holder, issue.owner_id) if person is not None}
     event_kind = HubWorkNotification.Kind.HELP_REQUESTED if (
         kind == HubWorkNotification.Kind.ISSUE_OPENED and actor == job.assignee_id and actor not in team.reviewers) else kind
     # Hub administrators follow new issues and help requests, not every later comment or status change.
@@ -56,6 +61,12 @@ def notify_job_change(job: Job, actor: int, previous_assignee: int | None,
         notify_people(job, actor, recipients, kinds.RETURNED, None, None, "")
     elif job.stage == "validation" and previous_stage != "validation":
         notify_people(job, actor, set(team.reviewers), kinds.SUBMITTED, None, None, "")
+        if previous_stage == "acceptance":
+            # Issues noted during acceptance reach the partner now that the job is theirs again.
+            for issue in job.issues.filter(resolved=False).order_by("pk"):
+                first = issue.comments.order_by("pk").first()
+                notify_people(job, actor, set(team.reviewers), kinds.ISSUE_OPENED, issue.frame, issue,
+                    first.message if first is not None else "")
     elif job.stage == "acceptance":
         notify_people(job, actor, recipients, kinds.ACCEPTED if job.state == "completed" else kinds.REVIEWED,
             None, None, "")

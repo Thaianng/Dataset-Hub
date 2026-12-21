@@ -11,6 +11,7 @@ import { AuthActionTypes } from 'actions/auth-actions';
 import { BoundariesActionTypes } from 'actions/boundaries-actions';
 import { Canvas, CanvasMode, RenderData } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
+import { submittedJob } from 'components/dataset-hub/api/errors';
 import {
     DimensionType, getCore, JobStage, Label, LabelType, ObjectState, ObjectType, ShapeType,
 } from 'cvat-core-wrapper';
@@ -96,6 +97,7 @@ const defaultState: AnnotationState = {
         labels: [],
         taskCategories: [],
         requestedId: null,
+        submitted: null,
         queryParameters: {
             initialOpenGuide: false,
             defaultLabel: null,
@@ -208,6 +210,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                     instance: null,
                     taskCategories: [],
                     requestedId: action.payload.requestedId,
+                    submitted: null,
                     fetching: true,
                 },
                 annotations: {
@@ -340,6 +343,7 @@ export default (state = defaultState, action: AnyAction): AnnotationState => {
                 job: {
                     ...state.job,
                     instance: undefined,
+                    submitted: submittedJob(action.payload.error),
                     fetching: false,
                 },
             };

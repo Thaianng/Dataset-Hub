@@ -30,6 +30,7 @@ import { ExportActionTypes } from 'actions/export-actions';
 import { ConsensusActionTypes } from 'actions/consensus-actions';
 import { BulkActionsTypes } from 'actions/bulk-actions';
 import { getInstanceType } from 'actions/common';
+import { submittedJob } from 'components/dataset-hub/api/errors';
 import { ResourceUpdateTypes } from 'utils/enums';
 
 import config from 'config';
@@ -1082,6 +1083,8 @@ export default function (state = defaultState, action: AnyAction): Notifications
             };
         }
         case AnnotationActionTypes.GET_JOB_FAILED: {
+            // The job page explains this one itself.
+            if (submittedJob(action.payload.error) !== null) return state;
             return {
                 ...state,
                 errors: {

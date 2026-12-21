@@ -20,6 +20,7 @@ import type { IntelligentScissors, OpenCVTracker } from 'utils/opencv-wrapper/op
 import { KeyMap, KeyMapItem } from 'utils/mousetrap-react';
 import { ImageFilter } from 'utils/image-processing';
 import type { AnnotationTask } from 'utils/annotation-task';
+import type { SubmittedJob } from 'components/dataset-hub/api/errors';
 
 export interface AudioState {
     player: {
@@ -911,6 +912,8 @@ export interface AnnotationState {
         requestedId: number | null;
         meta: FramesMetaData | null;
         instance: Job | null | undefined;
+        // Set when the annotator opens a job they already submitted: where the job is now.
+        submitted: SubmittedJob | null;
         frameNumbers: number[];
         queryParameters: {
             initialOpenGuide: boolean;

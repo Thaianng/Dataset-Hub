@@ -16,7 +16,17 @@ from cvat.apps.dataset_hub import acceptance_desk as views
 from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.progress_views import progress
 from cvat.apps.dataset_hub.partner_views import engagements, manage_engagement, partners
-from cvat.apps.engine.models import Data, HubAcceptanceAssignment, Image, Job, Label, Segment, Task
+from cvat.apps.engine.models import (
+    Data,
+    HubAcceptanceAssignment,
+    HubFrameReview,
+    HubWorkNotification,
+    Image,
+    Job,
+    Label,
+    Segment,
+    Task,
+)
 from storage_api.app import app
 
 
@@ -214,7 +224,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
         return response.json()["result"]
     foreign = tool("accept_job", {"job_id": admin_job.pk, "labels_version": "0" * 32})
     assert foreign["isError"] and "another administrator" in foreign["content"][0]["text"], foreign
-    # Reporting in CVAT: the first issue returns the job, and its holder keeps describing the other errors there.
+    # Reporting in CVAT: issues are notes while the holder decides, so they can still fix labels and note more errors.
     frame = editor_jobs[1].segment.start_frame
 
     def report(actor, job, number, status):
@@ -224,9 +234,29 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
         return response.json().get("id") if status == 201 else None
     report(2, admin_job, admin_job.segment.start_frame, 403)
     report(5, editor_jobs[1], frame, 403)
-    issues = [report(2, editor_jobs[1], number, 201) for number in (frame, frame, editor_jobs[1].segment.stop_frame)]
+    reviewed = lambda: list(HubWorkNotification.objects.filter(job=editor_jobs[1], recipient=users[4],
+        issue__isnull=False).order_by("pk").values_list("kind", "issue_id", "message"))
+    told_annotator = lambda: HubWorkNotification.objects.filter(job=editor_jobs[1], recipient=users[3], issue__isnull=False).exists()
+    noted = report(2, editor_jobs[1], frame, 201)
+    editor_jobs[1].refresh_from_db()
+    assert (editor_jobs[1].stage, editor_jobs[1].state) == ("acceptance", "new")
+    assert reviewed() == [] and not told_annotator()
+    finish = lambda status: as_user(2).patch(f"/api/jobs/{editor_jobs[1].pk}", {"state": "completed"}, format="json").status_code == status
+    assert finish(409), "an open issue blocks acceptance"
+    fixed = save_shape(2, editor_jobs[1])
+    assert fixed.status_code == 200, fixed.content
+    assert as_user(2).patch(f"/api/issues/{noted}", {"resolved": True}, format="json").status_code == 200
+    editor_jobs[1].refresh_from_db()
+    assert (editor_jobs[1].stage, editor_jobs[1].state) == ("acceptance", "new")
+    assert HubFrameReview.objects.filter(job=editor_jobs[1], decision="accepted").count() == 2, "approvals survive the note"
+    issues = [report(2, editor_jobs[1], number, 201) for number in (frame, editor_jobs[1].segment.stop_frame)]
+    assert as_user(2).patch(f"/api/jobs/{editor_jobs[1].pk}", {"stage": "validation", "state": "new"}, format="json").status_code == 200
     editor_jobs[1].refresh_from_db()
     assert (editor_jobs[1].stage, editor_jobs[1].state) == ("validation", "new")
+    assert reviewed() == [("issue_opened", issues[0], f"Wrong text on {frame}"),
+        ("issue_opened", issues[1], f"Wrong text on {editor_jobs[1].segment.stop_frame}")]
+    assert save_shape(2, editor_jobs[1]).status_code == 403
+    issues.append(report(2, editor_jobs[1], frame, 201))  # after returning the job its holder may still add errors
     comment = as_user(2).post("/api/comments", {"issue": issues[0], "message": "See the last column"}, format="json")
     assert comment.status_code == 201, comment.content
     for issue in issues:

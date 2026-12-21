@@ -99,9 +99,13 @@ def verify_issues(storage, dataset, source_task, users) -> None:
         assert HubJobReview.objects.filter(job=job).exists()
         second = report(1)
         job.refresh_from_db()
-        assert job.stage == "validation" and job.state == "new"
+        assert job.stage == "acceptance" and job.state == "new", "an issue noted during acceptance does not return the job"
+        assert HubJobReview.objects.filter(job=job).exists()
+        call(0, "patch", f"/api/jobs/{job.pk}", {"state": "completed"}, 409)
+        call(0, "patch", f"/api/jobs/{job.pk}", {"stage": "validation", "state": "new"}, 200)
         assert not HubJobReview.objects.filter(job=job).exists()
-        assert not HubFrameReview.objects.filter(job=job, frame=1).exists()
+        assert not HubFrameReview.objects.filter(job=job).exists()
+        review(1, 0, "accepted", 200)
         assert HubFrameReview.objects.filter(job=job, frame=0, decision="accepted").exists()
         stale = call(1, "get", f"/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/1/review", {}, 200)
         call(2, "patch", f"/api/issues/{second['id']}", {"resolved": True}, 200)

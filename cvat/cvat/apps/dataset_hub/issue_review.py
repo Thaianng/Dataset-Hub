@@ -7,8 +7,9 @@ from typing import Literal
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.request import Request
 
-from cvat.apps.dataset_hub.acceptance_desk import reports_acceptance_issues
+from cvat.apps.dataset_hub.acceptance_desk import awaits_acceptance, reports_acceptance_issues
 from cvat.apps.dataset_hub.partner_scope import require_partner_task
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, annotation_transaction
 from cvat.apps.dataset_hub.workforce_review import team_for_job
@@ -52,3 +53,15 @@ def issue_transaction(job_id: int, actor: int) -> Iterator[tuple[Job, IssueRole 
             if HubDatasetEngagement.objects.filter(dataset_id=dataset_id, closed_at=None, released_version__isnull=False).exists():
                 raise CapacityConflict("This engagement has been published; its review issues are read-only")
         yield job, role
+
+
+def withdraw_approval(request: Request, job: Job, frame: int, reason: str, notes: list[tuple[int | None, str]]) -> None:
+    """An issue takes back the image's approval, and sends an accepted job back to review.
+
+    While the job waits for acceptance the issue is only a note: it blocks acceptance until resolved, and its holder
+    either fixes the labels or returns the job on purpose. Sending it back here would lock the holder out mid-fix.
+    """
+    from cvat.apps.dataset_hub.acceptance_returns import record_cvat_return
+    from cvat.apps.dataset_hub.frame_review import invalidate_reviews
+    if not awaits_acceptance(job) and invalidate_reviews(job, {frame}, request.user.pk, reason):
+        record_cvat_return(request, job, notes)
