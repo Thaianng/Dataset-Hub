@@ -21739,9 +21739,9 @@
         "vi": "Sprint đã khoá",
         "en": "Sprint locked"
     },
-    "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.": {
-        "vi": "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.",
-        "en": "The partner can only view now. {0} unfinished jobs moved to acceptance at {1}."
+    "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}. Job nghiệm thu trả lại vẫn được sửa và gửi lên lại.": {
+        "vi": "Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}. Job nghiệm thu trả lại vẫn được sửa và gửi lên lại.",
+        "en": "The partner can only view now. {0} unfinished jobs moved to acceptance at {1}. Jobs that acceptance returns can still be corrected and resubmitted."
     },
     "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.": {
         "vi": "Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.",

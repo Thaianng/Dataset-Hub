@@ -246,7 +246,7 @@ export default function PartnerSprints({
         </div>
         {item.locked && <Alert type="info" showIcon data-testid="sprint-locked" message={translate("Sprint đã khoá")}
           description={item.handover ?
-            formatMessage("Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}.",
+            formatMessage("Đối tác chỉ còn quyền xem. {0} job dở dang đã chuyển sang nghiệm thu lúc {1}. Job nghiệm thu trả lại vẫn được sửa và gửi lên lại.",
               [String(item.handover.jobs), dayjs(item.handover.at).format("HH:mm DD/MM/YYYY")]) :
             translate("Đối tác chỉ còn quyền xem. Job dở dang sẽ được chuyển sang nghiệm thu trong ít phút.")} />}
         <p>{formatMessage("{0} dataset đã giao", [String(item.engagements.length)])}</p>

@@ -255,10 +255,9 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
     with capacity_transaction():
         engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None)
         require_reviewer(request, engagement)
-        if request.method != "DELETE":
-            from cvat.apps.dataset_hub.sprint_lock import require_engagement_unlocked
-            require_engagement_unlocked(request.user.pk, engagement)
+        from cvat.apps.dataset_hub.sprint_lock import require_engagement_unlocked, require_job_unlocked
         if request.method == "PUT":
+            require_engagement_unlocked(request.user.pk, engagement)
             from cvat.apps.dataset_hub.partner_scope import partner_membership
             member = partner_membership(request.user.pk)
             if member is not None and not member.administrator and HubPartnerGroup.objects.filter(partner_id=member.partner_id).exists():
@@ -290,6 +289,7 @@ def manage_engagement(request: Request, engagement_id: int) -> Response:
             values = draft.validated_data
             job = get_object_or_404(engagement_jobs(engagement), pk=values["job_id"])
             from cvat.apps.dataset_hub.partner_groups import require_job_manager
+            require_job_unlocked(request.user.pk, job)
             require_job_manager(job, request.user.pk)
             assign_job(request, engagement, job, values["user_id"])
         return Response({"ok": True})

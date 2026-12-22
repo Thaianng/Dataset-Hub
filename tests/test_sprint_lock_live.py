@@ -12,7 +12,7 @@ from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from cvat.apps.dataset_hub.frame_review import invalidate_reviews
 from cvat.apps.dataset_hub.partner_views import engagements, partners
-from cvat.apps.dataset_hub.sprint_lock import engagement_locked, hand_over_ended_sprints, sprint_today, task_locked
+from cvat.apps.dataset_hub.sprint_lock import engagement_locked, hand_over_ended_sprints, job_locked, sprint_today
 from cvat.apps.engine.models import (
     Data, HubJobHandover, HubPartnerMember, HubPartnerSprint, HubSprintHandover, Image, Issue, Job, Segment, Task,
 )
@@ -96,7 +96,7 @@ def test_sprint_end_locks_partner_and_hands_over():
         ends_on=today - timedelta(days=1))
     sprint.engagements.set([engagement_id])
     assert engagement_locked(engagement_id)
-    assert task_locked(users["annotator"].pk, task.pk) and not task_locked(users["admin"].pk, task.pk)
+    assert job_locked(users["annotator"].pk, annotating) and not job_locked(users["admin"].pk, annotating)
 
     def client(role: str) -> APIClient:
         result = APIClient()
@@ -141,13 +141,57 @@ def test_sprint_end_locks_partner_and_hands_over():
     assert move(annotating, admin, state="completed") is None
     assert move(accepting, admin, state="completed") == 409  # a normal job still needs the partner's approvals
 
-    # A returned job is partner work again and waits for the next sprint.
+    # A returned job is partner work again although the sprint is over: the reviewer sends it to the annotator,
+    # who corrects and resubmits it, and the reviewer approves it back into acceptance.
+    empty = {"version": 0, "tags": [], "shapes": [], "tracks": []}
+    path = f"/api/jobs/{returning.pk}"
+
+    def stage() -> tuple[str, str]:
+        row = Job.objects.get(pk=returning.pk)
+        return row.stage, row.state
+
+    def review(action: str) -> None:
+        for frame in (6, 7):
+            url = f"/api/dataset-hub/v1/cvat/jobs/{returning.pk}/frames/{frame}/review"
+            answer = reviewer.post(url, {"action": action, "revision": reviewer.get(url).json()["revision"]}, format="json")
+            assert answer.status_code == 200, answer.content
+
+    assert reviewer.put(f"{path}/annotations", empty, format="json").status_code == 403  # still in acceptance
     assert move(returning, admin, stage="validation", state="new") is None
     assert not HubJobHandover.objects.filter(job=returning).exists()
+    assert engagement_locked(engagement_id)
+    assert reviewer.put(f"{path}/annotations", empty, format="json").status_code == 200
+    raised = reviewer.post("/api/issues", {"job": returning.pk, "frame": 6, "position": [0, 0, 5, 5],
+        "message": "Box is loose"}, format="json")
+    assert raised.status_code == 201, raised.content
+    answer = reviewer.post(f"/api/dataset-hub/v1/cvat/jobs/{returning.pk}/frames/6/review", {"action": "reject_all",
+        "reason": "Fix the boxes", "revision": reviewer.get(
+            f"/api/dataset-hub/v1/cvat/jobs/{returning.pk}/frames/6/review").json()["revision"]}, format="json")
+    assert answer.status_code == 200, answer.content
+    if stage()[0] == "validation":
+        assert reviewer.patch(path, {"state": "rejected"}, format="json").status_code == 200
+    assert stage() == ("annotation", "rejected")
+    assert partner_admin.post(f"/api/dataset-hub/v1/engagements/{engagement_id}",
+        {"job_id": returning.pk, "user_id": users["annotator"].pk}, format="json").status_code == 200
+    assert annotator.put(f"{path}/annotations", empty, format="json").status_code == 200
+    assert reviewer.patch(f"/api/issues/{raised.json()['id']}", {"resolved": True}, format="json").status_code == 200
+    submitted = annotator.patch(path, {"stage": "validation"}, format="json")
+    assert submitted.status_code == 200, submitted.content
+    review("accepted")
+    if stage()[0] == "validation":
+        sent = reviewer.patch(path, {"stage": "acceptance"}, format="json")
+        assert sent.status_code == 200, sent.content
+    assert stage() == ("acceptance", "new")
+    assert reviewer.put(f"{path}/annotations", empty, format="json").status_code == 403
+
+    # Everything else stays locked: work created after the handover, and engagement-wide changes.
+    late = job(0, "annotation")
+    assert annotator.put(f"/api/jobs/{late.pk}/annotations", empty, format="json").status_code == 403
+    assert partner_admin.put(f"/api/dataset-hub/v1/engagements/{engagement_id}",
+        {"max_active_jobs": 9, "max_rejections": 3}, format="json").status_code == 403
 
     # A new sprint lifts the lock.
     current = HubPartnerSprint.objects.create(partner_id=partner["id"], name=f"S2 {tag}", starts_on=today, ends_on=today + timedelta(days=7))
     current.engagements.set([engagement_id])
-    assert not engagement_locked(engagement_id) and not task_locked(users["reviewer"].pk, task.pk)
-    assert reviewer.post(f"/api/dataset-hub/v1/cvat/jobs/{returning.pk}/frames/6/review",
-        {"action": "accepted", "revision": "x"}, format="json").status_code != 403
+    assert not engagement_locked(engagement_id) and not job_locked(users["reviewer"].pk, late)
+    assert annotator.put(f"/api/jobs/{late.pk}/annotations", empty, format="json").status_code == 200

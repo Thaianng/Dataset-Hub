@@ -129,8 +129,7 @@ def bind_jobs(request: Request, engagement_id: int) -> Response:
     with capacity_transaction():
         engagement = get_object_or_404(HubDatasetEngagement, pk=engagement_id, closed_at=None, released_version=None)
         require_reviewer(request, engagement)
-        from cvat.apps.dataset_hub.sprint_lock import require_engagement_unlocked
-        require_engagement_unlocked(request.user.pk, engagement)
+        from cvat.apps.dataset_hub.sprint_lock import require_job_unlocked
         group = get_object_or_404(HubPartnerGroup, pk=values["group_id"], partner_id=engagement.partner_id)
         require_group_manager(group, request.user.pk)
         jobs = list(engagement_jobs(engagement).filter(pk__in=values["job_ids"]))
@@ -138,6 +137,7 @@ def bind_jobs(request: Request, engagement_id: int) -> Response:
             raise ValidationError("Every selected job must belong to this active engagement")
         members = set(group.memberships.values_list("member__user_id", flat=True))
         for job in jobs:
+            require_job_unlocked(request.user.pk, job)
             require_job_manager(job, request.user.pk)
             if job.stage != "annotation":
                 raise CapacityConflict(f"Job #{job.pk} is under review; return it for corrections before changing its group")

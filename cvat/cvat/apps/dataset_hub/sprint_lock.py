@@ -4,6 +4,9 @@ An engagement is locked once one of its sprints has ended and no sprint covers t
 read access but can no longer label, review, assign or redistribute. The allocation worker then hands the
 engagement over once per ended sprint: unfinished jobs move to acceptance, where the Hub acceptance pool
 fixes and accepts them without the partner's per-image approvals. A new sprint lifts the lock.
+
+A job acceptance sends back is the exception: the partner corrects, reviews and resubmits it while the rest of
+the engagement stays locked.
 """
 
 import logging
@@ -50,12 +53,25 @@ def locked_engagement(user_id: int, dataset_id: UUID | None) -> HubDatasetEngage
     return engagement if engagement is not None and engagement_locked(engagement.pk) else None
 
 
-def task_locked(user_id: int, task_id: int) -> bool:
-    return locked_engagement(user_id, hub_application.state.storage.database.cvat_task_dataset(task_id)) is not None
+def returned_for_correction(job: Job, engagement: HubDatasetEngagement) -> bool:
+    """Whether acceptance sent this job back after the sprint ended.
+
+    The handover moves every unfinished job to acceptance, so a job that existed then and is back in annotation
+    or validation can only have been returned. Until the latest ended sprint is handed over, nothing qualifies.
+    """
+    if job.stage == "acceptance":
+        return False
+    sprint = HubPartnerSprint.objects.filter(engagements=engagement, ends_on__lt=sprint_today()).order_by("-ends_on", "-pk").first()
+    return HubSprintHandover.objects.filter(sprint=sprint, engagement=engagement, created_at__gte=job.created_date).exists()
 
 
-def require_task_unlocked(user_id: int, task_id: int) -> None:
-    if task_locked(user_id, task_id):
+def job_locked(user_id: int, job: Job) -> bool:
+    engagement = locked_engagement(user_id, hub_application.state.storage.database.cvat_task_dataset(job.segment.task_id))
+    return engagement is not None and not returned_for_correction(job, engagement)
+
+
+def require_job_unlocked(user_id: int, job: Job) -> None:
+    if job_locked(user_id, job):
         raise PermissionDenied(LOCKED_MESSAGE)
 
 

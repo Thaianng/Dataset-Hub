@@ -33,8 +33,8 @@ def progress(request: Request, job_id: int, frame: int) -> Response:
         from cvat.apps.dataset_hub.partner_scope import require_partner_task
         require_partner_task(request.user.pk, job.segment.task_id)
         if request.method == "POST":
-            from cvat.apps.dataset_hub.sprint_lock import require_task_unlocked
-            require_task_unlocked(request.user.pk, job.segment.task_id)
+            from cvat.apps.dataset_hub.sprint_lock import require_job_unlocked
+            require_job_unlocked(request.user.pk, job)
         storage: StorageContext = hub_application.state.storage
         dataset = storage.database.cvat_task_dataset(job.segment.task_id)
         if dataset is None:
