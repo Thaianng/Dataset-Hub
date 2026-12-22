@@ -42,6 +42,15 @@ def content_attributes(labels: list[CVATLabel]) -> dict[str, int]:
     return result
 
 
+def unused_classes(labels: list[CVATLabel]) -> set[str]:
+    """Classes without any saved annotation: giving them an attribute cannot change stored labels or their reviews."""
+    from cvat.apps.engine.models import LabeledImage, LabeledShape, LabeledTrack
+    identifiers = [label.id for label in labels]
+    used = {identifier for model in (LabeledImage, LabeledShape, LabeledTrack)
+        for identifier in model.objects.filter(label_id__in=identifiers).values_list("label_id", flat=True).distinct()}
+    return {label.name for label in labels if label.id not in used}
+
+
 def ensure_content_attributes(task_id: int, categories: set[str]) -> dict[str, int]:
     client = configured_cvat()
     labels = client.labels(task_id)
