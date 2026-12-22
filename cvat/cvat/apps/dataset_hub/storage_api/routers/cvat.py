@@ -160,6 +160,9 @@ def upload_task_images(storage: StorageContext, client: CVATConnector, row: CVAT
                 extra={"task_id": row.task_id, "request_id": request_id, "attempt": attempt})
 
 
+BOX_TASKS = frozenset({"object-detection", "image-segmentation"})
+
+
 def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     client = configured_cvat()
     hashes = storage.database.cvat_task_assets(row.task_id)
@@ -172,9 +175,14 @@ def finish_task(storage: StorageContext, row: CVATTaskRow) -> None:
     text_categories = {category.name for document in documents for category in document.categories
         if any(annotation.category_id == category.id and annotation.text is not None for annotation in document.annotations)}
     from storage_api.cvat_fields import document_keys, ensure_native_fields
-    from storage_api.cvat_content import named_fields
+    from storage_api.cvat_content import content_attributes, named_fields, unused_classes
     ensure_native_fields(row.task_id, document_keys(documents))
     labels = client.labels(row.task_id)
+    if text_categories and set(label_tasks) <= BOX_TASKS:
+        # Boxes here carry text, so a class nobody has drawn yet gets the text field too. Classes that tag whole
+        # images must not: their tags hold no text.
+        present = content_attributes(labels)
+        text_categories |= unused_classes([label for label in labels if label.name not in present])
     fields = named_fields(labels)
     attributes = ensure_content_attributes(row.task_id, text_categories | set(fields) | {"KIE", "QA", "OCR"})
     labels = ensure_custom_attributes(row.task_id, definitions)
