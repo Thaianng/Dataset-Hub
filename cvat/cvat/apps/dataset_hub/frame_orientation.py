@@ -131,8 +131,8 @@ def frame_orientation(request: Request, job_id: int, frame: int) -> Response:
         job = get_object_or_404(models.Job.objects.select_related("segment__task__data"), pk=job_id, type="annotation")
         task_id = job.segment.task_id
         require_partner_task(request.user.pk, task_id)
-        from cvat.apps.dataset_hub.sprint_lock import require_task_unlocked
-        require_task_unlocked(request.user.pk, task_id)
+        from cvat.apps.dataset_hub.sprint_lock import require_job_unlocked
+        require_job_unlocked(request.user.pk, job)
         dataset_id = storage.database.cvat_task_dataset(task_id)
         if dataset_id is None:
             raise ValidationError("Image orientation is corrected on Dataset Hub tasks only")
