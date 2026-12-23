@@ -14264,7 +14264,7 @@
         "en": "Task #{0}"
     },
     "Job #{0}": {
-        "vi": "Công việc #{0}",
+        "vi": "Job #{0}",
         "en": "Job #{0}"
     },
     "Consensus management for": {
@@ -21998,5 +21998,81 @@
     "Trình duyệt này đang do phần mềm điều khiển nên không xem được ảnh. Hãy dùng trình duyệt thông thường.": {
         "vi": "Trình duyệt này đang do phần mềm điều khiển nên không xem được ảnh. Hãy dùng trình duyệt thông thường.",
         "en": "This browser is driven by software, so images are not shown. Use a normal browser."
+    },
+    "Job bất thường": {
+        "vi": "Job bất thường",
+        "en": "Unusual jobs"
+    },
+    "Không mở job": {
+        "vi": "Không mở job",
+        "en": "Job never opened"
+    },
+    "Mở chưa tới nửa số ảnh": {
+        "vi": "Mở chưa tới nửa số ảnh",
+        "en": "Opened under half of the images"
+    },
+    "Dùng script": {
+        "vi": "Dùng script",
+        "en": "Used a script"
+    },
+    "Nộp lúc {0}": {
+        "vi": "Nộp lúc {0}",
+        "en": "Submitted {0}"
+    },
+    "Duyệt lúc {0}": {
+        "vi": "Duyệt lúc {0}",
+        "en": "Approved {0}"
+    },
+    "Mở {0}/{1} ảnh · {2} thao tác": {
+        "vi": "Mở {0}/{1} ảnh · {2} thao tác",
+        "en": "Opened {0}/{1} images · {2} actions"
+    },
+    "{0} từng nộp job này, nhãn có thể đã xong từ trước": {
+        "vi": "{0} từng nộp job này, nhãn có thể đã xong từ trước",
+        "en": "{0} submitted this job before, so the labels may already have been done"
+    },
+    "{0} đã xem": {
+        "vi": "{0} đã xem",
+        "en": "Reviewed by {0}"
+    },
+    "Tự đóng: job đã được trả sửa hoặc nghiệm thu": {
+        "vi": "Tự đóng: job đã được trả sửa hoặc nghiệm thu",
+        "en": "Closed automatically: the job was returned or accepted"
+    },
+    "Job đã nộp hoặc duyệt mà gần như không xem ảnh. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.": {
+        "vi": "Job đã nộp hoặc duyệt mà gần như không xem ảnh. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.",
+        "en": "Jobs submitted or approved with almost no image viewing. This is only a warning: open the job and check before deciding."
+    },
+    "Đánh dấu đã xem ({0})": {
+        "vi": "Đánh dấu đã xem ({0})",
+        "en": "Mark as reviewed ({0})"
+    },
+    "Đánh dấu đã xem": {
+        "vi": "Đánh dấu đã xem",
+        "en": "Mark as reviewed"
+    },
+    "Cần xem": {
+        "vi": "Cần xem",
+        "en": "To review"
+    },
+    "Chưa tải hoặc cập nhật được danh sách job bất thường": {
+        "vi": "Chưa tải hoặc cập nhật được danh sách job bất thường",
+        "en": "Could not load or update the list of unusual jobs"
+    },
+    "Chưa có cảnh báo nào được xử lý.": {
+        "vi": "Chưa có cảnh báo nào được xử lý.",
+        "en": "No warnings have been handled yet."
+    },
+    "Không có job nào cần xem.": {
+        "vi": "Không có job nào cần xem.",
+        "en": "No jobs to review."
+    },
+    "Người làm": {
+        "vi": "Người làm",
+        "en": "Person"
+    },
+    "Dấu hiệu": {
+        "vi": "Dấu hiệu",
+        "en": "Signs"
     }
 }

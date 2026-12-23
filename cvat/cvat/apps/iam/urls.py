@@ -22,7 +22,7 @@ from cvat.apps.iam.keycloak import KeycloakEndSessionView, callback as keycloak_
 from cvat.apps.iam.dataset_hub import proxy as dataset_hub_proxy, create_account, update_account, update_account_password, update_own_email
 from cvat.apps.dataset_hub.cloud_storage import bind_storage
 from cvat.apps.dataset_hub.progress_views import progress as frame_progress
-from cvat.apps.dataset_hub import capture_guard, viewing_guard
+from cvat.apps.dataset_hub import capture_guard, job_alerts, viewing_guard
 from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.frame_orientation import frame_orientation
 from cvat.apps.dataset_hub.work_notification_views import inbox, read_notification, read_inbox
@@ -115,6 +115,8 @@ urlpatterns = [
     path("dataset-hub/v1/partner-sprints/<int:sprint_id>/performance", partner_sprints.sprint_performance),
     path("dataset-hub/v1/view-pauses", viewing_guard.view_pauses),
     path("dataset-hub/v1/view-pauses/<int:user_id>", viewing_guard.lift_view_pause),
+    path("dataset-hub/v1/job-alerts", job_alerts.job_alerts),
+    path("dataset-hub/v1/job-alerts/resolve", job_alerts.resolve_job_alerts),
     path("dataset-hub/v1/audit-logs", audit_views.audit_logs),
     path("dataset-hub/v1/audit-logs/people", audit_views.audit_people),
     path("dataset-hub/v1/partner-portal/team", portal_team),
