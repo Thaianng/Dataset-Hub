@@ -1951,13 +1951,13 @@ export function liftViewPause(userId: number): Promise<void> {
 
 export type JobAlert = {
   id: number; job_id: number; task_id: number; dataset_name: string; user_id: number; name: string;
-  role: "annotator" | "reviewer"; reasons: ("no_activity" | "few_opened" | "script")[];
+  role: "annotator" | "reviewer"; reasons: ("no_activity" | "script" | "ai_browser" | "few_opened")[];
   actions: number; opened: number; images: number; submitted_before_by: string | null; finished_at: string;
   stage: "annotation" | "validation" | "acceptance"; state: string;
   resolved_by: string | null; resolved_at: string | null;
 };
 export const JOB_ALERT_PAGE = 10;
-/** Jobs finished without visibly looking at the images; Hub administrators only. */
+/** Jobs finished by a script, an AI browser or another agent; Hub administrators only. */
 export function getJobAlerts(resolved: boolean, page: number, signal: AbortSignal):
 Promise<{ items: JobAlert[]; total: number }> {
   return request(`/v1/job-alerts?resolved=${resolved}&offset=${(page - 1) * JOB_ALERT_PAGE}`, { signal });

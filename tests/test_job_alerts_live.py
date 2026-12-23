@@ -1,4 +1,4 @@
-"""Jobs finished without visibly looking at the images are listed for Hub administrators, and nothing else changes."""
+"""Jobs finished by a script, an AI browser or an agent are listed for Hub administrators, and nothing else changes."""
 import os
 import random
 from datetime import timedelta
@@ -25,6 +25,7 @@ from cvat.apps.engine.models import (
 from storage_api.app import app as hub_application
 
 CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+ANTIGRAVITY = CHROME + " Antigravity/2.36.0"
 URL = "/api/dataset-hub/v1/job-alerts"
 
 
@@ -97,40 +98,57 @@ def desk():
     Task.objects.filter(segment__job__in=desk.jobs).delete()
 
 
-@pytest.mark.parametrize(("actions", "opened", "images", "scripted", "expected"), [
-    (0, 0, 10, False, ["no_activity"]), (0, 0, 10, True, ["no_activity", "script"]), (3, 4, 10, False, ["few_opened"]),
-    (3, 5, 10, False, []), (40, 10, 10, True, ["script"]), (3, 1, 3, False, []), (0, 0, 0, False, []),
+@pytest.mark.parametrize(("actions", "images", "agent", "expected"), [
+    (0, 10, CHROME, ["no_activity"]), (0, 10, "node", ["no_activity", "script"]), (40, 10, "curl/8.7.1", ["script"]),
+    (40, 10, ANTIGRAVITY, ["ai_browser"]), (0, 10, ANTIGRAVITY, ["no_activity", "ai_browser"]),
+    (3, 10, CHROME, []), (40, 10, CHROME + " OPR/142.0.0.0", []), (0, 0, CHROME, []), (3, 10, "", []),
 ])
-def test_signs(actions, opened, images, scripted, expected):
-    assert job_alerts.reasons_for(actions, opened, images, scripted) == expected
+def test_signs(actions, images, agent, expected):
+    assert job_alerts.reasons_for(actions, images, agent) == expected
 
 
 def test_submissions(desk):
-    looked, unopened, scripted, few, late = (desk.job() for _ in range(5))
+    looked, unopened, scripted, driven, few, late = (desk.job() for _ in range(6))
     desk.look(desk.annotator, looked, 1, 10)
-    desk.look(desk.annotator, few, 1, 3)
+    desk.look(desk.annotator, few, 1, 3)  # careless, but a person
+    desk.look(desk.annotator, driven, 1, 10)
     desk.look(desk.colleague, unopened, 1, 10)  # somebody else looking is not this person looking
     for job in (looked, unopened, few, late):
         desk.finish(desk.annotator, job, 5)
     desk.finish(desk.annotator, scripted, 5, agent="python-requests/2.34.2")
+    desk.finish(desk.annotator, driven, 5, agent=ANTIGRAVITY)
     desk.look(desk.annotator, late, 30, 10)  # opened only long after submitting
     found = {job: row for (job, _), row in desk.check().items()}
     assert {job: row.reasons for job, row in found.items()} == {
-        unopened.pk: ["no_activity"], scripted.pk: ["no_activity", "script"], few.pk: ["few_opened"], late.pk: ["no_activity"]}
-    assert (found[few.pk].opened, found[few.pk].images, found[few.pk].actions) == (3, 10, 3)
+        unopened.pk: ["no_activity"], scripted.pk: ["no_activity", "script"], driven.pk: ["ai_browser"], late.pk: ["no_activity"]}
+    assert (found[driven.pk].opened, found[driven.pk].images, found[driven.pk].actions) == (10, 10, 10)
     assert desk.check() == {}, "checking the same window again adds nothing"
 
-    HubJobAlert.objects.filter(job=few).update(resolved_at=timezone.now(), resolved_by=desk.administrator.pk)
+    HubJobAlert.objects.filter(job=driven).update(resolved_at=timezone.now(), resolved_by=desk.administrator.pk)
     assert desk.check() == {}, "a warning that was looked at does not come back"
-    desk.finish(desk.annotator, few, 40)
-    assert [row.job_id for row in desk.check().values()] == [few.pk], "submitting again the same way is a new warning"
+    desk.finish(desk.annotator, driven, 40, agent=ANTIGRAVITY)
+    assert [row.job_id for row in desk.check().values()] == [driven.pk], "submitting again the same way is a new warning"
+
+
+def test_warnings_about_careless_people_from_the_first_day_make_way(desk):
+    person, script = desk.job(), desk.job()
+    for job, agent, reasons in ((person, CHROME, ["few_opened"]), (script, "node", ["few_opened", "script"])):
+        desk.look(desk.annotator, job, 1, 3)
+        desk.finish(desk.annotator, job, 5, agent=agent)
+        HubJobAlert.objects.create(job=job, user_id=desk.annotator.pk, user_name="-", role="annotator", reasons=reasons,
+            actions=3, opened=3, images=10, finished_at=desk.start + timedelta(minutes=5))
+    job_alerts.close_decided()
+    desk.check()
+    rows = {row.job_id: row for row in HubJobAlert.objects.filter(job__in=[person, script])}
+    assert rows[person.pk].resolved_at is not None and rows[script.pk].resolved_at is None
+    assert rows[script.pk].reasons == ["script"] and len(rows) == 2
+    assert desk.check() == {}
 
 
 def test_a_transferred_job_names_who_submitted_it_first(desk):
     job = desk.job()
     desk.look(desk.colleague, job, 1, 10)
     desk.finish(desk.colleague, job, 2)
-    desk.look(desk.annotator, job, 10, 1)
     desk.finish(desk.annotator, job, 11)
     found = desk.check()
     assert list(found) == [(job.pk, desk.annotator.pk)] and found[job.pk, desk.annotator.pk].submitted_before_by == desk.colleague.pk

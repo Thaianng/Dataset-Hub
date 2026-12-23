@@ -15,6 +15,7 @@ const reasons: Record<JobAlert["reasons"][number], Message> = {
   no_activity: "Không mở job",
   few_opened: "Mở chưa tới nửa số ảnh",
   script: "Dùng script",
+  ai_browser: "Dùng trình duyệt AI",
 };
 const stages: Record<JobAlert["stage"], Message> = {
   annotation: "Đang gán nhãn", validation: "Chờ duyệt", acceptance: "Chờ nghiệm thu",
@@ -55,12 +56,12 @@ function Status({ alert }: { alert: JobAlert }): JSX.Element {
   if (!alert.resolved_at) return <span>{translate(stages[alert.stage])}</span>;
   return <div className="job-alert-cell">
     <span>{alert.resolved_by ? formatMessage("{0} đã xem", [alert.resolved_by]) :
-      translate("Tự đóng: job đã được trả sửa hoặc nghiệm thu")}</span>
+      translate("Tự đóng: job đã được trả sửa, nghiệm thu hoặc không thuộc diện theo dõi")}</span>
     <small>{moment(alert.resolved_at)}</small>
   </div>;
 }
 
-/** Jobs submitted or approved without visibly looking at the images. A warning only: people decide what to do. */
+/** Jobs submitted or approved by a script, an AI browser or another agent. A warning only: people decide what to do. */
 export default function JobAlerts(): JSX.Element | null {
   const client = useQueryClient();
   const compact = Grid.useBreakpoint().md === false;
@@ -90,7 +91,7 @@ export default function JobAlerts(): JSX.Element | null {
       <div>
         <h3>{translate("Job bất thường")}</h3>
         <p>{translate(
-          "Job đã nộp hoặc duyệt mà gần như không xem ảnh. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.",
+          "Job có dấu hiệu dùng AI, agent hoặc script để nộp hoặc duyệt. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.",
         )}</p>
       </div>
       <div className="job-alerts-tools">

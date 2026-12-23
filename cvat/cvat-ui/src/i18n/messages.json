@@ -22015,6 +22015,10 @@
         "vi": "Dùng script",
         "en": "Used a script"
     },
+    "Dùng trình duyệt AI": {
+        "vi": "Dùng trình duyệt AI",
+        "en": "Used an AI browser"
+    },
     "Nộp lúc {0}": {
         "vi": "Nộp lúc {0}",
         "en": "Submitted {0}"
@@ -22035,13 +22039,13 @@
         "vi": "{0} đã xem",
         "en": "Reviewed by {0}"
     },
-    "Tự đóng: job đã được trả sửa hoặc nghiệm thu": {
-        "vi": "Tự đóng: job đã được trả sửa hoặc nghiệm thu",
-        "en": "Closed automatically: the job was returned or accepted"
+    "Tự đóng: job đã được trả sửa, nghiệm thu hoặc không thuộc diện theo dõi": {
+        "vi": "Tự đóng: job đã được trả sửa, nghiệm thu hoặc không thuộc diện theo dõi",
+        "en": "Closed automatically: the job was returned, accepted or is no longer monitored"
     },
-    "Job đã nộp hoặc duyệt mà gần như không xem ảnh. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.": {
-        "vi": "Job đã nộp hoặc duyệt mà gần như không xem ảnh. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.",
-        "en": "Jobs submitted or approved with almost no image viewing. This is only a warning: open the job and check before deciding."
+    "Job có dấu hiệu dùng AI, agent hoặc script để nộp hoặc duyệt. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.": {
+        "vi": "Job có dấu hiệu dùng AI, agent hoặc script để nộp hoặc duyệt. Đây chỉ là cảnh báo, hãy mở job kiểm tra trước khi quyết định.",
+        "en": "Jobs that look submitted or approved with AI, an agent or a script. This is only a warning: open the job and check before deciding."
     },
     "Đánh dấu đã xem ({0})": {
         "vi": "Đánh dấu đã xem ({0})",
