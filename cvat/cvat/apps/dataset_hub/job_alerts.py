@@ -1,9 +1,10 @@
-"""Flags jobs that partner members finished without visibly looking at the images.
+"""Flags jobs that partner members finished with a script, an AI browser or another agent instead of by hand.
 
 On 2026-12-15 one reviewer approved 165 jobs and on 2026-12-22 one annotator submitted 59, all with scripts and
 without opening them. Nothing noticed, because a finished job looks the same however it was finished. The annotation
-page reports what a person does to ClickHouse, so a few minutes after a job is submitted or approved this compares
-the two.
+page reports what a person does to ClickHouse and the server records which program finished the job, so a few minutes
+after a job is submitted or approved this looks at both. Careless work by a person, such as submitting after one image,
+is left to the review.
 
 A flag is only a warning for Hub administrators: nothing is returned or blocked. The browser sends the actions
 itself, so a careful script can fake them, and a lost connection can hide real ones.
@@ -26,7 +27,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from cvat.apps.dataset_hub.automation_guard import BROWSER
+from cvat.apps.dataset_hub.automation_guard import AUTOMATION, BROWSER
 from cvat.apps.dataset_hub.viewing_guard import PASSIVE_SCOPES
 from cvat.apps.engine.models import HubFrameReviewEvent, HubJobAlert, HubPartnerMember, HubWorkNotification, Job
 from storage_api.work_events import EventParameters, event_query
@@ -37,15 +38,15 @@ OVERLAP = timedelta(minutes=30)  # events that reached ClickHouse late
 FIRST_LOOKBACK = timedelta(days=30)
 WINDOW = timedelta(days=1)
 NOTIFY_WITHIN = timedelta(days=1)  # older finds are listed without a notification
-MINIMUM_IMAGES = 4  # below this, one unopened image is already half the job
-CURSOR = "hub:job-alerts:checked-until"
+CURSOR = "hub:job-alerts:agents-checked-until"
 PAGE = 10
 
 REASONS = {
     "no_activity": "không mở job",
-    "few_opened": "mở chưa tới nửa số ảnh",
     "script": "dùng script thay vì trình duyệt",
+    "ai_browser": "dùng trình duyệt AI",
 }
+CARELESS = "few_opened"  # flagged on 2026-12-23 only; kept readable in the handled list
 FINISHED = {"annotator": "nộp", "reviewer": "duyệt"}
 
 FINISHES = """SELECT assumeNotNull(user_id) AS person, assumeNotNull(job_id) AS job,
@@ -75,7 +76,7 @@ class Finish:
     job_id: int
     role: str
     at: datetime
-    scripted: bool
+    agent: str
     actions: int
     opened: int
 
@@ -97,18 +98,18 @@ def finishes(start: datetime, end: datetime, people: list[int]) -> list[Finish]:
             {"start": parameters["start"], "end": parameters["end"]}, subject=subject).result_rows:
         raise RuntimeError(f"No page activity was recorded between {start} and {end}; job checks wait for it")
     rows = event_query(ACTIVITY, {**parameters, "passive": sorted(PASSIVE_SCOPES)}, subject=subject).result_rows
-    return [Finish(person, job, role, _utc(at), bool(agent) and BROWSER.match(agent) is None, actions,
+    return [Finish(person, job, role, _utc(at), agent, actions,
         moved_to + 1 if actions else 0) for person, job, role, at, agent, actions, moved_to in rows]
 
 
-def reasons_for(actions: int, opened: int, images: int, scripted: bool) -> list[str]:
+def reasons_for(actions: int, images: int, agent: str) -> list[str]:
     reasons = []
     if images and actions == 0:
         reasons.append("no_activity")
-    elif images >= MINIMUM_IMAGES and opened * 2 < images:
-        reasons.append("few_opened")
-    if scripted:
+    if agent and BROWSER.match(agent) is None:
         reasons.append("script")
+    elif AUTOMATION.search(agent):
+        reasons.append("ai_browser")
     return reasons
 
 
@@ -125,10 +126,10 @@ def earlier_submitters(jobs: list[int]) -> dict[int, list[tuple[int, datetime]]]
 
 
 def close_decided() -> int:
-    """A job returned for correction or accepted no longer needs a warning about how it got there."""
+    """A job returned for correction or accepted no longer needs a warning; nor does work that was only careless."""
     waiting = HubJobAlert.objects.filter(resolved_at=None)
     decided = waiting.filter(Q(job__stage="annotation") | Q(job__stage="acceptance", job__state="completed")
-        | Q(role="reviewer") & ~Q(job__stage="acceptance"))
+        | Q(role="reviewer") & ~Q(job__stage="acceptance") | Q(reasons=[CARELESS]))
     return HubJobAlert.objects.filter(pk__in=list(decided.values_list("pk", flat=True))).update(resolved_at=timezone.now())
 
 
@@ -147,14 +148,16 @@ def check_window(start: datetime, end: datetime) -> list[HubJobAlert]:
             continue
         # A reviewer answers for the images they approved, not for those a colleague did.
         images = job.segment.frame_count if finish.role == "annotator" else approved.get((job.pk, finish.user_id), 0)
-        reasons = reasons_for(finish.actions, finish.opened, images, finish.scripted)
+        reasons = reasons_for(finish.actions, images, finish.agent)
         if reasons:
             suspicious.append((finish, images, reasons))
     submitters = earlier_submitters([finish.job_id for finish, _, _ in suspicious if finish.role == "annotator"])
     alerts = []
     for finish, images, reasons in suspicious:
         known = HubJobAlert.objects.filter(job_id=finish.job_id, user_id=finish.user_id, role=finish.role)
-        if known.filter(finished_at__gte=finish.at).exists():
+        # An open warning is refreshed when the signs changed; one that was handled stays handled.
+        if known.filter(finished_at__gte=finish.at).exclude(reasons=[CARELESS]).filter(
+                Q(resolved_at__isnull=False) | Q(reasons=reasons)).exists():
             continue
         others = [person for person, at in submitters.get(finish.job_id, []) if person != finish.user_id and at < finish.at]
         alert, _ = known.update_or_create(resolved_at=None, defaults={
@@ -169,10 +172,10 @@ def check_window(start: datetime, end: datetime) -> list[HubJobAlert]:
 def notify(alerts: list[HubJobAlert]) -> None:
     """One notification per person and kind of work, so a script that finishes fifty jobs does not send fifty.
 
-    A job somebody else already submitted may have reached its new holder finished, so it is only listed.
+    A job somebody else already submitted may have reached its new holder finished, so not opening it is only listed.
     """
     from cvat.apps.dataset_hub.work_notifications import hub_administrators, notify_people
-    recent = [alert for alert in alerts if alert.submitted_before_by is None
+    recent = [alert for alert in alerts if (alert.submitted_before_by is None or alert.reasons != ["no_activity"])
         and alert.finished_at >= timezone.now() - NOTIFY_WITHIN]
     owner = lambda alert: (alert.user_id, alert.role)  # noqa: E731
     for (user_id, role), group in groupby(sorted(recent, key=owner), key=owner):
@@ -204,7 +207,7 @@ class JobAlert(serializers.Serializer):
     user_id = serializers.IntegerField()
     name = serializers.CharField()
     role = serializers.ChoiceField(choices=["annotator", "reviewer"])
-    reasons = serializers.ListField(child=serializers.ChoiceField(choices=list(REASONS)))
+    reasons = serializers.ListField(child=serializers.ChoiceField(choices=[*REASONS, CARELESS]))
     actions = serializers.IntegerField()
     opened = serializers.IntegerField()
     images = serializers.IntegerField()
