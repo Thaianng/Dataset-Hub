@@ -187,10 +187,11 @@ REST_FRAMEWORK = {
         "cvat.apps.access_tokens.permissions.PolicyEnforcer",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
-        "cvat.apps.access_tokens.authentication.AccessTokenAuthentication",
+        # The Hub variants refuse partner and annotator accounts, which may only sign in on the page.
+        "cvat.apps.dataset_hub.partner_authentication.HubTokenAuthentication",
+        "cvat.apps.dataset_hub.partner_authentication.HubAccessTokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
-        "cvat.apps.iam.authentication.BasicAuthenticationEx",
+        "cvat.apps.dataset_hub.partner_authentication.HubBasicAuthentication",
     ],
     "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.AcceptHeaderVersioning",
     "ALLOWED_VERSIONS": ("2.0"),
@@ -259,6 +260,7 @@ MIDDLEWARE = [
     "dj_pagination.middleware.PaginationMiddleware",
     "cvat.apps.iam.middleware.ContextMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "cvat.apps.dataset_hub.automation_guard.AutomationGuardMiddleware",
 ]
 
 UI_URL = ""

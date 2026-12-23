@@ -21,7 +21,7 @@ django.setup()
 import clickhouse_connect
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 
 from cvat.apps.engine.models import Data, HubFrameProgress, HubFrameReview, HubFrameReviewEvent, Image, Job, Segment, Task
 from cvat.apps.events.utils import compute_working_time_per_ids
@@ -48,7 +48,7 @@ def test_performance_report() -> None:
             user = get_user_model().objects.create_user(username=f"performance-{index}-" + identity.hex[:8],
                 password=secrets.token_urlsafe(24), is_superuser=index == 0, is_staff=index == 0)
             users.append(user)
-        headers = [{"Authorization": "Token " + Token.objects.create(user=user).key} for user in users]
+        headers = [browser_headers(user) for user in users]
         with psycopg.connect(database_url) as db:
             for index, (identity, user) in enumerate(zip(identities, users)):
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",

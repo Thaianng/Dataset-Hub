@@ -23,7 +23,8 @@ function csrfToken(): string {
  * - a "do not share" notice with the account name and date tiled over the image, so any capture names its source;
  * - a full-page cover while a capture shortcut is held, after PrintScreen and while the window is not focused;
  * - a permanent cover when the notice is removed or altered (for example in the browser's developer tools);
- * - each attempt reported to the Hub audit log.
+ * - each attempt reported to the Hub audit log;
+ * - a browser driven by software (navigator.webdriver) reported; the server then pauses viewing for partner accounts.
  * None of it takes pointer events away from the canvas.
  */
 export default function CanvasWatermark(): JSX.Element | null {
@@ -35,6 +36,9 @@ export default function CanvasWatermark(): JSX.Element | null {
     const markRef = useRef<HTMLDivElement>(null);
     const coverRef = useRef<HTMLDivElement>(null);
     const [tampered, setTampered] = useState(false);
+    const [paused, setPaused] = useState(false);
+    const pausedRef = useRef(paused);
+    pausedRef.current = paused;
     const username: string = user?.username ?? '';
     const today = new Date().toLocaleDateString('vi-VN');
     const notice = translate('Tuyệt đối không chia sẻ tài liệu này');
@@ -45,23 +49,29 @@ export default function CanvasWatermark(): JSX.Element | null {
 
     useEffect(() => {
         if (!user || jobId === null) return undefined;
-        const report = (kind: CaptureKind): void => {
+        const report = (kind: CaptureKind): Promise<Response | undefined> => (
             fetch(`/api/dataset-hub/v1/cvat/jobs/${jobId}/capture-attempt`, {
                 method: 'POST',
                 credentials: 'same-origin',
                 keepalive: true,
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
                 body: JSON.stringify({ kind, frame: frameRef.current }),
-            }).catch(() => undefined);
-        };
+            }).catch(() => undefined)
+        );
         const setCover = (shown: boolean): void => {
             if (coverRef.current) coverRef.current.style.display = shown ? 'flex' : 'none';
         };
         const stopWatching = watchCapture(window, {
             hide: () => setCover(true),
-            reveal: () => setCover(false),
-            report,
+            reveal: () => setCover(pausedRef.current),
+            report: (kind) => { report(kind).catch(() => undefined); },
         }, notice);
+
+        if (navigator.webdriver) {
+            report('automation').then(async (response) => {
+                if (response?.ok && (await response.json()).paused) setPaused(true);
+            }).catch(() => undefined);
+        }
 
         const mark = markRef.current;
         const baseline = watermarkState(mark);
@@ -70,7 +80,7 @@ export default function CanvasWatermark(): JSX.Element | null {
             if (reported || watermarkState(markRef.current) === baseline) return;
             reported = true;
             setTampered(true);
-            report('tamper');
+            report('tamper').catch(() => undefined);
         };
         const observer = new MutationObserver(check);
         if (mark?.parentElement) {
@@ -88,6 +98,12 @@ export default function CanvasWatermark(): JSX.Element | null {
     if (!user) {
         return null;
     }
+    let explanation = translate('Nội dung tạm ẩn. Quay lại cửa sổ này để tiếp tục.');
+    if (paused) {
+        explanation = translate('Trình duyệt này đang do phần mềm điều khiển nên không xem được ảnh. Hãy dùng trình duyệt thông thường.');
+    } else if (tampered) {
+        explanation = translate('Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.');
+    }
     return (
         <>
             <div ref={markRef} className='cvat-canvas-watermark' data-testid='canvas-watermark' aria-hidden='true' style={background} />
@@ -97,14 +113,10 @@ export default function CanvasWatermark(): JSX.Element | null {
                     className='cvat-capture-cover'
                     data-testid='capture-cover'
                     role='alert'
-                    style={{ display: tampered ? 'flex' : 'none' }}
+                    style={{ display: tampered || paused ? 'flex' : 'none' }}
                 >
                     <strong>{notice}</strong>
-                    <span>
-                        {tampered ?
-                            translate('Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.') :
-                            translate('Nội dung tạm ẩn. Quay lại cửa sổ này để tiếp tục.')}
-                    </span>
+                    <span>{explanation}</span>
                 </div>,
                 document.body,
             )}

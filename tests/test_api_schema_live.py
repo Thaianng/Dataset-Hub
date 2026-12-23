@@ -1,4 +1,5 @@
 """/api/schema/ is built once per process and survives concurrent first requests; Hub views stay out of it.
+Only signed-in Hub staff read the whole map; the sign-in page and partner accounts get the entries the page uses.
 /api/lambda/functions reports no functions (not a 503) when no serverless backend is deployed."""
 
 import os
@@ -21,12 +22,22 @@ BASE = "http://localhost:8080"
 def test_concurrent_schema_requests_all_succeed_without_hub_paths():
     CachedSchemaView._schemas.clear()  # only this process; the server keeps its own copy
     url = f"{BASE}/api/schema/?scheme=json"
-    with ThreadPoolExecutor(6) as pool:
-        responses = list(pool.map(lambda _: requests.get(url, timeout=120), range(6)))
-    assert [response.status_code for response in responses] == [200] * 6
-    paths = responses[0].json()["paths"]
-    assert "/api/tasks" in paths
-    assert not [path for path in paths if path.startswith("/api/dataset-hub/")]
+    name, password = f"schema-{uuid4().hex[:8]}", "Zx9-quiet-harbor-71"
+    person = get_user_model().objects.create_user(username=name, password=password, email="")
+    try:
+        with ThreadPoolExecutor(6) as pool:
+            anonymous = list(pool.map(lambda _: requests.get(url, timeout=120), range(6)))
+        assert [response.status_code for response in anonymous] == [200] * 6
+        public = anonymous[0].json()
+        assert "/api/auth/login" in public["paths"] and all(path.startswith("/api/auth/") for path in public["paths"])
+        assert list(public["components"]["schemas"]) == ["ConsensusSettings"]
+        session = requests.Session()
+        assert session.post(f"{BASE}/api/auth/login", json={"username": name, "password": password}).status_code == 200
+        paths = session.get(url, timeout=120).json()["paths"]
+        assert "/api/tasks" in paths
+        assert not [path for path in paths if path.startswith("/api/dataset-hub/")]
+    finally:
+        person.delete()
 
 
 def test_hub_endpoints_are_excluded():

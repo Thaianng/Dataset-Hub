@@ -18,7 +18,7 @@ django.setup()
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.engine.models import AttributeSpec, Data, HubAllocation, HubFrameProgress, HubJobProgress, Job, Label, Segment, Task
 from storage_api.auth import hash_api_key
 from storage_api.settings import load_settings
@@ -45,7 +45,7 @@ def test_progress() -> None:
             with psycopg.connect(database_url) as db:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",
                     (identity, user.username, user.pk, index == 0, index != 0, hash_api_key("dh_" + secrets.token_urlsafe(32))))
-        headers = [{"Authorization": "Token " + Token.objects.create(user=user).key} for user in users]
+        headers = [browser_headers(user) for user in users]
         with psycopg.connect(database_url) as db:
             db.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,%s,%s)",
                 (dataset, "frame-progress-" + dataset.hex, "Frame progress fixture", identities[0]))

@@ -118,7 +118,7 @@ def verify_examples(storage: StorageContext, admin) -> None:
         cached = clients["annotator"].get(f"{base}/{hashes[0]}/image")
         assert cached.content == preview.content
         original = clients["annotator"].get(f"{base}/{hashes[0]}/image?variant=original")
-        assert original.status_code == 200 and original["Content-Type"] == "image/png"
+        assert original.status_code == 200 and original.content == preview.content, "partners never receive the original file"
 
         # Images outside the example dataset, other partners and closed engagements see nothing.
         assert clients["annotator"].get(f"{base}/{'0' * 64}/image").status_code == 404

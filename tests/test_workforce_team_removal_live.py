@@ -15,7 +15,7 @@ django.setup()
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 
 from cvat.apps.engine.models import Data, HubAllocation, HubWorkforceLimit, Job, Segment, Task
 from storage_api.auth import hash_api_key
@@ -81,7 +81,7 @@ def test_team_removal() -> None:
                 (task.pk, dataset_id, task.name, users[0].username),
             )
         root = f"http://cvat-server:8080/api/dataset-hub/v1/datasets/{dataset_id}/workforce"
-        headers = {"Authorization": "Token " + Token.objects.create(user=users[0]).key}
+        headers = browser_headers(users[0])
         initial = requests.put(root + "/planning/team", headers=headers, json={
             "revision": 0, "manager_id": str(identities[0]),
             "reviewer_ids": [str(identities[1])],
@@ -97,7 +97,7 @@ def test_team_removal() -> None:
         assert readable.status_code == 200, readable.text
         saved_labels = requests.get(native_url + "/annotations", headers=headers, timeout=20)
         assert saved_labels.status_code == 200, saved_labels.text
-        revoked_headers = {"Authorization": "Token " + Token.objects.create(user=users[2]).key}
+        revoked_headers = browser_headers(users[2])
         revoked = requests.get(native_url, headers=revoked_headers, timeout=20)
         assert revoked.status_code == 403, revoked.text
         with psycopg.connect(database_url) as connection:

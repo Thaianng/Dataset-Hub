@@ -9,6 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
+from cvat.apps.dataset_hub.viewing_guard import note_activity
 from cvat.apps.engine.location import Location
 from cvat.apps.engine.log import vlogger
 from cvat.apps.engine.types import ExtendedRequest
@@ -102,6 +103,7 @@ class EventsViewSet(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
 
         handle_client_events_push(request, serializer.validated_data)
+        note_activity(request.user.pk, {event["scope"] for event in serializer.validated_data["events"]})
         for event in serializer.validated_data["events"]:
             if event["scope"] == USER_ACTIVITY_SCOPE:
                 # do not record these events, we only need them for correct working time computation

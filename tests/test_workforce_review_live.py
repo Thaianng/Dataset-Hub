@@ -15,7 +15,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
 
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.engine.models import Data, Image, Project, HubAllocation, HubJobReview, HubRejectionCount, HubWorkforceLimit, Job, Segment, Task
 from storage_api.auth import hash_api_key
 from storage_api.settings import load_settings
@@ -46,7 +46,7 @@ def test_review() -> None:
             user = get_user_model().objects.create_user(username="review-check-" + identity.hex,
                 password=secrets.token_urlsafe(24), is_superuser=index == 0, is_staff=index == 0)
             users.append(user)
-            headers.append({"Authorization": "Token " + Token.objects.create(user=user).key})
+            headers.append(browser_headers(user))
             with psycopg.connect(url) as db:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",
                     (identity, user.username, user.pk, index == 0, 0 < index < 5, hash_api_key("dh_" + secrets.token_urlsafe(32))))

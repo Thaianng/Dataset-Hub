@@ -86,7 +86,7 @@ def test_partner_data_access():
     def content(job: Job) -> list[str]:
         frame = job.segment.start_frame
         return [
-            f"/api/jobs/{job.pk}/data?type=frame&number={frame}&quality=original",
+            f"/api/jobs/{job.pk}/data?type=frame&number={frame}&quality=compressed",
             f"/api/jobs/{job.pk}/data?type=chunk&number=0&quality=compressed",
             f"/api/jobs/{job.pk}/annotations",
             f"/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/{frame}/document-labels",
@@ -106,6 +106,7 @@ def test_partner_data_access():
         assert status(annotator, "get", f"/api/jobs/{job.pk}") == 200
     assert {url: status(annotator, "get", url) for url in content(working)} == {url: (200 if "annotations" in url or "labels" in url
         or url.endswith("/meta") else ALLOWED) for url in content(working)}
+    assert status(annotator, "get", f"/api/jobs/{working.pk}/data?type=frame&number=0&quality=original") == 403
     assert {url: status(annotator, "get", url) for url in content(submitted)} == {url: 403 for url in content(submitted)}
     assert status(annotator, "put", f"/api/jobs/{submitted.pk}/annotations") == 403
     # Pulling the submitted job back into annotation would reopen it, so the stage change is refused too.

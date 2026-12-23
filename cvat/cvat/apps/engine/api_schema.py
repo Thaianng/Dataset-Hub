@@ -6,6 +6,9 @@ building it at once can crash with ``'NoneType' object has no attribute
 'startswith'`` (one thread sets ``target_class`` to None while another reads
 it). The schema only changes with a deploy, so it is built once per process
 and language, under a lock, and reused.
+
+The full schema is a map of every endpoint, so only Hub staff get it. Everybody else, the sign-in page
+included, gets the few entries the page itself reads.
 """
 
 import threading
@@ -15,6 +18,24 @@ from drf_spectacular.views import SpectacularAPIView
 from rest_framework.response import Response
 
 HUB_PATH_PREFIX = "/api/dataset-hub/"
+PAGE_PATH_PREFIX = "/api/auth/"  # the page checks which sign-in and password features exist
+PAGE_COMPONENTS = ("ConsensusSettings",)  # field descriptions read from a schema loaded before sign-in
+
+
+def page_schema(schema: dict) -> dict:
+    components = schema.get("components", {}).get("schemas", {})
+    return {
+        "openapi": schema["openapi"],
+        "info": schema["info"],
+        "paths": {path: {} for path in schema["paths"] if path.startswith(PAGE_PATH_PREFIX)},
+        "components": {"schemas": {name: components[name] for name in PAGE_COMPONENTS if name in components}},
+    }
+
+
+def reads_full_schema(user) -> bool:
+    from cvat.apps.dataset_hub.viewing_guard import restricted_account
+
+    return user.is_authenticated and not restricted_account(user.pk)
 
 
 class CachedSchemaView(SpectacularAPIView):
@@ -32,6 +53,8 @@ class CachedSchemaView(SpectacularAPIView):
                 )
                 schema = generator.get_schema(request=request, public=self.serve_public)
                 self._schemas[key] = schema
+        if not reads_full_schema(request.user):
+            schema = page_schema(schema)
         return Response(
             data=schema,
             headers={

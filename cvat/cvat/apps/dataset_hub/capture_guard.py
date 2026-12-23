@@ -14,11 +14,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from cvat.apps.dataset_hub import audit
+from cvat.apps.dataset_hub import audit, viewing_guard
 from cvat.apps.engine.models import HubAuditEvent, Job
 
 ACTION = "screen.capture_attempt"
-KINDS = ("print_screen", "capture_shortcut", "print", "tamper")
+KINDS = ("print_screen", "capture_shortcut", "print", "tamper", "automation")
 QUIET = timedelta(seconds=30)
 
 
@@ -34,12 +34,18 @@ def capture_attempt(request: Request, job_id: int) -> Response:
     draft = CaptureAttempt(data=request.data)
     draft.is_valid(raise_exception=True)
     values = draft.validated_data
-    job = Job.objects.filter(pk=job_id).values("pk", "segment__task_id").first()
+    job = Job.objects.filter(pk=job_id).select_related("segment").first()
     if job is None:
         raise NotFound("Job not found")
+    if values["kind"] == "automation":
+        # A browser driven by software: pause viewing for partner accounts, ignore it for the Hub's own staff.
+        paused = viewing_guard.restricted_account(request.user.pk)
+        if paused:
+            viewing_guard.pause(request, "automation", job, {})
+        return Response({"recorded": paused, "paused": paused})
     recent = HubAuditEvent.objects.filter(action=ACTION, actor_id=request.user.pk, job_id=job_id,
         detail__kind=values["kind"], at__gte=timezone.now() - QUIET).exists()
     if not recent:
         audit.record(request, "access", ACTION, job_id=job_id, target=f"job #{job_id}",
-            detail={"kind": values["kind"], "frame": values["frame"], "task_id": job["segment__task_id"]})
+            detail={"kind": values["kind"], "frame": values["frame"], "task_id": job.segment.task_id})
     return Response({"recorded": not recent})

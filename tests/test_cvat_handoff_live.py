@@ -18,7 +18,7 @@ import pytest
 import requests
 from django.contrib.auth import get_user_model
 from PIL import Image, ImageDraw
-from rest_framework.authtoken.models import Token
+from browser_session import sign_in
 
 from cvat.apps.engine.models import Job
 from storage_api.auth import hash_api_key
@@ -134,7 +134,7 @@ def test_handoff_baseline_survives_edits_and_sync() -> None:
         sessions = {}
         for user in (annotator, reviewer):
             sessions[user.pk] = requests.Session()
-            sessions[user.pk].headers["Authorization"] = "Token " + Token.objects.get_or_create(user=user)[0].key
+            sign_in(sessions[user.pk], user)
         assert stage != "annotation", stage
         assert summary(handoff(sessions[reviewer.pk], job, page)) == summary(expected)
         handoff(sessions[annotator.pk], job, page, 403)
@@ -150,7 +150,7 @@ def test_handoff_baseline_survives_edits_and_sync() -> None:
             db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,false,true,%s)",
                 (identity, outsider.username, outsider.pk, hash_api_key("dh_" + secrets.token_urlsafe(32))))
         stranger = requests.Session()
-        stranger.headers["Authorization"] = "Token " + Token.objects.create(user=outsider).key
+        sign_in(stranger, outsider)
         stranger_code = stranger.get(HUB + f"/cvat/jobs/{job}/handoff-shapes", params={"name": page}, timeout=30).status_code
         assert stranger_code in {403, 404}, stranger_code
         handoff(api, job, "images/" + "0" * 64 + ".png", 404)

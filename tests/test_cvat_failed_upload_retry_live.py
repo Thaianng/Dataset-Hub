@@ -23,7 +23,7 @@ django.setup()
 
 import boto3
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.engine.models import HubAllocation, Task
 from storage_api.auth import hash_api_key
 from storage_api.settings import load_settings
@@ -70,7 +70,7 @@ def test_failed_cvat_upload_is_rebuilt_on_retry() -> None:
             with psycopg.connect(settings.database_url) as connection:
                 connection.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",
                     (identity, user.username, user.pk, index == 0, index == 1, hash_api_key("dh_" + secrets.token_urlsafe(32))))
-        headers = {"Authorization": "Token " + Token.objects.create(user=users[0]).key}
+        headers = browser_headers(users[0])
         with psycopg.connect(settings.database_url) as connection:
             connection.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,'Retry check',%s)",
                 (dataset, f"retry-check-{dataset}", identities[0]))
@@ -90,7 +90,7 @@ def test_failed_cvat_upload_is_rebuilt_on_retry() -> None:
         check(requests.put(root + "/workforce/planning/team", headers=headers, json={
             "revision": 0, "manager_id": str(identities[2]), "reviewer_ids": [str(identities[2])],
             "annotator_ids": [str(identities[1])]}, timeout=30), 200)
-        manager = {"Authorization": "Token " + Token.objects.create(user=users[2]).key}
+        manager = browser_headers(users[2])
         with psycopg.connect(settings.database_url) as connection:
             bucket, key = connection.execute("SELECT s3_bucket, s3_key FROM blobs WHERE content_sha256=%s",
                 (digests[1],)).fetchone()

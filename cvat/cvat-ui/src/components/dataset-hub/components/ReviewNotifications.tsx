@@ -6,8 +6,8 @@ import {
 } from "antd";
 import {
   AuditOutlined, BellOutlined, CheckCircleOutlined, CheckOutlined, CloseOutlined, CommentOutlined,
-  ExclamationCircleOutlined, FileAddOutlined, FileProtectOutlined, MessageOutlined, QuestionCircleOutlined,
-  RedoOutlined, ReloadOutlined, RightOutlined, SendOutlined,
+  ExclamationCircleOutlined, EyeInvisibleOutlined, FileAddOutlined, FileProtectOutlined,
+  MessageOutlined, QuestionCircleOutlined, RedoOutlined, ReloadOutlined, RightOutlined, SendOutlined,
 } from "@ant-design/icons";
 import { useHistory } from "react-router";
 import {
@@ -31,6 +31,7 @@ const appearance: Record<WorkNotification["kind"], {
   issue_commented: { icon: <CommentOutlined />, tone: "neutral" },
   issue_resolved: { icon: <CheckCircleOutlined />, tone: "success" },
   issue_reopened: { icon: <RedoOutlined />, tone: "attention" },
+  view_paused: { icon: <EyeInvisibleOutlined />, tone: "attention" },
 };
 
 function notificationTime(value: string): string {

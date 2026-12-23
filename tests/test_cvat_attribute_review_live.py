@@ -14,7 +14,7 @@ import psycopg
 import pytest
 import requests
 from PIL import Image, ImageDraw
-from rest_framework.authtoken.models import Token
+from browser_session import sign_in
 
 from cvat.apps.engine.models import Job
 from storage_api.cvat_annotations import frame_hash
@@ -68,7 +68,7 @@ def accept_again(api: requests.Session, job: int, frames: int, annotator, review
     sessions = {}
     for role, user in (("annotator", annotator), ("reviewer", reviewer)):
         session = requests.Session()
-        session.headers["Authorization"] = "Token " + Token.objects.get_or_create(user=user)[0].key
+        sign_in(session, user)
         sessions[role] = session
     url = BASE + f"/jobs/{job}"
     checked(sessions["annotator"].patch(url, json={"stage": "validation", "state": "new"}, timeout=30), 200)

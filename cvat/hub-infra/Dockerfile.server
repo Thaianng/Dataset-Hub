@@ -12,6 +12,7 @@ RUN export PYTHONPATH=/tmp/hub-build-tools && \
 COPY cvat/cvat/nginx.conf /etc/nginx/nginx.conf
 USER 1000:1000
 COPY --chown=django:django cvat/cvat/asgi.py /opt/cvat/cvat/asgi.py
+COPY --chown=django:django cvat/cvat/apps/access_tokens/views.py /opt/cvat/cvat/apps/access_tokens/views.py
 COPY --chown=django:django cvat/cvat/apps/iam/dataset_hub.py /opt/cvat/cvat/apps/iam/dataset_hub.py
 COPY --chown=django:django cvat/cvat/apps/iam/urls.py /opt/cvat/cvat/apps/iam/urls.py
 COPY --chown=django:django cvat/cvat/apps/iam/apps.py /opt/cvat/cvat/apps/iam/apps.py

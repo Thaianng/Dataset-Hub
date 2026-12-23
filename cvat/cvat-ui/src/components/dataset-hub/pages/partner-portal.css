@@ -404,6 +404,8 @@
 .audit-filters > .ant-select { width: 200px; }
 .audit-filters > .ant-picker-range { width: 260px; }
 .audit-filters > .ant-input-number { width: 130px; }
+.audit-view-pauses { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.audit-view-pauses li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .audit-actor, .audit-target { display: flex; flex-direction: column; min-width: 0; }
 .audit-actor strong, .audit-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit-actor small, .audit-target small { color: var(--color-muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }

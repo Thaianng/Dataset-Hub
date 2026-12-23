@@ -17,7 +17,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
 
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.engine.models import HubAllocation, HubWorkforceLimit, Job
 from storage_api.auth import hash_api_key
 from storage_api.cvat_content import ensure_content_attributes
@@ -167,7 +167,7 @@ def test_provision_all() -> None:
             with psycopg.connect(database_url) as connection:
                 connection.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",
                     (identity, user.username, user.pk, index == 0, index in (1, 2, 3), hash_api_key("dh_" + secrets.token_urlsafe(32))))
-        headers = {"Authorization": "Token " + Token.objects.create(user=users[0]).key}
+        headers = browser_headers(users[0])
         with psycopg.connect(database_url) as connection:
             connection.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,'Batch check',%s)",
                 (dataset, f"batch-check-{dataset}", identities[0]))
@@ -190,7 +190,7 @@ def test_provision_all() -> None:
         check(requests.put(root + "/workforce/planning/team", headers=headers, json={
             "revision": 0, "manager_id": str(identities[4]), "reviewer_ids": [str(identities[4])],
             "annotator_ids": [str(value) for value in identities[2:4]]}, timeout=30), 200)
-        manager_headers = {"Authorization": "Token " + Token.objects.create(user=users[4]).key}
+        manager_headers = browser_headers(users[4])
         for _ in range(2):
             check(requests.delete(root + f"/members/{identities[3]}", headers=headers, timeout=30), 204)
         failure = check(requests.post(root + "/cvat/provision-all", headers=manager_headers,
@@ -224,7 +224,7 @@ def test_provision_all() -> None:
         assert abs(counts[0] - counts[1]) <= 1, counts
         assert jobs.filter(assignee_id=None).count() == 2 - expected
         reviewed_job = jobs.order_by("id").first()
-        annotator_headers = {"Authorization": "Token " + Token.objects.create(user=reviewed_job.assignee).key}
+        annotator_headers = browser_headers(reviewed_job.assignee)
         check_saved_labels(root, headers, annotator_headers, manager_headers, reviewed_job, str(dataset))
         inactive = next(user for user in users[2:4] if user.pk != reviewed_job.assignee_id)
         with psycopg.connect(database_url) as connection:
