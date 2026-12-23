@@ -18,7 +18,7 @@ from rest_framework.test import APIClient
 
 from cvat.apps.access_tokens.models import AccessToken
 from cvat.apps.dataset_hub import viewing_guard
-from cvat.apps.dataset_hub.automation_guard import ACTION, automated_client
+from cvat.apps.dataset_hub.automation_guard import ACTION, automated_client, declared_agent
 from cvat.apps.dataset_hub.merge_cvat_labels import hub_storage
 from cvat.apps.engine.models import HubAnnotationPartner, HubAuditEvent, HubPartnerMember, HubWorkNotification, Job
 from storage_api.app import app as hub_application
@@ -41,6 +41,21 @@ PASSWORD = "Guard-check-2026"
 ])
 def test_clients_that_name_themselves(user_agent, automated):
     assert automated_client(user_agent) is automated
+
+
+@pytest.mark.parametrize(("headers", "agent"), [
+    ({}, None),
+    ({"HTTP_SEC_CH_UA": '"Google Chrome";v="159", "Chromium";v="159", "Not_A Brand";v="24"'}, None),
+    ({"HTTP_SEC_CH_UA": '"Microsoft Edge";v="159", "Chromium";v="159", "Not_A Brand";v="24"'}, None),
+    ({"HTTP_SEC_CH_UA": '"CocCoc";v="152", "Chromium";v="146", "Not_A Brand";v="24"'}, None),
+    ({"HTTP_SIGNATURE_INPUT": 'sig1=("@authority");created=1766480000;tag="payments"'}, None),
+    ({"HTTP_SIGNATURE_AGENT": '"https://chatgpt.com"'}, '"https://chatgpt.com"'),
+    ({"HTTP_SIGNATURE_AGENT": 'sig1="https://agent.example"'}, 'sig1="https://agent.example"'),
+    ({"HTTP_SIGNATURE_INPUT": 'sig1=("@authority");created=1766480000;tag="web-bot-auth"'}, "web-bot-auth"),
+    ({"HTTP_SEC_CH_UA": '"HeadlessChrome";v="159"'}, '"HeadlessChrome";v="159"'),
+])
+def test_agents_that_look_like_chrome_but_declare_themselves(headers, agent):
+    assert declared_agent(headers) == agent
 
 
 @pytest.fixture
@@ -89,6 +104,25 @@ def test_scripts_cannot_sign_in_or_reuse_a_browser_session(people):
     rows = HubAuditEvent.objects.filter(action=ACTION, actor_id=annotator.pk)
     assert sorted(rows.values_list("detail__method", flat=True)) == ["login", "session"], "repeats are folded"
     assert all(row.category == "access" and row.partner_id for row in rows)
+
+
+def test_signed_agents_are_refused_for_annotators_only(people):
+    annotator, administrator = people
+    signed = {"HTTP_SIGNATURE_AGENT": '"https://chatgpt.com"'}
+    client, response = signed_in(annotator)
+    assert response.status_code == 200
+    assert client.get("/api/users/self", **signed).status_code == 403
+    assert client.get("/api/users/self").status_code == 200, "the person's own browser keeps working"
+    row = HubAuditEvent.objects.get(action=ACTION, actor_id=annotator.pk)
+    assert row.detail == {"method": "session", "agent": '"https://chatgpt.com"'}, "the log names the agent behind a Chrome name"
+
+    agent = APIClient(HTTP_USER_AGENT=CHROME, **signed)
+    refused = agent.post("/api/auth/login", {"username": annotator.username, "password": PASSWORD}, format="json")
+    assert refused.status_code == 403 and "trình duyệt AI" in refused.json()["detail"]
+    assert agent.get("/api/users/self", HTTP_SIGNATURE_AGENT="").status_code == 401, "the refused login leaves no session"
+
+    client, _ = signed_in(administrator)
+    assert client.get("/api/users/self", **signed).status_code == 200
 
 
 def test_tokens_and_password_headers_are_refused_for_annotators_only(people):
