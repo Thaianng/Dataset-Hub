@@ -1,4 +1,7 @@
 FROM cvat/server:v2.74.1
+# Blocks of 1 MiB and more (decoded images) go straight back to the system when freed. By default glibc raises this
+# limit as it runs and keeps them in one pool per thread, which grew server pods to their memory limit.
+ENV MALLOC_MMAP_THRESHOLD_=1048576
 USER root
 COPY --from=python:3.12-slim /usr/local/lib/python3.12/site-packages/pip /tmp/hub-build-tools/pip
 COPY cvat/cvat/apps/dataset_hub /opt/cvat/cvat/apps/dataset_hub
