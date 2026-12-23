@@ -100,8 +100,11 @@ export default function ReviewNotifications({ administrator }: { administrator: 
     try {
       await readWorkNotification(item.id);
       if (item.kind === "job_flagged") {
-        // One warning can stand for many jobs, so it opens their list.
-        window.location.assign("/admin/audit");
+        // One warning can stand for many jobs, so it opens their list. Loading this address from the server would
+        // reach the Django administration instead of this page.
+        setOpen(false);
+        setRefresh((value) => value + 1);
+        history.push("/admin/audit");
         return;
       }
       const params = new URLSearchParams();
