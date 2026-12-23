@@ -22,6 +22,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from cvat.apps.dataset_hub import audit
+from cvat.apps.dataset_hub.viewing_guard import restricted_account
 from cvat.apps.dataset_hub.partner_views import administrator, hub_application
 from cvat.apps.engine.models import HubDatasetEngagement, HubDatasetExampleLink, HubPartnerMember, Label
 
@@ -220,7 +221,8 @@ def preview(content: bytes) -> bytes:
 def example_image(request: Request, dataset_id: UUID, content_hash: str) -> HttpResponse:
     page = example_page(request, dataset_id, content_hash)
     s3 = storage().s3
-    if request.query_params.get("variant") == "original":
+    # Partner accounts always get the preview: 1600 px reads well and the original stays inside the Hub.
+    if request.query_params.get("variant") == "original" and not restricted_account(request.user.pk):
         content = s3.read_object(page["bucket"], page["key"], MAX_IMAGE_BYTES, "example image")
         media_type = str(page["mime"])
     else:

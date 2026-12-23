@@ -9,6 +9,7 @@ from django.core.wsgi import get_wsgi_application
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
+from browser_session import BROWSER
 from rest_framework.test import APIClient
 from cvat.apps.engine.models import (
     HubDatasetEngagement, HubEngagementQuota, HubFrameProgress, HubFrameReview, HubFrameReviewEvent,
@@ -135,9 +136,9 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         assert reviewer_client.delete(removal).status_code == 403
         token_client = APIClient()
         token_client.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=reviewer_user).key)
-        session_client = APIClient()
+        session_client = APIClient(HTTP_USER_AGENT=BROWSER)
         assert session_client.login(username=reviewer_name, password=reviewer_password)
-        assert token_client.get("/api/users/self").status_code == 200
+        assert token_client.get("/api/users/self").status_code == 403, "partner accounts work in a browser, never with a token"
         assert session_client.get("/api/users/self").status_code == 200
         from hashlib import sha256
         key_hash = sha256(secrets.token_bytes(32)).digest()
@@ -192,7 +193,7 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
 
         reset = f"/api/dataset-hub/v1/partner-portal/team/{native.pk}/password"
         fresh = {"password": secrets.token_urlsafe(18) + "!9"}
-        old_session = APIClient()
+        old_session = APIClient(HTTP_USER_AGENT=BROWSER)
         assert old_session.login(username=name, password=body["password"])
         assert annotator.post(reset, fresh, format="json").status_code == 403
         assert second.post(reset, fresh, format="json").status_code == 404
@@ -214,7 +215,7 @@ def verify_portal(storage, admin, former_reviewer, closed_task):
         historical = list(Job.objects.filter(assignee=native).order_by("pk").values_list("pk", "stage", "state"))
         anno_token = APIClient()
         anno_token.credentials(HTTP_AUTHORIZATION="Token " + Token.objects.create(user=native).key)
-        anno_session = APIClient()
+        anno_session = APIClient(HTTP_USER_AGENT=BROWSER)
         assert anno_session.login(username=name, password=body["password"])
         actor_id = storage.database.resolve_cvat_user(native_id).user_id
         storage.database.record_audit(actor_id, "test.partner_work", dataset, {})

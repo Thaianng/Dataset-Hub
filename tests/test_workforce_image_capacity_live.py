@@ -19,7 +19,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
 
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.engine.models import Data, HubAllocation, HubRejectionCount, HubWorkforceLimit, Job, Segment, Task
 from storage_api.auth import hash_api_key
 from storage_api.settings import load_settings
@@ -53,8 +53,8 @@ def test_image_capacity() -> None:
             with psycopg.connect(database_url) as db:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,%s,%s,%s)",
                     (identity, user.username, user.pk, index == 0, index != 0, hash_api_key("dh_" + secrets.token_urlsafe(32))))
-        admin = {"Authorization": "Token " + Token.objects.create(user=users[0]).key}
-        annotator = {"Authorization": "Token " + Token.objects.create(user=users[1]).key}
+        admin = browser_headers(users[0])
+        annotator = browser_headers(users[1])
         for dataset in datasets:
             with psycopg.connect(database_url) as db:
                 db.execute("INSERT INTO datasets(dataset_id,slug,pretty_name,owner_id) VALUES(%s,%s,%s,%s)",

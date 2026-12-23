@@ -28,7 +28,8 @@ from storage_api.app import (
         ("/v1/labelstudio/media", False),
         ("/docs/oauth2-redirect", True),
         ("/docs-private", False),
-        ("/openapi.json", True),
+        # A map of every Hub route helps scripts more than people, so it needs an API key.
+        ("/openapi.json", False),
         ("/openapi.json.backup", False),
     ],
 )

@@ -1533,6 +1533,7 @@ export const workNotificationTitles = {
   issue_commented: translate("Trao đổi mới"),
   issue_resolved: translate("Issue đã xử lý"),
   issue_reopened: translate("Issue được mở lại"),
+  view_paused: translate("Tạm dừng xem ảnh"),
 };
 
 export interface WorkNotification {
@@ -1935,6 +1936,17 @@ export type AuditPage = {
 export type AuditQuery = {
   start: string; end: string; category?: AuditCategory; actor?: number; job?: number; cursor?: string; limit?: number;
 };
+
+export type ViewPause = {
+  user_id: number; name: string; reason: "unattended" | "bulk" | "automation"; paused_at: string; until: string;
+};
+/** Partner accounts whose image viewing the server paused; Hub administrators only. */
+export async function getViewPauses(signal: AbortSignal): Promise<ViewPause[]> {
+  return (await request<{ items: ViewPause[] }>("/v1/view-pauses", { signal })).items;
+}
+export function liftViewPause(userId: number): Promise<void> {
+  return request(`/v1/view-pauses/${userId}`, { method: "DELETE" });
+}
 
 export async function getAuditLogs(query: AuditQuery, signal: AbortSignal): Promise<AuditPage> {
   const params = new URLSearchParams();

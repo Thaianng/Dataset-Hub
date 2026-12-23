@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
-from cvat.apps.access_tokens.authentication import AccessTokenAuthentication
+from cvat.apps.dataset_hub.partner_authentication import HubAccessTokenAuthentication
 from cvat.apps.engine.mixins import PartialUpdateModelMixin
 from cvat.apps.engine.types import ExtendedRequest
 
@@ -99,7 +99,7 @@ class AccessTokensViewSet(
             """),
         responses={"200": AccessTokenReadSerializer},
     )
-    @action(detail=False, methods=["GET"], authentication_classes=[AccessTokenAuthentication])
+    @action(detail=False, methods=["GET"], authentication_classes=[HubAccessTokenAuthentication])
     def self(self, request: ExtendedRequest):
         serializer_class = self.get_serializer_class()
         serializer = serializer_class(request.auth, context={"request": request})

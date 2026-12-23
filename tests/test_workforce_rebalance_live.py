@@ -16,7 +16,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "cvat.settings.production")
 django.setup()
 
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 from cvat.apps.dataset_hub.workforce_allocation import allocate_pending
 from cvat.apps.engine.models import Data, HubAllocation, HubWorkforceLimit, Job, Segment, Task
 from cvat.apps.engine.serializers import JobWriteSerializer
@@ -97,7 +97,7 @@ def test_rebalance() -> None:
         assert HubAllocation.objects.get(pk=dataset).team_revision == 2
         opened = Job.objects.filter(segment__task=task, assignee=users[3]).first()
         response = requests.get(f"http://cvat-server:8080/api/jobs/{opened.pk}/annotations",
-            headers={"Authorization": "Token " + Token.objects.create(user=users[3]).key}, timeout=20)
+            headers=browser_headers(users[3]), timeout=20)
         assert response.status_code == 200, response.text
         opened.refresh_from_db()
         assert opened.hub_started_at is not None, "Opening the assigned annotation workspace must reserve the job"

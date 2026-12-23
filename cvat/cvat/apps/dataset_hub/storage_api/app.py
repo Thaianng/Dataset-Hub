@@ -171,7 +171,6 @@ if _cors_origins:
 PUBLIC_PATH_PREFIXES = (
     "/health",
     "/docs",
-    "/openapi.json",
 )
 
 # Internal callers represent a trusted process rather than a user, so these

@@ -15,6 +15,7 @@ from storage_api.routers.asset_workspace import read_labels, selected_assets
 from storage_api.workspace_models import WorkspaceSelection
 
 from cvat.apps.dataset_hub.job_frames import relative_frames
+from cvat.apps.dataset_hub.viewing_guard import refusal
 from cvat.apps.engine.models import Job
 from cvat.apps.engine.permissions import JobPermission
 from cvat.apps.iam.permissions import get_iam_context
@@ -34,6 +35,9 @@ def document_context(request: Request, job_id: int, frame: int) -> Response:
         raise PermissionDenied("This dataset task is archived")
     if frame not in relative_frames(job):
         raise ValidationError(f"Frame {frame} does not belong to job {job_id}")
+    refused = refusal(request, job, f"job-{job.pk}", "annotations", "", None)
+    if refused is not None:
+        return Response({"detail": refused}, status=403)
     digest = frame_hash(native_meta(job.segment.task_id).frames[frame].name)
     assets, descriptors = selected_assets(storage, dataset, WorkspaceSelection(hashes=[digest], version=None))
     entries = read_labels(storage, assets, descriptors, None)[digest]

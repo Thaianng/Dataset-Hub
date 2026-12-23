@@ -21954,5 +21954,49 @@
     "Trả job từ nghiệm thu": {
         "vi": "Trả job từ nghiệm thu",
         "en": "Return job from acceptance"
+    },
+    "Tạm dừng xem ảnh": {
+        "vi": "Tạm dừng xem ảnh",
+        "en": "Image viewing paused"
+    },
+    "Mở lại quyền xem ảnh": {
+        "vi": "Mở lại quyền xem ảnh",
+        "en": "Image viewing resumed"
+    },
+    "Chặn công cụ tự động": {
+        "vi": "Chặn công cụ tự động",
+        "en": "Automated tool blocked"
+    },
+    "Đọc nhiều job mà không có thao tác nào trên trang": {
+        "vi": "Đọc nhiều job mà không có thao tác nào trên trang",
+        "en": "Read several jobs with no action on the page"
+    },
+    "Tải ảnh nhanh hơn mức một người có thể xem": {
+        "vi": "Tải ảnh nhanh hơn mức một người có thể xem",
+        "en": "Loaded images faster than a person can view them"
+    },
+    "Trình duyệt do phần mềm điều khiển": {
+        "vi": "Trình duyệt do phần mềm điều khiển",
+        "en": "Browser driven by software"
+    },
+    "Chưa tải hoặc cập nhật được danh sách tạm dừng xem ảnh": {
+        "vi": "Chưa tải hoặc cập nhật được danh sách tạm dừng xem ảnh",
+        "en": "Could not load or update the paused accounts"
+    },
+    "{0} tài khoản đang bị tạm dừng xem ảnh": {
+        "vi": "{0} tài khoản đang bị tạm dừng xem ảnh",
+        "en": "{0} accounts have image viewing paused"
+    },
+    "từ {0}, tự mở lúc {1}": {
+        "vi": "từ {0}, tự mở lúc {1}",
+        "en": "since {0}, resumes at {1}"
+    },
+    "Mở lại quyền xem ảnh cho {0}?": {
+        "vi": "Mở lại quyền xem ảnh cho {0}?",
+        "en": "Resume image viewing for {0}?"
+    },
+    "Trình duyệt này đang do phần mềm điều khiển nên không xem được ảnh. Hãy dùng trình duyệt thông thường.": {
+        "vi": "Trình duyệt này đang do phần mềm điều khiển nên không xem được ảnh. Hãy dùng trình duyệt thông thường.",
+        "en": "This browser is driven by software, so images are not shown. Use a normal browser."
     }
 }

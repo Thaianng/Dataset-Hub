@@ -613,7 +613,7 @@ Ba credential khác nhau, đừng lẫn (xem `storage_api/app.py::authenticate`)
 | `X-API-Key` | một user thật trong `users` | UI, CLI, mọi route thường |
 | `X-Service-Key` | tiến trình nội bộ, KHÔNG đại diện ai | NiFi: `/v1/ingest/sources/*` |
 | cả hai đều được | dual-auth | `/v1/ingest/commit`, `/v1/{uploads,annotations}/presign` |
-| không có | route công khai | `/health`, `/docs`, `/openapi.json` |
+| không có | route công khai | `/health`, `/docs` (`/openapi.json` cần `X-API-Key`) |
 
 Dual-auth là chỗ CLI và NiFi gặp nhau trên cùng một route: gửi service key thì
 đi đường tin cậy, gửi API key thì phải qua `require_owner` như mọi user khác.

@@ -46,6 +46,7 @@ from rq.job import Job as RQJob
 from cvat.apps.iam.dataset_hub_permissions import guard_workspace_annotations
 
 import cvat.apps.dataset_manager as dm
+from cvat.apps.dataset_hub import viewing_guard
 from cvat.apps.dataset_manager.serializers import DatasetFormatsSerializer
 from cvat.apps.engine import backup
 from cvat.apps.engine.background import BackupImporter, DatasetImporter, TaskCreator
@@ -700,6 +701,12 @@ def _parse_range_header(range_header: str | None) -> tuple[int | None, int | Non
         int(start_text) if start_text else None,
         int(end_text) if end_text else None,
     )
+
+
+def _uncached(response: HttpResponse) -> HttpResponse:
+    """Job images must not stay behind in the browser's cache folder."""
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 class _DataGetter(metaclass=ABCMeta):
@@ -1650,6 +1657,17 @@ class TaskViewSet(
             except _RangeHeaderSyntaxError:
                 return HttpResponse("Invalid Range header", status=status.HTTP_400_BAD_REQUEST)
 
+            refused = viewing_guard.refusal(
+                request,
+                Job.objects.filter(segment__task=self._object).order_by("pk").first(),
+                f"task-{self._object.pk}",
+                data_type,
+                data_quality,
+                data_num,
+            )
+            if refused is not None:
+                return Response({"detail": refused}, status=status.HTTP_403_FORBIDDEN)
+
             data_getter = _TaskDataGetter(
                 db_task=self._object,
                 data_type=data_type,
@@ -1657,7 +1675,7 @@ class TaskViewSet(
                 data_quality=data_quality,
                 data_range=data_range,
             )
-            return data_getter()
+            return _uncached(data_getter())
 
     @tus_chunk_action(detail=True, suffix_base="data")
     def append_data_chunk(self, request: ExtendedRequest, pk: int, file_id: str):
@@ -2509,6 +2527,12 @@ class JobViewSet(
                     "/api/jobs/id/dataset/export?save_images=False"
                 )
 
+            refused = viewing_guard.refusal(
+                request, self._object, f"job-{self._object.pk}", viewing_guard.LABELS, "", None
+            )
+            if refused is not None:
+                return Response({"detail": refused}, status=status.HTTP_403_FORBIDDEN)
+
             annotations = dm.task.get_job_data(self._object.pk)
             return Response(annotations)
 
@@ -2615,6 +2639,17 @@ class JobViewSet(
         except _RangeHeaderSyntaxError:
             return HttpResponse("Invalid Range header", status=status.HTTP_400_BAD_REQUEST)
 
+        refused = viewing_guard.refusal(
+            request,
+            db_job,
+            f"job-{db_job.pk}",
+            data_type,
+            data_quality,
+            data_index if data_index is not None else data_num,
+        )
+        if refused is not None:
+            return Response({"detail": refused}, status=status.HTTP_403_FORBIDDEN)
+
         data_getter = _JobDataGetter(
             db_job=db_job,
             data_type=data_type,
@@ -2623,7 +2658,7 @@ class JobViewSet(
             data_num=data_num,
             data_range=data_range,
         )
-        return data_getter()
+        return _uncached(data_getter())
 
     @extend_schema(
         methods=["GET"],

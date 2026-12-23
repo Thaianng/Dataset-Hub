@@ -1989,6 +1989,7 @@ class HubWorkNotification(models.Model):
         ISSUE_COMMENTED = "issue_commented"
         ISSUE_RESOLVED = "issue_resolved"
         ISSUE_REOPENED = "issue_reopened"
+        VIEW_PAUSED = "view_paused"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hub_work_notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="hub_work_events")

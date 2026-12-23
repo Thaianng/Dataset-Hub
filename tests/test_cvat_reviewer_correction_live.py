@@ -20,7 +20,7 @@ import pytest
 import requests
 from django.contrib.auth import get_user_model
 from PIL import Image, ImageDraw
-from rest_framework.authtoken.models import Token
+from browser_session import sign_in
 
 from cvat.apps.engine.models import HubFrameProgress, HubFrameReview, HubFrameReviewEvent, Job
 from storage_api.auth import hash_api_key
@@ -108,7 +108,7 @@ def test_reviewer_corrects_submitted_job(partner_accounts: bool) -> None:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,false,%s,%s)",
                     (identity, user.username, user.pk, role == "annotator" or partner_accounts, hash_api_key("dh_" + secrets.token_urlsafe(32))))
             session = requests.Session()
-            session.headers["Authorization"] = "Token " + Token.objects.create(user=user).key
+            sign_in(session, user)
             people[role] = (identity, user, session)
         checked(api.put(root + "/workforce/planning/team", json={"revision": 0, "manager_id": str(manager[0]),
             "reviewer_ids": [str(people["reviewer"][0])], "annotator_ids": [str(people["annotator"][0])]}, timeout=30), 200)

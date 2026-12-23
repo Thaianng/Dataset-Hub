@@ -30,7 +30,7 @@ export function watermarkBackground(lines: string[]): { backgroundImage: string;
     };
 }
 
-export type CaptureKind = 'print_screen' | 'capture_shortcut' | 'print' | 'tamper';
+export type CaptureKind = 'print_screen' | 'capture_shortcut' | 'print' | 'tamper' | 'automation';
 
 export interface CaptureCallbacks {
     /** Cover the page at once. */

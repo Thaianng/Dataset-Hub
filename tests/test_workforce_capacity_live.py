@@ -22,6 +22,7 @@ django.setup()
 from django.contrib.auth import get_user_model
 from django.db.models import Count
 from rest_framework.authtoken.models import Token
+from browser_session import browser_headers
 
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, active_annotation_jobs
 from cvat.apps.engine.models import Data, HubAllocation, HubWorkforceLimit, Job, Segment, Task
@@ -62,7 +63,7 @@ def test_capacity_live() -> None:
         admin, reviewer, worker = users
         token = Token.objects.create(user=admin).key
         headers = {"Authorization": "Token " + token}
-        worker_headers = {"Authorization": "Token " + Token.objects.create(user=worker).key}
+        worker_headers = browser_headers(worker)
         base = "http://cvat-server:8080"
         root = f"{base}/api/dataset-hub/v1/datasets/{dataset}/workforce/planning"
         with psycopg.connect(url) as db:

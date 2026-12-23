@@ -21,7 +21,7 @@ import pytest
 import requests
 from django.contrib.auth import get_user_model
 from PIL import Image, ImageDraw
-from rest_framework.authtoken.models import Token
+from browser_session import sign_in
 
 from cvat.apps.engine.models import HubFrameReview, Image as CVATImage, Issue, Job
 from storage_api.auth import hash_api_key
@@ -154,7 +154,7 @@ def test_corrected_orientation_reaches_editor_labels_and_exports() -> None:
                 db.execute("INSERT INTO users(user_id,display_name,cvat_user_id,is_admin,is_annotator,api_key_hash) VALUES(%s,%s,%s,false,%s,%s)",
                     (identity, user.username, user.pk, role == "annotator", hash_api_key("dh_" + secrets.token_urlsafe(32))))
             session = requests.Session()
-            session.headers["Authorization"] = "Token " + Token.objects.create(user=user).key
+            sign_in(session, user)
             people[role] = (identity, user, session)
         checked(api.put(root + "/workforce/planning/team", json={"revision": 0, "manager_id": str(manager[0]),
             "reviewer_ids": [str(people["reviewer"][0])], "annotator_ids": [str(people["annotator"][0])]}, timeout=30), 200)
@@ -176,7 +176,8 @@ def test_corrected_orientation_reaches_editor_labels_and_exports() -> None:
         assert shapes(api, job.pk)[0]["attributes"][0]["value"] == "<p>Block</p>"
         assert list(Issue.objects.get(job_id=job.pk).position) == [20, 20, 60, 50]
         for quality in ("original", "compressed"):
-            shown = chunk_image(annotator, job.pk, quality)
+            # Partner accounts only get the copy made for viewing, so an administrator checks the original.
+            shown = chunk_image(api if quality == "original" else annotator, job.pk, quality)
             assert shown.size == (WIDTH, HEIGHT)
             assert (colour(shown, 40, 35), colour(shown, 379, 9), colour(shown, 40, 265)) == ("black", "red", "white"), quality
         current = Job.objects.get(pk=job.pk)
@@ -195,7 +196,7 @@ def test_corrected_orientation_reaches_editor_labels_and_exports() -> None:
         rotated = compose(4, 6)
         assert turn(reviewer, job.pk, frame, "rotate_clockwise") == {"orientation": rotated, "width": HEIGHT, "height": WIDTH}
         assert [shape["points"] for shape in shapes(api, job.pk)] == [[250, 20, 280, 60]]
-        shown = chunk_image(reviewer, job.pk, "original")
+        shown = chunk_image(api, job.pk, "original")
         assert shown.size == (HEIGHT, WIDTH) and (colour(shown, 265, 40), colour(shown, 290, 380)) == ("black", "red")
         meta = checked(api.get(BASE + f"/tasks/{task}/data/meta", timeout=30), 200).json()["frames"][frame]
         assert (meta["width"], meta["height"]) == (HEIGHT, WIDTH)
