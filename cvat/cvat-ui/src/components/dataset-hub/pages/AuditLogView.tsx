@@ -15,6 +15,7 @@ import {
 import {
   actionLabel, categoryLabels, changeLines, detailSummary,
 } from "./audit-format";
+import JobAlerts from "./JobAlerts";
 import ViewPauses from "./ViewPauses";
 
 const zone = "Asia/Ho_Chi_Minh";
@@ -103,7 +104,7 @@ export default function AuditLogView(): JSX.Element {
       <Button icon={<ReloadOutlined />} aria-label={translate("Làm mới nhật ký hệ thống")} data-testid="audit-refresh"
         loading={logs.isFetching && !logs.isFetchingNextPage} onClick={() => { void logs.refetch(); }} />
     </header>
-    {first?.scope === "all" && <ViewPauses />}
+    {first?.scope === "all" && <><ViewPauses /><JobAlerts /></>}
     <div className="audit-filters">
       <DatePicker.RangePicker value={days} allowClear={false} format="DD/MM/YYYY" data-testid="audit-range"
         aria-label={translate("Khoảng thời gian")}

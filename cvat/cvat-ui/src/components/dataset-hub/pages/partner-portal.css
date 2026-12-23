@@ -406,6 +406,16 @@
 .audit-filters > .ant-input-number { width: 130px; }
 .audit-view-pauses { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .audit-view-pauses li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.job-alerts { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.job-alerts > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.job-alerts h3 { margin: 0; font-size: 15px; }
+.job-alerts header p { margin: 2px 0 0; color: var(--color-muted-foreground); font-size: 13px; }
+.job-alerts-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-alerts-pages { display: flex; justify-content: flex-end; }
+.job-alert-cell { display: grid; gap: 2px; min-width: 0; }
+.job-alert-cell small { color: var(--color-muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.job-alert-reasons { display: flex; flex-wrap: wrap; gap: 4px; }
+.job-alert-reasons .ant-tag { margin: 0; white-space: normal; }
 .audit-actor, .audit-target { display: flex; flex-direction: column; min-width: 0; }
 .audit-actor strong, .audit-target span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit-actor small, .audit-target small { color: var(--color-muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }

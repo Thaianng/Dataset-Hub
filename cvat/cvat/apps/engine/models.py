@@ -1990,6 +1990,7 @@ class HubWorkNotification(models.Model):
         ISSUE_RESOLVED = "issue_resolved"
         ISSUE_REOPENED = "issue_reopened"
         VIEW_PAUSED = "view_paused"
+        JOB_FLAGGED = "job_flagged"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hub_work_notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="hub_work_events")
@@ -2223,3 +2224,29 @@ class HubJobHandover(models.Model):
     sprint = models.ForeignKey(HubPartnerSprint, on_delete=models.CASCADE, related_name="job_handovers")
     previous_stage = models.CharField(max_length=32)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class HubJobAlert(models.Model):
+    """A job finished without visibly looking at its images. A warning for administrators; it changes no job.
+
+    Account ids are plain numbers, like the review history, so the record outlives a deleted account.
+    """
+
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="hub_alerts")
+    user_id = models.PositiveIntegerField()
+    user_name = models.CharField(max_length=150)
+    role = models.CharField(max_length=10, choices=[("annotator", "Annotator"), ("reviewer", "Reviewer")])
+    reasons = models.JSONField()
+    actions = models.PositiveIntegerField()
+    opened = models.PositiveIntegerField()
+    images = models.PositiveIntegerField()
+    submitted_before_by = models.PositiveIntegerField(null=True)
+    finished_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True)
+    resolved_by = models.PositiveIntegerField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "user_id", "role"],
+            condition=models.Q(resolved_at__isnull=True), name="hub_job_alert_open_unique")]
+        indexes = [models.Index(fields=["resolved_at", "-finished_at"], name="hub_job_alert_list_idx")]

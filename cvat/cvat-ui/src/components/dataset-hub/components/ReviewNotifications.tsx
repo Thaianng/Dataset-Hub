@@ -8,6 +8,7 @@ import {
   AuditOutlined, BellOutlined, CheckCircleOutlined, CheckOutlined, CloseOutlined, CommentOutlined,
   ExclamationCircleOutlined, EyeInvisibleOutlined, FileAddOutlined, FileProtectOutlined,
   MessageOutlined, QuestionCircleOutlined, RedoOutlined, ReloadOutlined, RightOutlined, SendOutlined,
+  WarningOutlined,
 } from "@ant-design/icons";
 import { useHistory } from "react-router";
 import {
@@ -32,6 +33,7 @@ const appearance: Record<WorkNotification["kind"], {
   issue_resolved: { icon: <CheckCircleOutlined />, tone: "success" },
   issue_reopened: { icon: <RedoOutlined />, tone: "attention" },
   view_paused: { icon: <EyeInvisibleOutlined />, tone: "attention" },
+  job_flagged: { icon: <WarningOutlined />, tone: "attention" },
 };
 
 function notificationTime(value: string): string {
@@ -97,6 +99,11 @@ export default function ReviewNotifications({ administrator }: { administrator: 
     setBusy(true); setActionError(null);
     try {
       await readWorkNotification(item.id);
+      if (item.kind === "job_flagged") {
+        // One warning can stand for many jobs, so it opens their list.
+        window.location.assign("/admin/audit");
+        return;
+      }
       const params = new URLSearchParams();
       if (item.frame !== null) params.set("frame", String(item.frame));
       if (item.issue_id !== null) params.set("issue", String(item.issue_id));
