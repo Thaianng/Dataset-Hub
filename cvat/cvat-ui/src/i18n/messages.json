@@ -22019,6 +22019,14 @@
         "vi": "Dùng trình duyệt AI",
         "en": "Used an AI browser"
     },
+    "Bấm khi cửa sổ không hoạt động": {
+        "vi": "Bấm khi cửa sổ không hoạt động",
+        "en": "Clicked in an inactive window"
+    },
+    "Ghi đè toàn bộ nhãn nhiều lần": {
+        "vi": "Ghi đè toàn bộ nhãn nhiều lần",
+        "en": "Overwrote all labels repeatedly"
+    },
     "Nộp lúc {0}": {
         "vi": "Nộp lúc {0}",
         "en": "Submitted {0}"

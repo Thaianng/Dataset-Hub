@@ -64,10 +64,22 @@ class Desk:
         self.jobs.append(Job.objects.create(segment=segment, stage=stage, state=state))
         return self.jobs[-1]
 
-    def send(self, user, job, minute, scope, source="client", obj_name=None, obj_val=None, payload="{}"):
+    def send(self, user, job, minute, scope, source="client", obj_name=None, obj_val=None, payload="{}", count=None, times=1):
         self.events.insert("events", [[scope, obj_name, obj_val, source, self.start + timedelta(minutes=minute),
-            job.pk, user.pk, user.username, payload]], column_names=[
-            "scope", "obj_name", "obj_val", "source", "timestamp", "job_id", "user_id", "user_name", "payload"])
+            job.pk, user.pk, user.username, payload, count]] * times, column_names=[
+            "scope", "obj_name", "obj_val", "source", "timestamp", "job_id", "user_id", "user_name", "payload", "count"])
+
+    def click(self, user, job, minute, times, focused=True):
+        self.send(user, job, minute, "click:element", payload=f'{{"is_active": {str(focused).lower()}}}', times=times)
+
+    def overwrite(self, user, job, minute, labels, one_request=True):
+        """Replace labels the way a PUT is recorded, or as the page does it, with a request for each half."""
+        for half, scope in enumerate(("delete:shapes", "create:shapes")):
+            request = f"{minute}" if one_request else f"{minute}-{half}"
+            self.send(user, job, minute, scope, "server", count=labels, payload=f'{{"request": {{"id": "{request}"}}}}')
+
+    def give_back(self, user, job, minute):
+        self.send(user, job, minute, "update:job", "server", "stage", "annotation")
 
     def look(self, user, job, minute, images):
         """Open the job and move through this many of its images, the first included."""
@@ -128,6 +140,56 @@ def test_submissions(desk):
     assert desk.check() == {}, "a warning that was looked at does not come back"
     desk.finish(desk.annotator, driven, 40, agent=ANTIGRAVITY)
     assert [row.job_id for row in desk.check().values()] == [driven.pk], "submitting again the same way is a new warning"
+
+
+def test_software_driving_an_ordinary_browser(desk):
+    unfocused, person, long, overwritten, cleared, saved, small = (desk.job() for _ in range(7))
+    for job in (unfocused, person, long, overwritten, cleared, saved, small):
+        desk.look(desk.annotator, job, 1, 10)
+    desk.click(desk.annotator, unfocused, 2, 10, focused=False)
+    desk.click(desk.annotator, person, 2, 30)
+    desk.click(desk.annotator, person, 2, 4, focused=False)
+    desk.click(desk.annotator, long, 2, 120)
+    desk.click(desk.annotator, long, 2, 6, focused=False)  # one in twenty-one
+    desk.click(desk.colleague, person, 2, 10, focused=False)  # somebody else's window
+    for minute in (2, 3):
+        desk.overwrite(desk.annotator, overwritten, minute, 200)
+        desk.overwrite(desk.annotator, saved, minute, 200, one_request=False)
+        desk.overwrite(desk.annotator, small, minute, 5)
+    desk.overwrite(desk.annotator, cleared, 2, 200)  # "remove all" and drawing again, once
+    for job in (unfocused, person, long, overwritten, cleared, saved, small):
+        desk.finish(desk.annotator, job, 5)
+    assert {job: row.reasons for (job, _), row in desk.check().items()} == {
+        unfocused.pk: ["unfocused"], overwritten.pk: ["overwritten"]}
+    assert desk.check() == {}
+
+
+def test_reviewers_leave_the_same_traces(desk):
+    job, returned = desk.job("acceptance"), desk.job("annotation", "rejected")
+    for each in (job, returned):
+        desk.accept(desk.reviewer, each, 10)
+        desk.look(desk.reviewer, each, 1, 10)
+        desk.click(desk.reviewer, each, 2, 10, focused=False)
+        desk.finish(desk.reviewer, each, 5, approve=True)
+    assert {key: (row.role, row.reasons) for key, row in desk.check().items()} == {
+        (job.pk, desk.reviewer.pk): ("reviewer", ["unfocused"])}
+
+
+def test_a_returned_job_starts_clean(desk):
+    honest, again = desk.job(), desk.job()
+    for job in (honest, again):
+        desk.look(desk.annotator, job, 1, 10)
+        desk.click(desk.annotator, job, 2, 10, focused=False)
+        for minute in (2, 3):
+            desk.overwrite(desk.annotator, job, minute, 200)
+        desk.finish(desk.annotator, job, 5)
+        desk.give_back(desk.reviewer, job, 20)
+        desk.click(desk.annotator, job, 30, 12, focused=job is honest)
+        desk.finish(desk.annotator, job, 35)
+    assert {job: row.reasons for (job, _), row in desk.check(end=10).items()} == {
+        honest.pk: ["unfocused", "overwritten"], again.pk: ["unfocused", "overwritten"]}
+    HubJobAlert.objects.filter(job__in=[honest, again]).update(resolved_at=timezone.now())
+    assert {job: row.reasons for (job, _), row in desk.check().items()} == {again.pk: ["unfocused"]}
 
 
 def test_warnings_about_careless_people_from_the_first_day_make_way(desk):

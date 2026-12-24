@@ -3,8 +3,9 @@
 On 2026-12-15 one reviewer approved 165 jobs and on 2026-12-22 one annotator submitted 59, all with scripts and
 without opening them. Nothing noticed, because a finished job looks the same however it was finished. The annotation
 page reports what a person does to ClickHouse and the server records which program finished the job, so a few minutes
-after a job is submitted or approved this looks at both. Careless work by a person, such as submitting after one image,
-is left to the review.
+after a job is submitted or approved this looks at both. On 2026-12-24 an annotator's script drove an ordinary browser,
+so two traces that only software leaves count as well: clicks in a window that is not in front, and all labels of a job
+replaced at once. Careless work by a person, such as submitting after one image, is left to the review.
 
 A flag is only a warning for Hub administrators: nothing is returned or blocked. The browser sends the actions
 itself, so a careful script can fake them, and a lost connection can hide real ones.
@@ -38,16 +39,24 @@ OVERLAP = timedelta(minutes=30)  # events that reached ClickHouse late
 FIRST_LOOKBACK = timedelta(days=30)
 WINDOW = timedelta(days=1)
 NOTIFY_WITHIN = timedelta(days=1)  # older finds are listed without a notification
-CURSOR = "hub:job-alerts:agents-checked-until"
+CURSOR = "hub:job-alerts:machine-signs-checked-until"  # a new name checks the last thirty days for new signs
 PAGE = 10
 
 REASONS = {
     "no_activity": "không mở job",
     "script": "dùng script thay vì trình duyệt",
     "ai_browser": "dùng trình duyệt AI",
+    "unfocused": "bấm khi cửa sổ không hoạt động",
+    "overwritten": "ghi đè toàn bộ nhãn nhiều lần",
 }
 CARELESS = "few_opened"  # flagged on 2026-12-23 only; kept readable in the handled list
 FINISHED = {"annotator": "nộp", "reviewer": "duyệt"}
+# In the 31 days up to 2026-12-24 these flag 57 of the 6945 jobs somebody clicked in, 51 of them by one annotator.
+UNFOCUSED_CLICKS = 5
+UNFOCUSED_SHARE = 0.05  # of the clicks on that job, so a few odd ones in a long job do not count
+OVERWRITTEN_LABELS = 20
+OVERWRITES = 2
+LATE_EVENTS = timedelta(minutes=2)
 
 FINISHES = """SELECT assumeNotNull(user_id) AS person, assumeNotNull(job_id) AS job,
         if(obj_name = 'workflow', 'annotator', 'reviewer') AS role, max(timestamp) AS finished,
@@ -68,6 +77,24 @@ ACTIVITY = f"""SELECT person, job, role, any(finished) AS finished, any(agent) A
         FROM events WHERE source = 'client' AND user_id IN (SELECT person FROM ({FINISHES}))
             AND job_id IN (SELECT job FROM ({FINISHES}))) AS e USING (person, job)
     GROUP BY person, job, role"""
+
+CLICKS = """SELECT assumeNotNull(user_id) AS person, assumeNotNull(job_id) AS job,
+        groupArray((timestamp, JSONExtractRaw(ifNull(payload, ''), 'is_active') = 'false')) AS clicks
+    FROM events WHERE source = 'client' AND scope = 'click:element'
+        AND user_id IN {people:Array(UInt64)} AND job_id IN {jobs:Array(UInt64)}
+    GROUP BY person, job HAVING countIf(JSONExtractRaw(ifNull(payload, ''), 'is_active') = 'false') >= {least:UInt32}"""
+
+# The page creates and deletes labels in separate requests, except after its "remove all" button.
+OVERWRITING = """SELECT person, job, groupArray(at) AS times FROM (
+        SELECT assumeNotNull(user_id) AS person, assumeNotNull(job_id) AS job, min(timestamp) AS at,
+            JSONExtractString(ifNull(payload, ''), 'request', 'id') AS request
+        FROM events WHERE source = 'server' AND scope IN ('create:shapes', 'delete:shapes') AND count >= {least:UInt32}
+            AND user_id IN {people:Array(UInt64)} AND job_id IN {jobs:Array(UInt64)}
+        GROUP BY person, job, request HAVING request != '' AND uniqExact(scope) = 2)
+    GROUP BY person, job"""
+
+RETURNS = """SELECT assumeNotNull(job_id) AS job, groupArray(timestamp) AS times FROM events WHERE scope = 'update:job'
+        AND obj_name = 'stage' AND obj_val = 'annotation' AND job_id IN {jobs:Array(UInt64)} GROUP BY job"""
 
 
 @dataclass(frozen=True)
@@ -113,6 +140,33 @@ def reasons_for(actions: int, images: int, agent: str) -> list[str]:
     return reasons
 
 
+def machine_signs(found: list[Finish]) -> dict[Finish, list[str]]:
+    """Traces of software driving the page. Work done before the job was last returned belongs to an earlier round.
+
+    A window comes to the front before a person's click reaches the page, so clicks without focus were made by a program.
+    """
+    if not found:
+        return {}
+    jobs: EventParameters = {"jobs": sorted({finish.job_id for finish in found})}
+    both: EventParameters = {**jobs, "people": sorted({finish.user_id for finish in found})}
+    subject = "job alerts"
+    clicks = {(person, job): [(_utc(at), bool(away)) for at, away in rows] for person, job, rows in event_query(
+        CLICKS, {**both, "least": UNFOCUSED_CLICKS}, subject=subject).result_rows}
+    overwritten = {(person, job): [_utc(at) for at in times] for person, job, times in event_query(
+        OVERWRITING, {**both, "least": OVERWRITTEN_LABELS}, subject=subject).result_rows}
+    returned = {job: [_utc(at) for at in times] for job, times in event_query(RETURNS, jobs, subject=subject).result_rows}
+    signs = {}
+    for finish in found:
+        key, end = (finish.user_id, finish.job_id), finish.at + LATE_EVENTS
+        begun = max((at for at in returned.get(finish.job_id, []) if at < finish.at), default=None)
+        during = lambda at: at <= end and (begun is None or at > begun)  # noqa: E731
+        focus = [away for at, away in clicks.get(key, []) if during(at)]
+        signs[finish] = [code for code, seen in (
+            ("unfocused", sum(focus) >= max(UNFOCUSED_CLICKS, UNFOCUSED_SHARE * len(focus))),
+            ("overwritten", sum(map(during, overwritten.get(key, []))) >= OVERWRITES)) if seen]
+    return signs
+
+
 def earlier_submitters(jobs: list[int]) -> dict[int, list[tuple[int, datetime]]]:
     if not jobs:
         return {}
@@ -141,14 +195,15 @@ def check_window(start: datetime, end: datetime) -> list[HubJobAlert]:
         .exclude(stage="annotation").exclude(stage="acceptance", state="completed").select_related("segment__task__data")}
     approved = {(row["job_id"], row["actor_id"]): row["images"] for row in HubFrameReviewEvent.objects.filter(
         job_id__in=jobs, decision="accepted").values("job_id", "actor_id").annotate(images=Count("frame", distinct=True))}
+    waiting = [finish for finish in found if finish.job_id in jobs
+        and (finish.role == "annotator" or jobs[finish.job_id].stage == "acceptance")]
+    signs = machine_signs(waiting)
     suspicious = []
-    for finish in found:
-        job = jobs.get(finish.job_id)
-        if job is None or (finish.role == "reviewer" and job.stage != "acceptance"):
-            continue
+    for finish in waiting:
+        job = jobs[finish.job_id]
         # A reviewer answers for the images they approved, not for those a colleague did.
         images = job.segment.frame_count if finish.role == "annotator" else approved.get((job.pk, finish.user_id), 0)
-        reasons = reasons_for(finish.actions, images, finish.agent)
+        reasons = reasons_for(finish.actions, images, finish.agent) + signs[finish]
         if reasons:
             suspicious.append((finish, images, reasons))
     submitters = earlier_submitters([finish.job_id for finish, _, _ in suspicious if finish.role == "annotator"])
