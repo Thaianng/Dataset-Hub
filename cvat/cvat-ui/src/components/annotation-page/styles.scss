@@ -449,6 +449,17 @@
     strong {
         font-size: 22px;
     }
+
+    ul {
+        max-width: 640px;
+        margin: $grid-unit-size * 2 0 0;
+        padding: $grid-unit-size * 2 0 0 $grid-unit-size * 2;
+        border-top: 1px solid #3a3e44;
+        color: #c3c7cc;
+        font-size: 14px;
+        line-height: 1.55;
+        text-align: left;
+    }
 }
 
 @media print {

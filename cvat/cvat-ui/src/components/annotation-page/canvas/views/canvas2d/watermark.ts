@@ -2,22 +2,26 @@
 //
 // SPDX-License-Identifier: MIT
 
-export const WATERMARK_TILE = { width: 440, height: 260 };
+export const WATERMARK_TILE = { width: 480, height: 360 };
 
 function escaped(value: string): string {
     return value.replace(/[<>&'"]/g, (character) => `&#${character.charCodeAt(0)};`);
 }
 
 /**
- * A CSS background of diagonal text lines, repeated in a brick pattern over the whole canvas.
+ * A CSS background of diagonal text lines, repeated in a brick pattern over the whole canvas. The fine print
+ * goes last, in a smaller size; the tile is tall enough that three lines never touch the next mark.
  * Dark text with a light outline at low opacity stays readable on both white paper and dark photos
  * without hiding the small print annotators have to read.
  */
-export function watermarkBackground(lines: string[]): { backgroundImage: string; backgroundPosition: string } {
+export function watermarkBackground(
+    lines: string[], finePrint = '',
+): { backgroundImage: string; backgroundPosition: string } {
     const { width, height } = WATERMARK_TILE;
+    const count = lines.length + (finePrint ? 1 : 0);
     const spans = lines.map((line, index) => (
-        `<tspan x="0" dy="${index === 0 ? -(lines.length - 1) * 11 : 22}">${escaped(line)}</tspan>`
-    )).join('');
+        `<tspan x="0" dy="${index === 0 ? -(count - 1) * 11 : 22}">${escaped(line)}</tspan>`
+    )).join('') + (finePrint ? `<tspan x="0" dy="22" font-size="13">${escaped(finePrint)}</tspan>` : '');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
         `<text transform="translate(${width / 2} ${height / 2}) rotate(-24)" text-anchor="middle" dominant-baseline="middle"` +
         ' font-family="Arial, \'Segoe UI\', Roboto, sans-serif" font-size="17" font-weight="600"' +
