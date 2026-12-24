@@ -21851,6 +21851,26 @@
         "vi": "Tuyệt đối không chia sẻ tài liệu này",
         "en": "Do not share this document"
     },
+    "Lộ dữ liệu cá nhân: phạt tới 1,5 tỷ đồng, có thể bị xử lý hình sự": {
+        "vi": "Lộ dữ liệu cá nhân: phạt tới 1,5 tỷ đồng, có thể bị xử lý hình sự",
+        "en": "Leaking personal data: fines up to VND 1.5 billion, possible prosecution"
+    },
+    "Hợp đồng cấm gửi ảnh cho bên thứ ba, kể cả đưa vào công cụ AI.": {
+        "vi": "Hợp đồng cấm gửi ảnh cho bên thứ ba, kể cả đưa vào công cụ AI.",
+        "en": "The contract forbids sending images to third parties, AI tools included."
+    },
+    "Luật Bảo vệ dữ liệu cá nhân (91/2025/QH15), Điều 7 nghiêm cấm chiếm đoạt, cố ý làm lộ, làm mất dữ liệu cá nhân.": {
+        "vi": "Luật Bảo vệ dữ liệu cá nhân (91/2025/QH15), Điều 7 nghiêm cấm chiếm đoạt, cố ý làm lộ, làm mất dữ liệu cá nhân.",
+        "en": "Personal Data Protection Law (91/2025/QH15), article 7, forbids taking, deliberately leaking or losing personal data."
+    },
+    "Điều 8: cá nhân vi phạm bị phạt tới 1,5 tỷ đồng, tổ chức tới 3 tỷ đồng, có thể bị truy cứu trách nhiệm hình sự và phải bồi thường nếu gây thiệt hại.": {
+        "vi": "Điều 8: cá nhân vi phạm bị phạt tới 1,5 tỷ đồng, tổ chức tới 3 tỷ đồng, có thể bị truy cứu trách nhiệm hình sự và phải bồi thường nếu gây thiệt hại.",
+        "en": "Article 8: fines up to VND 1.5 billion for a person and VND 3 billion for an organisation, possible prosecution, and compensation for any damage."
+    },
+    "Lần chụp màn hình bị phát hiện sẽ được lưu kèm tên tài khoản {0}.": {
+        "vi": "Lần chụp màn hình bị phát hiện sẽ được lưu kèm tên tài khoản {0}.",
+        "en": "Detected screen captures are recorded with the account name {0}."
+    },
     "Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.": {
         "vi": "Lớp bảo vệ của trang đã bị thay đổi. Tải lại trang để tiếp tục làm việc.",
         "en": "The page's protection was changed. Reload the page to keep working."

@@ -7,7 +7,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useSelector } from 'react-redux';
-import { translate } from 'i18n';
+import { formatMessage, translate } from 'i18n';
 import { CombinedState } from 'reducers';
 import {
     CaptureKind, watchCapture, watermarkBackground, watermarkState,
@@ -20,12 +20,16 @@ function csrfToken(): string {
 
 /**
  * Protection for the job canvas, for every account:
- * - a "do not share" notice with the account name and date tiled over the image, so any capture names its source;
+ * - a "do not share" notice with the account name, date and legal maximum fine tiled over the image, so any
+ *   capture names its source;
  * - a full-page cover while a capture shortcut is held, after PrintScreen and while the window is not focused;
  * - a permanent cover when the notice is removed or altered (for example in the browser's developer tools);
  * - each attempt reported to the Hub audit log;
  * - a browser driven by software (navigator.webdriver) reported; the server then pauses viewing for partner accounts.
  * None of it takes pointer events away from the canvas.
+ *
+ * The amounts come from the Personal Data Protection Law, 91/2025/QH15: article 8 clause 5 caps other violations at
+ * 3 billion dong for an organisation and clause 6 halves that for a person. Change the texts if the law changes.
  */
 export default function CanvasWatermark(): JSX.Element | null {
     const user = useSelector((state: CombinedState) => state.auth.user);
@@ -42,9 +46,10 @@ export default function CanvasWatermark(): JSX.Element | null {
     const username: string = user?.username ?? '';
     const today = new Date().toLocaleDateString('vi-VN');
     const notice = translate('Tuyệt đối không chia sẻ tài liệu này');
+    const fine = translate('Lộ dữ liệu cá nhân: phạt tới 1,5 tỷ đồng, có thể bị xử lý hình sự');
     const background = useMemo(
-        () => watermarkBackground([notice, `${username} · ${today}`]),
-        [notice, username, today],
+        () => watermarkBackground([notice, `${username} · ${today}`], fine),
+        [notice, username, today, fine],
     );
 
     useEffect(() => {
@@ -117,6 +122,12 @@ export default function CanvasWatermark(): JSX.Element | null {
                 >
                     <strong>{notice}</strong>
                     <span>{explanation}</span>
+                    <ul data-testid='capture-cover-terms'>
+                        <li>{translate('Hợp đồng cấm gửi ảnh cho bên thứ ba, kể cả đưa vào công cụ AI.')}</li>
+                        <li>{translate('Luật Bảo vệ dữ liệu cá nhân (91/2025/QH15), Điều 7 nghiêm cấm chiếm đoạt, cố ý làm lộ, làm mất dữ liệu cá nhân.')}</li>
+                        <li>{translate('Điều 8: cá nhân vi phạm bị phạt tới 1,5 tỷ đồng, tổ chức tới 3 tỷ đồng, có thể bị truy cứu trách nhiệm hình sự và phải bồi thường nếu gây thiệt hại.')}</li>
+                        <li>{formatMessage('Lần chụp màn hình bị phát hiện sẽ được lưu kèm tên tài khoản {0}.', [username])}</li>
+                    </ul>
                 </div>,
                 document.body,
             )}
