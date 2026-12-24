@@ -397,6 +397,25 @@ class DelimitedStringListField(serializers.ListField):
         return "\n".join(super().to_internal_value(data))
 
 
+def label_schema(instance: models.Project | models.Task) -> dict[int, tuple]:
+    """What the saved annotations rely on in each label. Colour is left out: it only changes how a label looks."""
+    attributes: dict[int, set[tuple]] = {}
+    for label_id, *spec in models.AttributeSpec.objects.filter(
+        label__in=instance.label_set.all()
+    ).values_list("label_id", "id", "name", "mutable", "input_type", "default_value", "values"):
+        attributes.setdefault(label_id, set()).add(tuple(spec))
+    return {
+        label_id: (*fields, frozenset(attributes.get(label_id, ())))
+        for label_id, *fields in instance.label_set.values_list("id", "name", "type", "parent_id")
+    }
+
+
+def existing_labels_changed(before: dict[int, tuple], instance: models.Project | models.Task) -> bool:
+    """Whether a label that was already there was edited or removed. A label that is only added does not count."""
+    after = label_schema(instance)
+    return any(after.get(label_id) != label for label_id, label in before.items())
+
+
 class AttributeSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     deleted = serializers.BooleanField(
@@ -909,10 +928,14 @@ class LabelSerializer(SublabelSerializer):
         sublabels = data.pop("sublabels", [])
         svg = data.pop("svg", "")
 
+        labels_before = label_schema(parent_instance)
         self.update_label(data, svg, sublabels, parent_instance=parent_instance)
 
         parent_instance.touch()
-        parent_serializer.update_child_objects_on_labels_update(parent_instance)
+        parent_serializer.update_child_objects_on_labels_update(
+            parent_instance,
+            reopen_accepted=existing_labels_changed(labels_before, parent_instance),
+        )
 
         self.instance = models.Label.objects.get(pk=instance.pk)
         return self.instance
@@ -3346,6 +3369,7 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
     @transaction.atomic
     def update(self, instance: models.Task, validated_data: dict):
         update_fields: list[str] = []
+        labels_before = label_schema(instance) if "label_set" in validated_data else {}
 
         if (
             "organization_id" in validated_data
@@ -3372,13 +3396,16 @@ class TaskWriteSerializer(WriteOnceMixin, serializers.ModelSerializer, OrgTransf
             instance.save(update_fields=list(set(update_fields) | {"updated_date"}))
 
         if "label_set" in validated_data and not instance.project_id:
-            self.update_child_objects_on_labels_update(instance)
+            self.update_child_objects_on_labels_update(
+                instance, reopen_accepted=existing_labels_changed(labels_before, instance)
+            )
 
         return instance
 
-    def update_child_objects_on_labels_update(self, instance: models.Task):
-        models.Job.objects.filter(segment__task=instance, stage=models.StageChoice.ACCEPTANCE,
-            state=models.StateChoice.COMPLETED).update(state=models.StateChoice.IN_PROGRESS)
+    def update_child_objects_on_labels_update(self, instance: models.Task, *, reopen_accepted: bool = True):
+        if reopen_accepted:
+            models.Job.objects.filter(segment__task=instance, stage=models.StageChoice.ACCEPTANCE,
+                state=models.StateChoice.COMPLETED).update(state=models.StateChoice.IN_PROGRESS)
         models.Job.objects.filter(
             updated_date__lt=instance.updated_date, segment__task=instance
         ).update(updated_date=instance.updated_date)
@@ -3627,6 +3654,7 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
     @transaction.atomic
     def update(self, instance: models.Project, validated_data: dict):
         update_fields: list[str] = []
+        labels_before = label_schema(instance) if "label_set" in validated_data else {}
 
         if (
             "organization_id" in validated_data
@@ -3651,14 +3679,17 @@ class ProjectWriteSerializer(serializers.ModelSerializer, OrgTransferableMixin):
             instance.save(update_fields=list(set(update_fields) | {"updated_date"}))
 
         if "label_set" in validated_data:
-            self.update_child_objects_on_labels_update(instance)
+            self.update_child_objects_on_labels_update(
+                instance, reopen_accepted=existing_labels_changed(labels_before, instance)
+            )
 
         return instance
 
     @transaction.atomic
-    def update_child_objects_on_labels_update(self, instance: models.Project):
-        models.Job.objects.filter(segment__task__project=instance, stage=models.StageChoice.ACCEPTANCE,
-            state=models.StateChoice.COMPLETED).update(state=models.StateChoice.IN_PROGRESS)
+    def update_child_objects_on_labels_update(self, instance: models.Project, *, reopen_accepted: bool = True):
+        if reopen_accepted:
+            models.Job.objects.filter(segment__task__project=instance, stage=models.StageChoice.ACCEPTANCE,
+                state=models.StateChoice.COMPLETED).update(state=models.StateChoice.IN_PROGRESS)
         models.Task.objects.filter(updated_date__lt=instance.updated_date, project=instance).update(
             updated_date=instance.updated_date
         )
