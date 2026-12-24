@@ -16,6 +16,8 @@ const reasons: Record<JobAlert["reasons"][number], Message> = {
   few_opened: "Mở chưa tới nửa số ảnh",
   script: "Dùng script",
   ai_browser: "Dùng trình duyệt AI",
+  unfocused: "Bấm khi cửa sổ không hoạt động",
+  overwritten: "Ghi đè toàn bộ nhãn nhiều lần",
 };
 const stages: Record<JobAlert["stage"], Message> = {
   annotation: "Đang gán nhãn", validation: "Chờ duyệt", acceptance: "Chờ nghiệm thu",

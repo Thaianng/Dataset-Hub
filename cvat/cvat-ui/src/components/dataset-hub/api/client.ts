@@ -1951,7 +1951,8 @@ export function liftViewPause(userId: number): Promise<void> {
 
 export type JobAlert = {
   id: number; job_id: number; task_id: number; dataset_name: string; user_id: number; name: string;
-  role: "annotator" | "reviewer"; reasons: ("no_activity" | "script" | "ai_browser" | "few_opened")[];
+  role: "annotator" | "reviewer";
+  reasons: ("no_activity" | "script" | "ai_browser" | "unfocused" | "overwritten" | "few_opened")[];
   actions: number; opened: number; images: number; submitted_before_by: string | null; finished_at: string;
   stage: "annotation" | "validation" | "acceptance"; state: string;
   resolved_by: string | null; resolved_at: string | null;
