@@ -24,7 +24,7 @@ from storage_api.cvat_projects import ensure_project
 from storage_api.cvat_assignment_delete import delete_saved_assignment
 from storage_api.deps import StorageContext, actor_name, context, current_user, require_owner, require_image_dataset
 from storage_api.errors import ConflictError
-from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels, kie_field_names
+from storage_api.cvat_provision_labels import ProvisionLabelOptions, label_options, validate_label_names, builtin_labels, kie_field_names, declared_classes, CLOSED_SET_EXEMPT
 
 router = APIRouter(route_class=NativeDatabaseRoute)
 
@@ -327,10 +327,6 @@ def provision(dataset_id: UUID, body: ProvisionCVATRequest, request: Request) ->
         storage.database.release_dataset_version_lock(lock, dataset_id)
 
 
-# These tasks name their classes themselves (fields, OCR, QA) rather than taking them from prelabels.
-CLOSED_SET_EXEMPT = frozenset({"key-information-extraction", "text-recognition", "visual-question-answering"})
-
-
 def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_type: str, labels_requested: list[str], hashes: list[bytes], cvat_user_id: int, actor: str) -> None:
     """Provision one durable batch while the caller holds the dataset lock."""
     from storage_api.cvat_projects import ensure_provision_project
@@ -347,13 +343,20 @@ def provision_batch(storage: StorageContext, dataset_id: UUID, slug: str, task_t
             project = storage.database.cvat_project(dataset_id)
             configured = configured_cvat().project_labels(project.project_id) if project is not None else []
             found = {category.name for document in documents for category in document.categories}
-            known = set(builtin_labels(task_type)) | set(labels_requested) | {label.name for label in configured}
+            existing = {label.name for label in configured}
+            known = set(builtin_labels(task_type)) | set(labels_requested)
+            # The first task fixes the class list, so it takes the classes of every label file and not only those of
+            # its own few images. Until then the project holds at most the classes named in this very request.
+            starting = not rows and existing <= known
+            known |= existing
+            if starting and task_type not in CLOSED_SET_EXEMPT:
+                known |= declared_classes(storage, dataset_id)
             unknown = sorted(found - known)
-            if configured and unknown and task_type not in CLOSED_SET_EXEMPT:
+            if not starting and configured and unknown and task_type not in CLOSED_SET_EXEMPT:
                 # An agreed class list is not extended by stray prelabel names such as a table column heading.
                 raise CVATAnnotationError(f"Prelabel classes are not in the CVAT project: {', '.join(repr(name) for name in unknown)}. "
                     "Map each to an existing class (or to none) in the dataset's CVAT label aliases, "
-                    "or name it in the labels field to add it as a new class")
+                    "or add it as a new class in the \"Lớp nhãn\" field of the job creation form")
             labels = sorted(known | found)
             if not labels or any(not label.strip() for label in labels):
                 raise CVATAnnotationError("Specify non-empty label names in the dataset Labeling tab, or upload COCO categories before creating CVAT tasks")

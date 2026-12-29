@@ -778,6 +778,9 @@ class DatabaseConnector:
             self._pool, dataset_id, task
         )
 
+    def working_annotation_files(self, dataset_id: UUID, tasks: list[str]) -> list[tuple[str, str, str, str, str, int]]:
+        return db_annotations.working_annotation_files(self._pool, dataset_id, tasks)
+
     def annotation_sets_snapshot(
         self, annotation_set_ids: list[UUID]
     ) -> dict[str, dict[str, JsonValue]]:

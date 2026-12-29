@@ -188,6 +188,24 @@ def active_coco_annotation_set_locations(
     return [(str(row[0]), str(row[1])) for row in rows]
 
 
+def working_annotation_files(
+    pool: ConnectionPool, dataset_id: UUID, tasks: list[str]
+) -> list[tuple[str, str, str, str, str, int]]:
+    """Every distinct file behind the dataset's working labels: (task, format, bucket, key, sha256, size)."""
+    with pool.connection() as connection:
+        return connection.execute(
+            f"""
+            SELECT DISTINCT s.task, s.annotation_format, b.s3_bucket, b.s3_key,
+                   encode(b.content_sha256, 'hex'), b.size_bytes
+            FROM annotation_sets s
+            JOIN blobs b ON b.content_sha256 = s.content_sha256
+            WHERE s.dataset_id = %s AND s.task = ANY(%s) AND s.review_status IN ('accepted', 'pending')
+              AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias="s")}
+            """,
+            (dataset_id, tasks),
+        ).fetchall()
+
+
 def annotation_set(pool: ConnectionPool, annotation_set_id: UUID) -> AnnotationSetRow | None:
     with pool.connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
