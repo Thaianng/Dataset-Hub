@@ -11,17 +11,21 @@ export default function PartnerPerformanceExport({
   partnerName, items, members,
 }: { partnerName: string; items: DatasetEngagement[]; members: PartnerMember[] }): JSX.Element {
   const [days, setDays] = useState(7);
+  const [chosen, setChosen] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  // Nothing chosen means every engagement; one closed or reassigned meanwhile simply drops out.
+  const selected = items.filter((item) => chosen.includes(item.id));
+  const scope = selected.length ? selected : items;
   async function download(): Promise<void> {
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true); setError(null);
     try {
       const [report, workbook] = await Promise.all([
-        collectPartnerPerformance(partnerName, items, members, days, controller.signal),
+        collectPartnerPerformance(partnerName, scope, members, days, controller.signal),
         import("./partner-performance-xlsx"),
       ]);
       const blob = await workbook.createPartnerPerformanceWorkbook(report);
@@ -39,7 +43,14 @@ export default function PartnerPerformanceExport({
     } finally { setBusy(false); }
   }
   return <div className="partner-report-export">
-    <Space wrap><span className="partner-report-label">{translate("Kỳ hoạt động")}</span>
+    <Space wrap>
+      {items.length > 1 && <Select mode="multiple" className="partner-report-engagements" allowClear showSearch
+        optionFilterProp="label" maxTagCount={1} maxTagTextLength={20}
+        maxTagPlaceholder={(hidden) => `+${hidden.length}`} disabled={busy} data-testid="partner-performance-engagements"
+        aria-label={translate("Đợt giao trong báo cáo Excel")} placeholder={translate("Tất cả đợt giao")}
+        value={selected.map((item) => item.id)} onChange={setChosen}
+        options={items.map((item) => ({ value: item.id, label: `${item.dataset_name} · #${item.id}` }))} />}
+      <span className="partner-report-label">{translate("Kỳ hoạt động")}</span>
       <Select aria-label={translate("Kỳ hoạt động trong báo cáo Excel")} data-testid="partner-performance-period" value={days}
         disabled={busy} onChange={setDays} options={[
           { value: 1, label: translate("24 giờ") }, { value: 7, label: translate("7 ngày") },

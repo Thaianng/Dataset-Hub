@@ -83,6 +83,16 @@ def verify_activity(client: Client, engagement_id: int, job: Job, users: list[Us
         assert rows[(users[1].pk, "validation")]["working_ms"] == 10000, rows
         assert rows[(users[2].pk, "unclassified")]["working_ms"] == 45000, rows
         assert all(row["last_seen"].endswith("Z") for row in response.data["items"]), response.data
+    people = path.replace("/activity?days=7&page=1", "/activity/people?days=7")
+    for session in sessions[:2]:
+        response = session.get(people)
+        assert response.status_code == 200, response.content
+        totals = {(row["user_id"], row["stage"]): (row["name"], row["working_ms"]) for row in response.data["items"]}
+        assert totals == {(users[2].pk, "annotation"): (users[2].username, 20000),
+            (users[1].pk, "validation"): (users[1].username, 10000),
+            (users[2].pk, "unclassified"): (users[2].username, 45000)}, response.data
+    assert sessions[2].get(people).status_code == 403
+    assert sessions[0].get(people.replace("days=7", "days=999")).status_code == 400
     assert sessions[2].get(path).status_code == 403
     assert sessions[0].get(path.replace("days=7", "days=999")).status_code == 400
     assert sessions[0].get(path.replace("page=1", "page=2")).data["items"] == []
@@ -91,12 +101,14 @@ def verify_activity(client: Client, engagement_id: int, job: Job, users: list[Us
         unavailable = sessions[0].get(path)
         assert unavailable.status_code == 503, unavailable.content
         assert str(engagement.dataset_id) in str(unavailable.data), unavailable.data
+        assert sessions[0].get(people).status_code == 503
     finally:
         client.command(f"RENAME TABLE {table}_unavailable TO {table}")
     HubDatasetEngagement.objects.filter(pk=engagement_id).update(closed_at=datetime.now(timezone.utc),
         summary={"jobs": [{"id": job.pk, "task_id": job.segment.task_id}]})
     try:
         assert sessions[1].get(path).data["total"] == 3
+        assert len(sessions[1].get(people).data["items"]) == 3
     finally:
         HubDatasetEngagement.objects.filter(pk=engagement_id).update(closed_at=None, summary=engagement.summary)
     print("PASS: focused native events, actor/stage attribution, legacy logs, job isolation, reviewer access and closed-round time bounds")

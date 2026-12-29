@@ -27,7 +27,7 @@ from cvat.apps.dataset_hub.frame_review_views import frame_review
 from cvat.apps.dataset_hub.frame_orientation import frame_orientation
 from cvat.apps.dataset_hub.work_notification_views import inbox, read_notification, read_inbox
 from cvat.apps.dataset_hub.partner_views import partners, engagements, manage_engagement, person_quota
-from cvat.apps.dataset_hub.partner_activity import engagement_activity
+from cvat.apps.dataset_hub.partner_activity import engagement_activity, engagement_activity_people
 from cvat.apps.dataset_hub import audit_views, partner_sprints, dataset_examples
 from cvat.apps.dataset_hub.document_context import document_context
 from cvat.apps.dataset_hub.export_views import download as dataset_zip_download
@@ -139,6 +139,7 @@ urlpatterns = [
     path("dataset-hub/v1/engagements/<int:engagement_id>/acceptance/samples/<int:sample_id>/return", acceptance_desk.return_job),
     path("dataset-hub/v1/acceptance/desks", acceptance_desk.my_desks),
     path("dataset-hub/v1/engagements/<int:engagement_id>/activity", engagement_activity),
+    path("dataset-hub/v1/engagements/<int:engagement_id>/activity/people", engagement_activity_people),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report", daily_report_views.daily_report),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/preview", daily_report_views.daily_report_preview),
     path("dataset-hub/v1/engagements/<int:engagement_id>/daily-report/send", daily_report_views.send_daily_report),

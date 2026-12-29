@@ -1803,6 +1803,7 @@ export type EngagementImageStatistics = {
 export type AnnotatorImageStatistics = {
   assigned_images: number; accepted_images: number; rejected_images: number;
   returned_images: number; unlabeled_images: number;
+  waiting_images: number; in_progress_images: number; untouched_images: number;
 };
 export type EngagementJob = {
   group_id: number | null; id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
@@ -1813,15 +1814,21 @@ export type EngagementWorkTime = {
   stage: "annotation" | "validation" | "acceptance" | "unclassified"; working_ms: number; last_seen: string;
 };
 
+export type EngagementPersonTime = Pick<EngagementWorkTime, "user_id" | "name" | "stage" | "working_ms" | "last_seen">;
+
 type WorkTimePage = { items: EngagementWorkTime[]; total: number };
+
+const invalidPersonTime = (row: EngagementPersonTime): boolean => (
+  !row || !Number.isSafeInteger(row.user_id) || row.user_id <= 0 ||
+  typeof row.name !== "string" || !row.name || !Number.isSafeInteger(row.working_ms) || row.working_ms < 0 ||
+  !["annotation", "validation", "acceptance", "unclassified"].includes(row.stage) ||
+  typeof row.last_seen !== "string" || !Number.isFinite(Date.parse(row.last_seen))
+);
 
 async function workTimePage(path: string, signal: AbortSignal): Promise<WorkTimePage & { total_working_ms: number }> {
   const result = await request<WorkTimePage & { total_working_ms: number }>(path, { signal });
   const invalidRow = (row: EngagementWorkTime): boolean => (
-    !row || ![row.user_id, row.task_id, row.job_id].every((value) => Number.isSafeInteger(value) && value > 0) ||
-    typeof row.name !== "string" || !row.name || !Number.isSafeInteger(row.working_ms) || row.working_ms < 0 ||
-    !["annotation", "validation", "acceptance", "unclassified"].includes(row.stage) ||
-    typeof row.last_seen !== "string" || !Number.isFinite(Date.parse(row.last_seen))
+    invalidPersonTime(row) || ![row.task_id, row.job_id].every((value) => Number.isSafeInteger(value) && value > 0)
   );
   if (!result || !Number.isSafeInteger(result.total) || result.total < 0 ||
     !Array.isArray(result.items) || result.items.some(invalidRow)) {
@@ -1834,6 +1841,17 @@ export function getEngagementActivity(
   id: number, days: number, page: number, signal: AbortSignal,
 ): Promise<WorkTimePage> {
   return workTimePage(`/v1/engagements/${id}/activity?days=${days}&page=${page}`, signal);
+}
+
+export async function getEngagementPeopleTime(
+  id: number, days: number, signal: AbortSignal,
+): Promise<EngagementPersonTime[]> {
+  const path = `/v1/engagements/${id}/activity/people?days=${days}`;
+  const result = await request<{ items: EngagementPersonTime[] }>(path, { signal });
+  if (!Array.isArray(result?.items) || result.items.some(invalidPersonTime)) {
+    throw new Error(formatMessage("Phản hồi nhật ký thời gian không hợp lệ: {0}", [path]));
+  }
+  return result.items;
 }
 
 export type DailyReportSettings = {
@@ -2003,6 +2021,7 @@ export async function getEngagements(signal: AbortSignal): Promise<EngagementPag
   ];
   const memberKeys: (keyof AnnotatorImageStatistics)[] = [
     "assigned_images", "accepted_images", "rejected_images", "returned_images", "unlabeled_images",
+    "waiting_images", "in_progress_images", "untouched_images",
   ];
   const count = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
   if (!page || !Array.isArray(page.items) || page.items.some((item) => (

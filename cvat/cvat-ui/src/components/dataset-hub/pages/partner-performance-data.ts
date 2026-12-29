@@ -1,16 +1,22 @@
 import { formatMessage } from "i18n";
 import {
-  getEngagementActivity, getEngagements, type AnnotatorImageStatistics, type DatasetEngagement,
-  type EngagementImageStatistics, type EngagementWorkTime, type PartnerGroup, type PartnerMember,
+  getEngagementPeopleTime, getEngagements, type AnnotatorImageStatistics, type DatasetEngagement,
+  type EngagementImageStatistics, type EngagementPersonTime, type PartnerGroup, type PartnerMember,
 } from "../api/client";
+import { sumValues } from "./performance-groups";
+
+const countKeys = [
+  "assigned_images", "accepted_images", "rejected_images", "returned_images", "unlabeled_images",
+  "waiting_images", "in_progress_images", "untouched_images",
+] as const satisfies readonly (keyof AnnotatorImageStatistics)[];
 
 export type PerformanceRow = PartnerMember & { statistics: AnnotatorImageStatistics | null };
 export type ActivityPerson = {
-  id: number; name: string; stages: Record<EngagementWorkTime["stage"], number>; total: number; lastSeen: string;
+  id: number; name: string; stages: Record<EngagementPersonTime["stage"], number>; total: number; lastSeen: string;
 };
 export type PartnerPerformanceReport = {
   partnerName: string; generatedAt: Date; days: number; items: DatasetEngagement[];
-  people: PerformanceRow[]; activity: ActivityPerson[]; groups: PartnerGroup[];
+  people: PerformanceRow[]; activity: ActivityPerson[]; groups: PartnerGroup[]; members: PartnerMember[];
 };
 
 export function partnerImageTotals(items: DatasetEngagement[]): EngagementImageStatistics | null {
@@ -43,39 +49,11 @@ export function partnerPerformanceRows(items: DatasetEngagement[], members: Part
   return people.map((member) => {
     const counts = items.flatMap((item) => item.members.filter((person) => person.id === member.id)
       .map((person) => person.image_stats));
-    const statistics = counts.some((count) => count === null) ? null : counts.reduce<AnnotatorImageStatistics>(
-      (sum, count) => ({
-        assigned_images: sum.assigned_images + count!.assigned_images,
-        accepted_images: sum.accepted_images + count!.accepted_images,
-        rejected_images: sum.rejected_images + count!.rejected_images,
-        returned_images: sum.returned_images + count!.returned_images,
-        unlabeled_images: sum.unlabeled_images + count!.unlabeled_images,
-      }), {
-        assigned_images: 0, accepted_images: 0, rejected_images: 0, returned_images: 0, unlabeled_images: 0,
-      },
-    );
-    return { ...member, statistics };
+    return { ...member, statistics: sumValues(countKeys, counts) };
   });
 }
 
-async function readActivity(id: number, days: number, signal: AbortSignal): Promise<EngagementWorkTime[]> {
-  const first = await getEngagementActivity(id, days, 1, signal);
-  const pages = Math.ceil(first.total / 20);
-  if (pages > 10000) throw new Error(formatMessage("Đợt #{0} vượt giới hạn xuất nhật ký thời gian.", [String(id)]));
-  const rows = [...first.items];
-  for (let page = 2; page <= pages; page++) {
-    const result = await getEngagementActivity(id, days, page, signal);
-    if (result.total !== first.total) throw new Error(formatMessage("Nhật ký đợt #{0} đang thay đổi. Hãy xuất lại báo cáo.", [String(id)]));
-    rows.push(...result.items);
-  }
-  const distinct = new Set(rows.map((row) => `${row.user_id}:${row.job_id}:${row.stage}`));
-  if (distinct.size !== first.total || distinct.size !== rows.length) {
-    throw new Error(formatMessage("Nhật ký đợt #{0} thay đổi trong lúc tải. Hãy xuất lại để tránh số liệu trùng hoặc thiếu.", [String(id)]));
-  }
-  return rows;
-}
-
-function activityPeople(rows: EngagementWorkTime[]): ActivityPerson[] {
+function activityPeople(rows: EngagementPersonTime[]): ActivityPerson[] {
   const people = new Map<number, ActivityPerson>();
   for (const row of rows) {
     const previous = people.get(row.user_id) ?? {
@@ -107,14 +85,15 @@ export async function collectPartnerPerformance(
     if (!found) throw new Error(formatMessage("Đợt #{0} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.", [String(item.id)]));
     return found;
   });
-  const activity: EngagementWorkTime[] = [];
-  for (const item of items) activity.push(...await readActivity(item.id, days, signal));
+  const activity = (await Promise.all(items.map((item) => getEngagementPeopleTime(item.id, days, signal)))).flat();
   return {
     partnerName,
     generatedAt: new Date(),
     days,
     items,
-    people: partnerPerformanceRows(items, members),
+    // Engagements list only the people this viewer may see; the rest of the team would show as zeros.
+    people: partnerPerformanceRows(items, items.length ? [] : members),
+    members,
     activity: activityPeople(activity),
     groups: partnerGroups(items),
   };

@@ -1,38 +1,40 @@
 import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { test, expect } from '@playwright/test';
+import { test, expect, type BrowserContext } from '@playwright/test';
+
+type Account = { username: string; password: string };
+
+/** Partner accounts have no API tokens; the isolated stack must run without AutomationGuardMiddleware. */
+async function signIn(context: BrowserContext, baseURL: string, account: Account): Promise<void> {
+    const response = await context.request.post(`${baseURL}/api/auth/login`, { data: account });
+    expect(response.ok(), await response.text()).toBe(true);
+}
 
 test('partner reviewers download a complete performance workbook on desktop and mobile', async ({ browser }) => {
     const path = process.env.CVAT_PARTNER_REPORT_FIXTURE;
     test.skip(!path, 'Requires isolated Hub/CVAT partner accounts and real activity events');
     test.setTimeout(120_000);
-    const fixture: { tokens: { reviewer: string; annotator: string }; engagement: number } =
+    const fixture: { accounts: { reviewer: Account; annotator: Account }; engagement: number } =
         JSON.parse(readFileSync(path!, 'utf8'));
     const baseURL = process.env.CVAT_BROWSER_URL;
     if (!baseURL || new URL(baseURL).hostname !== '127.0.0.1') throw new Error('Use the isolated local partner preview');
     const folder = resolve('../../../.state/partner-performance-export-browser');
     mkdirSync(folder, { recursive: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    const headers = { Authorization: `Token ${fixture.tokens.reviewer}` };
-    await context.route(`${new URL(baseURL).origin}/**`, (route) => route.continue({
-        headers: { ...route.request().headers(), ...headers },
-    }));
+    await signIn(context, new URL(baseURL).origin, fixture.accounts.reviewer);
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const activity: string[] = [];
     page.on('request', (request) => {
-        if (new URL(request.url()).pathname.endsWith('/activity')) activity.push(request.url());
+        if (new URL(request.url()).pathname.endsWith('/activity/people')) activity.push(request.url());
     });
     try {
         await page.goto('/partner');
         expect(errors).toEqual([]);
         await page.getByTestId('partner-team-tab').click();
         await expect(page.getByTestId('partner-performance-export')).toBeVisible();
-        const log = await page.request.get(`/api/dataset-hub/v1/engagements/${fixture.engagement}/activity?days=7&page=1`, { headers });
-        expect(log.ok()).toBe(true);
-        const firstPage: { total: number } = await log.json();
         const downloaded = page.waitForEvent('download');
         await page.getByTestId('partner-performance-export').click();
         const workbook = await downloaded;
@@ -43,11 +45,26 @@ test('partner reviewers download a complete performance workbook on desktop and 
         expect(bytes.subarray(0, 2).toString()).toBe('PK');
         expect(bytes.length).toBeGreaterThan(5000);
         expect(activity.some((url) => new URL(url).searchParams.get('days') === '7')).toBe(true);
-        for (let index = 1; index <= Math.ceil(firstPage.total / 20); index++) {
-            expect(activity.some((url) => new URL(url).searchParams.get('page') === String(index))).toBe(true);
-        }
+        // One read per engagement: paging through a live log fails whenever someone is working.
+        expect(new Set(activity).size).toBe(activity.length);
+        expect(activity.some((url) => url.includes(`/engagements/${fixture.engagement}/activity/people`))).toBe(true);
         await expect(page.getByTestId('partner-performance-export-error')).toHaveCount(0);
         await page.screenshot({ path: resolve(folder, 'desktop-export.png'), animations: 'disabled' });
+
+        const engagements = page.getByTestId('partner-performance-engagements');
+        if (await engagements.count()) {
+            activity.length = 0;
+            await engagements.click();
+            await page.locator('.ant-select-item-option', { hasText: `#${fixture.engagement}` }).click();
+            await page.keyboard.press('Escape');
+            const chosen = page.waitForEvent('download');
+            await page.getByTestId('partner-performance-export').click();
+            await (await chosen).saveAs(resolve(folder, 'performance-chosen.xlsx'));
+            expect(activity.map((url) => new URL(url).pathname)).toEqual(
+                [`/api/dataset-hub/v1/engagements/${fixture.engagement}/activity/people`],
+            );
+            activity.length = 0;
+        }
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page.getByTestId('partner-performance-period').click();
@@ -63,6 +80,8 @@ test('partner reviewers download a complete performance workbook on desktop and 
 
         await page.setViewportSize({ width: 1440, height: 1000 });
         await page.goto('/partner');
+        await page.getByTestId('partner-engagement-select').click();
+        await page.locator('.ant-select-item-option', { hasText: `#${fixture.engagement}` }).click();
         await page.getByTestId(`engagement-performance-tab-${fixture.engagement}`).click();
         const scoped = page.waitForEvent('download');
         await page.getByTestId(`engagement-work-${fixture.engagement}`).getByTestId('partner-performance-export').click();
@@ -71,9 +90,7 @@ test('partner reviewers download a complete performance workbook on desktop and 
     } finally { await context.close(); }
 
     const annotator = await browser.newContext();
-    await annotator.route(`${new URL(baseURL).origin}/**`, (route) => route.continue({
-        headers: { ...route.request().headers(), Authorization: `Token ${fixture.tokens.annotator}` },
-    }));
+    await signIn(annotator, new URL(baseURL).origin, fixture.accounts.annotator);
     try {
         const memberPage = await annotator.newPage();
         await memberPage.goto('/partner');

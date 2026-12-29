@@ -20,7 +20,9 @@ from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_
 from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
 from cvat.apps.engine.serializers import JobWriteSerializer
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
-from cvat.apps.dataset_hub.partner_statistics import engagement_image_statistics, empty_annotator_statistics
+from cvat.apps.dataset_hub.partner_statistics import (
+    empty_annotator_statistics, engagement_image_statistics, saved_annotator_statistics,
+)
 
 
 class Member(serializers.Serializer):
@@ -128,7 +130,8 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
             raise ValidationError("Closed engagement is missing its saved summary")
         return {**engagement.summary, "partner_id": engagement.partner_id,
             "image_stats": engagement.summary.get("image_stats"),
-            "members": [{**member, "image_stats": member.get("image_stats")} for member in engagement.summary["members"]],
+            "members": [{**member, "image_stats": saved_annotator_statistics(member.get("image_stats"))}
+                for member in engagement.summary["members"]],
             "groups": engagement.summary.get("groups", []),
             "jobs": [{**job, "group_id": job.get("group_id"), "unlabeled": job.get("unlabeled")} for job in engagement.summary["jobs"]],
             "released_version": engagement.released_version, "release_error": engagement.release_error}

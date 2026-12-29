@@ -89,7 +89,17 @@ def verify_image_statistics(storage: StorageContext, admin) -> dict[str, int]:
     progress = request(annotator, "get", progress_path, {}, 200)
     request(annotator, "post", progress_path, {key: progress[key] for key in ["fingerprint", "generation"]}, 200)
     assert summary(internal)["image_stats"]["unlabeled"] == 0
+
+    def undecided(user) -> tuple[int, int, int]:
+        """Images waiting for review, worked on but not sent, and untouched, for one person."""
+        counts = next(row for row in summary(internal)["members"] if row["id"] == user.pk)["image_stats"]
+        return counts["waiting_images"], counts["in_progress_images"], counts["untouched_images"]
+
+    assert undecided(people[1]) == (0, 2, 1)
+    assert undecided(people[0]) == (0, 0, 0)
     request(annotator, "patch", f"/api/jobs/{job.pk}", {"stage": "validation", "state": "new"}, 200)
+
+    assert undecided(people[1]) == (3, 0, 0)
 
     def decide(frame: int, action: str):
         path = f"/api/dataset-hub/v1/cvat/jobs/{job.pk}/frames/{frame}/review"
@@ -106,7 +116,8 @@ def verify_image_statistics(storage: StorageContext, admin) -> dict[str, int]:
         "rejected": 1, "unlabeled": 1, "unattributed": 0}, current
     original = next(row for row in current["members"] if row["id"] == people[1].pk)
     assert original["image_stats"] == {"assigned_images": 3, "accepted_images": 1,
-        "rejected_images": 1, "returned_images": 1, "unlabeled_images": 1}
+        "rejected_images": 1, "returned_images": 1, "unlabeled_images": 1,
+        "waiting_images": 1, "in_progress_images": 0, "untouched_images": 0}
     assert summary(annotator)["image_stats"] is None
     assert [row["id"] for row in summary(annotator)["members"]] == [people[1].pk]
     assert request(outsider, "get", "/api/dataset-hub/v1/engagements", {}, 200)["items"] == []
@@ -133,9 +144,11 @@ def verify_image_statistics(storage: StorageContext, admin) -> dict[str, int]:
     original = next(row for row in current["members"] if row["id"] == people[1].pk)
     replacement = next(row for row in current["members"] if row["id"] == people[0].pk)
     assert original["image_stats"] == {"assigned_images": 0, "accepted_images": 1,
-        "rejected_images": 0, "returned_images": 1, "unlabeled_images": 1}
+        "rejected_images": 0, "returned_images": 1, "unlabeled_images": 1,
+        "waiting_images": 0, "in_progress_images": 0, "untouched_images": 0}
     assert replacement["image_stats"] == {"assigned_images": 3, "accepted_images": 1,
-        "rejected_images": 1, "returned_images": 1, "unlabeled_images": 0}
+        "rejected_images": 1, "returned_images": 1, "unlabeled_images": 0,
+        "waiting_images": 0, "in_progress_images": 0, "untouched_images": 0}
     assert current["jobs"][0]["unlabeled"] == 1
     # The daily report must agree with the engagement page it summarises.
     from django.utils import timezone
@@ -146,6 +159,10 @@ def verify_image_statistics(storage: StorageContext, admin) -> dict[str, int]:
     assert (figures.annotators, figures.active_annotators, figures.today_active_annotators) == (1, 1, 1), figures
     assert (figures.today_accepted, figures.today_rejected) == (2, 1), figures
     assert 1 <= figures.today_labeled <= figures.labeled, figures
+    from cvat.apps.dataset_hub.partner_statistics import saved_annotator_statistics
+    saved = {"assigned_images": 5, "accepted_images": 5, "rejected_images": 0, "returned_images": 1, "unlabeled_images": 0}
+    assert saved_annotator_statistics(saved) == {**saved, "waiting_images": 0, "in_progress_images": 0, "untouched_images": 0}
+    assert saved_annotator_statistics(None) is None
     from django.apps import apps
     from django.db import connection
     from importlib import import_module
