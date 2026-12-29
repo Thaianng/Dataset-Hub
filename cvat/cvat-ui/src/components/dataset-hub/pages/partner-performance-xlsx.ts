@@ -1,7 +1,10 @@
 import { formatMessage, translate } from "i18n";
 import { intlLocale } from "i18n/language";
 import ExcelJS from "exceljs";
-import { partnerImageTotals, type PartnerPerformanceReport } from "./partner-performance-data";
+import type { DatasetEngagement } from "../api/client";
+import {
+  partnerImageTotals, partnerPerformanceRows, type PartnerPerformanceReport, type PerformanceRow,
+} from "./partner-performance-data";
 import {
   acceptanceRate, bucketLabels, groupPerformance, sumValues,
   type GroupedPerson, type PerformanceBucket, type PerformanceRole, type PerformanceValues,
@@ -21,7 +24,14 @@ const date = (value: Date): string => value.toLocaleString(intlLocale, {
 const minutes = (value: number | null | undefined): number | null => (value == null ? null : value / 60000);
 const rate = (values: { accepted_images: number; rejected_images: number } | null): number | null => (
   values && acceptanceRate(values.accepted_images, values.rejected_images));
-const imageKeys = ["assigned_images", "accepted_images", "rejected_images", "returned_images", "unlabeled_images"] as const;
+const imageKeys = [
+  "assigned_images", "accepted_images", "rejected_images", "waiting_images", "in_progress_images", "untouched_images",
+  "returned_images", "unlabeled_images",
+] as const;
+type ImageCounts = PerformanceValues<typeof imageKeys[number]>;
+/** Every image someone has worked on: decided by a reviewer, sent for review, or still in an unsent job. */
+const labeled = (values: ImageCounts | null): number | null => (values && values.accepted_images +
+  values.rejected_images + values.waiting_images + values.in_progress_images);
 const timeKeys = ["annotation", "validation", "acceptance", "unclassified", "total"] as const;
 const roleLabels = {
   administrator: "Quản trị đối tác", reviewer: "Reviewer", annotator: "Annotator", former: bucketLabels.former,
@@ -73,16 +83,19 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
 
   const membership = new Map(report.groups
     .flatMap((group) => group.annotator_ids.map((id) => [id, group.id] as const)));
-  const roles = new Map(report.people.map((person) => [person.id, (person.administrator ? "administrator" :
+  const roles = new Map([...report.members, ...report.people].map((person) => [person.id, (person.administrator ? "administrator" :
     person.reviewer ? "reviewer" : "annotator") as PerformanceRole]));
   const person = <K extends string>(
     id: number, name: string, values: PerformanceValues<K> | null,
   ): GroupedPerson<K> => ({
     id, name, role: roles.get(id) ?? "former", groupId: membership.get(id) ?? null, values,
   });
-  const imageBuckets = groupPerformance(imageKeys, report.groups, [...report.people]
-    .sort((first, second) => first.name.localeCompare(second.name, "vi", { numeric: true }))
-    .map((row) => person(row.id, row.name, row.statistics)));
+  const imagesByGroup = (rows: PerformanceRow[]): PerformanceBucket<typeof imageKeys[number]>[] => groupPerformance(
+    imageKeys, report.groups, [...rows]
+      .sort((first, second) => first.name.localeCompare(second.name, "vi", { numeric: true }))
+      .map((row) => person(row.id, row.name, row.statistics)),
+  );
+  const imageBuckets = imagesByGroup(report.people);
   const timeBuckets = groupPerformance(timeKeys, report.groups, report.activity
     .map((row) => person(row.id, row.name, { ...row.stages, total: row.total })));
   const bucketLabel = <K extends string>(bucket: PerformanceBucket<K>): string => (bucket.kind === "group" ?
@@ -129,46 +142,75 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
   }
   const imageTotals = new Map(imageBuckets.map((bucket) => [bucket.key, bucket.totals]));
   const timeTotals = new Map(timeBuckets.map((bucket) => [bucket.key, bucket.totals?.total ?? 0]));
-  const noImages = {
-    assigned_images: 0, accepted_images: 0, rejected_images: 0, returned_images: 0, unlabeled_images: 0,
-  };
+  const noImages = sumValues(imageKeys, []);
+  const headline = (images: ImageCounts | null): Cell[] => [
+    images?.assigned_images ?? null, labeled(images), images?.accepted_images ?? null, images?.rejected_images ?? null,
+    images?.waiting_images ?? null, rate(images),
+  ];
   const summaryRows: Cell[][] = groupPerformance([] as never[], report.groups, [...everyone.values()]).map((bucket) => {
     const images = imageTotals.has(bucket.key) ? imageTotals.get(bucket.key)! : noImages;
-    return [bucketLabel(bucket), bucket.people.length, images?.assigned_images ?? null, images?.accepted_images ?? null,
-      images?.rejected_images ?? null, rate(images), minutes(timeTotals.get(bucket.key) ?? 0)];
+    return [bucketLabel(bucket), bucket.people.length, ...headline(images), minutes(timeTotals.get(bucket.key) ?? 0)];
   });
   const allImages = sumValues(imageKeys, imageBuckets.map((bucket) => bucket.totals));
   let next = addTable(summary, 9, [
     { header: translate("Nhóm"), width: 30 }, { header: translate("Người"), width: 18, format: countFormat },
-    { header: translate("Ảnh giao"), width: 18, format: countFormat }, { header: translate("Được duyệt"), width: 18, format: countFormat },
-    { header: translate("Cần sửa"), width: 12, format: countFormat }, { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
+    { header: translate("Ảnh giao"), width: 18, format: countFormat }, { header: translate("Ảnh đã gán"), width: 18, format: countFormat },
+    { header: translate("Được duyệt"), width: 12, format: countFormat }, { header: translate("Cần sửa"), width: 12, format: countFormat },
+    { header: translate("Chờ duyệt"), width: 12, format: countFormat }, { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
     { header: translate("Phút hoạt động"), width: 16, format: minuteFormat },
   ], summaryRows, summaryRows.length ? {
-    totalRow: [translate("Tổng cộng"), everyone.size, allImages?.assigned_images ?? null, allImages?.accepted_images ?? null,
-      allImages?.rejected_images ?? null, rate(allImages),
+    totalRow: [translate("Tổng cộng"), everyone.size, ...headline(allImages),
       minutes(timeBuckets.reduce((sum, bucket) => sum + (bucket.totals?.total ?? 0), 0))],
   } : {});
   notes(summary, next + 1, [translate("Nhóm theo danh sách thành viên hiện tại. Số ảnh là kết quả tại thời điểm xuất; phút hoạt động tính trong kỳ đã chọn.")]);
 
-  // Review results per person.
-  const people = book.addWorksheet(sheetName(translate("Kết quả theo người thực hiện")), { views: [{ state: "frozen", ySplit: 1 }] });
-  const performance = groupedRows(
-    imageBuckets,
-    (values) => [...imageKeys.map((key) => values?.[key] ?? null), rate(values)],
-    (row) => [translate(roleLabels[row.role])],
-    1,
-  );
+  // Review results per person: all chosen engagements together, then one sheet each when there are several.
   const count = { width: 14, format: countFormat };
-  next = addTable(people, 1, [
-    { header: translate("Nhóm"), width: 26 }, { header: translate("Người thực hiện"), width: 30 }, { header: translate("Vai trò"), width: 20 },
-    { header: translate("Ảnh giao"), ...count }, { header: translate("Được duyệt"), ...count }, { header: translate("Cần sửa"), ...count },
-    { header: translate("Từng trả sửa"), ...count }, { header: translate("Không nhãn"), ...count },
-    { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
-  ], performance.rows, {
-    groupRows: performance.groupRows,
-    totalRow: performance.rows.length ? [translate("Tổng cộng"), null, null, ...imageKeys.map((key) => allImages?.[key] ?? null), rate(allImages)] : undefined,
-  });
-  notes(people, next + 1, [translate("Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được reviewer duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt.")]);
+  const imageCells = (values: ImageCounts | null): Cell[] => [
+    values?.assigned_images ?? null,
+    labeled(values),
+    ...imageKeys.slice(1).map((key) => values?.[key] ?? null),
+    rate(values),
+  ];
+  function addPeopleSheet(
+    name: string, buckets: PerformanceBucket<typeof imageKeys[number]>[], items: DatasetEngagement[],
+  ): ExcelJS.Worksheet {
+    const sheet = book.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
+    const table = groupedRows(buckets, imageCells, (row) => [translate(roleLabels[row.role])], 1);
+    const end = addTable(sheet, 1, [
+      { header: translate("Nhóm"), width: 26 }, { header: translate("Người thực hiện"), width: 30 },
+      { header: translate("Vai trò"), width: 20 }, { header: translate("Ảnh giao"), ...count },
+      { header: translate("Ảnh đã gán"), ...count }, { header: translate("Được duyệt"), ...count },
+      { header: translate("Cần sửa"), ...count }, { header: translate("Chờ duyệt"), ...count },
+      { header: translate("Đang gán, chưa gửi"), ...count }, { header: translate("Chưa gán"), ...count },
+      { header: translate("Từng trả sửa"), ...count }, { header: translate("Không nhãn"), ...count },
+      { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
+    ], table.rows, {
+      groupRows: table.groupRows,
+      totalRow: table.rows.length ? [translate("Tổng cộng"), null, null,
+        ...imageCells(sumValues(imageKeys, buckets.map((bucket) => bucket.totals)))] : undefined,
+    });
+    const unassigned = items.flatMap((item) => item.jobs).filter((job) => job.assignee_id === null)
+      .reduce((sum, job) => sum + job.images, 0);
+    notes(sheet, end + 1, [
+      translate("Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu."),
+      translate("Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người."),
+      ...(unassigned ? [formatMessage("{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.", [unassigned.toLocaleString(intlLocale)])] : []),
+      translate("Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được reviewer duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt."),
+    ]);
+    return sheet;
+  }
+  const everyoneSheet = sheetName(translate("Kết quả theo người thực hiện"));
+  const peopleSheets = [addPeopleSheet(everyoneSheet, imageBuckets, report.items)];
+  if (report.items.length > 1) {
+    for (const item of report.items) {
+      const involved = partnerPerformanceRows([item], []).filter((row) => (
+        row.statistics === null || imageKeys.some((key) => row.statistics![key] > 0)));
+      // The id keeps names unique after Excel's 31-character cut.
+      const name = sheetName(`${item.id} ${plain(item.dataset_name)}`);
+      peopleSheets.push(addPeopleSheet(name, imagesByGroup(involved), [item]));
+    }
+  }
 
   // Activity minutes in the chosen period.
   const time = book.addWorksheet(sheetName(translate("Thời gian hoạt động")), { views: [{ state: "frozen", ySplit: 1 }] });
@@ -205,7 +247,7 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
   if (totals?.unattributed) scopeNotes.push(`${totals.unattributed.toLocaleString(intlLocale)} ảnh cũ chưa xác định được annotator tại thời điểm duyệt.`);
   notes(scope, next + 1, scopeNotes);
 
-  for (const sheet of [people, time, scope]) {
+  for (const sheet of [...peopleSheets, time, scope]) {
     if (sheet.rowCount > 1) {
       sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columnCount } };
     }

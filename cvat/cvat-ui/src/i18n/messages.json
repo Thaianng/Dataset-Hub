@@ -16327,18 +16327,6 @@
         "vi": "YAML tối đa 64 KB.",
         "en": "YAML must be at most 64 KB."
     },
-    "Đợt #{0} vượt giới hạn xuất nhật ký thời gian.": {
-        "vi": "Đợt #{0} vượt giới hạn xuất nhật ký thời gian.",
-        "en": "Engagement #{0} exceeds the time log export limit."
-    },
-    "Nhật ký đợt #{0} đang thay đổi. Hãy xuất lại báo cáo.": {
-        "vi": "Nhật ký đợt #{0} đang thay đổi. Hãy xuất lại báo cáo.",
-        "en": "Time logs for engagement #{0} are changing. Export the report again."
-    },
-    "Nhật ký đợt #{0} thay đổi trong lúc tải. Hãy xuất lại để tránh số liệu trùng hoặc thiếu.": {
-        "vi": "Nhật ký đợt #{0} thay đổi trong lúc tải. Hãy xuất lại để tránh số liệu trùng hoặc thiếu.",
-        "en": "Time logs for engagement #{0} changed during download. Export again to avoid missing or duplicate metrics."
-    },
     "Đợt #{0} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.": {
         "vi": "Đợt #{0} không còn trong phạm vi truy cập. Làm mới trang trước khi xuất.",
         "en": "Engagement #{0} is no longer accessible. Refresh before exporting."
@@ -22106,5 +22094,37 @@
     "Dấu hiệu": {
         "vi": "Dấu hiệu",
         "en": "Signs"
+    },
+    "Ảnh đã gán": {
+        "vi": "Ảnh đã gán",
+        "en": "Labeled images"
+    },
+    "Đang gán, chưa gửi": {
+        "vi": "Đang gán, chưa gửi",
+        "en": "In progress, not submitted"
+    },
+    "Chưa gán": {
+        "vi": "Chưa gán",
+        "en": "Not started"
+    },
+    "Tất cả đợt giao": {
+        "vi": "Tất cả đợt giao",
+        "en": "All engagements"
+    },
+    "Đợt giao trong báo cáo Excel": {
+        "vi": "Đợt giao trong báo cáo Excel",
+        "en": "Engagements in the Excel report"
+    },
+    "Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu.": {
+        "vi": "Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu.",
+        "en": "Labeled images = Approved + Corrections needed + Awaiting review + In progress, not submitted. Approved means approved by the partner's reviewer, not final acceptance."
+    },
+    "Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người.": {
+        "vi": "Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người.",
+        "en": "Reviewed images count for the annotator at the time of review; the rest, and assigned images, count for the current job holder, so the two can differ after a job changes hands."
+    },
+    "{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.": {
+        "vi": "{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.",
+        "en": "{0} images are in jobs assigned to nobody and are not counted in this table."
     }
 }
