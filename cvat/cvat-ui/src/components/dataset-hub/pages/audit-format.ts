@@ -39,6 +39,7 @@ const actionLabels: Record<string, Message> = {
   "sprint.updated": "Sửa Sprint",
   "dataset.export_requested": "Yêu cầu tải ZIP dataset",
   "dataset.export_downloaded": "Tải ZIP dataset",
+  "dataset.samples_downloaded": "Tải mẫu dataset",
   "cvat.export_downloaded": "Tải file export CVAT",
   "version.release_accessed": "Lấy bản phát hành để train",
   "version.reviewed": "Duyệt version",

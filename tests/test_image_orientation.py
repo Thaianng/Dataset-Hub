@@ -7,9 +7,10 @@ import pytest
 from PIL import Image, ImageDraw
 
 from storage_api.image_orientation import (
-    LINEAR, OPERATIONS, TRANSPOSE, between, bbox, compose, inverse, mapping, mask_points, orient_image,
+    LINEAR, OPERATIONS, between, bbox, compose, inverse, mapping, mask_points, orient_image,
     shape_geometry,
 )
+from storage_client.image_rotation import TRANSPOSE
 
 WIDTH, HEIGHT = 7, 4
 

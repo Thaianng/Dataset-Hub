@@ -1,8 +1,10 @@
 """Read image membership and active label pointers for the dataset workspace."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
+from psycopg import Connection
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict
@@ -41,6 +43,33 @@ def workspace_assets(pool: ConnectionPool, dataset_id: UUID, hashes: list[str]) 
             GROUP BY a.dataset_id, a.content_sha256
         """, (dataset_id, [bytes.fromhex(value) for value in hashes])).fetchall()
     return [WorkspaceAsset.model_validate(row) for row in rows]
+
+
+def random_assets(connection: Connection, dataset_id: UUID, count: int, seed: int, labeled_only: bool) -> list[dict[str, Any]]:
+    """Images in an order fixed by the seed, with the label sets of the workspace selection above.
+
+    The order is computed first and label sets are looked up row by row until enough images qualify,
+    so a sample of a large dataset does not evaluate the labels of every image.
+    """
+    with connection.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(f"""
+            SELECT encode(o.content_sha256, 'hex') AS content_sha256, o.original_name, o.original_path,
+                o.mime, o.size_bytes, o.s3_bucket, o.s3_key, l.annotation_set_ids
+            FROM (SELECT a.content_sha256, a.original_name, a.original_path, b.mime, b.size_bytes, b.s3_bucket, b.s3_key,
+                    md5(encode(a.content_sha256, 'hex') || %(seed)s::text) AS position
+                FROM (SELECT DISTINCT ON (content_sha256) content_sha256, original_name, original_path FROM image_aliases
+                    WHERE dataset_id = %(dataset)s AND discarded_at IS NULL AND superseded_by IS NULL
+                    ORDER BY content_sha256, ingested_at DESC, alias_id DESC) a
+                JOIN blobs b USING(content_sha256) WHERE b.status = 'active' ORDER BY position) o
+            CROSS JOIN LATERAL (SELECT ARRAY(SELECT DISTINCT s.annotation_set_id FROM annotation_sets s
+                JOIN annotation_set_assets sa USING(annotation_set_id)
+                WHERE s.dataset_id = %(dataset)s AND sa.content_sha256 = o.content_sha256
+                AND s.review_status IN ('accepted', 'pending')
+                AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias='s')}
+                AND {EFFECTIVE_ANNOTATION_SET_CONDITION.format(alias='s', asset='o.content_sha256')}) AS annotation_set_ids) l
+            WHERE NOT %(labeled)s OR cardinality(l.annotation_set_ids) > 0
+            ORDER BY o.position LIMIT %(count)s
+        """, {"dataset": dataset_id, "seed": seed, "labeled": labeled_only, "count": count}).fetchall()
 
 
 # The workspace selection above, evaluated as if every annotation set created after %(at)s did not exist yet.

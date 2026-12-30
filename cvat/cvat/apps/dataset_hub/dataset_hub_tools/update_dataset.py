@@ -37,7 +37,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.16-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.17-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -50,6 +50,9 @@ same two columns. Recordings are decoded on upload; unplayable files are quarant
 To correct transcripts, edit the file and upload it again under the same name: it
 replaces that earlier upload as a whole.
 
+A few random images with only their labels, for a quick look:
+    dataset-hub --api-url https://your-cvat --dataset-id UUID sample --count 20
+
 Images with an existing filename replace that logical image. --remove accepts an
 image SHA-256 from assets/search. Uploads enter working data first; a failed CVAT
 apply is resumable using the update ID reported in working-state.
@@ -60,6 +63,7 @@ import csv
 import json
 import logging
 import os
+import secrets
 import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -71,6 +75,7 @@ from pydantic import BaseModel, ConfigDict
 from storage_client.api import StorageApiConnector
 from storage_client.annotation_uploader import upload_annotation, file_sha256
 from storage_client.dataset_downloader import _iter_pages, download_dataset
+from storage_client.dataset_sampler import download_samples
 from storage_client.dataset_tasks import add_dataset_tasks, validate_task_categories
 from storage_client.uploader import upload_directory
 from storage_client.custom_labels import stream_custom_to_coco, stream_samples_to_coco
@@ -332,6 +337,32 @@ def download(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
     }, ensure_ascii=False, indent=2))
 
 
+def sample(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
+    output = arguments.output or Path(f"dataset-{arguments.dataset_id}-sample")
+    result = download_samples(
+        dataset_id=arguments.dataset_id,
+        output_dir=output,
+        api_url=arguments.api_url,
+        api_key=arguments.api_key,
+        count=arguments.count,
+        seed=arguments.seed if arguments.seed is not None else secrets.randbelow(1_000_000),
+        dataset_version=arguments.version,
+        labeled_only=not arguments.include_unlabeled,
+        concurrency=arguments.concurrency,
+        max_attempts=arguments.max_attempts,
+    )
+    print(json.dumps({
+        "dataset_id": str(result.dataset_id),
+        "version": result.dataset_version or "working",
+        "seed": result.seed,
+        "images": result.n_images,
+        "images_without_labels": result.n_unlabeled_images,
+        "labels": result.labels,
+        "partial_documents": result.partial_documents,
+        "output": str(output.resolve()),
+    }, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api-url", required=True)
@@ -378,7 +409,19 @@ def main() -> None:
     downloader.add_argument("--concurrency", type=positive_integer, default=16)
     downloader.add_argument("--max-attempts", type=positive_integer, default=5)
     downloader.set_defaults(handler=download)
+
+    sampler = commands.add_parser("sample", help="Download a few random images with only their labels")
+    sampler.add_argument("--count", type=positive_integer, default=50, help="Number of images (default 50, maximum 1000)")
+    sampler.add_argument("--output", type=Path, help="Empty or new directory; default: ./dataset-<dataset-id>-sample")
+    sampler.add_argument("--version", help="Frozen version; omit to sample working data")
+    sampler.add_argument("--seed", type=int, help="Repeat the seed printed by an earlier run to get the same images")
+    sampler.add_argument("--include-unlabeled", action="store_true", help="Also pick images that have no labels")
+    sampler.add_argument("--concurrency", type=positive_integer, default=16)
+    sampler.add_argument("--max-attempts", type=positive_integer, default=5)
+    sampler.set_defaults(handler=sample)
     arguments = parser.parse_args()
+    if arguments.handler is sample and arguments.count > 1000:
+        parser.error("sample --count is at most 1000; use download for the whole dataset")
     if not arguments.api_key and not getattr(arguments, "dry_run", False):
         parser.error("Set DATASET_HUB_API_KEY or supply --api-key")
     arguments.custom_sources = {}

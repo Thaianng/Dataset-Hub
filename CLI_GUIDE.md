@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.16**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.17**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.16-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.17-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.16-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.17-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -624,11 +624,51 @@ dataset-hub \
 ```
 
 
+## 13b. Tải thử một số ảnh kèm nhãn
+
+Từ CLI 0.1.17, lệnh `sample` tải ngẫu nhiên một số ảnh và chỉ nhãn của các ảnh đó,
+không phải chờ tải cả dataset. Tài khoản chỉ cần quyền xem dataset:
+
+```bash
+dataset-hub \
+  --api-url "${DATASET_HUB_URL}" \
+  --api-key "${DATASET_HUB_API_KEY}" \
+  --dataset-id "${DATASET_ID}" \
+  sample --count 50 --output ./sample
+```
+
+| Tham số | Ý nghĩa |
+| --- | --- |
+| `--count` | Số ảnh, mặc định 50, tối đa 1000 |
+| `--output` | Thư mục mới hoặc đang trống; mặc định `./dataset-<dataset-id>-sample` |
+| `--version` | Lấy từ một phiên bản đã đóng băng; bỏ qua thì lấy bản đang làm |
+| `--seed` | Lấy lại đúng bộ ảnh của lần trước bằng số `seed` mà lệnh đã in ra |
+| `--include-unlabeled` | Lấy cả ảnh chưa có nhãn; mặc định chỉ lấy ảnh đã có nhãn |
+
+Kết quả:
+
+```text
+sample/
+├── images/<sha256>.<đuôi file>
+├── annotations/<task>/labels.json     (nhãn COCO)
+├── annotations/<task>/labels.jsonl    (nhãn các định dạng khác)
+└── manifest.json                      (tên gốc của từng ảnh, seed, version)
+```
+
+- Nhãn COCO nằm rải ở nhiều file trên Hub được gộp thành một `labels.json` cho mỗi
+  task, `file_name` trỏ tới ảnh vừa tải nên dùng được ngay.
+- Ảnh từng được sửa hướng trên Hub được xoay sẵn để khớp với khung nhãn.
+- Câu trả lời KIE của tài liệu nhiều trang chỉ giữ các trang có trong mẫu;
+  `partial_documents` cho biết có bao nhiêu câu trả lời bị thiếu trang.
+- Cùng `seed` cho cùng bộ ảnh khi dataset chưa thay đổi. Muốn chắc chắn lặp lại được
+  thì dùng thêm `--version`.
+- Mỗi lần tải mẫu được ghi vào Nhật ký của dataset.
+
 ## KIE và QA không có bbox
 
 ### Schema KIE cho toàn dataset
 
-CLI 0.1.16 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
+CLI 0.1.17 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
 
 ```bash
 dataset-hub --api-url "$DATASET_HUB_URL" --dataset-id "$DATASET_ID" \

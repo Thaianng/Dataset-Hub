@@ -49,6 +49,7 @@ from storage_api.routers import (
     datasets,
     dataset_links,
     dataset_merge,
+    dataset_samples,
     dataset_exports,
     ingest,
     pii_scan,
@@ -376,6 +377,7 @@ app.include_router(datasets.router)
 app.include_router(dataset_links.router)
 app.include_router(dataset_merge.router)
 app.include_router(dataset_exports.router)
+app.include_router(dataset_samples.router)
 app.include_router(versions.router)
 from storage_api.routers import training_scripts
 app.include_router(training.router)

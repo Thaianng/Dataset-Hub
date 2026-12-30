@@ -9,7 +9,7 @@ import io
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from storage_api.image_orientation import TRANSPOSE
+from storage_client.image_rotation import TRANSPOSE
 
 # Vision models read images best up to about 1568 px on the long side; larger only costs tokens.
 MAX_SIDE = 1568
