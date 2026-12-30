@@ -17,7 +17,7 @@ from storage_api.app import app as hub_application
 from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.dataset_jobs import dataset_annotation_jobs
 from cvat.apps.dataset_hub.workforce_capacity import CapacityConflict, capacity_transaction, active_annotation_jobs
-from cvat.apps.engine.models import HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
+from cvat.apps.engine.models import HubAcceptanceAssignment, HubAnnotationPartner, HubPartnerMember, HubDatasetEngagement, HubFrameReview, HubEngagementQuota, HubAllocation, HubFrameProgress, HubRejectionCount, HubPartnerGroup, Job
 from cvat.apps.engine.serializers import JobWriteSerializer
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 from cvat.apps.dataset_hub.partner_statistics import (
@@ -133,7 +133,8 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
             "members": [{**member, "image_stats": saved_annotator_statistics(member.get("image_stats"))}
                 for member in engagement.summary["members"]],
             "groups": engagement.summary.get("groups", []),
-            "jobs": [{**job, "group_id": job.get("group_id"), "unlabeled": job.get("unlabeled")} for job in engagement.summary["jobs"]],
+            "jobs": [{**job, "group_id": job.get("group_id"), "unlabeled": job.get("unlabeled"),
+                "accepting": job.get("accepting", False)} for job in engagement.summary["jobs"]],
             "released_version": engagement.released_version, "release_error": engagement.release_error}
     from cvat.apps.dataset_hub.partner_group_views import group_rows
     jobs = list(engagement_jobs(engagement))
@@ -150,6 +151,8 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
         .annotate(contributor=Coalesce("edited_by", "confirmed_by"), accepted_frame=Exists(accepted_frame))
         .exclude(contributor=None).values("contributor").annotate(worked=Count("id"),
             accepted=Count("id", filter=Q(accepted_frame=True)))}
+    accepting = set(HubAcceptanceAssignment.objects.filter(engagement=engagement, job__stage="acceptance")
+        .values_list("job_id", flat=True))
     returns = {row["annotator_id"]: row["count"] for row in HubRejectionCount.objects.filter(
         dataset_id=engagement.dataset_id).values("annotator_id").annotate(count=Sum("count"))}
     with database.comparison_connection() as db:
@@ -178,6 +181,7 @@ def engagement_summary(engagement: HubDatasetEngagement) -> dict[str, JsonValue]
             for quota in HubEngagementQuota.objects.filter(engagement=engagement)],
         "jobs": [{"id": job.pk, "task_id": job.segment.task_id, "stage": job.stage, "state": job.state,
             "group_id": job.hub_group_id, "assignee_id": job.assignee_id, "images": job.segment.frame_count,
+            "accepting": job.pk in accepting,
             "worked": progress.get(job.pk, 0),
             "unlabeled": job_empty.get(job.pk, 0),
             "accepted": reviews[job.pk]["accepted"] if job.pk in reviews else 0,

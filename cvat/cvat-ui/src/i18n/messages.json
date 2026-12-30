@@ -18315,10 +18315,6 @@
         "vi": "Đang thực hiện",
         "en": "In progress"
     },
-    "Đang thực hiện · {0} job chờ nghiệm thu": {
-        "vi": "Đang thực hiện · {0} job chờ nghiệm thu",
-        "en": "In progress · {0} jobs awaiting acceptance"
-    },
     "Chưa có quản trị": {
         "vi": "Chưa có quản trị",
         "en": "No administrator yet"
@@ -22130,5 +22126,113 @@
     "{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.": {
         "vi": "{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.",
         "en": "{0} images are in jobs assigned to nobody and are not counted in this table."
+    },
+    "Câu hỏi mới": {
+        "vi": "Câu hỏi mới",
+        "en": "New question"
+    },
+    "Câu hỏi đã được trả lời": {
+        "vi": "Câu hỏi đã được trả lời",
+        "en": "Your question was answered"
+    },
+    "Hỏi admin": {
+        "vi": "Hỏi admin",
+        "en": "Ask admin"
+    },
+    "Đã trả lời": {
+        "vi": "Đã trả lời",
+        "en": "Answered"
+    },
+    "Chờ trả lời": {
+        "vi": "Chờ trả lời",
+        "en": "Waiting for an answer"
+    },
+    "Viết thêm": {
+        "vi": "Viết thêm",
+        "en": "Add a message"
+    },
+    "Đánh dấu đã trả lời": {
+        "vi": "Đánh dấu đã trả lời",
+        "en": "Mark as answered"
+    },
+    "Cho mọi người gán bộ này xem": {
+        "vi": "Cho mọi người gán bộ này xem",
+        "en": "Show to everyone labeling this dataset"
+    },
+    "Nội dung trả lời": {
+        "vi": "Nội dung trả lời",
+        "en": "Reply text"
+    },
+    "Gửi": {
+        "vi": "Gửi",
+        "en": "Send"
+    },
+    "Nội dung câu hỏi": {
+        "vi": "Nội dung câu hỏi",
+        "en": "Question text"
+    },
+    "Bỏ vùng đã khoanh": {
+        "vi": "Bỏ vùng đã khoanh",
+        "en": "Remove the marked region"
+    },
+    "Khoanh vùng": {
+        "vi": "Khoanh vùng",
+        "en": "Mark a region"
+    },
+    "Ảnh {0} của job #{1}": {
+        "vi": "Ảnh {0} của job #{1}",
+        "en": "Image {0} of job #{1}"
+    },
+    "Chờ trả lời ({0})": {
+        "vi": "Chờ trả lời ({0})",
+        "en": "Waiting ({0})"
+    },
+    "Bộ dữ liệu": {
+        "vi": "Bộ dữ liệu",
+        "en": "Dataset"
+    },
+    "Tất cả bộ dữ liệu": {
+        "vi": "Tất cả bộ dữ liệu",
+        "en": "All datasets"
+    },
+    "Không có câu hỏi nào đang chờ": {
+        "vi": "Không có câu hỏi nào đang chờ",
+        "en": "No questions are waiting"
+    },
+    "Đối tác đang sửa": {
+        "vi": "Đối tác đang sửa",
+        "en": "Partner is correcting"
+    },
+    "Lọc job theo bước": {
+        "vi": "Lọc job theo bước",
+        "en": "Filter jobs by step"
+    },
+    "Vùng đã khoanh": {
+        "vi": "Vùng đã khoanh",
+        "en": "Marked region"
+    },
+    "Hỏi về ảnh này…": {
+        "vi": "Hỏi về ảnh này…",
+        "en": "Ask about this image…"
+    },
+    "Kéo trên ảnh…": {
+        "vi": "Kéo trên ảnh…",
+        "en": "Drag on the image…"
+    },
+    "Ảnh khác": {
+        "vi": "Ảnh khác",
+        "en": "Other images"
+    },
+    "Giải đáp chung": {
+        "vi": "Giải đáp chung",
+        "en": "Shared answers"
+    },
+    "{0} · {1} chờ nghiệm thu": {
+        "vi": "{0} · {1} chờ nghiệm thu",
+        "en": "{0} · {1} awaiting acceptance"
+    },
+    "Đang nghiệm thu · còn {0}": {
+        "vi": "Đang nghiệm thu · còn {0}",
+        "en": "In acceptance · {0} left"
     }
 }

@@ -219,6 +219,7 @@ def move_saved_frames(source: models.Job, destination: models.Job, frames: set[i
     models.HubFrameProgress.objects.filter(job=source, frame__in=frames).update(job=destination)
     models.HubFrameReview.objects.filter(job=source, frame__in=frames).update(job=destination)
     source.issues.filter(frame__in=frames).update(job=destination)
+    source.hub_questions.filter(frame__in=frames).update(job=destination)
     models.HubWorkNotification.objects.filter(job=source, frame__in=frames).update(job=destination)
 
 

@@ -36,6 +36,8 @@ import DocumentLabelEditor from 'components/annotation-page/document-label-edito
 import CVATDocumentKie from 'components/dataset-hub/components/CVATDocumentKie';
 import AppearanceBlock from 'components/annotation-page/appearance-block';
 import IssuesListComponent from 'components/annotation-page/standard-workspace/objects-side-bar/issues-list';
+import JobQuestions from 'components/dataset-hub/components/JobQuestions';
+import useJobQuestions from 'components/dataset-hub/components/useJobQuestions';
 import { OBJECTS_SIDEBAR_OPEN_Z_LAYER_EVENT } from 'utils/objects-sidebar';
 
 interface OwnProps {
@@ -110,8 +112,14 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
         taskSwitchBlocked, changeTask, workspace, states, taskCategories, annotator,
     } = props;
     const [activeTab, setActiveTab] = useState('objects');
-    const linkedIssue = new URLSearchParams(useLocation().search).get('issue');
-    useEffect(() => { setActiveTab(linkedIssue ? 'issues' : 'objects'); }, [jobInstance?.id, workspace, linkedIssue]);
+    const search = new URLSearchParams(useLocation().search);
+    const linkedIssue = search.get('issue');
+    const linkedQuestions = search.get('panel') === 'questions';
+    const { data: questions } = useJobQuestions();
+    useEffect(() => {
+        if (linkedQuestions) setActiveTab('questions');
+        else setActiveTab(linkedIssue ? 'issues' : 'objects');
+    }, [jobInstance?.id, workspace, linkedIssue, linkedQuestions]);
     useEffect((): () => void => {
         const onOpenZLayer = (): void => {
             setActiveTab('objects');
@@ -229,6 +237,12 @@ function ObjectsSideBar(props: StateToProps & DispatchToProps & OwnProps): JSX.E
                     key: 'issues',
                     label: <span data-testid='annotation-issues-tab'>{translate('Issues')}</span>,
                     children: <IssuesListComponent />,
+                }] : []), ...(is2D && questions ? [{
+                    key: 'questions',
+                    label: <span data-testid='annotation-questions-tab'>
+                        {translate(questions.can_answer ? 'Câu hỏi' : 'Hỏi admin')}
+                    </span>,
+                    children: <JobQuestions key={jobInstance?.id} />,
                 }] : [])]}
             />
             {!sidebarCollapsed && activeTab !== 'document' && <AppearanceBlock />}

@@ -841,6 +841,7 @@ export enum ActiveControl {
     SLICE = 'slice',
     EDIT = 'edit',
     OPEN_ISSUE = 'open_issue',
+    ASK_QUESTION = 'ask_question',
     AI_TOOLS = 'ai_tools',
     OPENCV_TOOLS = 'opencv_tools',
     AUDIO_REGION_CREATE = 'audio_region_create',
@@ -1132,6 +1133,11 @@ export interface ReviewState {
         position: number[] | null;
         source: NewIssueSource | null;
     }
+    // Regions of Hub questions: the one just drawn for a new question, and the one a thread points at.
+    question: {
+        draft: number[] | null;
+        shown: number[] | null;
+    };
     issuesHidden: boolean;
     issuesResolvedHidden: boolean;
     conflicts: QualityConflict[];

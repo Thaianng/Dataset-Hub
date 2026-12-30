@@ -1,0 +1,45 @@
+/* Kept outside components/dataset-hub: sheets there only apply inside .dataset-hub-page, and the annotation side bar
+   shows questions too. */
+.hub-question {
+  --question-line: var(--color-border, rgba(31, 30, 25, 0.16));
+  --question-muted: var(--color-muted-foreground, #64675f);
+  display: grid; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px solid var(--question-line);
+  border-radius: 8px; background: var(--color-surface, #fff); font-size: 13px; line-height: 1.5;
+}
+.hub-question > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.hub-question > header .ant-tag { margin: 0; }
+.hub-question-context { min-width: 0; overflow-wrap: anywhere; }
+.hub-question small { color: var(--question-muted); font-size: 12px; }
+.hub-question > ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hub-question > ol > li { min-width: 0; }
+.hub-question > ol > li[data-staff="true"] { padding: 8px 10px; border-radius: 6px; background: var(--color-success-subtle, #edf7ef); }
+.hub-question > ol p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-question form { display: grid; gap: 8px; }
+.hub-question footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hub-question-share { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.hub-question-link {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 0; border: 0; background: none; color: #1668b3; font: inherit; text-align: left; cursor: pointer;
+}
+.hub-question-link:hover { text-decoration: underline; }
+
+.hub-questions { display: grid; align-content: start; gap: 14px; height: 100%; padding: 10px 8px 16px; overflow-y: auto; }
+.hub-questions > section { display: grid; gap: 8px; min-width: 0; }
+.hub-questions h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.hub-question-composer { display: grid; gap: 8px; min-width: 0; }
+.hub-question-composer > footer { display: flex; justify-content: space-between; gap: 8px; }
+.hub-question-region.ant-tag { justify-self: start; max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.hub-question-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.hub-question-filters { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.hub-question-filters > .ant-segmented { max-width: 100%; overflow-x: auto; }
+.hub-question-filters > .ant-select { width: min(100%, 320px); }
+.hub-question-row { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); align-items: start; gap: 14px; }
+.hub-question-image {
+  display: grid; place-items: center; min-height: 120px; padding: 4px; overflow: hidden;
+  border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface);
+}
+.hub-question-image > svg { display: block; width: 100%; max-height: 200px; }
+.hub-question-image rect { fill: none; stroke: #e60028; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.hub-question-image-note { color: var(--color-muted-foreground); font-size: 13px; }
+@media (max-width: 767px) { .hub-question-row { grid-template-columns: minmax(0, 1fr); } }

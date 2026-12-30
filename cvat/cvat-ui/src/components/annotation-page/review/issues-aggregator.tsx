@@ -49,6 +49,7 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
         hiddenZLayers,
         newIssuePosition,
         newIssueSource,
+        questionRegion,
         issueFetching,
         qualityConflicts,
         objectStates,
@@ -64,6 +65,7 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
         hiddenZLayers: getHiddenZLayers(state),
         newIssuePosition: state.review.newIssue.position,
         newIssueSource: state.review.newIssue.source,
+        questionRegion: state.review.question.draft ?? state.review.question.shown,
         issueFetching: state.review.fetching.issueId,
         qualityConflicts: state.review.frameConflicts,
         objectStates: state.annotation.annotations.states,
@@ -153,25 +155,27 @@ export default function IssueAggregatorComponent(): JSX.Element | null {
                     return acc;
                 }, {}) : {};
 
-            if (newIssuePosition) {
+            // A new issue and a question are never drawn at once, so they share the one free key.
+            const highlighted = newIssuePosition ?? questionRegion;
+            if (highlighted) {
                 // regions[0] is always empty because key is an id of an issue (<0, >0 are possible)
                 regions[0] = {
-                    points: newIssuePosition,
+                    points: highlighted,
                     hidden: false,
                 };
             }
 
             canvasInstance.setupIssueRegions(regions);
 
-            if (newIssuePosition) {
-                setExpandedIssue(null);
+            if (highlighted) {
+                if (newIssuePosition) setExpandedIssue(null);
                 const element = window.document.getElementById('cvat_canvas_issue_region_0');
                 if (element) {
                     element.style.display = 'block';
                 }
             }
         }
-    }, [newIssuePosition, frameIssues, issuesResolvedHidden, issuesHidden, canvasReady, showConflicts]);
+    }, [newIssuePosition, questionRegion, frameIssues, issuesResolvedHidden, issuesHidden, canvasReady, showConflicts]);
 
     useEffect(() => {
         if (canvasReady && showConflicts && qualityConflicts.length) {

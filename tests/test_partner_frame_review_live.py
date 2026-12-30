@@ -137,6 +137,8 @@ def run_workflow():
     verify_job_return(app.state.storage, dataset, task, users)
     from partner_notification_checks import verify_notifications
     verify_notifications(app.state.storage, dataset, task, users)
+    from partner_question_checks import verify_questions
+    verify_questions(app.state.storage, dataset, task, users)
     from job_loading_checks import verify_job_loading
     verify_job_loading(task, users[0], users[1], users[2], partner["id"])
     # The reviewer may correct submitted labels in place; the annotator is locked out until the job is returned.

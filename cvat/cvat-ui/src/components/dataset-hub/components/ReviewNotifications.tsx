@@ -34,6 +34,8 @@ const appearance: Record<WorkNotification["kind"], {
   issue_reopened: { icon: <RedoOutlined />, tone: "attention" },
   view_paused: { icon: <EyeInvisibleOutlined />, tone: "attention" },
   job_flagged: { icon: <WarningOutlined />, tone: "attention" },
+  question_asked: { icon: <QuestionCircleOutlined />, tone: "attention" },
+  question_answered: { icon: <QuestionCircleOutlined />, tone: "success" },
 };
 
 function notificationTime(value: string): string {
@@ -110,6 +112,7 @@ export default function ReviewNotifications({ administrator }: { administrator: 
       const params = new URLSearchParams();
       if (item.frame !== null) params.set("frame", String(item.frame));
       if (item.issue_id !== null) params.set("issue", String(item.issue_id));
+      if (item.kind === "question_asked" || item.kind === "question_answered") params.set("panel", "questions");
       // Native beforeunload protection preserves unsaved annotation work.
       window.location.assign(`/tasks/${item.task_id}/jobs/${item.job_id}?${params}`);
     } catch (reason) {

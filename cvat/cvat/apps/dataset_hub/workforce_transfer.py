@@ -154,6 +154,7 @@ def move_frames(job: models.Job, target: int, selected: set[int], dataset_id: UU
             identifiers = list(shape_model.objects.filter(job=job, frame__in=selected).values_list("pk", flat=True))
             attribute_model.objects.filter(job=job, **{f"{relation}_id__in": identifiers}).update(job=destination)
             shape_model.objects.filter(pk__in=identifiers).update(job=destination)
+        job.hub_questions.filter(frame__in=selected).update(job=destination)
         models.HubRejectionCount.objects.bulk_create([
             models.HubRejectionCount(dataset_id=dataset_id, annotator_id=entry.annotator_id,
                 unit_key=f"job:{destination.pk}", count=entry.count)

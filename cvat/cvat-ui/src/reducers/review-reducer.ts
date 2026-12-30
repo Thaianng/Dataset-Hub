@@ -20,6 +20,10 @@ const defaultState: ReviewState = {
         position: null,
         source: null,
     },
+    question: {
+        draft: null,
+        shown: null,
+    },
     issuesHidden: false,
     issuesResolvedHidden: false,
     fetching: {
@@ -107,6 +111,9 @@ export default function (state: ReviewState = defaultState, action: any): Review
                     source,
                 },
             };
+        }
+        case ReviewActionTypes.SET_QUESTION_REGION: {
+            return { ...state, question: { ...state.question, ...action.payload } };
         }
         case ReviewActionTypes.FINISH_ISSUE_SUCCESS: {
             const { frame, issue } = action.payload;
