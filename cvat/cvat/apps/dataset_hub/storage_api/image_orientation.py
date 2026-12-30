@@ -9,7 +9,9 @@ frame of the image they were drawn on; these helpers move geometry between frame
 import math
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps
+from PIL import Image
+
+from storage_client.image_rotation import rotate_image
 
 # x' = a*x + b*y, y' = c*x + d*y (image coordinates, y down), plus a translation back into the image.
 LINEAR: dict[int, tuple[int, int, int, int]] = {
@@ -23,11 +25,6 @@ LINEAR: dict[int, tuple[int, int, int, int]] = {
     8: (0, 1, -1, 0),    # rotated 90 degrees counter-clockwise
 }
 CODES = {matrix: code for code, matrix in LINEAR.items()}
-TRANSPOSE = {
-    2: Image.Transpose.FLIP_LEFT_RIGHT, 3: Image.Transpose.ROTATE_180, 4: Image.Transpose.FLIP_TOP_BOTTOM,
-    5: Image.Transpose.TRANSPOSE, 6: Image.Transpose.ROTATE_270, 7: Image.Transpose.TRANSVERSE,
-    8: Image.Transpose.ROTATE_90,
-}
 # What a person asks for, relative to the image as it is shown now.
 OPERATIONS = {"rotate_clockwise": 6, "rotate_counterclockwise": 8, "flip_horizontal": 2, "flip_vertical": 4}
 
@@ -121,12 +118,7 @@ def between(source: int, target: int, width: int, height: int) -> Mapping:
 
 def orient_image(image: Image.Image, orientation: int) -> Image.Image:
     """The image people should see: EXIF orientation first, then the Hub correction. Keeps the format name."""
-    source_format = image.format
-    upright = ImageOps.exif_transpose(image)
-    if require(orientation) != 1:
-        upright = upright.transpose(TRANSPOSE[orientation])
-    upright.format = source_format
-    return upright
+    return rotate_image(image, require(orientation))
 
 
 def rotated_box(points: list[float], rotation: float, move: Mapping) -> tuple[list[float], float]:

@@ -383,6 +383,15 @@ class IcebergConnector:
             selected_fields=("original_path", "original_name", "content_sha256")).to_arrow().to_pylist()
         return [(row["original_path"], row["original_name"], bytes(row["content_sha256"]).hex()) for row in rows]
 
+    def read_dataset_state_labels(self, dataset_id: str, snapshot_id: int) -> list[tuple[str, list[str]]]:
+        """Every member of a version with its label set IDs, without the rest of the row."""
+        table = self.dataset_state_table()
+        if table.snapshot_by_id(snapshot_id) is None:
+            raise ValueError(f"Iceberg snapshot does not exist: dataset_id={dataset_id!r}, snapshot_id={snapshot_id}")
+        rows = table.scan(row_filter=self._dataset_state_filter(dataset_id), snapshot_id=snapshot_id,
+            selected_fields=("content_sha256", "annotation_set_ids")).to_arrow().to_pylist()
+        return [(bytes(row["content_sha256"]).hex(), row["annotation_set_ids"]) for row in rows]
+
     def read_dataset_state_assets(self, dataset_id: str, snapshot_id: int, hashes: list[str]) -> pa.Table:
         """Read only selected immutable images for the inspection panel."""
         from pyiceberg.expressions import In

@@ -20359,6 +20359,10 @@
         "vi": "Tải ZIP dataset",
         "en": "Download dataset ZIP"
     },
+    "Tải mẫu dataset": {
+        "vi": "Tải mẫu dataset",
+        "en": "Download dataset samples"
+    },
     "Tải file export CVAT": {
         "vi": "Tải file export CVAT",
         "en": "Download CVAT export"

@@ -6,11 +6,9 @@ import json
 import zipfile
 from collections.abc import Callable
 
-from PIL import Image
-
 from storage_api.dataset_export_plan import ExportFile, ExportPlan
-from storage_api.image_orientation import orient_image
 from storage_api.s3 import S3Connector
+from storage_client.image_rotation import rotated_file
 
 PART_BYTES = 64 * 1024 * 1024
 READ_BYTES = 8 * 1024 * 1024
@@ -67,18 +65,7 @@ def corrected_image(s3: S3Connector, item: ExportFile) -> bytes:
                        for offset in range(0,item.size_bytes,READ_BYTES))
     if hashlib.sha256(content).hexdigest() != item.content_sha256:
         raise ValueError(f"Checksum không khớp: path={item.path}, expected={item.content_sha256}")
-    with Image.open(io.BytesIO(content)) as stored:
-        stored.load()
-        shown = orient_image(stored, item.orientation)
-    output = io.BytesIO()
-    kind = shown.format or "PNG"
-    if kind == "JPEG":
-        shown.save(output, format=kind, quality=95, subsampling=0, icc_profile=stored.info.get("icc_profile"))
-    elif kind == "TIFF":
-        shown.save(output, format=kind, compression="tiff_lzw")
-    else:
-        shown.save(output, format=kind)
-    return output.getvalue()
+    return rotated_file(content, item.orientation)
 
 
 def build_zip(s3: S3Connector, key: str, plan: ExportPlan, progress: Callable[[int,int],None]) -> int:
