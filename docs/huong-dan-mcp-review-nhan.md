@@ -1,4 +1,4 @@
-# Nhờ Claude rà nhãn Dataset Hub qua MCP
+# Nhờ Claude hoặc Codex rà nhãn Dataset Hub qua MCP
 
 Dataset Hub có sẵn một MCP server tại `https://datahub.vts-ai.space/v1/mcp`. Khi gắn vào Claude,
 Claude xem được ảnh và nhãn của các job CVAT, rồi trả lại danh sách lỗi kèm link mở đúng frame để sửa.
@@ -6,6 +6,9 @@ Khi bạn yêu cầu, Claude còn **nhận** hoặc **trả** job đang chờ ng
 frame thay bạn.
 
 Claude chỉ ghi nhãn khi bạn bảo, và chỉ trong phạm vi tài khoản CVAT của bạn được sửa (xem mục 4).
+
+**Codex** của OpenAI dùng được cùng MCP server này, với cùng công cụ và cùng quyền. Cách cài ở bước 4 của
+mục 1. Các mục sau viết "Claude" thì Codex cũng vậy, trừ chỗ ghi rõ là của Claude Code.
 
 ## 1. Cài đặt (làm một lần)
 
@@ -16,13 +19,13 @@ email vào hạn mức gửi mail hằng ngày của Hub.
 
 1. Lấy một trong hai loại key:
    - **Token MCP tạm thời (khuyên dùng).** Mở **Hồ sơ → Mật khẩu & API key**, ở thẻ **Token MCP tạm thời**
-     đặt tên gợi nhớ rồi bấm **Tạo token**. Trang hiện sẵn lệnh cài ở bước 2, chép là xong. Token có dạng
+     đặt tên gợi nhớ rồi bấm **Tạo token**. Trang hiện sẵn lệnh cài ở bước 2 (và đoạn cấu hình ở bước 3, 4), chép là xong. Token có dạng
      `dhmcp_...`, chỉ hiện một lần, hết hạn sau 7 ngày, chỉ mở được MCP và thu hồi được ngay trên trang đó.
      Mỗi người giữ tối đa 5 token. Thẻ này chỉ hiện với admin Hub, chủ dataset và người có quyền sửa ít nhất
      một dataset; tài khoản annotator không có.
    - **API key cá nhân** `dh_...` do admin Hub cấp, dùng lâu dài.
 
-   Claude chỉ thấy những dataset mà key của bạn được quyền xem.
+   Claude hay Codex chỉ thấy những dataset mà key của bạn được quyền xem.
 2. Gắn vào **Claude Code** (thay `dhmcp_xxx` bằng token hoặc key của bạn):
 
    ```bash
@@ -62,6 +65,30 @@ email vào hạn mức gửi mail hằng ngày của Hub.
 
    **claude.ai bản web** cần đăng nhập OAuth nên hiện chưa gắn được.
 
+4. Hoặc gắn vào **Codex** (bản dòng lệnh, extension trong IDE và app ChatGPT trên máy tính dùng chung một file cấu hình):
+
+   - Mở file `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Chưa có thì tạo mới.
+   - Dán đoạn sau vào cuối file. Khi tạo token, trang Hồ sơ hiện sẵn đoạn này với token của bạn trong mục "Dùng Codex?".
+
+     ```toml
+     [mcp_servers.dataset-hub]
+     url = "https://datahub.vts-ai.space/v1/mcp"
+     http_headers = { "X-API-Key" = "dhmcp_xxx" }
+     ```
+
+   - Mở phiên Codex mới, gõ `/mcp`: phải thấy `dataset-hub` kèm danh sách tool.
+
+   Khi đổi token, sửa ngay trong đoạn cũ. Hai đoạn `[mcp_servers.dataset-hub]` trong một file làm Codex báo lỗi
+   cấu hình và không chạy.
+
+   Đừng dùng `codex mcp add`: lệnh đó chỉ gửi token kiểu Bearer, còn Hub đọc header `X-API-Key`, nên sẽ báo 401.
+
+   Chỉ muốn Codex xem, không ghi, thì thêm dòng này vào cuối đoạn trên:
+
+   ```toml
+   disabled_tools = ["save_labels", "accept_job", "return_job"]
+   ```
+
 ### Không thấy dataset-hub hoặc Claude báo không tìm được
 
 | Dấu hiệu | Nguyên nhân thường gặp | Cách sửa |
@@ -70,6 +97,8 @@ email vào hạn mức gửi mail hằng ngày của Hub.
 | Đã cài nhưng Claude không có tool | Phiên Claude cũ, chưa nạp server mới | Mở phiên Claude Code mới, hoặc thoát hẳn rồi mở lại Desktop |
 | Dùng claude.ai trên trình duyệt hoặc Desktop mà đã chạy `claude mcp add` | Lệnh đó chỉ cài cho Claude Code | Desktop: làm theo bước 3. Web: chưa hỗ trợ |
 | `dataset-hub` báo lỗi kết nối hoặc 401 | Token gõ thiếu, đã hết hạn 7 ngày hoặc đã bị thu hồi | Tạo token mới ở trang Hồ sơ rồi cài lại |
+| Codex báo lỗi `config.toml` ngay khi mở | File có hai đoạn `[mcp_servers.dataset-hub]` | Xoá đoạn cũ, giữ đoạn có token mới |
+| Codex không thấy tool, báo 401 | Cài bằng `codex mcp add`, hoặc token đã hết hạn | Làm theo bước 4 với token còn hạn |
 | Desktop báo `npx` không tồn tại | Chưa cài Node.js | Cài Node.js rồi mở lại Desktop |
 | Tìm được dataset nhưng không thấy job hay dataset cần | Tài khoản không có quyền xem dataset đó | Nhờ admin hoặc chủ dataset thêm quyền |
 
@@ -124,7 +153,8 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
   chuyển job cho bạn trước. Tài khoản của API key cũng phải gắn với tài khoản CVAT. Nếu bị gỡ quyền sửa
   dataset, bạn mất quyền nghiệm thu ngay.
 - **Xác nhận trước khi làm:** mỗi lần Claude định nhận hoặc trả job, Claude Code hỏi bạn có cho phép
-  không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này.
+  không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này. Codex cũng hỏi trước khi gọi
+  tool ghi, trừ khi bạn đã đặt chế độ tự duyệt.
 - **Truy vết:** mọi lần nhận hoặc trả đều được ghi vào nhật ký hệ thống, kèm tên bạn và dấu `via: mcp`.
 
 ## 4. Gán hoặc sửa nhãn
@@ -152,7 +182,7 @@ thêm khung mới, sửa khung theo `id` (đổi loại nhãn, toạ độ, thu�
   gợi ý để người kiểm lại. Người bấm đồng ý nhận hay trả job vẫn chịu trách nhiệm về quyết định đó.
 - **Chi phí.** Mỗi ảnh tốn khoảng 1.500–2.500 token, cộng thêm mỗi lần phóng to. Một job vài chục ảnh
   thì ổn. Không nên giao hàng nghìn ảnh trong một cuộc trò chuyện; chia theo job.
-- **Dữ liệu.** Ảnh sẽ được gửi lên Anthropic để Claude xem. Không dùng với dữ liệu mà hợp đồng hoặc
+- **Dữ liệu.** Ảnh sẽ được gửi lên Anthropic để Claude xem, hoặc lên OpenAI nếu bạn dùng Codex. Không dùng với dữ liệu mà hợp đồng hoặc
   quy định cấm đưa ra ngoài. Với tài khoản cá nhân, nên tắt tuỳ chọn cho phép dùng dữ liệu để cải thiện mô hình.
 - **Dùng key của chính mình.** Không chia sẻ API key hay token và không dùng admin key. Lỡ để lộ token
   thì thu hồi ngay ở trang Hồ sơ.
