@@ -27,6 +27,7 @@ _ALLOWED = (
     ("GET", re.compile(rf"/v1/datasets/{_UUID}")),
     ("GET", re.compile(rf"/v1/datasets/{_UUID}/versions")),
     ("GET", re.compile(rf"/v1/datasets/{_UUID}/versions/(?P<version>[^/]+)/members")),
+    ("GET", re.compile(rf"/v1/datasets/{_UUID}/versions/(?P<version>[^/]+)/manifest")),
     # The body names the dataset; require_owner enforces dataset_scope on it.
     ("POST", re.compile(r"/v1/annotation-sets/search")),
 )

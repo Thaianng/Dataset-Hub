@@ -162,7 +162,7 @@ def download_samples(dataset_id: UUID, output_dir: Path, api_url: str, api_key: 
     if not images:
         raise RuntimeError(f"No {'labeled ' if labeled_only else ''}images to sample: dataset_id={dataset_id}, version={dataset_version}")
     files = {image["content_sha256"]: canonical_image_path(image["content_sha256"], image["mime"]) for image in images}
-    _download_tasks(((image["url"], _safe_destination(output_dir, files[image["content_sha256"]]), image["content_sha256"])
+    _download_tasks(((image["url"], _safe_destination(output_dir, files[image["content_sha256"]]), image["content_sha256"], 1)
                      for image in images), concurrency, max_attempts)
     # In sample order, so the same seed writes the same files.
     position = {image["content_sha256"]: index for index, image in enumerate(images)}

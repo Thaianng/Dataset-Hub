@@ -1,4 +1,4 @@
-"""Pick random images of a dataset, and read their labels, without preparing the whole dataset."""
+"""What the CLI needs to download a sample, or images that match their labels, without preparing the whole dataset."""
 
 import hashlib
 import heapq
@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from storage_api.db.asset_workspace import random_assets
+from storage_api.db.asset_workspace import random_assets, turned_images
 from storage_api.deps import StorageContext, context, current_user, require_owner
 from storage_api.models import Sha256Hex
 from storage_api.native_database import NativeDatabaseRoute
@@ -16,6 +16,7 @@ from storage_api.routers.asset_workspace import frozen_reference_rows, read_labe
 from storage_api.routers.versions import _require_version_by_dataset
 from storage_api.version_content import read_manifest
 from storage_api.workspace_models import ImageLabels, WorkspaceSelection
+from storage_client.image_rotation import matching_orientation
 
 router = APIRouter(route_class=NativeDatabaseRoute)
 
@@ -55,6 +56,25 @@ class SampleLabels(BaseModel):
 
 class SampleLabelsPage(BaseModel):
     items: list[SampleLabels]
+
+
+class ImageOrientations(BaseModel):
+    # Stored images that must be turned (EXIF orientation code) to match their labels; others need nothing.
+    orientations: dict[Sha256Hex, int]
+    # Images whose label sets were drawn at different orientations.
+    conflicts: list[Sha256Hex]
+
+
+@router.get("/v1/datasets/{dataset_id}/image-orientations", response_model=ImageOrientations)
+def working_image_orientations(dataset_id: UUID, request: Request) -> ImageOrientations:
+    """For a client that downloads the working data; a frozen version pins the same facts in its manifest."""
+    storage = context(request)
+    require_owner(storage, request, dataset_id, min_role="viewer")
+    with storage.database.comparison_connection() as connection:
+        turned = turned_images(connection, dataset_id)
+    chosen = {digest: matching_orientation(current, labels) for digest, (current, labels) in turned.items()}
+    return ImageOrientations(orientations={digest: value for digest, (value, _) in chosen.items() if value != 1},
+        conflicts=[digest for digest, (_, agree) in chosen.items() if not agree])
 
 
 def frozen_assets(storage: StorageContext, dataset_id: UUID, body: SampleRequest, version: str) -> tuple[list[dict], dict[str, int]]:
