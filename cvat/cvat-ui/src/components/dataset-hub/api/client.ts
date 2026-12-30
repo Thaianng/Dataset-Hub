@@ -539,7 +539,7 @@ export function applyWorkforceAllocation(dataset: string, teamRevision: number, 
   });
 }
 export type AnnotatorAssignedJob = { id: number; task_id: number; task_name: string; dataset_id: string;
-  dataset_name: string; images: number; stage: string; state: string };
+  dataset_name: string; images: number; stage: string; state: string; partner: boolean };
 export function getAnnotatorAssignedJobs(person: number, page: number): Promise<{total: number; items:
 AnnotatorAssignedJob[]}> {
   return request(`/v1/admin/annotators/${person}/jobs?page=${page}`);
@@ -1547,6 +1547,7 @@ export interface WorkNotification {
   frame: number | null;
   issue_id: number | null;
   issue_resolved: boolean | null;
+  partner: boolean;
   stage: "annotation" | "validation" | "acceptance";
   state: "new" | "in progress" | "completed" | "rejected";
   actor: string | null;
@@ -1732,7 +1733,7 @@ export function mergeDatasets(body: DatasetMergeRequest): Promise<DatasetRespons
 export type FrameReview = {
   revision: string; status: "pending" | "accepted" | "rejected"; reason: string;
   history: { id: number; actor: string; decision: string; reason: string; at: string }[];
-  can_review: boolean; can_approve_all: boolean; can_accept: boolean; accepted: number;
+  can_review: boolean; can_approve_all: boolean; can_accept: boolean; partner: boolean; accepted: number;
   rejected: number[]; pending: number[]; total: number; actor_id: number | null; reviewed_at: string | null;
   open_issues: { id: number; frame: number }[];
   job_stage: "annotation" | "validation" | "acceptance";

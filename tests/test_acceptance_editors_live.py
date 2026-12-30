@@ -172,6 +172,7 @@ def test_dataset_editor_in_acceptance_pool(monkeypatch):
         at = {"job_id": job.pk, "frame": job.segment.start_frame}
         shown = call(frame_review, actor, "get", {}, status, **at)
         call(progress, actor, "get", {}, status, **at)
+        assert status != 200 or shown["partner"] is True
         return (shown["can_review"], shown["can_accept"]) if status == 200 else None
     assert panel(2, editor_jobs[1]) == (False, True)
     assert panel(2, admin_job) == (False, False)

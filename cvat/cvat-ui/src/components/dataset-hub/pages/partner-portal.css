@@ -192,6 +192,8 @@
 :is(.partner-job-compact dl, .partner-directory-metrics) > div { min-width: 0; padding: 6px; border-radius: var(--radius-sm); background: var(--color-background); }
 :is(.partner-job-compact dl, .partner-directory-metrics) dt { color: var(--color-muted-foreground); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 :is(.partner-job-compact dl, .partner-directory-metrics) dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Wide enough for a five-digit count: five columns do not fit a phone. */
+dl.partner-directory-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr)); }
 .partner-directory-metrics .partner-count { min-width: 0; padding: 0 2px; }
 
 .partner-detail-drawer .ant-drawer-body { padding: 20px 24px; background: var(--color-background); }

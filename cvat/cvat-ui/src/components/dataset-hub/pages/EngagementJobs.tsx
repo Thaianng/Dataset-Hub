@@ -22,7 +22,7 @@ type Props = {
 };
 
 const jobCounts = [
-  ["images", "Ảnh"], ["worked", "Đã gán"], ["accepted", "Đã duyệt"],
+  ["images", "Ảnh"], ["worked", "Đã gán"], ["accepted", "Đối tác đã duyệt"],
   ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
 ] as const;
 
@@ -55,7 +55,7 @@ export default function EngagementJobs({
   ];
   const rows = groupRows.filter((job) => filter === "all" || job.stage === filter).sort(byJobId);
   const stages = [
-    ["all", "Tất cả"], ["annotation", "Gán nhãn / cần sửa"], ["validation", "Chờ review"], ["acceptance", "Nghiệm thu"],
+    ["all", "Tất cả"], ["annotation", "Đang gán nhãn / cần sửa"], ["validation", "Chờ đối tác duyệt"], ["acceptance", "Nghiệm thu"],
   ] as const;
   const visibleSelection = selection.filter((id) => rows.some((job) => job.id === id && job.stage === "annotation"));
   const people = item.members.map((member) => ({ value: member.id, label: member.name }));

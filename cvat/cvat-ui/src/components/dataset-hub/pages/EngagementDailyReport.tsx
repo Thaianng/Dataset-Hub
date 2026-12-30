@@ -61,7 +61,7 @@ export default function EngagementDailyReport({ item }: { item: DatasetEngagemen
   return <div className="partner-quota" data-testid={`engagement-daily-report-${item.id}`}>
     <section>
       <h3>{translate("Báo cáo gán nhãn cuối ngày")}</h3>
-      <p>{translate("Gửi email tổng hợp số trang đã gán nhãn, đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.")}</p>
+      <p>{translate("Gửi email tổng hợp số trang đã gán nhãn, đối tác đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.")}</p>
       {!settings.mail_configured && <Alert type="warning" showIcon
         message={translate("Server chưa cấu hình gửi mail (SMTP_HOST, MAIL_FROM). Báo cáo chưa gửi được.")} />}
       {settings.last_error && <Alert type="error" showIcon message={translate("Lần gửi gần nhất bị lỗi")}

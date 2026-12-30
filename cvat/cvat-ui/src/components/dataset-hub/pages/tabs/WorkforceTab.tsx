@@ -22,12 +22,12 @@ import UntouchedTransferModal from "./UntouchedTransferModal";
 import type { DatasetResponse } from "../../api/types";
 import "./workforce.css";
 
-function jobStatus(job: WorkforceJob): { label: string; color: string } {
-  if (job.state === "rejected") return { label: translate("Cần sửa lại"), color: "red" };
+function jobStatus(job: WorkforceJob, partner: boolean): { label: string; color: string } {
+  if (job.state === "rejected") return { label: translate("Cần sửa"), color: "red" };
   if (job.stage === "acceptance" && job.state === "completed") return { label: translate("Đã nghiệm thu"), color: "green" };
   if (job.stage === "acceptance" && job.two_level_review) return { label: translate("Chờ nghiệm thu"), color: "purple" };
-  if (job.stage !== "annotation" || job.state === "completed") return { label: translate("Chờ reviewer"), color: "orange" };
-  if (job.state === "in progress") return { label: translate("Đang làm"), color: "blue" };
+  if (job.stage !== "annotation" || job.state === "completed") return { label: translate(partner ? "Chờ đối tác duyệt" : "Chờ reviewer"), color: "orange" };
+  if (job.state === "in progress") return { label: translate("Đang gán nhãn"), color: "blue" };
   return { label: job.assignee_id ? translate("Chưa bắt đầu") : translate("Chưa giao"), color: "default" };
 }
 
@@ -142,7 +142,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
              data?.unassigned,
             icon: <UserOutlined />,
           },
-          { label: translate("Chờ kiểm duyệt"), value: data?.pending, icon: <ClockCircleOutlined /> }, {
+          { label: translate("Chờ duyệt hoặc nghiệm thu"), value: data?.pending, icon: <ClockCircleOutlined /> }, {
             label:
                translate("Đã nghiệm thu"),
             value: data?.approved,
@@ -171,7 +171,7 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
             { value: "all", label: translate("Tất cả trạng thái") }, { value: "unassigned", label: translate("Chưa giao") }, {
               value:
                "pending",
-              label: translate("Chờ kiểm duyệt"),
+              label: translate("Chờ duyệt hoặc nghiệm thu"),
             }, { value: "approved", label: translate("Đã nghiệm thu") }]} />
         </div>
         {error && <Alert type="error" showIcon message={error} />}
@@ -217,8 +217,8 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
             {
               title: translate("Trạng thái"),
               key: "status",
-              render: (_, job) => <Tag color={jobStatus(job).color}>{
-                jobStatus(job).label}</Tag>,
+              render: (_, job) => <Tag color={jobStatus(job, !!data?.partner_managed).color}>{
+                jobStatus(job, !!data?.partner_managed).label}</Tag>,
             },
             {
               title: "",

@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from cvat.apps.dataset_hub.partner_scope import partner_task_ids
 from cvat.apps.dataset_hub.workforce_review import review_job_ids
-from cvat.apps.engine.models import HubWorkNotification, Job
+from cvat.apps.engine.models import HubDatasetEngagement, HubWorkNotification, Job
 from cvat.apps.iam.dataset_hub_permissions import is_hub_admin
 from storage_api.app import app as hub_application
 
@@ -33,6 +33,7 @@ class NotificationEntry(serializers.Serializer):
     task_id = serializers.IntegerField()
     task_name = serializers.CharField()
     dataset_name = serializers.CharField()
+    partner = serializers.BooleanField()
     job_id = serializers.IntegerField()
     frame = serializers.IntegerField(allow_null=True)
     issue_id = serializers.IntegerField(allow_null=True)
@@ -86,13 +87,16 @@ def inbox(request: Request) -> Response:
     offset = query.validated_data.get("offset", 0)
     page = list(entries.select_related("job__segment__task", "issue", "actor").order_by("-id")[offset:offset + 20])
     with hub_application.state.storage.database.comparison_connection() as db:
-        names = {task_id: name or slug for task_id, name, slug in db.execute(
-            """SELECT t.task_id,d.pretty_name,d.slug FROM cvat_tasks t JOIN datasets d USING(dataset_id)
+        datasets = {task_id: (name or slug, dataset_id) for task_id, name, slug, dataset_id in db.execute(
+            """SELECT t.task_id,d.pretty_name,d.slug,d.dataset_id FROM cvat_tasks t JOIN datasets d USING(dataset_id)
                WHERE t.task_id=ANY(%s)""", ([entry.job.segment.task_id for entry in page],)).fetchall()}
+    partners = set(HubDatasetEngagement.objects.filter(
+        dataset_id__in={dataset_id for _, dataset_id in datasets.values()}, closed_at=None).values_list("dataset_id", flat=True))
     return Response({"total": total, "unread": unread, "latest_id": latest, "items": [{
         "id": entry.pk, "kind": entry.kind, "job_id": entry.job_id,
         "task_id": entry.job.segment.task_id, "task_name": entry.job.segment.task.name,
-        "dataset_name": names[entry.job.segment.task_id],
+        "dataset_name": datasets[entry.job.segment.task_id][0],
+        "partner": datasets[entry.job.segment.task_id][1] in partners,
         "frame": entry.frame, "issue_id": entry.issue_id,
         "issue_resolved": entry.issue.resolved if entry.issue is not None else None,
         "stage": entry.job.stage, "state": entry.job.state, "message": entry.message,

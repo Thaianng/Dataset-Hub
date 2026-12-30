@@ -276,7 +276,7 @@ const REVIEW_CONTROLS: GuideScreenshot = {
 
 const JOB_STATES = [
   { label: "Chưa bắt đầu", actor: "Annotator", description: translate("Job đã được giao nhưng chưa mở làm việc.") },
-  { label: "Đang làm", actor: "Annotator", description: translate("Có thể tạo, sửa nhãn và Save nhiều lần.") },
+  { label: "Đang gán nhãn", actor: "Annotator", description: translate("Có thể tạo, sửa nhãn và Save nhiều lần.") },
   { label: "Đang đồng bộ…", actor: translate("Hệ thống"), description: translate("Hub đang nhận nhãn; chưa nên gửi duyệt hoặc rời trang.") },
   {
     label: "Đã đồng bộ",
@@ -285,13 +285,13 @@ const JOB_STATES = [
      translate("Lần Save mới nhất đã có trên Hub. Đây là điều kiện an toàn để gửi duyệt."),
   },
   {
-    label: "Chờ reviewer",
+    label: "Chờ đối tác duyệt",
     actor: "Reviewer",
     description:
      translate("Annotator đã gửi duyệt; reviewer mở job để kiểm tra nhãn và issue."),
   },
   {
-    label: "Cần sửa lại",
+    label: "Cần sửa",
     actor: "Annotator",
     description:
      translate("Reviewer yêu cầu sửa. Mở lại job, sửa, Save, chờ đồng bộ rồi gửi lại."),

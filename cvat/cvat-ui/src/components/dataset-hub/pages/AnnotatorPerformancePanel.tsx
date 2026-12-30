@@ -14,6 +14,7 @@ import {
   type AnnotatorAssignedJob,
   type WorkforceActivity,
 } from "../api/client";
+import { jobStepLabel } from "./job-steps";
 
 function duration(milliseconds: number): string {
   const minutes = Math.floor(milliseconds / 60000);
@@ -21,11 +22,12 @@ function duration(milliseconds: number): string {
 }
 
 function jobStatus(job: AnnotatorAssignedJob): { label: string; color: string } {
-  if (job.state === "rejected") return { label: translate("Cần sửa"), color: "orange" };
-  if (job.stage === "acceptance" && job.state === "completed") return { label: translate("Đã duyệt"), color: "green" };
-  if (job.stage !== "annotation" || job.state === "completed") return { label: translate("Chờ duyệt"), color: "blue" };
-  if (job.state === "in progress") return { label: translate("Đang làm"), color: "cyan" };
-  return { label: translate("Chưa bắt đầu"), color: "default" };
+  if (job.stage === "annotation" && job.state === "new") return { label: translate("Chưa bắt đầu"), color: "default" };
+  let color = "blue";
+  if (job.state === "rejected") color = "orange";
+  else if (job.stage === "acceptance" && job.state === "completed") color = "green";
+  else if (job.stage === "annotation" && job.state === "in progress") color = "cyan";
+  return { label: jobStepLabel(job, job.partner), color };
 }
 
 type AssignedDataset = {
@@ -195,12 +197,12 @@ export default function AnnotatorPerformancePanel(): JSX.Element {
             key: "review",
             width: 170,
             render: (_: object, row: WorkforceActivity) => <div
-              className="annotator-stat-pair"><span><strong>{row.pending}</strong>{` ${translate("chờ duyệt")}`}</span><span
+              className="annotator-stat-pair"><span><strong>{row.pending}</strong>{` ${translate("chờ duyệt hoặc nghiệm thu")}`}</span><span
                 className={row.rejected > 0 ? "annotator-warning" : ""}><strong>{row.rejected}</strong>{` ${translate("cần sửa")}`}</
                 span></div>,
           },
           {
-            title: translate("Hoàn thành"),
+            title: translate("Đã nghiệm thu"),
             key: "approved",
             width: 180,
             render: (_: object, row: WorkforceActivity) => <div

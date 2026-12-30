@@ -123,8 +123,8 @@ def test_numbers_and_percentages_read_the_vietnamese_way() -> None:
     html = report_html(FIGURES)
     assert "label-30k &lt;test&gt;" in html and "<test>" not in html
     text = report_text(FIGURES)
-    for expected in ["Đã gán nhãn: 12.345 (41,1%) · hôm nay: 2.100", "Đã duyệt (đạt): 9.000 (30,0%)",
-                     "Bị từ chối (trả sửa): 1.000 (3,3%)", "Tỉ lệ đạt trên số đã duyệt: 9.000/10.000 (90,0%)",
+    for expected in ["Đã gán nhãn: 12.345 (41,1%) · hôm nay: 2.100", "Đối tác đã duyệt (đạt): 9.000 (30,0%)",
+                     "Bị từ chối (trả sửa): 1.000 (3,3%)", "Tỉ lệ đạt trên số đối tác đã kiểm tra: 9.000/10.000 (90,0%)",
                      "Annotator đã hoạt động: 300/450 (66,7%) · hôm nay: 210"]:
         assert expected in text, text
 

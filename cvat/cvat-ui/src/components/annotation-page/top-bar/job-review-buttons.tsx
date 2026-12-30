@@ -13,6 +13,7 @@ import { CombinedState } from 'reducers';
 import { saveAnnotationsAsync } from 'actions/annotation-actions';
 import { updateJobAsync } from 'actions/jobs-actions';
 import useCVATFrameReview from 'components/dataset-hub/components/useCVATFrameReview';
+import { jobStepLabel } from 'components/dataset-hub/pages/job-steps';
 
 export default function JobReviewButtons(): JSX.Element | null {
     const dispatch = useDispatch();
@@ -36,6 +37,10 @@ export default function JobReviewButtons(): JSX.Element | null {
     const acceptor = administrator || !!frameReview.data?.can_accept;
     const canReview = job.twoLevelReview ? acceptor || frameReview.data?.can_review : job.canReview;
 
+    // Without a second level the reviewer closes the job, so nothing waits for acceptance.
+    const waiting = job.twoLevelReview ?
+        jobStepLabel({ stage: currentStage, state: currentState }, !!frameReview.data?.partner) :
+        translate('Chờ reviewer');
     const openIssues = frameReview.data?.open_issues.length ?? 0;
     const explanation = (stage: JobStage, state: JobState): string => {
         if (state === JobState.REJECTED && job.twoLevelReview) return translate('Trả cả job về sửa và tính một lượt reject cho annotator đang nhận job này. Khi chạm ngưỡng, reviewer chọn người nhận thay thế.');
@@ -74,9 +79,9 @@ export default function JobReviewButtons(): JSX.Element | null {
 
     return (
         <Space size={6} className='cvat-job-review-controls' data-testid='job-review-controls'>
-            {approved && <Tag color='success'>{translate('Đã duyệt')}</Tag>}
-            {pending && <Tag color='processing'>{currentStage === JobStage.ACCEPTANCE && job.twoLevelReview ? translate('Chờ nghiệm thu') : translate('Chờ reviewer')}</Tag>}
-            {currentState === JobState.REJECTED && <Tag color='warning'>{translate('Cần sửa lại')}</Tag>}
+            {approved && <Tag color='success'>{translate('Đã nghiệm thu')}</Tag>}
+            {pending && <Tag color='processing'>{waiting}</Tag>}
+            {currentState === JobState.REJECTED && <Tag color='warning'>{translate('Cần sửa')}</Tag>}
             {currentStage === JobStage.ANNOTATION && (
                 job.assignee?.id === user?.id || (!job.twoLevelReview && job.canReview)
             ) && (

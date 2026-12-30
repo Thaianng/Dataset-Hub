@@ -146,8 +146,8 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
 
 - **Nhận job:** đánh dấu job hoàn thành, giống như bấm nhận trong CVAT. Nếu nhãn bị sửa sau lúc Claude
   xem, việc nhận job bị từ chối. Khi đó bạn bảo Claude review lại.
-- **Trả job:** đưa job về bước kiểm duyệt. Mỗi frame có lỗi được đánh dấu "Không đạt", kèm ghi chú bắt
-  đầu bằng "Nghiệm thu: ". Người kiểm duyệt nhận thông báo, giống khi trả job từ bàn nghiệm thu.
+- **Trả job:** đưa job về bước **Chờ đối tác duyệt**. Mỗi frame có lỗi được đánh dấu "Không đạt", kèm ghi chú bắt
+  đầu bằng "Nghiệm thu: ". Reviewer của đối tác nhận thông báo, giống khi trả job từ bàn nghiệm thu.
 - **Ai được làm:** giống bàn nghiệm thu. Bạn phải là admin Hub, hoặc người có quyền sửa dataset đó và
   đã được admin thêm vào nhóm nghiệm thu, và đang giữ job đó. Nếu job đang ở chỗ người khác, nhờ họ
   chuyển job cho bạn trước. Tài khoản của API key cũng phải gắn với tài khoản CVAT. Nếu bị gỡ quyền sửa
@@ -169,7 +169,7 @@ thêm khung mới, sửa khung theo `id` (đổi loại nhãn, toạ độ, thu�
 - **Chỉ khi bạn bảo.** Claude được dặn chỉ ghi đúng những gì bạn yêu cầu và báo lại đã sửa gì. Xoá khung
   phải có lời bảo rõ ràng. Claude Code hỏi bạn trước mỗi lần lưu, giống nhận và trả job.
 - **Đúng quyền của bạn trong CVAT.** Việc lưu đi qua đúng đường lưu của trình sửa CVAT, dưới tên tài khoản
-  CVAT của bạn. Job của nhóm gán nhãn thì phải là người đang giữ job (hoặc reviewer ở bước kiểm duyệt);
+  CVAT của bạn. Job của nhóm gán nhãn thì phải là người đang giữ job (hoặc reviewer ở bước chờ đối tác duyệt);
   job đã khoá sprint hay đã phát hành thì không sửa được; tiến độ và trạng thái duyệt frame cập nhật như khi
   sửa tay. Claude không vượt được quyền nào mà bạn không có.
 - **Nhãn Claude thêm** được đánh dấu nguồn `auto` trong CVAT. Mỗi lần lưu được ghi nhật ký hệ thống
@@ -202,7 +202,7 @@ thêm khung mới, sửa khung theo `id` (đổi loại nhãn, toạ độ, thu�
 | `get_frame` | Ảnh một frame của job với khung đánh số, `id` từng khung, nhãn, toạ độ, thuộc tính, và danh sách nhãn/giá trị thuộc tính job cho phép |
 | `save_labels` | Thêm (`add`), sửa theo `id` (`update`) hoặc xoá theo `id` (`delete`) khung của một frame, qua đường lưu của CVAT |
 | `accept_job` | Nhận một job đang nghiệm thu; cần `labels_version` lấy từ `get_job` |
-| `return_job` | Trả một job về kiểm duyệt; `problems` là danh sách `{frame, note}` |
+| `return_job` | Trả một job về cho đối tác duyệt lại; `problems` là danh sách `{frame, note}` |
 
 Giao thức: MCP Streamable HTTP ở dạng stateless. Mỗi JSON-RPC request là một `POST /v1/mcp` và nhận
 về một JSON. Xác thực và phân quyền giống hệt REST API `/v1`; token `dhmcp_` chỉ được gọi `/v1/mcp`.

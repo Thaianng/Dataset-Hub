@@ -127,7 +127,7 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
   summary.getCell("A4").value = `${translate("Kỳ hoạt động")}: ${date(started)} – ${date(report.generatedAt)} (GMT+7)`;
   const totals = partnerImageTotals(report.items);
   const metrics: [string, number | undefined][] = [
-    [translate("Ảnh bàn giao"), totals?.delivered], [translate("Được reviewer duyệt"), totals?.accepted],
+    [translate("Ảnh bàn giao"), totals?.delivered], [translate("Đối tác đã duyệt"), totals?.accepted],
     [translate("Cần sửa"), totals?.rejected], [translate("Duyệt không nhãn"), totals?.unlabeled],
   ];
   metrics.forEach(([label, value], index) => {
@@ -155,8 +155,8 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
   let next = addTable(summary, 9, [
     { header: translate("Nhóm"), width: 30 }, { header: translate("Người"), width: 18, format: countFormat },
     { header: translate("Ảnh giao"), width: 18, format: countFormat }, { header: translate("Ảnh đã gán"), width: 18, format: countFormat },
-    { header: translate("Được duyệt"), width: 12, format: countFormat }, { header: translate("Cần sửa"), width: 12, format: countFormat },
-    { header: translate("Chờ duyệt"), width: 12, format: countFormat }, { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
+    { header: translate("Đối tác đã duyệt"), width: 12, format: countFormat }, { header: translate("Cần sửa"), width: 12, format: countFormat },
+    { header: translate("Chờ đối tác duyệt"), width: 12, format: countFormat }, { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
     { header: translate("Phút hoạt động"), width: 16, format: minuteFormat },
   ], summaryRows, summaryRows.length ? {
     totalRow: [translate("Tổng cộng"), everyone.size, ...headline(allImages),
@@ -180,8 +180,8 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
     const end = addTable(sheet, 1, [
       { header: translate("Nhóm"), width: 26 }, { header: translate("Người thực hiện"), width: 30 },
       { header: translate("Vai trò"), width: 20 }, { header: translate("Ảnh giao"), ...count },
-      { header: translate("Ảnh đã gán"), ...count }, { header: translate("Được duyệt"), ...count },
-      { header: translate("Cần sửa"), ...count }, { header: translate("Chờ duyệt"), ...count },
+      { header: translate("Ảnh đã gán"), ...count }, { header: translate("Đối tác đã duyệt"), ...count },
+      { header: translate("Cần sửa"), ...count }, { header: translate("Chờ đối tác duyệt"), ...count },
       { header: translate("Đang gán, chưa gửi"), ...count }, { header: translate("Chưa gán"), ...count },
       { header: translate("Từng trả sửa"), ...count }, { header: translate("Không nhãn"), ...count },
       { header: translate("Tỷ lệ đạt"), width: 12, format: rateFormat },
@@ -193,10 +193,10 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
     const unassigned = items.flatMap((item) => item.jobs).filter((job) => job.assignee_id === null)
       .reduce((sum, job) => sum + job.images, 0);
     notes(sheet, end + 1, [
-      translate("Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu."),
+      translate("Ảnh đã gán = Đối tác đã duyệt + Cần sửa + Chờ đối tác duyệt + Đang gán, chưa gửi. Đối tác đã duyệt chưa phải là đã nghiệm thu."),
       translate("Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người."),
       ...(unassigned ? [formatMessage("{0} ảnh nằm trong job chưa giao cho ai, không tính ở bảng này.", [unassigned.toLocaleString(intlLocale)])] : []),
-      translate("Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được reviewer duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt."),
+      translate("Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh đối tác duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh đối tác đã duyệt."),
     ]);
     return sheet;
   }
@@ -235,7 +235,7 @@ export async function createPartnerPerformanceWorkbook(report: PartnerPerformanc
   const scope = book.addWorksheet(sheetName(translate("Phạm vi bàn giao")), { views: [{ state: "frozen", ySplit: 1 }] });
   next = addTable(scope, 1, [
     { header: translate("Dataset"), width: 36 }, { header: translate("Đợt giao"), width: 10 }, { header: translate("Trạng thái"), width: 16 },
-    { header: translate("Bàn giao"), ...count }, { header: translate("Đã chia job"), ...count }, { header: translate("Được duyệt"), ...count },
+    { header: translate("Bàn giao"), ...count }, { header: translate("Đã chia job"), ...count }, { header: translate("Đối tác đã duyệt"), ...count },
     { header: translate("Cần sửa"), ...count }, { header: translate("Không nhãn"), ...count },
   ], report.items.map((item) => [plain(item.dataset_name), item.id, translate(item.closed ? "Đã đóng" : "Đang thực hiện"),
     item.image_stats?.delivered ?? null, item.image_stats?.assigned ?? null, item.image_stats?.accepted ?? null,

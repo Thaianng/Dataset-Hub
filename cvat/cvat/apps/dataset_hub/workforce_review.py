@@ -28,6 +28,7 @@ class ReviewTeam(BaseModel):
     reviewers: list[int]
     annotators: list[int]
     rejection_limit: int | None
+    partner: bool
 
 
 def team_for_task(task_id: int) -> ReviewTeam | None:
@@ -77,7 +78,8 @@ def _team_for_dataset(db: psycopg.Connection, dataset_id: UUID, limit: "HubWorkf
         members = engagement.partner.hubpartnermember_set.filter(user__is_active=True, user_id__in=active)
         return ReviewTeam(dataset_id=dataset_id, revision=engagement.pk, manager_id=engagement.created_by,
             reviewers=list(members.filter(reviewer=True).values_list("user_id", flat=True)),
-            annotators=list(members.values_list("user_id", flat=True)), rejection_limit=engagement.max_rejections)
+            annotators=list(members.values_list("user_id", flat=True)), rejection_limit=engagement.max_rejections,
+            partner=True)
     if team is None:
         return None
     people = {person.id: person.cvat_id for person in store.people(db)}
@@ -85,7 +87,8 @@ def _team_for_dataset(db: psycopg.Connection, dataset_id: UUID, limit: "HubWorkf
     people = {person: native_id for person, native_id in people.items() if native_id in active}
     return ReviewTeam(dataset_id=dataset_id, revision=team.revision, manager_id=people.get(team.manager_id),
         reviewers=[people[person] for person in team.reviewer_ids if person in people],
-        annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit if limit else None)
+        annotators=[people[person] for person in team.annotator_ids if person in people], rejection_limit=limit.max_rejections_per_unit if limit else None,
+        partner=False)
 
 
 def can_review(team: ReviewTeam, job: "Job", actor: int) -> bool:

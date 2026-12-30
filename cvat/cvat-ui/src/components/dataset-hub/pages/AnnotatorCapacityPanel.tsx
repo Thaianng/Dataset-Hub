@@ -170,7 +170,7 @@ export default function AnnotatorCapacityPanel(): JSX.Element {
             </div>,
           },
           {
-            title: translate("Ảnh chờ duyệt"),
+            title: translate("Ảnh chờ duyệt hoặc nghiệm thu"),
             key: "review",
             width: 125,
             align: "right",

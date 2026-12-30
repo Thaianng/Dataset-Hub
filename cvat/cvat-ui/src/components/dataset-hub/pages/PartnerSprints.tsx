@@ -31,7 +31,7 @@ type Management = { partners: AnnotationPartner[]; engagements: DatasetEngagemen
 type SprintMetric = "working_ms" | "accepted" | "rejected" | "returned" | "unlabeled";
 const sprintMetrics: PerformanceMetric<SprintMetric>[] = [
   { key: "working_ms", title: "Giờ làm", format: formatWorkingMinutes },
-  { key: "accepted", title: "Được duyệt", tone: "accepted" },
+  { key: "accepted", title: "Đối tác đã duyệt", tone: "accepted" },
   { key: "rejected", title: "Cần sửa", tone: "rejected" },
   {
     key: "returned",
@@ -41,7 +41,7 @@ const sprintMetrics: PerformanceMetric<SprintMetric>[] = [
   {
     key: "unlabeled",
     title: "Không nhãn",
-    hint: "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.",
+    hint: "Ảnh đối tác duyệt khi không còn nhãn; nằm trong số ảnh đối tác đã duyệt.",
   },
 ];
 const sprintKeys = sprintMetrics.map((metric) => metric.key);

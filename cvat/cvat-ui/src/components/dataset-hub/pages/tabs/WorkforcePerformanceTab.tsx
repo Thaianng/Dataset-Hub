@@ -17,7 +17,7 @@ type ResultFilter = "all" | PerformanceFrame["result"];
 const results: Record<PerformanceFrame["result"], { label: string; color: string }> = {
   accepted: { label: translate("Đúng"), color: "green" },
   rejected: { label: translate("Sai"), color: "red" },
-  pending: { label: translate("Chờ duyệt"), color: "default" },
+  pending: { label: translate("Chờ reviewer"), color: "default" },
 };
 
 export function formatDuration(milliseconds: number): string {
@@ -132,7 +132,7 @@ export default function WorkforcePerformanceTab({ datasetId }: { datasetId: stri
       <div><dt>{translate("Ảnh đã làm")}</dt><dd>{total.images.toLocaleString(intlLocale)}</dd></div>
       <div><dt>{translate("Đúng")}</dt><dd className="is-good">{`${total.accepted} · ${percent(total.accepted, reviewed)}`}</dd></div>
       <div><dt>{translate("Sai")}</dt><dd className="is-bad">{`${total.rejected} · ${percent(total.rejected, reviewed)}`}</dd></div>
-      <div><dt>{translate("Chờ duyệt")}</dt><dd>{total.pending}</dd></div>
+      <div><dt>{translate("Chờ reviewer")}</dt><dd>{total.pending}</dd></div>
       <div><dt>{translate("Trung bình mỗi ảnh")}</dt><dd>{total.ms_per_image === null ? "—" : formatDuration(total.ms_per_image)}</dd></div>
     </dl>}
     <Table<PerformancePerson> size="small" rowKey="user_id" loading={query.isFetching} dataSource={rows} scroll={{ x: 960 }}
@@ -154,7 +154,7 @@ export default function WorkforcePerformanceTab({ datasetId }: { datasetId: stri
         { title: translate("Job"), dataIndex: "jobs", align: "right" },
         { title: translate("Đúng"), dataIndex: "accepted", align: "right" },
         { title: translate("Sai"), dataIndex: "rejected", align: "right" },
-        { title: translate("Chờ duyệt"), dataIndex: "pending", align: "right" },
+        { title: translate("Chờ reviewer"), dataIndex: "pending", align: "right" },
         {
           title: <Tooltip title={translate("Đúng / (Đúng + Sai); ảnh chờ duyệt không tính")}>{translate("Tỷ lệ đúng")}</Tooltip>,
           dataIndex: "accuracy",
