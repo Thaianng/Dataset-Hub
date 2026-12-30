@@ -5,7 +5,7 @@
 
 import { ActionUnion, createAction, ThunkAction } from 'utils/redux';
 import { getCore } from 'cvat-core-wrapper';
-import { NewIssueSource } from 'reducers';
+import { NewIssueSource, type ReviewState } from 'reducers';
 
 const cvat = getCore();
 
@@ -31,6 +31,7 @@ export enum ReviewActionTypes {
     SUBMIT_REVIEW_FAILED = 'SUBMIT_REVIEW_FAILED',
     SWITCH_ISSUES_HIDDEN_FLAG = 'SWITCH_ISSUES_HIDDEN_FLAG',
     SWITCH_RESOLVED_ISSUES_HIDDEN_FLAG = 'SWITCH_RESOLVED_ISSUES_HIDDEN_FLAG',
+    SET_QUESTION_REGION = 'SET_QUESTION_REGION',
 }
 
 export const reviewActions = {
@@ -64,6 +65,9 @@ export const reviewActions = {
     switchIssuesHiddenFlag: (hidden: boolean) => createAction(ReviewActionTypes.SWITCH_ISSUES_HIDDEN_FLAG, { hidden }),
     switchIssuesHiddenResolvedFlag: (hidden: boolean) => (
         createAction(ReviewActionTypes.SWITCH_RESOLVED_ISSUES_HIDDEN_FLAG, { hidden })
+    ),
+    setQuestionRegion: (region: Partial<ReviewState['question']>) => (
+        createAction(ReviewActionTypes.SET_QUESTION_REGION, region)
     ),
 };
 

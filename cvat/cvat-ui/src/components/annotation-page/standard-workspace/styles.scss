@@ -50,6 +50,12 @@
                     color: $text-color;
                 }
 
+                // Five tabs share the 320px side bar; one that does not fit would hide behind a "more" menu.
+                > .ant-tabs-nav-wrap .ant-tabs-tab {
+                    padding-inline: 7px;
+                    font-size: 13px;
+                }
+
                 div[role="tabpanel"] {
                     height: 100%;
                 }

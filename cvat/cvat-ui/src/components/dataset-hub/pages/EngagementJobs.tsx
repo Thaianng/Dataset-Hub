@@ -11,6 +11,7 @@ import {
 } from "../api/client";
 import { JobStatus } from "./PartnerStatus";
 import GroupJobBoard from "./GroupJobBoard";
+import { jobStep, stepName, type JobStep } from "./job-steps";
 import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 
 type Props = {
@@ -33,7 +34,7 @@ export default function EngagementJobs({
   const [selection, setSelection] = useState<Key[]>([]);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [groupFilter, setGroupFilter] = useState<number | "all" | "none">("all");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<JobStep | "all">("all");
   const [assigneeFilter, setAssigneeFilter] = useState<number | "all" | "none">("all");
   const [search, setSearch] = useState("");
   const terms = jobSearchTerms(search);
@@ -53,10 +54,16 @@ export default function EngagementJobs({
       .sort((left, right) => left.name.localeCompare(right.name))
       .map((member) => ({ value: member.id, label: `${member.name} (${assigned(member.id)})` })),
   ];
-  const rows = groupRows.filter((job) => filter === "all" || job.stage === filter).sort(byJobId);
-  const stages = [
-    ["all", "Tất cả"], ["annotation", "Đang gán nhãn / cần sửa"], ["validation", "Chờ đối tác duyệt"], ["acceptance", "Nghiệm thu"],
-  ] as const;
+  const rows = groupRows.filter((job) => filter === "all" || jobStep(job) === filter).sort(byJobId);
+  const steps = (["all", "annotating", "rework", "review", "acceptance", "accepted"] as const).map((step) => {
+    const found = step === "all" ? groupRows : groupRows.filter((job) => jobStep(job) === step);
+    return {
+      step,
+      label: step === "all" ? translate("Tất cả") : stepName(step, true),
+      jobs: found.length,
+      images: found.reduce((sum, job) => sum + job.images, 0),
+    };
+  });
   const visibleSelection = selection.filter((id) => rows.some((job) => job.id === id && job.stage === "annotation"));
   const people = item.members.map((member) => ({ value: member.id, label: member.name }));
 
@@ -116,6 +123,16 @@ export default function EngagementJobs({
   ];
 
   return <section className="partner-jobs">
+    {item.jobs.length > 0 && <div className="partner-job-steps" role="group" aria-label={translate("Lọc job theo bước")}>
+      {steps.map(({
+        step, label, jobs, images,
+      }) => <button key={step} type="button" aria-pressed={filter === step} data-testid={`engagement-step-${step}`}
+        onClick={() => { setFilter(step); setSelection([]); }}>
+        <span>{label}</span>
+        <strong>{jobs.toLocaleString(intlLocale)}</strong>
+        <small>{formatMessage("{0} ảnh", [images.toLocaleString(intlLocale)])}</small>
+      </button>)}
+    </div>}
     <div className="partner-job-toolbar">
       <div className="partner-job-filters">
         <div className="partner-filter-field">
@@ -123,14 +140,6 @@ export default function EngagementJobs({
           <Input id={`engagement-job-search-${item.id}`} data-testid="engagement-job-search" allowClear
             inputMode="numeric" placeholder={translate("Mã job, vd 1493, 1443")} value={search}
             onChange={(event) => { setSearch(event.target.value); setSelection([]); }} />
-        </div>
-        <div className="partner-filter-field">
-          <label htmlFor={`engagement-stage-${item.id}`}>{translate("Trạng thái")}</label>
-          <Select id={`engagement-stage-${item.id}`} data-testid="engagement-stage-filter" value={filter}
-            onChange={(value) => { setFilter(value); setSelection([]); }} options={stages.map(([stage, label]) => ({
-              value: stage,
-              label: `${translate(label)} (${stage === "all" ? groupRows.length : groupRows.filter((job) => job.stage === stage).length})`,
-            }))} />
         </div>
         {groups.length > 0 && <div className="partner-filter-field">
           <label htmlFor={`engagement-group-${item.id}`}>{translate("Nhóm")}</label>

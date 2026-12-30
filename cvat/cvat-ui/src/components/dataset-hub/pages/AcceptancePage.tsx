@@ -3,11 +3,12 @@ import { translate } from "i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Alert, Button, Empty, Tooltip,
+  Alert, Button, Empty, Tabs, Tooltip,
 } from "antd";
-import { AuditOutlined, ReloadOutlined } from "@ant-design/icons";
+import { AuditOutlined, QuestionCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { getMyAcceptanceDesks } from "../api/client";
 import AcceptanceDesk from "./AcceptanceDesk";
+import QuestionDesk, { QuestionCount } from "./QuestionDesk";
 import "./partner-portal.css";
 
 export default function AcceptancePage(): JSX.Element {
@@ -29,6 +30,15 @@ export default function AcceptancePage(): JSX.Element {
     {desks.isSuccess && !items.length && <Empty description={translate(
       "Bạn chưa ở nhóm nghiệm thu nào. Admin thêm bạn vào nhóm nghiệm thu của dataset bạn có quyền sửa.",
     )} />}
-    {items.length > 0 && <AcceptanceDesk engagements={items} chosen={chosen} onChoose={setChosen} />}
+    {items.length > 0 && <Tabs className="partner-main-tabs" items={[{
+      key: "acceptance",
+      label: <span className="partner-tab-label"><AuditOutlined aria-hidden="true" />{translate("Nghiệm thu")}</span>,
+      children: <AcceptanceDesk engagements={items} chosen={chosen} onChoose={setChosen} />,
+    }, {
+      key: "questions",
+      label: <span className="partner-tab-label" data-testid="acceptance-questions-tab"><QuestionCircleOutlined aria-hidden="true" />
+        {translate("Câu hỏi")}<QuestionCount /></span>,
+      children: <QuestionDesk />,
+    }]} />}
   </main>;
 }

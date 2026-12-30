@@ -162,6 +162,7 @@ interface DispatchToProps {
     onGetDataFailed(error: Error): void;
     onCanvasErrorOccurred(error: Error): void;
     onStartIssue(position: number[]): void;
+    onDrawQuestionRegion(position: number[]): void;
     onUpdateEditedObject(editedState: ObjectState | null): void;
 }
 
@@ -404,6 +405,9 @@ function mapDispatchToProps(dispatch: any): DispatchToProps {
         },
         onStartIssue(position: number[]): void {
             dispatch(reviewActions.startIssue(position));
+        },
+        onDrawQuestionRegion(position: number[]): void {
+            dispatch(reviewActions.setQuestionRegion({ draft: position }));
         },
         onUpdateEditedObject(editedState: ObjectState | null): void {
             dispatch(updateEditedStateAsync(editedState));
@@ -825,8 +829,17 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
     };
 
     private onCanvasPositionSelected = (event: any): void => {
-        const { onStartIssue } = this.props;
+        const {
+            activeControl, canvasInstance, onDrawQuestionRegion, onStartIssue, updateActiveControl,
+        } = this.props;
         const { points } = event.detail;
+        if (activeControl === ActiveControl.ASK_QUESTION) {
+            // The question is written in the side bar, so the canvas goes back to normal at once.
+            (canvasInstance as Canvas).selectRegion(false);
+            updateActiveControl(ActiveControl.CURSOR);
+            onDrawQuestionRegion(points);
+            return;
+        }
         onStartIssue(points);
     };
 

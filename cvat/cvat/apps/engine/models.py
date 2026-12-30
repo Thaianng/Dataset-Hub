@@ -1991,6 +1991,8 @@ class HubWorkNotification(models.Model):
         ISSUE_REOPENED = "issue_reopened"
         VIEW_PAUSED = "view_paused"
         JOB_FLAGGED = "job_flagged"
+        QUESTION_ASKED = "question_asked"
+        QUESTION_ANSWERED = "question_answered"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hub_work_notifications")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="hub_work_events")
@@ -2004,6 +2006,36 @@ class HubWorkNotification(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["recipient", "-id"], name="hub_work_recipient_idx")]
+
+
+class HubQuestion(models.Model):
+    """A question about one image, kept apart from issues: it never changes a review decision or blocks acceptance."""
+
+    dataset_id = models.UUIDField()
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="hub_questions")
+    frame = models.PositiveIntegerField()
+    # Region the question points at, as in Issue.position; empty means the whole image.
+    position = FloatArrayField(default=list, blank=True)
+    label = models.CharField(max_length=200, blank=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    answered = models.BooleanField(default=False)
+    # The answer applies to the whole dataset, so everyone labeling it may read this thread.
+    shared = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["dataset_id", "answered", "-id"], name="hub_question_dataset_idx")]
+
+
+class HubQuestionMessage(models.Model):
+    """The first message of a thread is the question itself."""
+
+    question = models.ForeignKey(HubQuestion, on_delete=models.CASCADE, related_name="messages")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    # Written by the side that answers questions, as it was when the message was sent.
+    staff = models.BooleanField(default=False)
+    body = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class HubAnnotationPartner(models.Model):

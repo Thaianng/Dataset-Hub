@@ -1535,6 +1535,8 @@ export const workNotificationTitles = {
   issue_reopened: translate("Issue được mở lại"),
   view_paused: translate("Tạm dừng xem ảnh"),
   job_flagged: translate("Job bất thường"),
+  question_asked: translate("Câu hỏi mới"),
+  question_answered: translate("Câu hỏi đã được trả lời"),
 };
 
 export interface WorkNotification {
@@ -1808,7 +1810,9 @@ export type AnnotatorImageStatistics = {
 };
 export type EngagementJob = {
   group_id: number | null; id: number; task_id: number; stage: string; state: string; assignee_id: number | null;
-  images: number; worked: number; accepted: number; rejected: number; unlabeled: number | null };
+  images: number; worked: number; accepted: number; rejected: number; unlabeled: number | null;
+  /** An acceptance reviewer already holds this job. */
+  accepting: boolean };
 
 export type EngagementWorkTime = {
   user_id: number; name: string; task_id: number; job_id: number;
@@ -1966,6 +1970,44 @@ export async function getViewPauses(signal: AbortSignal): Promise<ViewPause[]> {
 }
 export function liftViewPause(userId: number): Promise<void> {
   return request(`/v1/view-pauses/${userId}`, { method: "DELETE" });
+}
+
+export type QuestionMessage = {
+  id: number; author: string | null; staff: boolean; body: string; created_at: string;
+};
+export type Question = {
+  id: number; dataset_id: string; dataset_name: string | null; task_id: number; job_id: number; frame: number;
+  /** Region in image pixels as [x, y, ...]; empty for the whole image. */
+  position: number[]; label: string; answered: boolean; shared: boolean; messages: QuestionMessage[];
+};
+export type JobQuestions = { items: Question[]; shared: Question[]; can_answer: boolean };
+export type QuestionPage = {
+  items: Question[]; total: number; waiting: number; datasets: { id: string; name: string; waiting: number }[];
+};
+export type QuestionState = "waiting" | "answered" | "shared";
+
+export const QUESTION_PAGE = 10;
+
+/** Null for a job without a Hub review team. */
+export function getJobQuestions(jobId: number, signal: AbortSignal): Promise<JobQuestions | null> {
+  return request(`/v1/cvat/jobs/${jobId}/questions`, { signal });
+}
+export function askQuestion(jobId: number, draft: {
+  frame: number; position: number[]; label: string; body: string;
+}): Promise<JobQuestions> {
+  return request(`/v1/cvat/jobs/${jobId}/questions`, { method: "POST", body: JSON.stringify(draft) });
+}
+export function replyQuestion(id: number, body: string): Promise<Question> {
+  return request(`/v1/questions/${id}/messages`, { method: "POST", body: JSON.stringify({ body }) });
+}
+export function updateQuestion(id: number, change: { shared?: boolean; answered?: boolean }): Promise<Question> {
+  return request(`/v1/questions/${id}`, { method: "PUT", body: JSON.stringify(change) });
+}
+export function getQuestions(state: QuestionState, datasetId: string | null, page: number, signal: AbortSignal):
+Promise<QuestionPage> {
+  const query = new URLSearchParams({ state, offset: String((page - 1) * QUESTION_PAGE) });
+  if (datasetId) query.set("dataset_id", datasetId);
+  return request(`/v1/questions?${query}`, { signal });
 }
 
 export type JobAlert = {

@@ -85,6 +85,11 @@ def reorient_task_images(task_id: int, targets: dict[str, int]) -> set[int]:
         for issue in issues:
             issue.position = issue_position(list(issue.position), move)
         models.Issue.objects.bulk_update(issues, ["position"])
+        questions = [entry for entry in models.HubQuestion.objects.filter(
+            job__segment__task_id=task_id, frame=image.frame) if entry.position]
+        for question in questions:
+            question.position = issue_position(list(question.position), move)
+        models.HubQuestion.objects.bulk_update(questions, ["position"])
         image.width, image.height = move.output_size
         image.hub_orientation = targets[frame_hash(image.path)]
     models.Image.objects.bulk_update(images, ["width", "height", "hub_orientation"])

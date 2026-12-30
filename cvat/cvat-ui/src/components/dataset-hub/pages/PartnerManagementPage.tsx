@@ -11,7 +11,7 @@ import {
 import { Link } from "react-router-dom";
 import {
   ArrowRightOutlined, AuditOutlined, CalendarOutlined, ExportOutlined, FolderOpenOutlined, PlusOutlined, ReloadOutlined,
-  DownOutlined, RightOutlined, SearchOutlined,
+  DownOutlined, QuestionCircleOutlined, RightOutlined, SearchOutlined,
   TeamOutlined, UserAddOutlined,
 } from "@ant-design/icons";
 import {
@@ -21,6 +21,7 @@ import {
 import EngagementWork from "./EngagementWork";
 import PartnerSprints from "./PartnerSprints";
 import AcceptanceDesk from "./AcceptanceDesk";
+import QuestionDesk, { QuestionCount } from "./QuestionDesk";
 import PartnerAccountFields from "./PartnerAccountFields";
 import { PartnerAnnotatorStatistics, PartnerImageOverview, partnerImageTotals } from "./PartnerImageStatistics";
 import { EngagementStatus } from "./PartnerStatus";
@@ -214,6 +215,11 @@ export default function PartnerManagementPage(): JSX.Element {
         {translate("Nghiệm thu")}</span>,
       children: <AcceptanceDesk engagements={query.data?.items ?? []} chosen={acceptanceFor}
         onChoose={setAcceptanceFor} />,
+    }, {
+      key: "questions",
+      label: <span className="partner-tab-label" data-testid="partner-questions-tab"><QuestionCircleOutlined aria-hidden="true" />
+        {translate("Câu hỏi")}<QuestionCount /></span>,
+      children: <QuestionDesk />,
     }, {
       key: "sprints",
       label: <span className="partner-tab-label" data-testid="partner-sprints-tab"><CalendarOutlined aria-hidden="true" />
