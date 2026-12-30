@@ -43,10 +43,16 @@ function McpTokensCard(): JSX.Element | null {
             },
         },
     }, null, 2) : '';
+    // `codex mcp add` can only send the token as a bearer token, which the Hub does not read.
+    const codexConfig = created ? [
+        '[mcp_servers.dataset-hub]',
+        `url = "${created.mcp_url}"`,
+        `http_headers = { "X-API-Key" = "${created.token}" }`,
+    ].join('\n') : '';
     return (
         <Card title={translate('Token MCP tạm thời')} data-testid='profile-mcp-tokens'>
             <Typography.Paragraph>
-                {formatMessage('Kết nối Claude với Dataset Hub để xem, review và gán nhãn job. Token chỉ mở được MCP, hết hạn sau {0} ngày và dùng đúng quyền của bạn.', [String(state?.lifetime_days ?? 7)])}
+                {formatMessage('Kết nối Claude hoặc Codex với Dataset Hub để xem, review và gán nhãn job. Token chỉ mở được MCP, hết hạn sau {0} ngày và dùng đúng quyền của bạn.', [String(state?.lifetime_days ?? 7)])}
             </Typography.Paragraph>
             {error && <Alert type='error' showIcon message={error} />}
             {created && (
@@ -70,6 +76,15 @@ function McpTokensCard(): JSX.Element | null {
                                 </Typography.Paragraph>
                                 <Typography.Paragraph copyable={{ text: desktopConfig }} style={{ margin: 0 }}>
                                     <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{desktopConfig}</pre>
+                                </Typography.Paragraph>
+                            </details>
+                            <details data-testid='profile-mcp-token-codex'>
+                                <summary>{translate('Dùng Codex?')}</summary>
+                                <Typography.Paragraph type='secondary' style={{ margin: '8px 0' }}>
+                                    {translate('Mở file ~/.codex/config.toml (Windows: %USERPROFILE%\\.codex\\config.toml, chưa có thì tạo mới), dán đoạn này vào cuối file rồi lưu. Nếu file đã có đoạn [mcp_servers.dataset-hub] cũ thì thay đoạn đó, đừng để hai đoạn trùng tên. Mở phiên Codex mới và gõ /mcp: phải thấy dataset-hub. Không dùng "codex mcp add" vì lệnh đó không gửi được token của Hub.')}
+                                </Typography.Paragraph>
+                                <Typography.Paragraph copyable={{ text: codexConfig }} style={{ margin: 0 }}>
+                                    <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{codexConfig}</pre>
                                 </Typography.Paragraph>
                             </details>
                             <Typography.Text type='secondary'>
@@ -113,7 +128,7 @@ function McpTokensCard(): JSX.Element | null {
                     <List.Item actions={[
                         <Popconfirm
                             key='revoke'
-                            title={translate('Thu hồi token này? Claude dùng token này sẽ mất kết nối ngay.')}
+                            title={translate('Thu hồi token này? Ứng dụng AI dùng token này sẽ mất kết nối ngay.')}
                             okText={translate('Thu hồi')}
                             cancelText={translate('Huỷ')}
                             onConfirm={() => revokeMcpToken(token.token_id).then(() => load())
