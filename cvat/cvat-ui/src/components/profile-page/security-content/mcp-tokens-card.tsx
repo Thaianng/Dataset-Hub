@@ -31,22 +31,24 @@ function McpTokensCard(): JSX.Element | null {
     }, [load]);
 
     if (state !== null && !state.eligible) return null;
+    // Browser calls reach the Hub over an in-process bridge, so the mcp_url it returns names an internal host.
+    const mcpUrl = `${window.location.origin}/v1/mcp`;
     const command = created ? 'claude mcp add --scope user --transport http dataset-hub ' +
-        `${created.mcp_url} --header "X-API-Key: ${created.token}"` : '';
+        `${mcpUrl} --header "X-API-Key: ${created.token}"` : '';
     // Claude Desktop takes no headers for remote servers; mcp-remote bridges them. No space after the colon:
     // on Windows a space splits the argument and the header is lost.
     const desktopConfig = created ? JSON.stringify({
         mcpServers: {
             'dataset-hub': {
                 command: 'npx',
-                args: ['-y', 'mcp-remote', created.mcp_url, '--header', `X-API-Key:${created.token}`],
+                args: ['-y', 'mcp-remote', mcpUrl, '--header', `X-API-Key:${created.token}`],
             },
         },
     }, null, 2) : '';
     // `codex mcp add` can only send the token as a bearer token, which the Hub does not read.
     const codexConfig = created ? [
         '[mcp_servers.dataset-hub]',
-        `url = "${created.mcp_url}"`,
+        `url = "${mcpUrl}"`,
         `http_headers = { "X-API-Key" = "${created.token}" }`,
     ].join('\n') : '';
     return (
