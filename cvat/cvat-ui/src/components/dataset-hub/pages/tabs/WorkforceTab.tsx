@@ -119,6 +119,8 @@ export default function WorkforceTab({ dataset }: { dataset: DatasetResponse }):
     return <div className="hub-workforce">
       <DatasetTabHeader title={translate("Đợt giao đối tác")} description={formatMessage("Đợt #{0}", [String(reviewSummary.data.engagement_id)])} actions={null} />
       <Button type="primary" data-testid="dataset-partner-work" onClick={() => history.push("/admin/partners")}>{translate("Theo dõi và nghiệm thu")}</Button>
+      {(currentUser?.is_admin === true || currentUser?.display_name === dataset.owner) &&
+        <MembersTab datasetId={datasetId} />}
     </div>;
   }
   const manager = data?.manager === true;
