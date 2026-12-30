@@ -20,7 +20,7 @@ const reasons: Record<JobAlert["reasons"][number], Message> = {
   overwritten: "Ghi đè toàn bộ nhãn nhiều lần",
 };
 const stages: Record<JobAlert["stage"], Message> = {
-  annotation: "Đang gán nhãn", validation: "Chờ duyệt", acceptance: "Chờ nghiệm thu",
+  annotation: "Đang gán nhãn", validation: "Chờ đối tác duyệt", acceptance: "Chờ nghiệm thu",
 };
 
 function moment(value: string): string {

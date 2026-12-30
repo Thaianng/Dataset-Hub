@@ -478,7 +478,7 @@ export default function AcceptanceDesk({ engagements, chosen, onChoose }: {
                 void run(`return-${job}`, () => returnSampleJob(data.engagement_id, sample.id, job)).then(async (value) => {
                   if (value) { storeSample(value); await desk.refetch(); }
                 });
-              }}>{formatMessage("Trả #{0} về kiểm duyệt", [String(job)])}</Button>)}</Space>} />}
+              }}>{formatMessage("Trả #{0} về cho đối tác", [String(job)])}</Button>)}</Space>} />}
           <ul className="acceptance-sample-grid">{sample.items.map((item) => <SampleCard key={item.index} item={item}
             name={name(item.annotator)} busy={busy !== null}
             onMark={(value, verdict) => { void mark(value, verdict); }} />)}</ul>

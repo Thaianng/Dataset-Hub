@@ -36,10 +36,10 @@ def desk_steps(facts: GuideFacts) -> list[str]:
         f"Mở trang Nghiệm thu (mục \"Nghiệm thu\" trên thanh đầu trang của Hub) và chọn đợt giao {facts.dataset_name}.",
         ("Ở khung \"Mẫu kiểm tra\", bấm \"Lấy mẫu từ … job của tôi\". Hub lấy ngẫu nhiên ảnh trong các job bạn giữ "
         "theo tỉ lệ bạn đặt (mặc định 5%, ít nhất 20 ảnh)."),
-        ("Xem từng ảnh mẫu và bấm Đạt hoặc Lỗi. Khi bấm Lỗi, ghi rõ sai ở đâu để bên kiểm duyệt sửa. "
+        ("Xem từng ảnh mẫu và bấm Đạt hoặc Lỗi. Khi bấm Lỗi, ghi rõ sai ở đâu để đối tác sửa. "
         "Bấm vào ảnh để mở đúng ảnh đó trong CVAT."),
         ("Xem hết mẫu thì bấm \"Nghiệm thu … job\" cho các job không có ảnh lỗi. Với job có ảnh lỗi, bấm "
-        "\"Trả #… về kiểm duyệt\": job quay về bước kiểm duyệt của đối tác, kèm ghi chú của bạn."),
+        "\"Trả #… về cho đối tác\": job quay về bước Chờ đối tác duyệt, kèm ghi chú của bạn."),
         "Không kịp làm thì ở bảng \"Job chờ nghiệm thu\", chọn job rồi \"Chuyển cho…\" người khác trong nhóm.",
     ]
 

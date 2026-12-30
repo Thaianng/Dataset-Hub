@@ -122,11 +122,11 @@ test('partner issue correction requires explicit image review before administrat
         await annotator.goto(url);
         await expect(annotator.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });
         await annotator.getByTestId('cvat-review-menu').click();
-        await expect(annotator.getByTestId('job-review-controls')).toContainText('Đã duyệt');
+        await expect(annotator.getByTestId('job-review-controls')).toContainText('Đã nghiệm thu');
         await annotator.getByTestId('annotation-issues-tab').click();
         await annotator.locator(`#cvat-hidden-issue-label-${issue.id}`).click();
         await annotator.getByTestId(`issue-reopen-${issue.id}`).click();
-        await expect(annotator.getByTestId('job-review-controls')).toContainText('Chờ reviewer');
+        await expect(annotator.getByTestId('job-review-controls')).toContainText('Chờ người duyệt');
         await expect(annotator.getByTestId('frame-review-open-issues')).toBeVisible();
         await admin.goto(url);
         await expect(admin.locator('#cvat_canvas_content')).toBeVisible({ timeout: 30_000 });

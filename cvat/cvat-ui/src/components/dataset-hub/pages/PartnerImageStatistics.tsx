@@ -27,11 +27,11 @@ export function PartnerImageOverview({ items }: { items: DatasetEngagement[] }):
     <div className="partner-image-metrics" data-testid="partner-image-counts">
       {([
         ["delivered", translate("Ảnh bàn giao"), <PictureOutlined />], ["assigned", translate("Đã chia job"), <ApartmentOutlined />],
-        ["accepted", translate("Được duyệt"), <CheckCircleOutlined />], ["rejected", translate("Cần sửa"), <UndoOutlined />],
+        ["accepted", translate("Đối tác đã duyệt"), <CheckCircleOutlined />], ["rejected", translate("Cần sửa"), <UndoOutlined />],
         ["unlabeled", translate("Không nhãn"), <StopOutlined />],
       ] as const).map(([key, label, icon]) => <div className="partner-image-metric" key={key} data-tone={key}>
         <div className="partner-metric-heading"><span>{key === "unlabeled" ?
-          <Tooltip title={translate("Ảnh đã được reviewer duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.")}>{label}</Tooltip> : label}</span>
+          <Tooltip title={translate("Ảnh đối tác duyệt khi không còn nhãn; nằm trong số ảnh đối tác đã duyệt.")}>{label}</Tooltip> : label}</span>
         <span className="partner-metric-icon" aria-hidden="true">{icon}</span></div>
         <strong data-testid={`partner-image-${key}`}>{totals[key].toLocaleString(intlLocale)}</strong>
       </div>)}
@@ -48,7 +48,7 @@ export function PartnerImageOverview({ items }: { items: DatasetEngagement[] }):
 
 const personMetrics: PerformanceMetric<keyof AnnotatorImageStatistics>[] = [
   { key: "assigned_images", title: "Ảnh được giao" },
-  { key: "accepted_images", title: "Được duyệt" },
+  { key: "accepted_images", title: "Đối tác đã duyệt" },
   { key: "rejected_images", title: "Cần sửa" },
   {
     key: "returned_images",

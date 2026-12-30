@@ -11,7 +11,7 @@ import { byJobId, jobSearchTerms, matchesJobSearch } from "./job-search";
 
 const place = {
   annotation: "Đang gán lại",
-  validation: "Đang kiểm duyệt lại",
+  validation: "Chờ đối tác duyệt lại",
   acceptance: "Đã nộp lại, chờ nghiệm thu",
   completed: "Đã nghiệm thu",
 } as const;

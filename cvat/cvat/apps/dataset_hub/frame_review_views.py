@@ -121,7 +121,7 @@ def frame_review(request: Request, job_id: int, frame: int) -> Response:
             "revision": revision, "status": decision.decision if decision else "pending",
             "reason": decision.reason if decision else "", "can_review": can_review,
             "can_approve_all": can_review and administrator,
-            "can_accept": holds_open_acceptance_job(job, request.user.pk), "accepted": accepted,
+            "can_accept": holds_open_acceptance_job(job, request.user.pk), "partner": team.partner, "accepted": accepted,
             "rejected": rejected, "pending": pending, "total": len(fingerprints),
             "open_issues": open_issues,
             "job_stage": job.stage, "job_state": job.state,

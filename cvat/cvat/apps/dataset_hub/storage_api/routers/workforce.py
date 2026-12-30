@@ -211,6 +211,7 @@ class AnnotatorJobItem(BaseModel):
     images: int
     stage: str
     state: str
+    partner: bool
 
 
 class AnnotatorJobPage(BaseModel):
@@ -326,7 +327,7 @@ def annotator_jobs(
     request: Request,
     page: Annotated[int, Query(ge=1)],
 ) -> AnnotatorJobPage:
-    from cvat.apps.engine.models import Job
+    from cvat.apps.engine.models import HubDatasetEngagement, Job
 
     require_hub_admin(request)
     storage = context(request)
@@ -341,6 +342,8 @@ def annotator_jobs(
     total = queryset.count()
     jobs = list(queryset[(page - 1) * 20:page * 20])
     datasets = storage.database.cvat_task_datasets([job.segment.task_id for job in jobs])
+    partners = set(HubDatasetEngagement.objects.filter(closed_at=None,
+        dataset_id__in={row["dataset_id"] for row in datasets.values()}).values_list("dataset_id", flat=True))
     return AnnotatorJobPage(total=total, items=[AnnotatorJobItem(
         id=job.id,
         task_id=job.segment.task_id,
@@ -350,6 +353,7 @@ def annotator_jobs(
         images=job.segment.frame_count,
         stage=job.stage,
         state=job.state,
+        partner=datasets[job.segment.task_id]["dataset_id"] in partners,
     ) for job in jobs])
 
 

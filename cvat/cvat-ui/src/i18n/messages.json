@@ -2439,10 +2439,6 @@
         "vi": "Đã duyệt",
         "en": "Approved"
     },
-    "Cần sửa lại": {
-        "vi": "Cần sửa lại",
-        "en": "Corrections needed"
-    },
     "Gửi duyệt": {
         "vi": "Gửi duyệt",
         "en": "Submit for review"
@@ -4479,9 +4475,9 @@
         "vi": "Công việc cũ chưa đủ theo dõi. Hệ thống không tự tách phần này để tránh chuyển nhầm ảnh đã làm.",
         "en": "Legacy jobs have incomplete tracking. These images are not automatically split to avoid transferring completed work."
     },
-    "Ảnh chờ duyệt": {
-        "vi": "Ảnh chờ duyệt",
-        "en": "Images awaiting review"
+    "Ảnh chờ duyệt hoặc nghiệm thu": {
+        "vi": "Ảnh chờ duyệt hoặc nghiệm thu",
+        "en": "Images awaiting review or acceptance"
     },
     "Sửa quota": {
         "vi": "Sửa hạn mức",
@@ -4667,9 +4663,9 @@
         "vi": "Chờ xử lý",
         "en": "Pending"
     },
-    "chờ duyệt": {
-        "vi": "chờ duyệt",
-        "en": "awaiting review"
+    "chờ duyệt hoặc nghiệm thu": {
+        "vi": "chờ duyệt hoặc nghiệm thu",
+        "en": "awaiting review or acceptance"
     },
     "Hoàn thành": {
         "vi": "Hoàn thành",
@@ -5199,13 +5195,13 @@
         "vi": "Trạng thái công việc",
         "en": "Job state"
     },
-    "Chờ review": {
-        "vi": "Chờ duyệt",
-        "en": "Awaiting review"
+    "Chờ đối tác duyệt": {
+        "vi": "Chờ đối tác duyệt",
+        "en": "Awaiting partner review"
     },
-    "Gán nhãn / cần sửa": {
-        "vi": "Gán nhãn / cần sửa",
-        "en": "Annotation / corrections"
+    "Đang gán nhãn / cần sửa": {
+        "vi": "Đang gán nhãn / cần sửa",
+        "en": "Annotating / corrections"
     },
     "Đã gán": {
         "vi": "Đã gán",
@@ -6847,9 +6843,9 @@
         "vi": "Thống kê ảnh bàn giao",
         "en": "Delivered image statistics"
     },
-    "Ảnh đã được reviewer duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.": {
-        "vi": "Ảnh đã được người duyệt duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.",
-        "en": "Images approved by a reviewer with no annotations; included in the approved image count."
+    "Ảnh đối tác duyệt khi không còn nhãn; nằm trong số ảnh đối tác đã duyệt.": {
+        "vi": "Ảnh đối tác duyệt khi không còn nhãn; nằm trong số ảnh đối tác đã duyệt.",
+        "en": "Images the partner approved with no annotations; included in the images approved by the partner."
     },
     "Tiến độ review": {
         "vi": "Tiến độ duyệt",
@@ -10395,9 +10391,9 @@
         "vi": "Phụ trách nghiệm thu",
         "en": "Manager accepts"
     },
-    "Chờ kiểm duyệt": {
-        "vi": "Chờ kiểm duyệt",
-        "en": "Awaiting review"
+    "Chờ duyệt hoặc nghiệm thu": {
+        "vi": "Chờ duyệt hoặc nghiệm thu",
+        "en": "Awaiting review or acceptance"
     },
     "Phạm vi công việc": {
         "vi": "Phạm vi công việc",
@@ -18299,9 +18295,9 @@
         "vi": "Đã chia công việc",
         "en": "Jobs created"
     },
-    "Được duyệt": {
-        "vi": "Được duyệt",
-        "en": "Approved"
+    "Đối tác đã duyệt": {
+        "vi": "Đối tác đã duyệt",
+        "en": "Approved by partner"
     },
     "Ảnh được giao": {
         "vi": "Ảnh được giao",
@@ -18451,10 +18447,6 @@
         "vi": "Xuất lúc {0} (GMT+7) · {1} đợt giao bộ dữ liệu",
         "en": "Exported at {0} (GMT+7) · {1} dataset engagements"
     },
-    "Được reviewer duyệt": {
-        "vi": "Được người duyệt duyệt",
-        "en": "Approved by reviewer"
-    },
     "Duyệt không nhãn": {
         "vi": "Duyệt không nhãn",
         "en": "Approved without annotations"
@@ -18467,8 +18459,8 @@
         "vi": "Ảnh giao",
         "en": "Assigned images"
     },
-    "Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được reviewer duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt.": {
-        "vi": "Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh được người duyệt duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh được duyệt.",
+    "Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh đối tác duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh đối tác đã duyệt.": {
+        "vi": "Từng trả sửa gồm cả ảnh đã sửa và duyệt lại. Không nhãn là ảnh đối tác duyệt sau khi xóa toàn bộ nhãn, nằm trong số ảnh đối tác đã duyệt.",
         "en": "Previously rejected includes corrected and subsequently approved images. Unlabeled means a reviewer approved the image after all annotations were removed; included in approved images."
     },
     "Đơn vị: phút hoạt động. Log cũ chưa ghi giai đoạn được giữ ở cột Chưa phân loại.": {
@@ -20171,10 +20163,6 @@
         "vi": "Số ảnh bị reviewer trả sửa trong Sprint; một ảnh chỉ tính một lần trong mỗi job.",
         "en": "Images a reviewer sent back during the sprint; each image counts once per job."
     },
-    "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.": {
-        "vi": "Ảnh được duyệt khi không còn nhãn; nằm trong số ảnh được duyệt.",
-        "en": "Images accepted with no labels left; included in accepted images."
-    },
     "Hiệu suất Sprint": {
         "vi": "Hiệu suất Sprint",
         "en": "Sprint performance"
@@ -21263,9 +21251,9 @@
         "vi": "Gửi báo cáo ngay?",
         "en": "Send the report now?"
     },
-    "Gửi email tổng hợp số trang đã gán nhãn, đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.": {
-        "vi": "Gửi email tổng hợp số trang đã gán nhãn, đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.",
-        "en": "Emails a summary of labeled, accepted and rejected pages and active annotators, with percentages. The send time is Vietnam time."
+    "Gửi email tổng hợp số trang đã gán nhãn, đối tác đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.": {
+        "vi": "Gửi email tổng hợp số trang đã gán nhãn, đối tác đã duyệt, bị từ chối và số annotator đã hoạt động, kèm tỉ lệ %. Giờ gửi tính theo giờ Việt Nam.",
+        "en": "Emails a summary of labeled, partner-approved and rejected pages and active annotators, with percentages. The send time is Vietnam time."
     },
     "Gửi thử ngay": {
         "vi": "Gửi thử ngay",
@@ -21487,9 +21475,9 @@
         "vi": "Số ảnh mẫu tối thiểu",
         "en": "Minimum sampled images"
     },
-    "Trả #{0} về kiểm duyệt": {
-        "vi": "Trả #{0} về kiểm duyệt",
-        "en": "Return #{0} to review"
+    "Trả #{0} về cho đối tác": {
+        "vi": "Trả #{0} về cho đối tác",
+        "en": "Return #{0} to the partner"
     },
     "Tải job #{0}": {
         "vi": "Tải job #{0}",
@@ -21935,9 +21923,9 @@
         "vi": "Đang gán lại",
         "en": "Being relabelled"
     },
-    "Đang kiểm duyệt lại": {
-        "vi": "Đang kiểm duyệt lại",
-        "en": "Back in review"
+    "Chờ đối tác duyệt lại": {
+        "vi": "Chờ đối tác duyệt lại",
+        "en": "Awaiting partner re-review"
     },
     "Đã nộp lại, chờ nghiệm thu": {
         "vi": "Đã nộp lại, chờ nghiệm thu",
@@ -22131,9 +22119,9 @@
         "vi": "Đợt giao trong báo cáo Excel",
         "en": "Engagements in the Excel report"
     },
-    "Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu.": {
-        "vi": "Ảnh đã gán = Được duyệt + Cần sửa + Chờ duyệt + Đang gán, chưa gửi. Được duyệt là reviewer của đối tác duyệt, chưa phải nghiệm thu.",
-        "en": "Labeled images = Approved + Corrections needed + Awaiting review + In progress, not submitted. Approved means approved by the partner's reviewer, not final acceptance."
+    "Ảnh đã gán = Đối tác đã duyệt + Cần sửa + Chờ đối tác duyệt + Đang gán, chưa gửi. Đối tác đã duyệt chưa phải là đã nghiệm thu.": {
+        "vi": "Ảnh đã gán = Đối tác đã duyệt + Cần sửa + Chờ đối tác duyệt + Đang gán, chưa gửi. Đối tác đã duyệt chưa phải là đã nghiệm thu.",
+        "en": "Labeled images = Approved by partner + Corrections needed + Awaiting partner review + In progress, not submitted. Approved by partner does not mean accepted."
     },
     "Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người.": {
         "vi": "Ảnh đã có kết quả duyệt tính cho người gán lúc duyệt; ảnh còn lại và Ảnh giao tính cho người đang giữ job, nên hai số có thể lệch khi job đổi người.",

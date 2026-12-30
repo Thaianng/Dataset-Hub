@@ -47,6 +47,10 @@ def verify_notifications(storage, dataset, source_task, users) -> None:
         call(1, "post", f"/api/dataset-hub/v1/engagements/{engagement.pk}",
             {"job_id": job.pk, "user_id": users[2].pk}, 200)
         assert entries(2)[0]["kind"] == "assigned"
+        assert entries(2)[0]["partner"] is True, "The step name says whose reviewer the job waits for"
+        held = clients[0].get(f"/api/dataset-hub/v1/admin/annotators/{users[2].pk}/jobs?page=1")
+        assert held.status_code == 200, held.content
+        assert [entry["partner"] for entry in held.json()["items"] if entry["id"] == job.pk] == [True]
         assert not entries(1), "Actors must not receive their own events"
         help_issue = call(2, "post", "/api/issues", {"job": job.pk, "frame": 1,
             "position": [1, 1, 10, 10], "message": "Please clarify this table"}, 201)

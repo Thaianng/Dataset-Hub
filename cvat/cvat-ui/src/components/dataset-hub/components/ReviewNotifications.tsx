@@ -15,9 +15,9 @@ import {
   getPendingVersionReviews, getWorkNotifications, PendingVersionReview, readWorkInbox,
   readWorkNotification, WorkInbox, WorkNotification, workNotificationTitles,
 } from "../api/client";
+import { jobStepLabel } from "../pages/job-steps";
 import "../../header/review-notifications.scss";
 
-const stages = { annotation: translate("Đang gán nhãn"), validation: "Chờ review", acceptance: "Chờ nghiệm thu" };
 const appearance: Record<WorkNotification["kind"], {
   icon: React.JSX.Element; tone: "neutral" | "brand" | "attention" | "success";
 }> = {
@@ -154,7 +154,7 @@ export default function ReviewNotifications({ administrator }: { administrator: 
           <span className="hub-notification-status">
             {item.issue_resolved === null ? <Tag title={translate("Trạng thái hiện tại của job")}
               data-state={item.state === "completed" ? "success" : item.state === "rejected" ? "attention" : "neutral"}>
-              {item.state === "completed" ? "Đã nghiệm thu" : item.state === "rejected" ? "Cần sửa" : stages[item.stage]}</Tag> :
+              {jobStepLabel(item, item.partner)}</Tag> :
               <Tag data-state={item.issue_resolved ? "success" : "attention"}>
                 {item.issue_resolved ? translate("Issue đã đóng") : translate("Issue đang mở")}</Tag>}
           </span>

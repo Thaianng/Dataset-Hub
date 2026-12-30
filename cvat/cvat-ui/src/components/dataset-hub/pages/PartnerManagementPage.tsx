@@ -16,7 +16,7 @@ import {
 } from "@ant-design/icons";
 import {
   getAnnotationPartners, getEngagements, createPartnerAccount, createPartnerAdministrator, createEngagement,
-  type AnnotationPartner, type DatasetEngagement, type EngagementImageStatistics, type PartnerAccount,
+  type AnnotationPartner, type DatasetEngagement, type PartnerAccount,
 } from "../api/client";
 import EngagementWork from "./EngagementWork";
 import PartnerSprints from "./PartnerSprints";
@@ -24,14 +24,22 @@ import AcceptanceDesk from "./AcceptanceDesk";
 import PartnerAccountFields from "./PartnerAccountFields";
 import { PartnerAnnotatorStatistics, PartnerImageOverview, partnerImageTotals } from "./PartnerImageStatistics";
 import { EngagementStatus } from "./PartnerStatus";
+import { acceptedJobImages } from "./job-steps";
 import "./partner-portal.css";
 
 type PartnerDraft = PartnerAccount & { name: string; dataset: string; partner: number };
 const imageColumns = [
-  ["delivered", "Ảnh bàn giao"], ["accepted", "Được duyệt"], ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
+  ["delivered", "Ảnh bàn giao"], ["accepted", "Đối tác đã duyệt"], ["handed_over", "Đã nghiệm thu"],
+  ["rejected", "Cần sửa"], ["unlabeled", "Không nhãn"],
 ] as const;
+type DirectoryCounts = Record<(typeof imageColumns)[number][0], number>;
 
-function DirectoryMetrics({ stats }: { stats: EngagementImageStatistics | null }): JSX.Element {
+function directoryCounts(items: DatasetEngagement[]): DirectoryCounts | null {
+  const totals = partnerImageTotals(items);
+  return totals && { ...totals, handed_over: items.reduce((sum, item) => sum + acceptedJobImages(item.jobs), 0) };
+}
+
+function DirectoryMetrics({ stats }: { stats: DirectoryCounts | null }): JSX.Element {
   return <dl className="partner-directory-metrics">{imageColumns.map(([key, label]) => <div key={key}>
     <dt>{translate(label)}</dt><dd><span className="partner-count" data-kind={key} data-empty={!stats?.[key]}>
       {stats?.[key].toLocaleString(intlLocale) ?? "—"}
@@ -123,7 +131,7 @@ export default function PartnerManagementPage(): JSX.Element {
     render: (_, row) => <div className="partner-directory-compact">
       {datasetIdentity(row, `engagement-open-${row.id}`)}
       <div className="partner-directory-context"><span>{row.partner_name}</span><EngagementStatus item={row} /></div>
-      <DirectoryMetrics stats={row.image_stats} />
+      <DirectoryMetrics stats={directoryCounts([row])} />
     </div>,
   }] : [
     { title: translate("Dataset"), width: 288, render: (_, row) => datasetIdentity(row, `engagement-open-${row.id}`) },
@@ -133,7 +141,7 @@ export default function PartnerManagementPage(): JSX.Element {
       key,
       align: "right" as const,
       render: (_: string, row: DatasetEngagement) => <span className="partner-count" data-kind={key}
-        data-empty={!row.image_stats?.[key]}>{row.image_stats?.[key].toLocaleString(intlLocale) ?? "—"}</span>,
+        data-empty={!directoryCounts([row])?.[key]}>{directoryCounts([row])?.[key].toLocaleString(intlLocale) ?? "—"}</span>,
     })),
     { title: translate("Trạng thái"), render: (_, row) => <EngagementStatus item={row} /> },
   ];
@@ -141,7 +149,7 @@ export default function PartnerManagementPage(): JSX.Element {
     title: translate("Đối tác"),
     render: (_, row) => <div className="partner-directory-compact">
       {partnerIdentity(row)}
-      <DirectoryMetrics stats={query.data ? partnerImageTotals(partnerItems(row.id)) : null} />
+      <DirectoryMetrics stats={query.data ? directoryCounts(partnerItems(row.id)) : null} />
       {accountAction(row)}
     </div>,
   }] : [
@@ -151,7 +159,7 @@ export default function PartnerManagementPage(): JSX.Element {
       key,
       align: "right" as const,
       render: (_: string, row: AnnotationPartner) => {
-        const count = query.data ? partnerImageTotals(partnerItems(row.id))?.[key] : undefined;
+        const count = query.data ? directoryCounts(partnerItems(row.id))?.[key] : undefined;
         return <span className="partner-count" data-kind={key} data-empty={!count}>{count?.toLocaleString(intlLocale) ?? "—"}</span>;
       },
     })),
@@ -253,14 +261,14 @@ export default function PartnerManagementPage(): JSX.Element {
               title: translate("Dataset"),
               render: (_, row) => (compact ? <div className="partner-directory-compact">
                 {datasetIdentity(row, `partner-dataset-${row.id}`)}
-                <DirectoryMetrics stats={row.image_stats} />
+                <DirectoryMetrics stats={directoryCounts([row])} />
               </div> : datasetIdentity(row, `partner-dataset-${row.id}`)),
             },
             ...(compact ? [] : imageColumns.map(([key, label]) => ({
               title: translate(label),
               key,
               align: "right" as const,
-              render: (_: string, row: DatasetEngagement) => row.image_stats?.[key].toLocaleString(intlLocale) ?? "—",
+              render: (_: string, row: DatasetEngagement) => directoryCounts([row])?.[key].toLocaleString(intlLocale) ?? "—",
             }))),
           ]} />,
         }]} />

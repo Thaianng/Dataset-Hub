@@ -1,6 +1,7 @@
 import { translate, type Message } from "i18n";
 import type { DatasetEngagement, EngagementJob } from "../api/client";
 import { openEngagementLabel } from "./engagement-progress";
+import { jobStepLabel } from "./job-steps";
 
 type Tone = "neutral" | "info" | "warning" | "success" | "danger";
 
@@ -22,11 +23,11 @@ export function EngagementStatus({ item }: { item: DatasetEngagement }): JSX.Ele
 }
 
 export function JobStatus({ job }: { job: EngagementJob }): JSX.Element {
-  if (job.state === "completed") return <Status label="Hoàn thành" tone="success" />;
-  if (job.state === "rejected") {
-    return job.assignee_id === null ? <Status label="Chờ chuyển người" tone="warning" /> : <Status label="Cần sửa" tone="warning" />;
-  }
-  if (job.stage === "validation") return <Status label="Chờ review" tone="info" />;
-  if (job.stage === "acceptance") return <Status label="Chờ nghiệm thu" tone="info" />;
-  return <Status label={job.assignee_id === null ? "Chờ phân công" : "Gán nhãn"} tone="neutral" />;
+  if (job.assignee_id === null && job.state === "rejected") return <Status label="Chờ chuyển người" tone="warning" />;
+  if (job.assignee_id === null && job.stage === "annotation") return <Status label="Chờ phân công" tone="neutral" />;
+  let tone: Tone = "info";
+  if (job.state === "rejected") tone = "warning";
+  else if (job.stage === "annotation") tone = "neutral";
+  else if (job.stage === "acceptance" && job.state === "completed") tone = "success";
+  return <span className="partner-status" data-tone={tone}>{jobStepLabel(job, true)}</span>;
 }
