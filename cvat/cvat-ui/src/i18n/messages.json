@@ -18319,6 +18319,10 @@
         "vi": "Đang thực hiện",
         "en": "In progress"
     },
+    "Đang thực hiện · {0} job chờ nghiệm thu": {
+        "vi": "Đang thực hiện · {0} job chờ nghiệm thu",
+        "en": "In progress · {0} jobs awaiting acceptance"
+    },
     "Chưa có quản trị": {
         "vi": "Chưa có quản trị",
         "en": "No administrator yet"
