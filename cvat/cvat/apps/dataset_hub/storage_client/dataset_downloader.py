@@ -27,6 +27,7 @@ from uuid import UUID
 
 from storage_client.api import StorageApiConnector
 from storage_client.image_paths import canonical_image_path
+from storage_client.image_rotation import DrawnLabels, matching_orientation, rotated_file
 from storage_client.kie_schema import DatasetKieSchemas
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,9 @@ class DownloadSummary:
     dataset_version: str | None
     n_images: int
     n_annotation_sets: int
+    n_rotated_images: int
+    # Images whose label sets were drawn at different orientations: only the newest set fits the file.
+    n_conflicting_images: int
     images_dir: Path
     annotations_dir: Path
 
@@ -119,7 +123,7 @@ def _safe_destination(root: Path, relative_path: str) -> Path:
 
 
 def _download_to_file(
-    url: str, destination: Path, expected_sha256: str, max_attempts: int,
+    url: str, destination: Path, expected_sha256: str, orientation: int, max_attempts: int,
 ) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f".{destination.name}.part")
@@ -138,6 +142,8 @@ def _download_to_file(
                     "download checksum mismatch: "
                     f"destination={destination}, expected={expected_sha256}, actual={actual_sha256}"
                 )
+            if orientation != 1:
+                temporary.write_bytes(rotated_file(temporary.read_bytes(), orientation))
             os.replace(temporary, destination)
             return
         except (OSError, RuntimeError, urllib.error.URLError, TimeoutError) as error:
@@ -150,16 +156,17 @@ def _download_to_file(
     raise RuntimeError(f"download exhausted retries: destination={destination}") from last_error
 
 
-DownloadTask = tuple[str, Path, str]
+# URL, destination, SHA-256 of the stored file, orientation to write into the pixels (1 = keep the file).
+DownloadTask = tuple[str, Path, str, int]
 
 
 def _download_tasks(tasks: Iterable[DownloadTask], concurrency: int, max_attempts: int) -> int:
     pending: set[Future[None]] = set()
     submitted = 0
     with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="dataset-download") as executor:
-        for url, destination, expected_sha256 in tasks:
+        for url, destination, expected_sha256, orientation in tasks:
             pending.add(executor.submit(
-                _download_to_file, url, destination, expected_sha256, max_attempts,
+                _download_to_file, url, destination, expected_sha256, orientation, max_attempts,
             ))
             submitted += 1
             if len(pending) >= concurrency * 2:
@@ -169,6 +176,21 @@ def _download_tasks(tasks: Iterable[DownloadTask], concurrency: int, max_attempt
         for future in pending:
             future.result()
     return submitted
+
+
+def _working_orientations(connector: StorageApiConnector, dataset_id: UUID) -> tuple[dict[str, int], set[str]]:
+    response = connector.get_optional(f"/v1/datasets/{dataset_id}/image-orientations")
+    if response is None:  # the dataset itself was found just before
+        raise RuntimeError("This Dataset Hub server cannot tell which images were turned; ask for a server update")
+    return response["orientations"], set(response["conflicts"])
+
+
+def _drawn_labels(snapshot: dict[str, object], content_sha256: str) -> DrawnLabels:
+    metadata = snapshot.get("metadata")
+    recorded = metadata.get("image_orientations") if isinstance(metadata, dict) else None
+    return DrawnLabels(task=str(snapshot.get("task")), annotation_format=str(snapshot.get("annotation_format")),
+        source_system=snapshot.get("source_system"), created_at=str(snapshot.get("created_at")),
+        orientation=recorded.get(content_sha256, 1) if isinstance(recorded, dict) else 1)
 
 
 def download_dataset(
@@ -201,6 +223,7 @@ def download_dataset(
         if not isinstance(snapshots,dict) or not all(isinstance(value,dict) for value in snapshots.values()):
             raise RuntimeError(f"Version manifest has no annotation descriptors: dataset_id={dataset_id}, version={dataset_version}")
         descriptors = iter(snapshots.values())
+        pinned = manifest.get("image_orientations") or {}
     if schemas is not None:
         catalog = DatasetKieSchemas.model_validate(schemas)
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -226,7 +249,10 @@ def download_dataset(
         return _safe_destination(images_dir,original)
 
     annotation_set_ids: set[str] | None
+    rotated: set[str] = set()
+    conflicting: set[str] = set()
     if dataset_version is None:
+        orientations, conflicts = _working_orientations(connector, dataset_id)
         image_items = _iter_pages(connector, "/v1/assets/search", dataset_id, {})
         # original_path giữ cấu trúc thư mục lúc nộp (vd "train/cls0/img0.png")
         # — tải về đúng cấu trúc đó thay vì đổ phẳng, để khớp lại được với
@@ -243,7 +269,12 @@ def download_dataset(
                 if canonical and content_sha256 in seen:
                     continue
                 seen.add(content_sha256)
-                yield url, image_destination(item), content_sha256
+                orientation = orientations.get(content_sha256, 1)
+                if orientation != 1:
+                    rotated.add(content_sha256)
+                if content_sha256 in conflicts:
+                    conflicting.add(content_sha256)
+                yield url, image_destination(item), content_sha256, orientation
         image_tasks = working_image_tasks()
         annotation_set_ids = None
     else:
@@ -261,10 +292,20 @@ def download_dataset(
                 for set_id in item.get("annotation_set_ids") or []:
                     if isinstance(set_id, str):
                         annotation_set_ids.add(set_id)
-                yield url, image_destination(item), content_sha256
+                orientation, agree = matching_orientation(pinned.get(content_sha256, 1),
+                    [_drawn_labels(snapshots[set_id], content_sha256) for set_id in item.get("annotation_set_ids") or []
+                     if set_id in snapshots])
+                if orientation != 1:
+                    rotated.add(content_sha256)
+                if not agree:
+                    conflicting.add(content_sha256)
+                yield url, image_destination(item), content_sha256, orientation
         image_tasks = version_image_tasks()
 
     n_images = _download_tasks(image_tasks, concurrency, max_attempts)
+    if conflicting:
+        logger.warning("%d images have label sets drawn at different orientations; only the newest set fits the file: %s",
+            len(conflicting), ", ".join(sorted(conflicting)[:5]))
 
     annotation_items = _iter_pages(
         connector,
@@ -291,6 +332,7 @@ def download_dataset(
                 url,
                 _safe_destination(annotations_dir, relative),
                 content_sha256,
+                1,
             )
 
     n_annotation_sets = _download_tasks(annotation_tasks(), concurrency, max_attempts)
@@ -300,6 +342,8 @@ def download_dataset(
         dataset_version=dataset_version,
         n_images=n_images,
         n_annotation_sets=n_annotation_sets,
+        n_rotated_images=len(rotated),
+        n_conflicting_images=len(conflicting),
         images_dir=images_dir,
         annotations_dir=annotations_dir,
     )

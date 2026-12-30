@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from storage_client.dataset_sampler import LabelEntry, coco_document, label_records, shown_orientations
-from storage_client.image_rotation import rotated_file
+from storage_client.image_rotation import DrawnLabels, matching_orientation, rotated_file
 
 A, B, C = "a" * 64, "b" * 64, "c" * 64
 FILES = {A: "images/a.png", B: "images/b.png", C: "images/c.png"}
@@ -72,3 +72,19 @@ def test_rotated_file_keeps_the_format(kind):
     with Image.open(io.BytesIO(rotated_file(stored.getvalue(), 6))) as shown:
         assert (shown.format, shown.size) == (kind, (30, 40))
         assert max(shown.getpixel((25, 4))) < 40 and min(shown.getpixel((4, 4))) > 215  # top left went to top right
+
+
+def drawn(source, at, orientation, task="object-detection", kind="coco"):
+    return DrawnLabels(task, kind, source, f"2026-01-{at:02}", orientation)
+
+
+@pytest.mark.parametrize(("current", "labels", "expected"), [
+    (6, [], (6, True)),
+    (6, [drawn("cli", 1, 1)], (1, True)),  # turned after the upload: the boxes still fit the stored file
+    (1, [drawn("cvat", 1, 6)], (6, True)),  # turned back after the checkpoint
+    (6, [drawn("cvat", 2, 6), drawn("cvat", 1, 1), drawn("cli", 3, 1)], (6, True)),  # the last checkpoint decides
+    (6, [drawn("cli", 1, 1, "image-classification", "jsonl")], (6, True)),  # no boxes
+    (6, [drawn("cvat", 1, 1), drawn("cvat", 2, 6, "image-segmentation")], (6, False)),
+])
+def test_orientation_follows_the_labels_that_hold_boxes(current, labels, expected):
+    assert matching_orientation(current, labels) == expected

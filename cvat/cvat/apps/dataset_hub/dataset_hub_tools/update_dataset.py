@@ -37,7 +37,7 @@ Content is preserved verbatim as COCO text and CVAT's editable content attribute
 (up to 65535 characters per box); source labels are not modified.
 
 Portable installation on another machine:
-    python -m pip install dataset_hub_cli-0.1.17-py3-none-any.whl
+    python -m pip install dataset_hub_cli-0.1.18-py3-none-any.whl
     dataset-hub --api-url https://your-cvat --dataset-id UUID update \
         --label-format custom --samples ./example
 
@@ -331,6 +331,8 @@ def download(arguments: argparse.Namespace, api: StorageApiConnector) -> None:
         "version": result.dataset_version or "working",
         "images": result.n_images,
         "annotation_sets": result.n_annotation_sets,
+        "rotated_images": result.n_rotated_images,
+        "images_with_conflicting_orientations": result.n_conflicting_images,
         "output": str(output.resolve()),
         "images_dir": str(result.images_dir.resolve()),
         "annotations_dir": str(result.annotations_dir.resolve()),

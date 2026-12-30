@@ -18,6 +18,7 @@ def test_download_routes_of_pinned_version_are_allowed() -> None:
     assert run_token_allows("GET", f"/v1/datasets/{DATASET}", PAIRS)
     assert run_token_allows("GET", f"/v1/datasets/{DATASET}/versions", PAIRS)
     assert run_token_allows("GET", f"/v1/datasets/{DATASET}/versions/v1.0.0/members", PAIRS)
+    assert run_token_allows("GET", f"/v1/datasets/{DATASET}/versions/v1.0.0/manifest", PAIRS)
     assert run_token_allows("POST", "/v1/annotation-sets/search", PAIRS)
 
 
@@ -26,6 +27,9 @@ def test_everything_else_is_denied() -> None:
         ("GET", f"/v1/datasets/{DATASET}/versions/v2.0.0/members"),
         ("GET", f"/v1/datasets/{OTHER}"),
         ("GET", f"/v1/datasets/{OTHER}/versions/v1.0.0/members"),
+        ("GET", f"/v1/datasets/{DATASET}/versions/v2.0.0/manifest"),
+        ("GET", f"/v1/datasets/{OTHER}/versions/v1.0.0/manifest"),
+        ("GET", f"/v1/datasets/{DATASET}/image-orientations"),
         ("DELETE", f"/v1/datasets/{DATASET}"),
         ("PATCH", f"/v1/datasets/{DATASET}"),
         ("GET", "/v1/training/plans"),

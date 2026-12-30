@@ -1,6 +1,6 @@
 # Hướng dẫn Dataset Hub CLI
 
-Dataset Hub CLI hiện tại là phiên bản **0.1.17**. CLI chạy được từ máy khác và
+Dataset Hub CLI hiện tại là phiên bản **0.1.18**. CLI chạy được từ máy khác và
 không cần tải source code của Dataset Hub.
 
 ## 1. Yêu cầu
@@ -37,14 +37,14 @@ API key:
 ```bash
 curl -fL \
   -H "X-API-Key: ${DATASET_HUB_API_KEY}" \
-  -o dataset_hub_cli-0.1.17-py3-none-any.whl \
+  -o dataset_hub_cli-0.1.18-py3-none-any.whl \
   "${DATASET_HUB_URL}/v1/client/python"
 ```
 
 Cài wheel và kiểm tra hai command:
 
 ```bash
-python -m pip install ./dataset_hub_cli-0.1.17-py3-none-any.whl
+python -m pip install ./dataset_hub_cli-0.1.18-py3-none-any.whl
 dataset-hub --help
 dataset-hub-register --help
 ```
@@ -604,6 +604,12 @@ tên file. Khi tải version, CLI chỉ lấy ảnh và annotation set thuộc s
 đóng băng của version đó. Khi tải bản đang làm, CLI chỉ lấy bộ nhãn đang active,
 không kéo toàn bộ lịch sử nhãn đã bị thay thế.
 
+Từ CLI 0.1.18, ảnh đã được sửa hướng trên Hub được xoay sẵn khi tải để khớp với
+khung nhãn, ảnh khác giữ nguyên từng byte. Kết quả in ra có `rotated_images` là số
+ảnh đã xoay. `images_with_conflicting_orientations` khác 0 nghĩa là có ảnh mang hai bộ
+nhãn vẽ ở hai hướng khác nhau, khi đó chỉ bộ mới nhất khớp với ảnh. Dữ liệu đã tải bằng
+CLI cũ cần tải lại nếu dataset có ảnh được sửa hướng.
+
 CLI đọc dữ liệu theo từng trang, chỉ giữ một lượng tác vụ giới hạn trong bộ nhớ,
 ghi file theo luồng và kiểm tra SHA-256 trước khi đổi file tạm thành file kết
 quả. Vì vậy download dataset lớn không phải nạp danh sách một triệu file hoặc
@@ -668,7 +674,7 @@ sample/
 
 ### Schema KIE cho toàn dataset
 
-CLI 0.1.17 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
+CLI 0.1.18 có thể lưu schema ngay khi dataset chưa có ảnh hoặc nhãn:
 
 ```bash
 dataset-hub --api-url "$DATASET_HUB_URL" --dataset-id "$DATASET_ID" \

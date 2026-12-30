@@ -15,6 +15,7 @@ from storage_api.db.annotations import (
     active_annotation_set_condition,
     effective_annotation_set_condition,
 )
+from storage_client.image_rotation import DrawnLabels
 
 
 class WorkspaceAsset(BaseModel):
@@ -70,6 +71,33 @@ def random_assets(connection: Connection, dataset_id: UUID, count: int, seed: in
             WHERE NOT %(labeled)s OR cardinality(l.annotation_set_ids) > 0
             ORDER BY o.position LIMIT %(count)s
         """, {"dataset": dataset_id, "seed": seed, "labeled": labeled_only, "count": count}).fetchall()
+
+
+def turned_images(connection: Connection, dataset_id: UUID) -> dict[str, tuple[int, list[DrawnLabels]]]:
+    """Every image that is shown turned, now or in its active labels: current correction and label sets.
+
+    Active sets are found once: asking per image reads every old checkpoint of the image and took
+    over 30 s for the 3.8k turned images of label-30k; this takes 2.5 s.
+    """
+    result: dict[str, tuple[int, list[DrawnLabels]]] = {}
+    rows = connection.execute(f"""
+        WITH active AS MATERIALIZED (SELECT s.annotation_set_id, s.task, s.annotation_format, s.source_system, s.created_at,
+                s.metadata->'image_orientations' AS drawn
+            FROM annotation_sets s WHERE s.dataset_id = %(dataset)s AND s.review_status IN ('accepted', 'pending')
+            AND s.metadata->>'label_scope' IS DISTINCT FROM 'document' AND {ACTIVE_ANNOTATION_SET_CONDITION.format(alias='s')}),
+        turned AS MATERIALIZED (SELECT content_sha256, max(orientation) AS orientation FROM (
+            SELECT content_sha256, orientation FROM image_orientations WHERE dataset_id = %(dataset)s
+            UNION ALL SELECT decode(k, 'hex'), NULL FROM active CROSS JOIN LATERAL jsonb_object_keys(active.drawn) k) o
+            GROUP BY content_sha256)
+        SELECT encode(t.content_sha256, 'hex'), coalesce(t.orientation, 1), l.task, l.annotation_format, l.source_system,
+            l.created_at, coalesce((l.drawn->>encode(t.content_sha256, 'hex'))::int, 1)
+        FROM turned t LEFT JOIN (annotation_set_assets sa JOIN active l USING(annotation_set_id)) USING(content_sha256)
+    """, {"dataset": dataset_id}).fetchall()
+    for digest, orientation, task, annotation_format, source_system, created_at, drawn in rows:
+        labels = result.setdefault(digest, (orientation, []))[1]
+        if task is not None:
+            labels.append(DrawnLabels(task, annotation_format, source_system, created_at.isoformat(), drawn))
+    return result
 
 
 # The workspace selection above, evaluated as if every annotation set created after %(at)s did not exist yet.
