@@ -1,5 +1,6 @@
 import { translate, type Message } from "i18n";
 import type { DatasetEngagement, EngagementJob } from "../api/client";
+import { openEngagementLabel } from "./engagement-progress";
 
 type Tone = "neutral" | "info" | "warning" | "success" | "danger";
 
@@ -17,10 +18,7 @@ export function EngagementStatus({ item }: { item: DatasetEngagement }): JSX.Ele
   if (item.jobs.every((job) => job.stage === "acceptance" && job.state === "completed")) {
     return <Status label="Đã nghiệm thu · đang tạo phiên bản" tone="info" />;
   }
-  if (item.jobs.some((job) => job.stage === "acceptance" && job.state !== "completed")) {
-    return <Status label="Chờ nghiệm thu" tone="info" />;
-  }
-  return <Status label="Đang thực hiện" tone="info" />;
+  return <span className="partner-status" data-tone="info">{openEngagementLabel(item.jobs)}</span>;
 }
 
 export function JobStatus({ job }: { job: EngagementJob }): JSX.Element {
