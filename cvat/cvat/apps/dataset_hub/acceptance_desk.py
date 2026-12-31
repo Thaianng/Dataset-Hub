@@ -25,6 +25,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from storage_api.app import app as hub_application
+from storage_api.mcp_audit import accepted_views
 from cvat.apps.dataset_hub import audit
 from cvat.apps.dataset_hub.acceptance_returns import returned_jobs
 from cvat.apps.dataset_hub.job_frames import image_count, image_count_fields, relative_frames
@@ -716,7 +717,8 @@ def accepted(request: Request, engagement_id: int) -> Response:
     """Jobs of the engagement already accepted: who accepted each, when, how and with what note.
 
     The latest job.accepted audit row says who and how (a sample on the desk, MCP); a job accepted in CVAT
-    without one falls back to its holder and its last update time.
+    without one falls back to its holder and its last update time. `viewed` counts the job's images its acceptor
+    opened through MCP; it is null for other ways of accepting and for calls made before they were logged.
     """
     engagement = active_engagement(engagement_id)
     require_desk_access(request, engagement)
@@ -729,12 +731,14 @@ def accepted(request: Request, engagement_id: int) -> Response:
         events[job_id] = (actor, at, detail or {})
     holders = dict(HubAcceptanceAssignment.objects.filter(job_id__in=ids).values_list("job_id", "reviewer_id"))
     validators = dict(HubJobReview.objects.filter(job_id__in=ids).values_list("job_id", "reviewed_by"))
+    viewed = accepted_views(hub_application.state.storage, {job_id: (actor, at) for job_id, (actor, at, detail)
+        in events.items() if detail.get("via") == "mcp" and actor is not None})
     jobs = []
     for job_id, task_id, annotator, updated, *segment in rows:
         actor, at, detail = events.get(job_id, (None, None, {}))
         via = "mcp" if detail.get("via") == "mcp" else "sample" if "sample" in detail else "cvat"
         jobs.append({"id": job_id, "task_id": task_id, "images": image_count(*segment), "annotator": annotator,
-            "validator": validators.get(job_id), "accepted_by": actor or holders.get(job_id),
+            "viewed": viewed.get(job_id), "validator": validators.get(job_id), "accepted_by": actor or holders.get(job_id),
             "accepted_at": (at or updated).isoformat(), "via": via, "note": str(detail.get("note") or "")})
     names = people({person for job in jobs for person in (job["annotator"], job["validator"], job["accepted_by"])
         if person is not None})

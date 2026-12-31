@@ -2292,6 +2292,8 @@ export type AcceptanceResult = { job: number; ok: boolean; error: string | null 
 export type AcceptedJob = {
   id: number; task_id: number; images: number; annotator: number | null; validator: number | null;
   accepted_by: number | null; accepted_at: string; via: "sample" | "mcp" | "cvat"; note: string;
+  /** Images the acceptor opened through MCP; null when that was not recorded. */
+  viewed: number | null;
 };
 export function getAcceptedJobs(
   id: number, signal: AbortSignal,

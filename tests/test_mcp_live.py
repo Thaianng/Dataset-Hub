@@ -151,6 +151,29 @@ def test_mcp_review_flow():
     unlabeled = json.loads(tool(client, owner_key, "get_labels", {"dataset_id": str(dataset), "content_sha256": hashes[0]})["content"][0]["text"])
     assert unlabeled["annotations"] == []
 
+    # Every answered call left one row naming the job and frame; refused and invalid calls left none.
+    def calls():
+        with database.comparison_connection() as db:
+            return db.execute("SELECT action, dataset_id, detail FROM audit_log WHERE actor_id=%s ORDER BY audit_id", (owner,)).fetchall()
+    logged = calls()
+    assert [row[0] for row in logged] == ["mcp.get_job", "mcp.get_labels", "mcp.view_image", "mcp.view_image", "mcp.get_labels"]
+    assert all(row[1] == dataset and row[2]["job_id"] == job.pk and row[2]["user_agent"] for row in logged), logged
+    assert [(row[2].get("frame"), row[2].get("image"), row[2].get("crop_annotation")) for row in logged] == [
+        (None, None, None), (1, None, None), (1, True, None), (1, True, 1), (0, None, None)]
+    framed = tool(client, owner_key, "get_frame", {"job_id": job.pk, "frame": 0})
+    assert not framed["isError"], framed
+    assert not tool(client, owner_key, "get_frame", {"job_id": job.pk, "frame": 0, "view": False})["isError"]
+    picture, bare = calls()[len(logged):]
+    assert picture[2]["content_sha256"] == bare[2]["content_sha256"] == hashes[0]
+    assert picture[2]["image"] is True and "image" not in bare[2]
+    from storage_api import mcp_audit
+    assert mcp_audit.images_viewed(storage, owner, job.pk) == 2  # frame 1 twice, frame 0 once with its picture
+    from cvat.apps.dataset_hub.audit_views import Filters, Scope, hub_rows
+    from datetime import datetime, timedelta, timezone
+    window = {"start": datetime.now(timezone.utc) - timedelta(hours=1), "end": datetime.now(timezone.utc) + timedelta(hours=1)}
+    shown = hub_rows(Scope(everything=True, sensitive=True), Filters(**window, job=job.pk, category="data"))
+    assert len(shown) == 7 and all(row.user_agent and "user_agent" not in row.detail for row in shown), shown
+
     denied = tool(client, outsider_key, "get_job", {"job_id": job.pk})
     assert denied["isError"] and "cannot read its dataset" in denied["content"][0]["text"]
     blocked = tool(client, outsider_key, "view_image", {"dataset_id": str(dataset), "content_sha256": hashes[1]})
@@ -162,6 +185,7 @@ def test_mcp_review_flow():
     unknown = client.post("/v1/mcp", headers={"X-API-Key": owner_key},
         json={"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "delete_everything"}}).json()
     assert unknown["error"]["code"] == -32602
+    assert len(calls()) == 7
 
 
 def test_mcp_accept_and_return_jobs():
@@ -288,6 +312,8 @@ def test_mcp_accept_and_return_jobs():
     assert stale["isError"] and "Labels changed" in stale["content"][0]["text"], stale
     fresh = json.loads(tool(client, keys[1], "get_job", {"job_id": jobs[0].pk})["content"][0]["text"])["labels_version"]
     assert fresh != detail["labels_version"]
+    seen = tool(client, keys[1], "view_image", {"dataset_id": str(dataset), "content_sha256": hashes[1]})
+    assert not seen["isError"], seen
     accepted = tool(client, keys[1], "accept_job", {"job_id": jobs[0].pk, "labels_version": fresh, "note": "checked by Claude"})
     assert not accepted["isError"], accepted
     jobs[0].refresh_from_db()
@@ -295,6 +321,15 @@ def test_mcp_accept_and_return_jobs():
     again = tool(client, keys[1], "accept_job", {"job_id": jobs[0].pk, "labels_version": fresh})
     assert again["isError"] and "not waiting for acceptance" in again["content"][0]["text"]
     assert HubAuditEvent.objects.filter(action="job.accepted", job_id=jobs[0].pk, actor_id=users[1].pk, detail__via="mcp").exists()
+
+    # The accepted list says how many of the job's images the acceptor opened; the partner's row does not.
+    done = call(views.accepted, 1, "get", {}, 200, engagement_id=engagement)["jobs"]
+    assert [(row["id"], row["via"], row["images"], row["viewed"]) for row in done] == [(jobs[0].pk, "mcp", 2, 1)], done
+    assert "images_viewed" not in HubAuditEvent.objects.get(action="job.accepted", job_id=jobs[0].pk).detail
+    from storage_api import mcp_audit
+    with database.comparison_connection() as db:
+        holder = db.execute("SELECT user_id FROM users WHERE cvat_user_id=%s", (users[1].pk,)).fetchone()[0]
+    assert mcp_audit.images_viewed(storage, holder, jobs[0].pk) == 0  # the decision starts a new round
 
     # Return: frames must belong to the job; the rejection notes reach the frames and the validator.
     outside = tool(client, keys[1], "return_job", {"job_id": jobs[1].pk, "problems": [{"frame": 0, "note": "wrong frame"}]})
@@ -311,6 +346,9 @@ def test_mcp_accept_and_return_jobs():
     notice = HubWorkNotification.objects.filter(job=jobs[1], recipient_id=users[4].pk, kind=HubWorkNotification.Kind.FRAME_REJECTED).latest("pk")
     assert "frame 3: Missing total" in notice.message
     assert HubAuditEvent.objects.filter(action="acceptance.returned", job_id=jobs[1].pk, detail__via="mcp").exists()
+    with database.comparison_connection() as db:
+        [sent] = db.execute("SELECT detail FROM audit_log WHERE actor_id=%s AND action='mcp.return_job'", (holder,)).fetchone()
+    assert (sent["job_id"], sent["images"], sent["images_viewed"]) == (jobs[1].pk, 2, 0) and "problems" not in sent
     after = counted(keys[1], dataset_id=str(dataset))
     assert (after["open_images"], after["accepted_jobs"], after["accepted_images"]) == (0, 1, 2), after
 

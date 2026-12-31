@@ -22,6 +22,7 @@ from PIL import ImageDraw
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from storage_api import label_review_render as render
+from storage_api import mcp_audit
 from storage_api.cvat_annotations import frame_hash
 from storage_api.deps import context, current_user, require_owner
 from storage_api.models import DatasetSearchRequest, SearchRequest, Sha256Hex
@@ -653,7 +654,17 @@ def call_tool(request: Request, params: dict[str, Any]) -> dict[str, Any]:
     except ValidationError as error:
         return {"content": [text(f"Invalid arguments: {error}")], "isError": True}
     try:
-        return {"content": handler(request, arguments), "isError": False}
+        storage, user = context(request), current_user(request)
+        user_id = user.user_id if user is not None else None
+        facts: dict[str, Any] = {}
+        if name in mcp_audit.DECISIONS:
+            facts = mcp_audit.decision_facts(storage, user_id, arguments.job_id)
+        content = handler(request, arguments)
+        if any(part["type"] == "image" for part in content):
+            facts["image"] = True
+        if name != "save_labels":  # writes labels.saved_via_mcp itself
+            mcp_audit.record(storage, user_id, request.headers.get("user-agent", ""), name, arguments, facts)
+        return {"content": content, "isError": False}
     except HTTPException as error:
         return {"content": [text(f"Dataset Hub refused ({error.status_code}): {error.detail}")], "isError": True}
     except (ToolError, ValueError) as error:

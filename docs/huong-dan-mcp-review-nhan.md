@@ -156,6 +156,8 @@ Nếu chỉ nói `Review job 12345`, Claude chỉ báo lỗi, không động và
   không. Đọc ghi chú lỗi rồi mới đồng ý. Đừng bật cho phép luôn với hai tool này. Codex cũng hỏi trước khi gọi
   tool ghi, trừ khi bạn đã đặt chế độ tự duyệt.
 - **Truy vết:** mọi lần nhận hoặc trả đều được ghi vào nhật ký hệ thống, kèm tên bạn và dấu `via: mcp`.
+  Mỗi lần mở ảnh, đọc nhãn hay mở job qua MCP cũng được ghi lại (`mcp.view_image`, `mcp.get_labels`…). Danh sách job
+  đã nghiệm thu có cột "Đã xem": số ảnh của job mà người nghiệm thu đã mở qua MCP trước khi nhận.
 
 ## 4. Gán hoặc sửa nhãn
 
