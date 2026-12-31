@@ -58,6 +58,15 @@ export default function AcceptedJobs({ engagementId, search }: { engagementId: n
       render: (_, job) => <Tag>{translate(acceptanceVia[job.via])}</Tag>,
     },
     {
+      title: translate("Đã xem"),
+      key: "viewed",
+      align: "right",
+      render: (_, job) => (job.viewed === null ? "—" : <Tooltip title={translate("Số ảnh đã mở qua MCP trước khi nghiệm thu")}>
+        <Tag color={job.viewed === 0 ? "red" : undefined}>{`${job.viewed}/${job.images}`}</Tag>
+      </Tooltip>),
+      sorter: (left, right) => (left.viewed ?? Infinity) - (right.viewed ?? Infinity),
+    },
+    {
       title: translate("Ghi chú"),
       dataIndex: "note",
       ellipsis: { showTitle: false },

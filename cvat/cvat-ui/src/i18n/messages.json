@@ -22234,5 +22234,61 @@
     "Đang nghiệm thu · còn {0}": {
         "vi": "Đang nghiệm thu · còn {0}",
         "en": "In acceptance · {0} left"
+    },
+    "Xem ảnh qua MCP": {
+        "vi": "Xem ảnh qua MCP",
+        "en": "Opened image via MCP"
+    },
+    "Xem ảnh và nhãn qua MCP": {
+        "vi": "Xem ảnh và nhãn qua MCP",
+        "en": "Opened image and labels via MCP"
+    },
+    "Đọc nhãn qua MCP": {
+        "vi": "Đọc nhãn qua MCP",
+        "en": "Read labels via MCP"
+    },
+    "Mở job qua MCP": {
+        "vi": "Mở job qua MCP",
+        "en": "Opened job via MCP"
+    },
+    "Nghiệm thu job qua MCP": {
+        "vi": "Nghiệm thu job qua MCP",
+        "en": "Accepted job via MCP"
+    },
+    "Trả job qua MCP": {
+        "vi": "Trả job qua MCP",
+        "en": "Returned job via MCP"
+    },
+    "Liệt kê ảnh qua MCP": {
+        "vi": "Liệt kê ảnh qua MCP",
+        "en": "Listed images via MCP"
+    },
+    "Tìm nhãn qua MCP": {
+        "vi": "Tìm nhãn qua MCP",
+        "en": "Searched labels via MCP"
+    },
+    "Tìm dataset qua MCP": {
+        "vi": "Tìm dataset qua MCP",
+        "en": "Searched datasets via MCP"
+    },
+    "Xem ảnh cần sửa qua MCP": {
+        "vi": "Xem ảnh cần sửa qua MCP",
+        "en": "Listed images to fix via MCP"
+    },
+    "Đếm ảnh nghiệm thu qua MCP": {
+        "vi": "Đếm ảnh nghiệm thu qua MCP",
+        "en": "Counted acceptance images via MCP"
+    },
+    "Sửa nhãn qua MCP": {
+        "vi": "Sửa nhãn qua MCP",
+        "en": "Edited labels via MCP"
+    },
+    "Đã xem": {
+        "vi": "Đã xem",
+        "en": "Viewed"
+    },
+    "Số ảnh đã mở qua MCP trước khi nghiệm thu": {
+        "vi": "Số ảnh đã mở qua MCP trước khi nghiệm thu",
+        "en": "Images opened via MCP before acceptance"
     }
 }

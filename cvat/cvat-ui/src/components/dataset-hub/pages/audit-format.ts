@@ -29,6 +29,18 @@ const actionLabels: Record<string, Message> = {
   "job.assigned": "Gán job",
   "job.accepted": "Nghiệm thu job",
   "acceptance.returned": "Trả job từ nghiệm thu",
+  "mcp.view_image": "Xem ảnh qua MCP",
+  "mcp.get_frame": "Xem ảnh và nhãn qua MCP",
+  "mcp.get_labels": "Đọc nhãn qua MCP",
+  "mcp.get_job": "Mở job qua MCP",
+  "mcp.accept_job": "Nghiệm thu job qua MCP",
+  "mcp.return_job": "Trả job qua MCP",
+  "mcp.list_images": "Liệt kê ảnh qua MCP",
+  "mcp.search_labels": "Tìm nhãn qua MCP",
+  "mcp.find_datasets": "Tìm dataset qua MCP",
+  "mcp.list_rework": "Xem ảnh cần sửa qua MCP",
+  "mcp.count_acceptance": "Đếm ảnh nghiệm thu qua MCP",
+  "labels.saved_via_mcp": "Sửa nhãn qua MCP",
   "quota.person_changed": "Đổi hạn mức cá nhân",
   "group.created": "Tạo nhóm",
   "group.updated": "Sửa nhóm",
@@ -152,6 +164,6 @@ export function changeLines(detail: Record<string, unknown>): [string, string][]
 export function detailSummary(entry: AuditEntry): string {
   if (typeof entry.detail.count === "number") return formatMessage("{0} đối tượng", [String(entry.detail.count)]);
   if (entry.source === "review" && typeof entry.detail.reason === "string" && entry.detail.reason) return entry.detail.reason;
-  const lines = changeLines(entry.detail).filter(([key]) => !["task_id", "dataset_id", "export_id", "operation_id"].includes(key));
+  const lines = changeLines(entry.detail).filter(([key]) => !["task_id", "dataset_id", "export_id", "operation_id", "content_sha256", "image"].includes(key));
   return lines.slice(0, 3).map(([key, value]) => `${key}: ${value}`).join(" · ").slice(0, 240);
 }

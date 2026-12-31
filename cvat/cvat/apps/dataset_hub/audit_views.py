@@ -4,7 +4,7 @@
 |---------|-----------------------------------------|---------------------------------------------------|
 | partner | Django `HubAuditEvent`                  | partner, sign-in and download actions (Django)    |
 | review  | Django `HubFrameReviewEvent`            | per-image review decisions                        |
-| hub     | Hub Postgres `audit_log`                | dataset, version, account and training actions    |
+| hub     | Hub Postgres `audit_log`                | dataset, version, account, training, MCP actions  |
 | cvat    | ClickHouse `events`                     | CVAT object changes and label edits               |
 
 Every row is ordered by `(at, key)` descending. A key is a one-letter source prefix plus a zero-padded
@@ -48,6 +48,7 @@ MAX_WINDOW = timedelta(days=366)
 HUB_RULES: list[tuple[str, str]] = [
     ("dataset.export_requested", "data"), ("dataset.export_downloaded", "data"),
     ("version.release_accessed", "data"), ("version.reviewed", "review"), ("annotation.reviewed", "review"),
+    ("mcp.accept_job", "review"), ("mcp.return_job", "review"), ("mcp.%", "data"), ("labels.%", "labels"),
     ("dataset.%", "data"), ("version.%", "data"),
     ("member.%", "access"), ("user.%", "access"), ("partner.%", "access"),
     ("job.%", "workflow"), ("workforce.%", "workflow"), ("cvat.%", "workflow"),
@@ -254,7 +255,7 @@ def hub_rows(scope: Scope, filters: Filters) -> list[AuditEntry]:
         entries.append(AuditEntry(key=padded("hub", audit_id), at=at, source="hub", category=row_category,
             action=action, actor_id=cvat_user_id, actor_name=actor_name or "",
             target=dataset_name or str(detail.get("target") or detail.get("filename") or ""),
-            detail=detail, ip=detail.pop("ip", None)))
+            detail=detail, ip=detail.pop("ip", None), user_agent=str(detail.pop("user_agent", ""))))
     return entries
 
 

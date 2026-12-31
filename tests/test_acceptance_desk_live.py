@@ -219,6 +219,7 @@ def test_acceptance_desk():
     done = call(views.accepted, 1, "get", {}, 200, engagement_id=engagement)
     assert [row["id"] for row in done["jobs"]] == sorted([jobs[0].pk, jobs[2].pk])
     assert {row["accepted_by"] for row in done["jobs"]} == {users[2].pk} and {row["via"] for row in done["jobs"]} == {"sample"}
+    assert all(row["viewed"] is None for row in done["jobs"])
     assert all(row["images"] == 2 and row["annotator"] == users[3].pk and row["validator"] == users[4].pk for row in done["jobs"])
     assert done["people"][users[2].pk] and not {jobs[0].pk, jobs[2].pk} & {row["id"] for row in desk(2)["jobs"]}
 
